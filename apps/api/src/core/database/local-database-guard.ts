@@ -20,7 +20,7 @@ export function assertLocalDatabase(
   const nodeEnv = env["NODE_ENV"];
   if (nodeEnv !== "local") {
     throw new Error(
-      `Refusing to touch the database: NODE_ENV must be "local", got "${nodeEnv ?? "(unset)"}".`,
+      `Refusing to touch the database: NODE_ENV must be "local", got "${nodeEnv ?? "(unset)"}". Set NODE_ENV=local in apps/api/.env (and check that your shell does not export another value).`,
     );
   }
 

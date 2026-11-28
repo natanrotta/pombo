@@ -72,9 +72,7 @@ The client is generated to `src/generated/prisma` (git-ignored) by `prisma gener
 
 ## Environment
 
-```bash
-cp .env.example .env
-```
+`yarn dev` (or any `yarn backend:up*`) creates `.env` from `.env.example` when it is missing, with a random `JWT_SECRET`. To create it by hand: `cp .env.example .env`.
 
 Only `DATABASE_URL` and `JWT_SECRET` are required; everything else has a default or is optional (Redis, Resend, S3, Google OAuth, Bugsnag, rate limits, WhatsApp tuning). The schema lives in `src/core/config/schema/`, and `src/core/config/env-example.spec.ts` fails when `.env.example` or `infra/.env.prod.example` drift from it.
 

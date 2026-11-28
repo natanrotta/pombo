@@ -26,14 +26,14 @@ All four are yarn/Turborepo workspaces.
 ```bash
 nvm use                           # Node 26 (.nvmrc); Yarn refuses to run scripts on an older one
 yarn install                      # API + web + shared-types + theme
-cp apps/api/.env.example apps/api/.env
 # (optional) cp apps/web/.env.example apps/web/.env
 
-yarn dev                          # Postgres + Redis, migrations, test user, API (:4444) + web (:4000)
+yarn dev                          # creates apps/api/.env if missing, then Postgres + Redis, migrations, test user, API (:4444) + web (:4000)
 ```
 
 Open **http://localhost:4000** and click **DEV Quick login** in the bottom-left corner, or sign in with `demo@example.com` / `Demo1234!`.
 
+- **`apps/api/.env`:** the first start creates it from `.env.example`, with a random `JWT_SECRET`. An existing file is never changed, and nothing is created if the shell already sets `NODE_ENV` or `DATABASE_URL`.
 - **Test user:** every start (`yarn dev`, `yarn backend:up`, `yarn backend:up-d`) runs `yarn db:prepare`. It applies the pending migrations and restores the test user (password, status, verified e-mail, not deleted) without touching its devices or messages. It refuses to run unless `NODE_ENV=local` is set explicitly in `apps/api/.env` (as in `.env.example`) and `DATABASE_URL` points to one of this repo's local databases (`localhost:5442`, or `:5433` for e2e).
 - **Quick login:** lists the active users of your local database and signs in with one click, no password. It needs `NODE_ENV=local` **and** `DEV_QUICK_LOGIN_ENABLED=true` in `apps/api/.env` (the `.env.example` default; add the line if your `.env` is older). The API answers it only to requests from this machine (so not with the API running in Docker, or through `VITE_HTTPS`). It refuses to boot with the flag on outside local, and the web production build does not include it.
 
