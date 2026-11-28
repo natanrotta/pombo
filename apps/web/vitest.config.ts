@@ -17,6 +17,10 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Node 26 ships its own `localStorage` global (undefined without
+    // `--localstorage-file`), which shadows jsdom's. Turn it off in the workers.
+    pool: "forks",
+    poolOptions: { forks: { execArgv: ["--no-experimental-webstorage"] } },
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: false,

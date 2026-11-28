@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_BUGSNAG_API_KEY?: string;
   /** Release stamp forwarded to Bugsnag; falls back to __APP_VERSION__. */
   readonly VITE_APP_VERSION?: string;
+  /** `false` hides the local quick login (the e2e server sets it). */
+  readonly VITE_DEV_QUICK_LOGIN?: string;
 }
 
 interface ImportMeta {

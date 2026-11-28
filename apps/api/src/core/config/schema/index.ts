@@ -30,6 +30,19 @@ export const envObjectSchema = z.object({
   ...cacheSchema.shape,
 });
 
-export const envSchema = envObjectSchema.superRefine(refineWhatsAppPacing);
+export const envSchema = envObjectSchema
+  .superRefine(refineWhatsAppPacing)
+  // Fail closed: a deployed API must not even boot with the passwordless login
+  // on. `test` is allowed because the unit tests load `.env.example`; the routes
+  // themselves still need `local`.
+  .refine(
+    (env) =>
+      !env.DEV_QUICK_LOGIN_ENABLED || ["local", "test"].includes(env.NODE_ENV),
+    {
+      path: ["DEV_QUICK_LOGIN_ENABLED"],
+      message:
+        "DEV_QUICK_LOGIN_ENABLED=true is only allowed with NODE_ENV=local",
+    },
+  );
 
 export type Env = z.infer<typeof envSchema>;

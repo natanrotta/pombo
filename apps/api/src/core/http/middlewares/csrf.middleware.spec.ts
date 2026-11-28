@@ -186,6 +186,7 @@ describe("csrfProtection", () => {
     const PUBLIC_PATHS = [
       "/api/auth/sign-up",
       "/api/auth/sign-in",
+      "/api/dev/impersonate",
       "/api/auth/google",
       "/api/auth/password/request-reset",
       "/api/auth/password/reset",

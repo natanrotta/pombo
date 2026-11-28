@@ -34,11 +34,11 @@ module.exports = {
   // ── Module-First import boundaries (Clean Architecture: domain ← infrastructure ← presentation).
   // Warn mode: surfaces layer violations without breaking the build, so existing
   // drift is visible and new regressions are caught in review. See
-  // docs/architecture/web-structure/proposal.md § Enforcement.
+  // .claude/patterns/frontend-modules.md.
   // NOTE: the cross-module "only reach other modules through their barrel" rule is
   // NOT expressible with no-restricted-imports (it can't tell same-module from
   // cross-module). It is enforced by convention today; adopting eslint-plugin-boundaries
-  // is the tracked follow-up (proposal § 7, migration step 4).
+  // is a possible follow-up.
   overrides: [
     {
       // Chakra UI v3 snippets — design-system primitives that intentionally

@@ -5,7 +5,7 @@
   "description": "Pombo - Monorepo",
   "license": "MIT",
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=26.13.0"
   },
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e",
   "workspaces": {
@@ -22,12 +22,12 @@
     ]
   },
   "scripts": {
-    "services:up": "docker compose -f docker-compose.local.yml up -d db redis",
+    "services:up": "docker compose -f docker-compose.local.yml up -d --wait db redis",
     "services:down": "docker compose -f docker-compose.local.yml down",
     "shared:build": "yarn workspace @pombo/shared-types build",
     "web:up": "turbo run dev --filter=@pombo/web",
-    "backend:up": "yarn services:up && yarn shared:build && turbo run dev --filter=@pombo/api",
-    "backend:up-d": "yarn services:up && yarn shared:build && (kill -9 $(lsof -ti tcp:4444) 2>/dev/null || true) && (turbo run dev --filter=@pombo/api > /tmp/pombo-api.log 2>&1 &) && echo 'backend detached on :4444 — logs: tail -f /tmp/pombo-api.log · stop: yarn backend:down'",
+    "backend:up": "yarn services:up && yarn shared:build && yarn db:prepare && turbo run dev --filter=@pombo/api",
+    "backend:up-d": "yarn services:up && yarn shared:build && yarn db:prepare && (kill -9 $(lsof -ti tcp:4444) 2>/dev/null || true) && (turbo run dev --filter=@pombo/api > /tmp/pombo-api.log 2>&1 &) && echo 'backend detached on :4444 — logs: tail -f /tmp/pombo-api.log · stop: yarn backend:down'",
     "backend:down": "for p in 4000 4444; do kill -9 $(lsof -ti tcp:$p) 2>/dev/null || true; done; pkill -f 'tsx watch src/main.ts' 2>/dev/null || true; yarn services:down",
     "dev": "for p in 4000 4444; do kill -9 $(lsof -ti tcp:$p) 2>/dev/null || true; done; yarn backend:up-d && yarn web:up",
     "build": "turbo run build",
@@ -51,6 +51,7 @@
     "prisma:studio": "yarn workspace @pombo/api prisma studio",
     "seed": "yarn services:up && yarn workspace @pombo/api seed",
     "reset-seed": "yarn prisma:reset && yarn workspace @pombo/api seed",
+    "db:prepare": "yarn workspace @pombo/api db:prepare",
     "db:deploy": "yarn prisma:deploy",
     "db:migrate": "yarn prisma:migrate",
     "db:generate": "yarn prisma:generate",
@@ -62,6 +63,9 @@
     "deploy": "node scripts/deploy.mjs",
     "rollback": "node scripts/rollback.mjs",
     "monitor-status": "node scripts/monitor-status.mjs"
+  },
+  "resolutions": {
+    "@types/node": "^26.0.0"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

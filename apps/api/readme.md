@@ -54,6 +54,7 @@ GET  /api/health                     { ok, version, uptimeSeconds, gateway? } �
                 POST /password/request-reset · /password/reset
                 POST /email-verification/send · /email-verification/verify
                 GET /me · PUT /profile · PUT /profile/avatar · DELETE /account
+/api/dev        GET /users · POST /impersonate   (local quick login: NODE_ENV=local + DEV_QUICK_LOGIN_ENABLED=true)
 /api/account    GET /api-token · POST /api-token
 /api/devices    POST / · GET / · GET /:id · GET /:id/qr · GET /:id/groups
                 PATCH /:id/webhooks · POST /:id/connect · POST /:id/disconnect · DELETE /:id
@@ -88,7 +89,8 @@ yarn backend:up            # Postgres + Redis + this API (foreground)
 yarn backend:up-d          # ...detached
 yarn db:migrate            # prisma migrate dev
 yarn db:reset-seed         # drop + migrate + seed
-yarn db:seed               # seed the demo user (demo@example.com / Demo1234!)
+yarn db:prepare            # pending migrations + test user (runs on every start; local databases only)
+yarn db:seed               # restore the test user (demo@example.com / Demo1234!)
 ```
 
 Inside the workspace (`apps/api`): `yarn dev`, `yarn build`, `yarn test`, `yarn prisma:studio`.

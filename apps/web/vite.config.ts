@@ -121,8 +121,12 @@ export default defineConfig(({ command }) => ({
         // `/api` is also an app route (the API token page). A browser
         // navigation asks for HTML and gets the SPA; only the client's own
         // calls reach the API.
-        bypass: (req) =>
-          req.headers.accept?.includes("text/html") ? "/index.html" : undefined,
+        bypass: (req) => {
+          // VITE_HTTPS opens this server to the network, and through the proxy
+          // every visitor looks local to the API: keep the passwordless login out.
+          if (enableHttps && /^\/api\/dev(\/|$)/i.test(req.url ?? "")) return false;
+          return req.headers.accept?.includes("text/html") ? "/index.html" : undefined;
+        },
       },
     },
   },

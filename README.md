@@ -13,28 +13,29 @@
 | **Theme** | `packages/theme` | `@pombo/theme` — the design system (Chakra v3 tokens, semantic tokens, text styles, recipes), consumed as source | — |
 | **Shared types** | `packages/shared-types` | `@pombo/shared-types` — the wire contract (DTOs, status unions, `ErrorCodes`, envelope) shared by API + web | — |
 
-All three are yarn/Turborepo workspaces.
+All four are yarn/Turborepo workspaces.
 
 ## Requirements
 
-- Node `>= 20.19` (CI and the image use Node 22)
+- Node `>= 26.13` (pinned in `.nvmrc` — run `nvm use`; CI and the image use Node 26)
 - Yarn `1.x` (Classic)
 - Docker (local Postgres + Redis)
 
 ## Quick start
 
 ```bash
-yarn install                      # API + web + shared-types
+nvm use                           # Node 26 (.nvmrc); Yarn refuses to run scripts on an older one
+yarn install                      # API + web + shared-types + theme
 cp apps/api/.env.example apps/api/.env
 # (optional) cp apps/web/.env.example apps/web/.env
 
-yarn db:migrate                   # starts Postgres + Redis, applies the migrations
-yarn db:seed                      # seeds the demo user
-
-yarn dev                          # API (detached, :4444) + web (:4000)
+yarn dev                          # Postgres + Redis, migrations, test user, API (:4444) + web (:4000)
 ```
 
-Open **http://localhost:4000** and sign in with `demo@example.com` / `Demo1234!`.
+Open **http://localhost:4000** and click **DEV Quick login** in the bottom-left corner, or sign in with `demo@example.com` / `Demo1234!`.
+
+- **Test user:** every start (`yarn dev`, `yarn backend:up`, `yarn backend:up-d`) runs `yarn db:prepare`. It applies the pending migrations and restores the test user (password, status, verified e-mail, not deleted) without touching its devices or messages. It refuses to run unless `NODE_ENV=local` is set explicitly in `apps/api/.env` (as in `.env.example`) and `DATABASE_URL` points to one of this repo's local databases (`localhost:5442`, or `:5433` for e2e).
+- **Quick login:** lists the active users of your local database and signs in with one click, no password. It needs `NODE_ENV=local` **and** `DEV_QUICK_LOGIN_ENABLED=true` in `apps/api/.env` (the `.env.example` default; add the line if your `.env` is older). The API answers it only to requests from this machine (so not with the API running in Docker, or through `VITE_HTTPS`). It refuses to boot with the flag on outside local, and the web production build does not include it.
 
 The WhatsApp gateway is **off** locally (`WHATSAPP_ENABLED=false` in `.env.example`): every endpoint answers, and connecting a device returns `WA_GATEWAY_DISABLED`. Set it to `true` in `apps/api/.env` to pair a real number.
 
@@ -44,7 +45,7 @@ The WhatsApp gateway is **off** locally (`WHATSAPP_ENABLED=false` in `.env.examp
 
 | Command | What it does |
 |---|---|
-| `yarn dev` | Postgres + Redis + API (detached) + web, all with hot reload |
+| `yarn dev` | Postgres + Redis + migrations + test user + API (detached) + web, all with hot reload |
 | `yarn backend:up` | Postgres + Redis + API in the **foreground** (you see the API logs) |
 | `yarn backend:up-d` | Same, **detached** (logs → `/tmp/pombo-api.log`) |
 | `yarn backend:down` | Stop the API + web dev servers and the Docker services |
@@ -62,7 +63,8 @@ The WhatsApp gateway is **off** locally (`WHATSAPP_ENABLED=false` in `.env.examp
 | `yarn db:migrate` | `prisma migrate dev` — apply/create migrations |
 | `yarn db:deploy` | `prisma migrate deploy` — apply pending migrations only |
 | `yarn db:reset` | Drop and re-apply every migration |
-| `yarn db:seed` · `yarn db:reset-seed` | Seed the demo user (after a reset) |
+| `yarn db:prepare` | Apply pending migrations + restore the test user (runs on every start; local databases only) |
+| `yarn db:seed` · `yarn db:reset-seed` | Restore the test user · reset the database, then seed it |
 | `yarn db:studio` | Open Prisma Studio |
 | `yarn db:generate` | Regenerate the Prisma client |
 
@@ -86,7 +88,7 @@ The WhatsApp gateway is **off** locally (`WHATSAPP_ENABLED=false` in `.env.examp
 
 - **API — module-first Clean Architecture** ([`apps/api/readme.md`](./apps/api/readme.md), [`.claude/patterns/backend-modules.md`](./.claude/patterns/backend-modules.md)). Seven domains under `apps/api/src/modules`: `account`, `auth`, `user`, `devices`, `messaging`, `webhooks`, `public-api`; the chassis (config, DI, HTTP, providers, WhatsApp gateway boot) lives in `core/`. Every read is scoped by `account_id`. The gateway runs as **one replica** that owns the WhatsApp sockets (Postgres advisory lock).
 - **Web — feature modules + sidebar shell** ([`apps/web/README.md`](./apps/web/README.md)). `apps/web/src/modules/{auth,devices,messaging,account,settings}` over a shared `AppShell`, data via DI repositories + TanStack Query, i18n in en/pt-BR/es.
-- **Production** — static web behind a CDN; the API and its data on two hosts joined by a WireGuard tunnel; Caddy + origin certificate at the edge; encrypted offsite backups. Source of truth: [`.claude/knowledge/devops.md`](./.claude/knowledge/devops.md).
+- **Production** — static web behind a CDN; the API and its data on two hosts joined by a WireGuard tunnel; Caddy + origin certificate at the edge; encrypted offsite backups. Source of truth: [`.claude/skills/devops/reference.md`](./.claude/skills/devops/reference.md).
 
 ## Docker / infra files
 
@@ -100,7 +102,7 @@ The WhatsApp gateway is **off** locally (`WHATSAPP_ENABLED=false` in `.env.examp
 
 ## Claude Code
 
-The repo ships a complete Claude Code setup under `.claude/` (agents, skills/commands, patterns, hooks, specs) plus a root `CLAUDE.md` task-lifecycle contract.
+The repo ships a complete Claude Code setup under `.claude/` (skills, agents, patterns, path-scoped rules, hooks) plus a root `CLAUDE.md` with the task flow.
 
 ## License
 

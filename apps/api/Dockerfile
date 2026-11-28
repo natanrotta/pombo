@@ -21,7 +21,7 @@
 # CI stamps the version: --build-arg APP_VERSION=vX.Y --build-arg GIT_COMMIT=<sha>
 # (both surface at GET /api/health; APP_VERSION is what `yarn deploy` verifies).
 
-ARG NODE_IMAGE=node:22-alpine
+ARG NODE_IMAGE=node:26-alpine
 
 # ── base ─────────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS base
@@ -30,6 +30,9 @@ WORKDIR /usr/src/app
 # from a git URL. Do NOT --ignore-scripts: bcrypt's postinstall is what builds
 # the binary.
 RUN apk add --no-cache python3 make g++ git
+# node:26 ships neither yarn nor corepack: install the classic yarn pinned in
+# the root package.json `packageManager`.
+RUN npm install -g yarn@1.22.22
 COPY package.json yarn.lock tsconfig.base.json ./
 COPY apps/api/package.json ./apps/api/
 COPY packages/shared-types/package.json ./packages/shared-types/

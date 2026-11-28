@@ -3,7 +3,7 @@
 # Roda a imagem da API publicada no GHCR pelo build-api.yml (`yarn make-tag`).
 # Quem faz o cutover é o deploy-api.yml (`yarn deploy` / `yarn rollback`), no
 # runner self-hosted deste host; plano B: `make deploy-direct`. Ver DEPLOY.md e
-# .claude/knowledge/devops.md.
+# .claude/skills/devops/reference.md.
 #
 # A API escuta em 3333 (API_PORT) e publica SÓ em 127.0.0.1 — quem expõe na
 # internet é o Caddy (docker-compose.caddy.yml), atrás do Cloudflare.

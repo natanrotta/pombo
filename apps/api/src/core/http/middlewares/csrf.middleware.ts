@@ -17,6 +17,8 @@ const PUBLIC_CREDENTIAL_PATHS = new Set([
   "/api/auth/google",
   "/api/auth/password/request-reset",
   "/api/auth/password/reset",
+  // Local quick login; mounted only when the dev routes are (see routes/index.ts).
+  "/api/dev/impersonate",
 ]);
 
 /**

@@ -15,7 +15,7 @@ const SCRAPE_TIMEOUT_MS = 2000;
 /**
  * Scrapes a Prometheus `node_exporter` `/metrics` endpoint and projects the
  * handful of host gauges the admin panel renders (memory, disk on `/`, load
- * average, cpu core count, uptime). Uses the native Node 22 `fetch` with an
+ * average, cpu core count, uptime). Uses the native `fetch` with an
  * `AbortSignal.timeout` — no axios, no new dependency.
  *
  * Degradation is total and silent: a missing URL, a network error, a non-2xx

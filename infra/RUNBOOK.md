@@ -2,7 +2,7 @@
 
 Operational checklist to make **one-click deploy** and **database backup** fully functional in production.
 The artifacts are already in the repo; what's left is the **secret/registration setup** (outside the repo,
-done by the operator). Full detail: `.claude/knowledge/devops.md` · backup: `infra/backup/README.md`.
+done by the operator). Full detail: `.claude/skills/devops/reference.md` · backup: `infra/backup/README.md`.
 
 > Recommended order: **0) targets** → **A) deploy runner** → **B) database backup**. All steps are idempotent
 > (re-running is safe). Both hosts keep the repo checkout at **`/opt/pombo/app`** — the scripts default to it
@@ -100,7 +100,7 @@ in `infra/backup/README.md`.
 
 ---
 
-## Still pending (outside this runbook — see the backlog in the knowledge doc)
+## Still pending (outside this runbook — see the backlog in `.claude/skills/devops/reference.md`)
 
 - External uptime monitor — **GATE** before real traffic.
 - `ufw` hardening (80/443 only from the edge) · edge access control on internal surfaces · rotate secrets.

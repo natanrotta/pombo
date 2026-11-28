@@ -20,7 +20,7 @@
 # O X-Forwarded-For vira o CF-Connecting-IP, e a API confia em 1 proxy
 # (`trust proxy 1`) para o rate limit por IP. Esse header só é confiável se a
 # origem aceitar 80/443 APENAS dos IPs do Cloudflare (ufw) — ver o backlog em
-# .claude/knowledge/devops.md.
+# .claude/skills/devops/reference.md.
 
 {$API_DOMAIN} {
 	reverse_proxy localhost:3333 {

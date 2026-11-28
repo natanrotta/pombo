@@ -84,6 +84,22 @@ export interface SignUpResponseDTO {
  */
 export type GoogleSignInResponseDTO = { kind: "sign-in" | "sign-up" } & SessionResponseDTO;
 
+/**
+ * One row of `GET /dev/users` (local quick login). The `/dev` routes exist only
+ * with `NODE_ENV=local` and `DEV_QUICK_LOGIN_ENABLED=true`.
+ */
+export interface DevUserListItemDTO {
+  id: string;
+  name: string;
+  email: string;
+  accountId: string;
+  accountName: string;
+  avatarUrl: string | null;
+}
+
+/** `POST /dev/impersonate` response: the same body as a real sign-in. */
+export type DevImpersonateResponseDTO = SessionResponseDTO;
+
 /** `POST /auth/refresh` response. The rotated refresh token goes to the
  *  cookie only. */
 export interface RefreshTokenResponseDTO {
