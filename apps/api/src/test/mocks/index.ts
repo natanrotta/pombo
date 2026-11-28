@@ -1,5 +1,6 @@
 export {
   mockUserRepository,
+  mockDevUserRepository,
   mockPasswordResetTokenRepository,
   mockEmailVerificationPinRepository,
 } from "./repositories.mock";

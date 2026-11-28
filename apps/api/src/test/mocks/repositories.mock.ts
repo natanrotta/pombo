@@ -1,4 +1,5 @@
 import { IUserRepository } from "@modules/user/domain/repository/user-repository.interface";
+import { IDevUserRepository } from "@modules/auth/domain/repository/dev-user-repository.interface";
 import { IPasswordResetTokenRepository } from "@modules/auth/domain/repository/password-reset-token-repository.interface";
 import { IEmailVerificationPinRepository } from "@modules/auth/domain/repository/email-verification-pin-repository.interface";
 
@@ -26,6 +27,10 @@ export function mockUserRepository(): MockOf<IUserRepository> {
     linkGoogleId: vi.fn(),
     signUpTransaction: vi.fn(),
   };
+}
+
+export function mockDevUserRepository(): MockOf<IDevUserRepository> {
+  return { listActive: vi.fn() };
 }
 
 export function mockPasswordResetTokenRepository(): MockOf<IPasswordResetTokenRepository> {

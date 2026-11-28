@@ -13,6 +13,10 @@
 # E2E and the image boot-smoke have their own ephemeral stacks
 # (docker-compose.e2e.yml · docker-compose.smoke.yml).
 
+# Fixed project name: every worktree shares this one stack. Without it, each
+# checkout would fight over the fixed container names.
+name: pombo
+
 services:
   db:
     image: postgres:15-alpine

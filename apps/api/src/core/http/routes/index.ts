@@ -1,10 +1,13 @@
 import { Router } from "express";
+import { env } from "@core/config";
 import { authRoutes } from "@modules/auth/infrastructure/route/auth.routes";
+import { devRoutes } from "@modules/auth/infrastructure/route/dev.routes";
 import { accountRoutes } from "@modules/account/infrastructure/route/account.routes";
 import { deviceRoutes } from "@modules/devices/infrastructure/route/device.routes";
 import { messageRoutes } from "@modules/messaging/infrastructure/route/message.routes";
 import { getGatewayHealth } from "@modules/devices/infrastructure/health/gateway-health";
 import { userRateLimit } from "../middlewares";
+import { logger } from "../logger";
 import { container, DI_TOKENS } from "@core/container";
 
 const router = Router();
@@ -30,6 +33,15 @@ router.get("/health", async (_req, res) => {
 });
 
 router.use("/auth", authRoutes);
+
+// Passwordless local login. Both conditions are required: NODE_ENV defaults to
+// "local", so relying on it alone would fail open on a misconfigured host.
+if (env.NODE_ENV === "local" && env.DEV_QUICK_LOGIN_ENABLED) {
+  router.use("/dev", devRoutes);
+  logger.warn(
+    "[DEV] Quick login enabled: GET /api/dev/users, POST /api/dev/impersonate",
+  );
+}
 
 router.use(userRateLimit);
 

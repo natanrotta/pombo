@@ -14,6 +14,8 @@ export const DI_TOKENS = {
   UserRepository: "UserRepository",
   PasswordResetTokenRepository: "PasswordResetTokenRepository",
   EmailVerificationPinRepository: "EmailVerificationPinRepository",
+  /** Local quick login only: lists users across accounts. */
+  DevUserRepository: "DevUserRepository",
 
   // Account (tenancy + public-API credential)
   ApiTokenRepository: "ApiTokenRepository",

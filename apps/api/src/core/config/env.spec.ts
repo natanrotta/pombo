@@ -33,6 +33,33 @@ describe("envSchema", () => {
     },
   );
 
+  it.each(["development", "staging", "production"])(
+    "refuses to boot with the passwordless login on and NODE_ENV=%s",
+    (NODE_ENV) => {
+      const env = { ...VALID_ENV, NODE_ENV };
+      const result = envSchema.safeParse({
+        ...env,
+        DEV_QUICK_LOGIN_ENABLED: "true",
+      });
+
+      expect(result.error?.issues[0]?.path).toEqual([
+        "DEV_QUICK_LOGIN_ENABLED",
+      ]);
+      expect(
+        envSchema.safeParse({ ...env, DEV_QUICK_LOGIN_ENABLED: "false" })
+          .success,
+      ).toBe(true);
+    },
+  );
+
+  it("keeps the passwordless login off unless it is turned on", () => {
+    expect(envSchema.parse(VALID_ENV).DEV_QUICK_LOGIN_ENABLED).toBe(false);
+    expect(
+      envSchema.parse({ ...VALID_ENV, DEV_QUICK_LOGIN_ENABLED: "true" })
+        .DEV_QUICK_LOGIN_ENABLED,
+    ).toBe(true);
+  });
+
   it("rejects an unknown NODE_ENV and an unknown LOG_LEVEL", () => {
     expect(
       envSchema.safeParse({ ...VALID_ENV, NODE_ENV: "prod" }).success,

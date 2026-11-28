@@ -79,6 +79,10 @@ describe("infra/.env.prod.example — production defaults", () => {
     expect(active.get("WHATSAPP_ENABLED")).toBe("true");
   });
 
+  it("never enables the passwordless dev login", () => {
+    expect(active.get("DEV_QUICK_LOGIN_ENABLED")).toBe("false");
+  });
+
   it("keeps the stamped image version authoritative (APP_VERSION stays commented)", () => {
     expect(active.has("APP_VERSION")).toBe(false);
     expect(active.has("GIT_COMMIT")).toBe(false);

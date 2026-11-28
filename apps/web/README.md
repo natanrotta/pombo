@@ -39,6 +39,7 @@ apps/web
     │   ├── devices/            # list, detail, create, QR pairing, webhooks (canonical module)
     │   ├── messaging/          # sandbox: send text/group/media, live status queue
     │   ├── account/            # public API token + Postman collection
+    │   ├── development/        # dev only, never in a production build: style guide, quick login
     │   └── settings/           # profile (name, avatar, language, color mode)
     ├── shared/
     │   ├── components/         # layout (shell, sidebar, bottom nav) · ui · forms · skeletons · icons · animations
@@ -104,7 +105,7 @@ yarn test:e2e      # Playwright — boots its own stack (Postgres :5433, Redis :
 yarn test:e2e --update-snapshots   # accept an intended visual change (gallery + screen baselines)
 ```
 
-> Authenticated flows need the API (`yarn backend:up-d`). Seeded login: `demo@example.com` / `Demo1234!`.
+> Authenticated flows need the API (`yarn backend:up-d`). Seeded login: `demo@example.com` / `Demo1234!`, or the **DEV Quick login** button on the sign-in page (`vite dev` only).
 
 ## Deploy
 

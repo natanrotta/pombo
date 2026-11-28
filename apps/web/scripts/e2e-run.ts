@@ -96,10 +96,11 @@ function buildApiEnv(): NodeJS.ProcessEnv {
   return {
     ...merged,
     // Whatever the dev `.env` says, the suite never opens real WhatsApp
-    // sessions and never sends real e-mail (an empty key selects the console
-    // mail provider).
+    // sessions, never sends real e-mail (an empty key selects the console mail
+    // provider) and never exposes the passwordless dev login.
     WHATSAPP_ENABLED: "false",
     RESEND_API_KEY: "",
+    DEV_QUICK_LOGIN_ENABLED: "false",
     // The auth specs hit the IP-keyed auth limiter more than its default (10 /
     // 15 min) allows across one run.
     RATE_LIMIT_AUTH_MAX: merged.RATE_LIMIT_AUTH_MAX ?? "100",
