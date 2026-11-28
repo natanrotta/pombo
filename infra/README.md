@@ -1,6 +1,6 @@
 # infra/ — production artifacts (operational cheat-sheet)
 
-Architecture, runbook and backlog: [`.claude/knowledge/devops.md`](../.claude/knowledge/devops.md) (single source).
+Architecture, runbook and backlog: [`.claude/skills/devops/reference.md`](../.claude/skills/devops/reference.md) (single source).
 Deploy guide: [`DEPLOY.md`](../DEPLOY.md). One-time activation: [`RUNBOOK.md`](./RUNBOOK.md). Operations: [`Makefile`](../Makefile) (`make help`).
 
 > **Golden rule:** the DATA host never exposes `5432`/`6379`/`9100` to the internet — APP↔DATA only through the
@@ -58,7 +58,7 @@ The API is **one process** (HTTP + BullMQ workers + cron + the WhatsApp gateway)
 
 ## Provision from scratch
 
-Order — database first: **A)** DATA host (tunnel, `data/` compose, backup on day one) → **B)** APP host (tunnel, `.env.prod`, Caddy, runner, first `yarn deploy`) → **C)** static web → **D)** validation (`yarn monitor-status`, restore drill). Condensed steps in `.claude/knowledge/devops.md` › "Provision from scratch"; secret/registration setup in [`RUNBOOK.md`](./RUNBOOK.md).
+Order — database first: **A)** DATA host (tunnel, `data/` compose, backup on day one) → **B)** APP host (tunnel, `.env.prod`, Caddy, runner, first `yarn deploy`) → **C)** static web → **D)** validation (`yarn monitor-status`, restore drill). Condensed steps in `.claude/skills/devops/reference.md` › "Provision from scratch"; secret/registration setup in [`RUNBOOK.md`](./RUNBOOK.md).
 
 ## TLS + edge
 

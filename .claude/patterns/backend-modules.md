@@ -1,228 +1,382 @@
-# Backend — Module-First Architecture
+# Backend Structure — Where Every File Goes (Authority)
 
-> Canonical reference for how `apps/api/src` is organized. Every backend
-> specialist (`/backend`, `/fullstack`, `/ai-backend`) defers to this doc for
-> **where a file goes**. The layering rules (Clean Architecture, dependency
-> direction) are unchanged — this doc only changes the *physical organization*
-> from **layer-first** to **module-first**.
+> The single source of truth for **where** a file lives in `apps/api/src` and what it
+> may import. `backend.md` owns **how** code is written (lifecycle, patterns). When
+> the two seem to disagree on a path, this doc wins. No test checks this structure:
+> `.claude/hooks/post-edit-backend.sh` hints at edit time, the reviewers decide (R30).
+> The module is the top-level unit and the layer is a folder inside it. The old
+> layer-first shape (`src/domain`, `src/application`, `src/infrastructure`, `src/tests`
+> and their aliases) is gone.
 
-## The one idea
-
-The **module (feature) is the top-level unit**, and the **layer** (domain →
-application → infrastructure) is a subfolder inside it. Within each layer,
-files are grouped into **singular type subfolders** (`use-case/`, `dto/`,
-`entity/`, `controller/`…). The file path *is* the documentation:
-
-```
-modules/devices/application/use-case/devices/register-device.use-case.ts
-   └ module   └ layer      └ type    └ feature └ file
-```
-
-You read the path and you know: which feature, which layer, which kind of
-artifact — without opening the file.
-
-## Top level
+## 1. Top level
 
 ```
 apps/api/
-  scripts/              # operational entrypoints (seeds, one-off tasks) — OUTSIDE src
-  prisma/               # schema.prisma + migrations
+  prisma/          schema.prisma, migrations/, seed.ts, check-local-database.ts
   src/
-    modules/            # everything the product does (one folder per DOMAIN)
-    shared/             # pure kernel: zero domain knowledge, reusable anywhere
-    core/               # the chassis: wires the app, no business rule
-    test/               # cross-cutting test kit (aggregator mocks, vitest setup)
-    main.ts             # bootstrap only: error reporter → shutdown plan → gateway boot → listen
+    main.ts        bootstrap only: error reporter → shutdown plan → gateway boot → listen
+    modules/       what Pombo does: one module per area, all at the same level
+    core/          what makes the app run: the chassis, no business rule
+    shared/        what everyone uses and nobody owns: the pure kernel
+    test/          cross-module test kit: mocks/, factories/, setup-env.ts
+    types/         ambient shims for untyped packages (vendor.d.ts)
+    generated/     Prisma client (build artifact, gitignored)
 ```
 
-Responsibility in one line each:
+Import aliases: `@modules/*`, `@core/*`, `@shared/*`, `@test/*`, `@generated/*`.
+`@generated` points where `generator.output` in `schema.prisma` says. Don't move it.
 
-- **`modules/`** — the business. Each module owns its full vertical slice + its co-located tests + its factories.
-- **`shared/`** — a pure library the modules consume (errors, i18n, generic helpers). No domain.
-- **`core/`** — the skeleton that boots the app (HTTP chassis, DI, config, DB client, generic provider impls).
-- **`test/`** — test plumbing that belongs to nobody in particular.
-- **`scripts/`** — operational tools, run by hand / CI. Not part of the running server.
+Four questions decide where a file lives, in this order:
 
-## The canonical module skeleton (always identical)
+1. Is it a rule or data of the product? → `modules/<owner>/`
+2. Does it talk to something that runs outside Pombo? → an adapter behind a port (§4)
+3. Is it what wires and boots the app (HTTP, DI, database, config, logging)? → `core/`
+4. Would it make sense pasted into any other system, unchanged? → `shared/`
 
-Every folder in `modules/` has **exactly** this tree. Predictability is the point.
+## 2. The module
+
+### 2.1 The request flow
+
+A request always crosses the same folders, in the same order. Whoever understands
+this path understands every module:
 
 ```
-modules/<domain>/
+HTTP
+ │  infrastructure/route         mounts the route: auth, DTO validation
+ │  infrastructure/controller    reads the request, calls ONE use case, returns the envelope
+ ▼
+ │  application/dto              input and output shape (Zod)
+ │  application/use-case         the operation: rules, step order, side effects
+ ▼
+ │  domain/entity                the data and its invariants
+ │  domain/repository, provider  the ports: what the operation needs from outside
+ ▼
+ │  infrastructure/repository    database (Prisma)
+ │  infrastructure/provider      the module's own adapters (Baileys, webhook HTTP)
+ │  core/provider                the generic adapters (Redis, S3, mail...)
+```
+
+Arrows only point down. A use case never sees an adapter: it depends on a port, and
+the implementation is injected by token. A socket event enters the same path through
+`application/listener` (a subscriber of the domain event bus), in place of
+route + controller; a timer enters through `infrastructure/job`.
+
+### 2.2 Core: the folders of the flow
+
+```
+modules/<module>/
+  <module>.module.ts            registers the module's classes (the container calls it)
   domain/
-    entity/            <x>.entity.ts            (+ <x>.entity.spec.ts)
-    value-object/      <x>-status.ts            (vocabulary + pure rules, only if any)
-    repository/        <x>.repository.ts        (interface = port)
-    provider/          <x>-provider.ts          (module-owned port, only if any)
+    entity/                     state and invariants
+    repository/                 repository ports
   application/
-    use-case/          create-<x>.use-case.ts   (+ .spec.ts)
-    dto/               <x>.dto.ts               (Zod)
-    service/           <x>.service.ts           (app service, only if any — registered in <domain>.module.ts)
-    listener/          register-<x>-listeners.ts (domain-event subscribers, only if any)
+    use-case/<feature>/         one operation per file, grouped by feature (+ an index.ts barrel)
+    dto/                        input and output
   infrastructure/
-    controller/        <x>.controller.ts        (+ .spec.ts)
-    route/             <x>.routes.ts
-    repository/        prisma-<x>.repository.ts  (implementation)
-    provider/          <adapter>.ts             (port implementation, only if any)
-    middleware/        <x>.middleware.ts        (module-owned HTTP guard, only if any)
-    job/               <x>.job.ts               (BullMQ processor, only if any)
-    health/            <x>-health.ts            (contribution to GET /api/health, only if any)
-  util/                <x>-helper.ts            (domain-flavored helpers — see below)
-  constant/            <x>.constant.ts          (domain constants)
-  test/                <x>.factory.ts           (test data builders)
-  <domain>.module.ts   # DI wiring: binds this module's interfaces → impls
+    route/
+    controller/
+    repository/                 Prisma, and the cache decorators over it
+  test/                         factories, in-memory and fake implementations
 ```
 
-Subfolders that have no files for a given module simply don't exist yet — but
-when they do, they use exactly these names.
+A folder the module has no file for doesn't exist: `user` has no `application/` (its
+use cases live in `auth`), and `public-api` has no `domain/` and no `*.module.ts` (it
+reuses the use cases of `messaging` and `devices`). The reference module is `devices`.
 
-### Naming convention
+### 2.3 Optional folders: closed list, each with its trigger
 
-- Type subfolders are **singular**: `use-case/`, `dto/`, `entity/`, `repository/`, `controller/`, `route/`, `provider/`, `util/`, `constant/`.
-- File suffixes are unchanged from today: `*.use-case.ts`, `*.entity.ts`, `*.repository.ts` (interface), `prisma-*.repository.ts` (impl), `*.controller.ts`, `*.route.ts`, `*.dto.ts`, `*.spec.ts`.
+| Folder | Exists only when... |
+|---|---|
+| `domain/value-object/` | there is a vocabulary or a pure rule with no identity (`device-status`, `wa-jid`) |
+| `domain/provider/` | the module owns a port that is not a repository (the WhatsApp gateway, the webhook sender) |
+| `application/service/` | logic shared by use cases, or a builder/template they call (flat) |
+| `application/listener/` | the module reacts to the domain event bus |
+| `infrastructure/provider/` | the module implements one of its own ports |
+| `infrastructure/middleware/` | the module owns an HTTP guard no other module uses (`public-api`, and `auth` for the local-only routes) |
+| `infrastructure/job/` | the module has periodic work: a timer today, a BullMQ processor when one appears |
+| `infrastructure/health/` | the module reports to `GET /api/health` |
+| `constant/` | there is a fixed value with a business name |
+| `util/` | there is a pure function with a business name (no module has one yet) |
 
-## Tests
+When one of these folders exists, it has exactly this name. Type folders are singular
+and flat: only `use-case/` groups its files, by feature. A new kind of folder is an
+architectural decision: add its row here in the same change.
 
-Unit specs are **co-located** — the `.spec.ts` lives in the *same subfolder* as
-the file it tests (this is already the project rule: 100% of specs are
-co-located). The spec travels with its file during migration.
+### 2.4 Where each thing goes
 
-```
-application/use-case/
-  register-device.use-case.ts
-  register-device.use-case.spec.ts   # glued, same folder
-```
+| What it is | Where it lives |
+|---|---|
+| A call to an external service | an adapter behind a port (§4) |
+| A library that runs inside the process (hash, JWT, log, cron) | `core/` |
+| HTTP input or output shape | the Zod schema in `application/dto`; a wire shape the web reads also goes in `@pombo/shared-types` |
+| The shape of business data | inside the `.entity.ts` |
+| A port another layer implements | `domain/repository` or `domain/provider`; `shared/provider` when any module may use it |
+| A status or type union that goes on the wire | an `as const` array in `@pombo/shared-types`, re-exported by `domain/value-object` |
+| A type used by one file | in that file |
+| A pure function with no business name | `shared/util` |
+| A pure function with a business name | the owning module's `util/`, or `domain/value-object` when it is a rule |
+| A function that needs DI or does I/O | not a util: it's an `application/service` or an adapter |
+| A fixed value | the owning module's `constant/`, or `shared/constant` if it has no domain |
 
-- **Factories** (build a module's entity → carry domain knowledge) live in `modules/<owner>/test/`.
-- **Aggregator mocks + global vitest setup** (cross-module) live in top-level `src/test/`.
+### 2.5 Folder, suffix, content
 
-## The dependency law (the only import rule)
+| Folder | Accepted suffix | Rule |
+|---|---|---|
+| module root | `<module>.module.ts` | the only loose file |
+| `domain/entity` | `.entity.ts` | class with state and getters |
+| `domain/value-object` | named by purpose | union, constant or pure rule; no DI, no I/O |
+| `domain/repository` | `-repository.interface.ts` | only `interface` and `type`; no Prisma import |
+| `domain/provider` | `.interface.ts` | only `interface` and `type` |
+| `application/use-case/<feature>` | `.use-case.ts` + `index.ts` | one class with `execute()` per file; a helper two use cases share may sit next to them (`outbox-send-dispatch.ts`) |
+| `application/service` | `.builder.ts`, `.generator.ts`, `.template.ts`, `.service.ts` | |
+| `application/dto` | `.dto.ts` | |
+| `application/listener` | `register-<x>-listeners.ts` | subscribes; the work is in a use case |
+| `infrastructure/route` | `.routes.ts` | |
+| `infrastructure/controller` | `.controller.ts` | thin: resolves the use case, returns the envelope |
+| `infrastructure/repository` | `prisma-<x>.repository.ts`, `cached-<x>.repository.ts`, `.transaction.ts` | one repository per aggregate (`auth` and `user` still use the older `-repository.ts` ending) |
+| `infrastructure/provider` | named by what it adapts (`baileys-whatsapp.gateway.ts`) | implements a port of this module |
+| `infrastructure/middleware` | `.middleware.ts` | |
+| `infrastructure/job` | `.job.ts` | |
+| `infrastructure/health` | `-health.ts` | |
+| `test` | `.factory.ts`, `in-memory-<x>.repository.ts`, `fake-<x>.ts` | |
 
-```
-modules/  →  may import  →  shared/ , core/ (ports)
-core/     →  may import  →  shared/
-shared/   →  imports nobody
-modules/  →  NEVER import another module's infrastructure/
-             (only its domain/ or application/ — the interface / use-case)
-any layer →  may import  →  @pombo/shared-types (the wire contract; type-only in domain/)
-```
+Every `.spec.ts` sits next to the file it tests. A spec with no sibling guards
+something wider than one file: `core/config/env-example.spec.ts` (env templates against
+the schema) and `core/http/routes/route-mount.spec.ts` (`B-C14`).
 
-The direction always points **inward** (`infrastructure → application → domain`),
-same Clean Architecture rule as before. The day `shared/util/x.ts` needs to
-import from a `module/`, that's proof it was never shared — it belongs to that
-module. This is the leak detector.
+### 2.6 One kind of module
 
-## `shared/` — the pure kernel
+Every area is a module at the top of `modules/`, with the same skeleton. There are no
+submodules: "belongs to the device" is an import (messaging imports devices), never a
+folder inside another module. Two rules decide the cut:
 
-A file is `shared` **only if it has zero domain knowledge** — it would make
-sense pasted into a completely different app (an e-commerce, a blog). If the
-name mentions a business concept (`device`, `outbox`, `webhook`, `api-token`,
-`jwt-scope`), it is **not** shared — it belongs to that module.
+- **Its own aggregate and use cases** → its own module (`devices`, `messaging`, `webhooks`).
+- **More use cases on the same aggregate, or the same table and transaction** → it goes
+  inside the owner (the Signal keys live in `devices`, the API token in `account`).
 
-```
-shared/
-  error/       app-error.ts, error-codes.ts
-  i18n/        index.ts, zod-error-map.ts, locale/
-  util/        html.ts, parse-expires-in.ts, safe-s3-delete.ts,
-               extract-s3-key.ts, with-cache.ts, email/
-  constant/    defaults.ts
-  policy/      (none yet — add `ensure-same-account.ts` the day a use case needs
-               an explicit post-read tenancy check; today scoping lives in the
-               repository signature, see backend.md § Multi-tenancy)
-  provider/    cache-provider, event-bus, domain-event-bus, queue-provider,
-               flow-producer, encryption-provider, mail-provider, storage-provider,
-               jwt-provider, hash-provider, logger-provider, app-config, health,
-               ci-provider, database-status-provider, node-exporter-metrics-provider
-               (generic PORTS only — `*.interface.ts`)
-```
+The container (`core/container/index.ts`) calls every `register<Module>Module`; a module
+never registers another one.
 
-## `core/` — the chassis
+## 3. Names
 
-Infrastructure that **boots** the app. No business rule, but also not a
-reusable library — it's the skeleton.
+Existing module names are kept as they are (`devices` and `webhooks` are plural). Inside
+a module, every type folder is singular (`entity`, `use-case`, `route`, `controller`).
+Files are kebab-case, and the suffix says what the file is (§2.5). `core/http` and
+`src/test` keep their plural folders (`middlewares/`, `helpers/`, `routes/`, `types/`,
+`mocks/`, `factories/`). Renaming folders is never part of a feature.
+
+API URLs are a public contract of the web and of the integrators on `/api/v1`: the
+folder or file name never changes the path it serves.
+
+## 4. What runs outside Pombo
+
+There is no separate folder for external services. An adapter lives in one of two
+places, and the port always lives with whoever needs it:
+
+| Kind | Port | Adapter |
+|---|---|---|
+| Generic: any module may use it | `shared/provider/<x>.interface.ts` | `core/provider/<kind>/` |
+| Product-specific: one module owns the conversation | `modules/<m>/domain/provider/` | `modules/<m>/infrastructure/provider/` |
+
+| Service | Adapter | Port owned by |
+|---|---|---|
+| WhatsApp (Baileys) | `modules/devices/infrastructure/provider/` | `devices` |
+| The customer's webhook URLs (HTTP) | `modules/webhooks/infrastructure/provider/` | `webhooks` |
+| Redis: cache and pub/sub | `core/provider/cache/`, `core/provider/event-bus/` | `shared` |
+| BullMQ: queues and flows | `core/provider/queue/` | `shared` |
+| S3 | `core/provider/storage/` | `shared` |
+| E-mail: Resend, plus a console stand-in | `core/provider/mail/` | `shared` |
+| GitHub Actions: CI runs | `core/provider/ci/` | `shared` |
+| node_exporter: host metrics | `core/provider/metrics/` | `shared` |
+| Bugsnag | `core/service/error-reporter/` (a facade, not a port) | `core` |
+
+**An SDK is imported only in its adapter.** The existing exceptions are in §11.
+**Baileys is ESM-only and the API compiles to CommonJS.** Only `session-manager.ts`,
+`socket-config.ts`, `reconnect-policy.ts` and `prisma-auth-state.ts` import it, and they
+are reached by a dynamic import on first use. A static import from any other file breaks
+the build or loads Baileys with the gateway off.
+
+**Not an external service:** a library that runs inside the process (bcrypt,
+jsonwebtoken, pino, node-cron). It belongs to the chassis. Prisma isn't one either: the
+database is Pombo's own, and the repository is the module's own infrastructure.
+
+## 5. `core/`: the chassis
 
 ```
 core/
-  http/          app.ts, middleware/ (auth, csrf, rate-limit, error-handler, locale…)
-  container/     index.ts, tokens.ts, boot-guard/           (tsyringe DI)
-  config/        env.ts (dotenv + parse) over schema/<concern>.schema.ts (Zod, one file per concern)
-  database/      prisma-client.ts, seed/
-  provider/      redis-cache.ts, bullmq-queue.ts, event-bus.ts, s3-storage.ts,
-                 jwt.ts, bcrypt-hash.ts   (IMPLEMENTATIONS of the generic ports)
-  service/       error-reporter/, scheduler/, lifecycle/ (graceful shutdown), whatsapp/ (gateway boot)
+  config/        env.ts (dotenv + parse, the only reader of process.env) over
+                 schema/<concern>.schema.ts (Zod, one file per concern)
+  container/     DI: tokens.ts, index.ts (composition root)
+  database/      prisma/ (client, error mapper, database status) and the local-database
+                 guard used by the seed and by `db:prepare`
+  http/          app.ts, logger.ts, routes/ (aggregator), middlewares/, helpers/, types/
+  provider/      implementations of the generic ports (cache, queue, storage, mail, jwt,
+                 hash, logger, event buses, ci, metrics)
+  service/       process-level glue: error-reporter/, lifecycle/ (graceful shutdown),
+                 scheduler/ (node-cron), whatsapp/ (advisory lock + gateway boot)
 ```
 
-**Port vs impl split:** `shared/provider/` holds the **interface**
-(`ICacheProvider` — a pure port any module imports); `core/provider/` holds the
-**implementation** (`redis-cache.ts` — the real Redis). Modules depend on the
-port, never on Redis.
+**Composition roots** — the only files allowed to import modules freely:
+`core/container/index.ts`, `core/http/routes/index.ts`, `core/http/app.ts`,
+`core/service/whatsapp/gateway-boot.ts` and each module's `<module>.module.ts`.
 
-> `src/generated/` (Prisma client) is a **build artifact** (gitignored). Its
-> location is dictated by the `generator.output` in `schema.prisma`, not by
-> architecture taste — it stays addressed via the `@generated` alias and is out
-> of scope to relocate.
+**DI: always register with an explicit token.** The dev runtime (`tsx`/esbuild) does
+not emit `design:paramtypes`, so a constructor parameter typed only by its class,
+with no `@inject(...)`, resolves to `undefined` at runtime. The production `tsc` build
+does emit it, which makes the bug dev-only and easy to miss, and unit specs build
+dependencies by hand so they never catch it. Every injectable consumed by another class
+gets a token in `core/container/tokens.ts`, a registration in its `<module>.module.ts`
+(generic providers and config values: `core/container/index.ts`), and
+`@inject(DI_TOKENS.X)` at the call site. Never `resolve("String")`. The one class token
+in use is a cache decorator injecting the Prisma repository it wraps
+(`@inject(PrismaDevicesRepository)`).
 
-**Narrow exception — cross-module write primitives.** When two repositories in
-**different modules** must share the exact same transactional semantics (same
-lock, same counting rule) and neither may import the other's `infrastructure/`,
-the primitive may live in `core/database/prisma/` (or `core/service/` for a
-process-level primitive). It carries just enough domain vocabulary to name what
-it locks or counts. Precedents in this repo: `core/service/whatsapp/`
-(`advisory-lock.ts` + `gateway-boot.ts` — the single-replica gateway lock and
-boot that `devices` and `messaging` both depend on without importing each
-other's `infrastructure/`), and the `ResolveOutboxText` DI token (a
-function-shaped port: `devices` needs an outbox row's text for Baileys'
-`getMessage`, `messaging` owns it, so the function is injected and `devices`
-never imports `messaging`). Duplicating lock semantics across modules is worse
-than the exception — but this is a last resort, not a default: prefer a port in
-`shared/provider/` (or a DI-injected function) when the primitive has no
-table-level knowledge.
+**Registration order.** The container registers the modules first and the generic
+providers after. A factory that needs one of those providers must resolve it lazily
+(`instanceCachingFactory`, as in `messaging.module.ts`), never at registration time.
+A class that holds in-memory state per device (`DrainOutboxUseCase`, the send rate
+limiter) must be a singleton. Everything else a controller resolves stays per request.
 
-**DI: always register services with an explicit token.** The dev runtime
-(`tsx`/esbuild) does **not** emit `design:paramtypes` decorator metadata, so a
-constructor parameter typed only by its class — with no `@inject(DI_TOKENS.X)`
-— resolves to `undefined` at runtime and throws on first use (the production
-`tsc` build happens to emit it, which makes the bug dev-only and easy to miss).
-Unit specs construct dependencies by hand and never catch this. Every
-`@injectable()` service consumed by another class gets a token in
-`core/container/tokens.ts` + a `registerSingleton` + `@inject` at the call site.
+## 6. `shared/`: the pure kernel
 
-## The domains (module list)
+```
+shared/
+  constant/    defaults, image-upload
+  dto/         common.dto.ts (the uuid param every module shares)
+  error/       AppError hierarchy; error-codes re-exports the catalogue of @pombo/shared-types
+  i18n/        index, zod-error-map, locales/{pt-BR,en,es}
+  provider/    generic ports (cache, queue, storage, mail, hash, jwt, logger, event buses...)
+  util/        domain-free helpers, named by purpose (with-cache, ssrf-guard, safe-s3-delete...)
+```
 
-Pombo is a **multi-tenant WhatsApp gateway**: an `account` connects WhatsApp
-numbers (`device`) through Baileys and sends messages / receives events via the
-REST API, the public token API and signed outbound webhooks. **7 domains**:
+No product state and no module import. Membership test: would the file make sense pasted
+into an e-commerce app? If its name mentions a product concept (`device`, `outbox`,
+`webhook`, `api-token`), it belongs to the owning module. One file is the exception on
+purpose: `domain-event-bus.interface.ts` carries the session and message vocabulary,
+because it is where modules that never import each other meet.
 
-| Domain | Owns |
+## 7. The dependency law
+
+```
+inside a module:  infrastructure -> application -> domain
+across modules:   only the other module's domain/ and application/; never infrastructure/
+module       ->  shared; from core only tokens (any layer) and, in infrastructure/, the
+                 Prisma client, the error mapper, HTTP middlewares and helpers, and config
+core         ->  shared; modules only from the composition roots (§5)
+shared       ->  nobody
+any layer    ->  @pombo/shared-types (type-only in domain/, except re-exporting its value arrays)
+the module graph has no cycle
+```
+
+Today's graph is `auth → user`, `messaging → devices`, `webhooks → devices`, and
+`public-api → account, devices, messaging`. Keep it acyclic. When the arrow would have
+to point back:
+
+- **To react to something another module does**, use the domain event bus
+  (`IDomainEventBus`). `devices` and `messaging` publish, `webhooks` subscribes in its
+  listener, and nobody imports `webhooks`. The listeners are wired in `gateway-boot.ts`.
+- **To read something another module owns**, inject a function through a token.
+  `ResolveOutboxText` lets the Baileys `getMessage` read an outbox row without `devices`
+  importing `messaging`.
+- **A process-level primitive that two modules depend on** (the single-replica advisory
+  lock) lives in `core/service/`. This is a last resort, not a default.
+
+The day a `shared/` file needs to import a module, that's proof it was never shared.
+
+## 8. AI
+
+There is no AI module yet. The first AI feature builds the foundation with `/ai-backend`:
+the LLM port, its adapter, usage logging. It follows this doc like any other area: the
+port in `shared/provider/`, the adapter in `core/provider/llm/`, the feature in its own
+module, and its prompt next to the use case that calls it. The `openai` and
+`@langchain/*` packages are in `package.json` but nothing in `src/` imports them.
+
+## 9. The modules
+
+Pombo is a multi-tenant WhatsApp gateway: an `account` connects WhatsApp numbers
+(`device`) through Baileys, sends messages, and receives events through the REST API,
+the public token API and signed outbound webhooks.
+
+| Module | Owns | Prisma models |
+|---|---|---|
+| `account` | the tenant's public-API credential: generate it, read its metadata, hashed at rest | `account`, `api_token` |
+| `auth` | sign-in / sign-up / Google / refresh / sign-out, password reset, e-mail verification PIN, profile and avatar, account deletion, JWT scopes, the local-only quick login (`dev.routes.ts` + `localOnlyMiddleware` + `IDevUserRepository`) | `password_reset_token`, `email_verification_pin` |
+| `user` | the user entity and port, the cached repository, the sign-up transaction (which creates `account` + `user` together) | `user` |
+| `devices` | the WhatsApp number: register, QR pairing, connect / disconnect / delete, session events, webhook URLs, groups; the gateway port, the Baileys adapter and the Signal keys | `device`, `auth_key` |
+| `messaging` | the outbox: text and rich sends, delivery status, drain on reconnect, per-device rate limit and human pacing, pruning | `outbox_message` |
+| `webhooks` | outbound delivery to the customer's URLs: HMAC-SHA256 signature, bounded retries, disconnect debounce | none |
+| `public-api` | the `/api/v1/*` surface for integrators: `pmb_` token guard, per-token rate limit, public DTOs | none |
+
+A new model belongs to exactly one module, and goes in that module's block of
+`schema.prisma`.
+
+**Migrations.** An applied migration is never edited or regenerated, and that includes
+the baseline (`20260718005559_first`). `prisma migrate deploy` runs on every local start
+(`yarn db:prepare`) and on every production boot, and it never re-runs a file it has
+already applied. An edited one would leave existing databases silently out of date. Every
+schema change is a new migration (`yarn db:migrate --name <name>`). A rule Prisma cannot
+express, such as a CHECK (`outbox_message_text_xor_payload_chk`) or a partial unique
+index, is written by hand in a migration created with `--create-only`. A `///` note in
+`schema.prisma` records it, because no later diff will recreate it.
+
+## 10. Comments
+
+**Code speaks for itself.** A comment exists only if it answers "yes" to one of:
+
+1. Does it explain a complex business rule the code can't show by itself?
+2. Does it warn about a security risk, a race, or an incident that already happened?
+3. Does it state a contract the signature can't carry (a system-triggered port method
+   that has no tenant, a registration that must be a singleton)?
+
+When it exists, it is short, in English, and next to the line it explains. Don't write
+JSDoc that restates a signature, narration of the next line, banners, history ("this
+used to..."), or paths that no longer exist. A behavior that only a comment described
+(e.g. "idempotent: doesn't fail if already deleted") becomes a spec, not a comment.
+Older files have more comments than this. Trim them when you change the code they
+describe, never as a separate sweep inside a feature (R27). See `B-L2`.
+
+## 11. Named exceptions
+
+The standard has no implicit exception. These exist today. Don't copy them:
+
+| Exception | Why it exists | Leaves when |
+|---|---|---|
+| `google-sign-in.use-case.ts` imports `google-auth-library` | the Google token check was never put behind a port | the sign-in is next changed: move it to an adapter |
+| `core/http/middlewares/rate-limit-store.ts` imports `ioredis` | `express-rate-limit` needs its own Redis client, outside the cache port | permanent |
+| `core/http/middlewares/auth.middleware.ts` imports the `user` port and the JWT scopes of `auth` | the session guard is chassis, but it needs the user row and the scope names | a port in `shared/provider` covers both |
+| `devices/infrastructure/provider/prisma-auth-state.ts` uses the Prisma client | Baileys needs each batch of Signal keys written in one transaction | permanent |
+| `core/database/prisma/repositories/index.ts` re-exports a module's repository | a leftover from the layer-first tree; nothing imports it | it is deleted |
+| `webhooks/domain/entity/webhook-event.ts` has no `.entity.ts` suffix | it holds payload types, not an entity class | it becomes a class |
+
+## 12. Where do I put X? (cheat sheet)
+
+`<m>` is a module (`modules/<m>`).
+
+| Creating... | Goes in |
 |---|---|
-| `account` | the tenant itself + the public-API credential (`api_token`: generate / metadata / hashed at rest) |
-| `auth` | sign-in / sign-up / Google sign-in / refresh / sign-out, password reset, e-mail verification PIN, profile + avatar, account deletion, `jwt-scopes` |
-| `user` | user CRUD inside an account (+ the cached repository decorator and the sign-up transaction) |
-| `devices` | the WhatsApp number lifecycle: register, QR pairing, connect / disconnect / delete, session events (`handle-session-*`), per-event webhook URLs, groups listing; the `WhatsAppGateway` port + the Baileys adapter (session manager, reconnect policy, socket config) and the `auth_key` persistence (Signal keys) |
-| `messaging` | the outbox: send text / rich messages (media, PIX, list…), status tracking (`message.*` events), drain-on-reconnect, per-device send rate limit + human pacing, outbox pruning, the `wa-jid` value object |
-| `webhooks` | outbound delivery of session + message events to the customer's URLs: HMAC-SHA256 signing (`hmac-signer.ts`), bounded retries, disconnect debouncing |
-| `public-api` | the `/api/v1/*` surface for integrators: `apiTokenAuthMiddleware` (`pmb_` Bearer tokens → `req.apiAuth`), per-token rate limit, public DTOs. No domain of its own — it reuses `messaging` use cases |
-
-`core/service/whatsapp/` (advisory lock + gateway boot) is the process-level
-glue that `main.ts` calls when `WHATSAPP_ENABLED=true`; it is not a domain.
-Cross-module imports go through another module's `domain/`/`application/`, never
-its `infrastructure/`. The boundaries matter more than the exact count — add a
-new feature as its own vertical slice with the same skeleton.
-
-## Where do I put X? (cheat-sheet)
-
-| Creating… | Goes in |
-|---|---|
-| entity, pure rule | `modules/<m>/domain/entity/` |
-| repository interface (port) | `modules/<m>/domain/repository/` |
-| use case | `modules/<m>/application/use-case/` |
-| Zod input/output schema | `modules/<m>/application/dto/` |
-| controller / route | `modules/<m>/infrastructure/controller\|route/` |
-| concrete Prisma repo | `modules/<m>/infrastructure/repository/` |
-| helper with a business name | `modules/<owner>/util/` |
-| generic helper (no domain) | `shared/util/` |
-| middleware, app.ts, DI, config | `core/` |
-| error, i18n, tenancy policy | `shared/` |
-| test factory | `modules/<owner>/test/` |
-| cross-module mock / vitest setup | `src/test/` |
-| operational script | `apps/api/scripts/` (outside src) |
+| entity | `<m>/domain/entity/<x>.entity.ts` |
+| status union or pure rule | `<m>/domain/value-object/<x>.ts` |
+| repository port | `<m>/domain/repository/<x>-repository.interface.ts` |
+| port for a product-specific service | `<m>/domain/provider/<x>.interface.ts` |
+| port any module may use | `shared/provider/<x>-provider.interface.ts` |
+| use case | `<m>/application/use-case/<feature>/<action>-<x>.use-case.ts` |
+| logic shared by use cases | `<m>/application/service/` |
+| domain event subscriber | `<m>/application/listener/register-<x>-listeners.ts`, wired in `gateway-boot.ts` |
+| Zod input/output | `<m>/application/dto/<x>.dto.ts` |
+| shape the web also reads | `packages/shared-types/src/` (then `yarn shared:build`) |
+| controller / route | `<m>/infrastructure/{controller,route}/` |
+| Prisma repository | `<m>/infrastructure/repository/prisma-<x>.repository.ts` |
+| cache in front of a repository | `<m>/infrastructure/repository/cached-<x>.repository.ts` |
+| adapter for a service one module owns | `<m>/infrastructure/provider/` |
+| generic adapter (Redis, S3, mail...) | `core/provider/<kind>/` |
+| periodic work | `<m>/infrastructure/job/<x>.job.ts` |
+| a new area | `modules/<name>/` + `<name>.module.ts`, called by the container |
+| helper with a business name | `<owner>/util/` |
+| generic helper | `shared/util/` |
+| middleware for any route | `core/http/middlewares/` |
+| middleware for one module's surface | `<m>/infrastructure/middleware/` |
+| env var | `core/config/schema/<concern>.schema.ts` + `apps/api/.env.example` + `infra/.env.prod.example` (`env-example.spec.ts` fails otherwise) |
+| error code | `packages/shared-types/src/error-codes.ts` + the 3 locales in `shared/i18n/locales` |
+| test factory, in-memory repository, fake | `<owner>/test/` |
+| cross-module mock | `src/test/mocks/` |
+| seed or local database tooling | `apps/api/prisma/` |

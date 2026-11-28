@@ -1,7 +1,7 @@
 # infra/data/docker-compose.data.yml — STACK DE DADOS (host de DATA, em /opt/pombo/app/infra/data)
 #
 # Postgres 15 + Redis (AOF, filas BullMQ) + node-exporter. Este host NÃO é
-# público. Ver .claude/knowledge/devops.md › Arquitetura.
+# público. Ver .claude/skills/devops/reference.md › Arquitetura.
 #
 # Regra de ouro: o banco NUNCA é exposto na internet. O isolamento vem do
 # bind de porta no IP do túnel WireGuard (10.8.0.2) — quem fala com o banco

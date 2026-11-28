@@ -112,4 +112,4 @@ Activation (once — secrets + `make backup-setup`): **`infra/RUNBOOK.md`** · d
 
 ---
 
-Architecture + runbook + backlog: **`.claude/knowledge/devops.md`** · infra artifacts: **`infra/`** (`infra/README.md`) · operations: `make help`.
+Architecture + runbook + backlog: **`.claude/skills/devops/reference.md`** · infra artifacts: **`infra/`** (`infra/README.md`) · operations: `make help`.

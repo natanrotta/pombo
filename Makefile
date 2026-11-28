@@ -12,7 +12,7 @@
 # runner), setup do runner, SSH/logs/status dos hosts e backup.
 #
 # Requisitos:  gh (GitHub CLI autenticado: `gh auth login`) · ssh nos hosts
-# Guia enxuto: DEPLOY.md · arquitetura + runbook: .claude/knowledge/devops.md
+# Guia enxuto: DEPLOY.md · arquitetura + runbook: .claude/skills/devops/reference.md
 
 # ── Alvos (infra/deploy.env) ───────────────────────────────────────────────────
 # Os hosts vêm do MESMO arquivo que os comandos yarn leem: infra/deploy.env
