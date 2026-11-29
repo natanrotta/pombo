@@ -59,6 +59,9 @@ export interface IDevicesRepository {
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** For the webhook jobs, which only know the device id. */
   findByIdInternal(id: string): Promise<Device | null>;
+  /** The devices of every account that were paired at least once or are banned,
+   *  for the alerts. */
+  listForAlertsInternal(): Promise<Device[]>;
   /** The devices of every account, only counted, for `/health`. */
   countInternal(): Promise<{ total: number; connected: number }>;
   /** Purges the timeline across every account. Returns how many rows left. */

@@ -101,6 +101,24 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     }
   }
 
+  async listForAlertsInternal(): Promise<Device[]> {
+    try {
+      const rows = await prisma.device.findMany({
+        where: {
+          OR: [
+            { identifier: { not: null } },
+            // Possible before the number is known.
+            { status: { in: ["BANNED", "TEMP_BANNED"] } },
+          ],
+        },
+        orderBy: { created_at: "asc" },
+      });
+      return rows.map((row) => this.toEntity(row));
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async countInternal(): Promise<{ total: number; connected: number }> {
     try {
       // `/health` is public: it spans every account, so it may only count.

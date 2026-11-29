@@ -137,6 +137,7 @@ export function mockAppConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     FRONTEND_URL: "http://localhost:3000",
     PASSWORD_RESET_TOKEN_TTL_MINUTES: 60,
     EMAIL_VERIFICATION_PIN_TTL_MINUTES: 15,
+    ALERT_DISCONNECTED_MINUTES: 5,
     WHATSAPP_ENABLED: false,
     CONNECTOR_URL: "http://connector.test",
     CONNECTOR_TOKEN: "connector-token",

@@ -177,4 +177,30 @@ describe("envSchema", () => {
         .FIRST_CONTACTS_PER_DAY,
     ).toBe(0);
   });
+
+  it("accepts alerts in production only if they can be sent", () => {
+    const issues = (extra: Record<string, string>) =>
+      (
+        envSchema.safeParse({
+          ...VALID_ENV,
+          NODE_ENV: "production",
+          ...extra,
+        }).error?.issues ?? []
+      ).map(({ path }) => path[0]);
+    const ALERT_EMAIL_TO = "operator@example.com";
+
+    const sender = { RESEND_API_KEY: "re_x", MAIL_FROM: "Pingo <a@b.co>" };
+
+    expect(issues({ ALERT_EMAIL_TO })).toEqual(
+      expect.arrayContaining(["RESEND_API_KEY", "MAIL_FROM"]),
+    );
+    expect(issues({ ALERT_EMAIL_TO, ...sender })).not.toContain(
+      "RESEND_API_KEY",
+    );
+    expect(issues({ ALERT_EMAIL_TO, ...sender })).not.toContain("MAIL_FROM");
+    expect(issues({ ALERT_EMAIL_TO: "" })).not.toContain("RESEND_API_KEY");
+    expect(issues({ ALERT_EMAIL_TO: "not an address" })).toContain(
+      "ALERT_EMAIL_TO",
+    );
+  });
 });

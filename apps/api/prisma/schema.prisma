@@ -272,6 +272,7 @@ model device {
   event_stream       device_event_stream?
   events             device_event[]
   webhook_deliveries webhook_delivery[]
+  alerts             alert[]
 
   // Device names are unique per account, not globally (multi-tenancy).
   @@unique([account_id, name])
@@ -464,4 +465,33 @@ model webhook_delivery {
   @@index([device_id, status, created_at])
   @@index([created_at])
   @@map("webhook_delivery")
+}
+
+// ============================================================
+// ALERTS (the problems e-mailed to the operator)
+// ============================================================
+
+/// An open problem. The row goes away when it ends, after the operator is told
+/// about the end, if they were told about the problem.
+model alert {
+  /// What can have only one problem at a time, such as `connection:<device id>`.
+  key         String    @id
+  /// Null for a problem of the whole service.
+  device_id   String?
+  kind        String
+  opened_at   DateTime  @default(now())
+  /// Not told before this, because most drops pass by themselves.
+  notify_at   DateTime
+  /// The last kind the operator was told about; null before the first e-mail.
+  told_kind   String?
+  /// It ended, and the operator is still to be told.
+  resolved_at DateTime?
+  /// When the e-mail may be tried (again). A claim moves it ahead, so a crash in
+  /// the middle of a send only delays the e-mail.
+  attempt_at  DateTime  @default(now())
+
+  device device? @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@index([device_id])
+  @@map("alert")
 }

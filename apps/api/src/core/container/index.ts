@@ -10,6 +10,7 @@ import { registerDevicesModule } from "@modules/devices/devices.module";
 import { registerConversationsModule } from "@modules/conversations/conversations.module";
 import { registerEventsModule } from "@modules/events/events.module";
 import { registerMessagingModule } from "@modules/messaging/messaging.module";
+import { registerAlertsModule } from "@modules/alerts/alerts.module";
 import { registerWebhooksModule } from "@modules/webhooks/webhooks.module";
 import { IMailProvider } from "@shared/provider/mail-provider.interface";
 import { ConsoleMailProvider } from "@core/provider/mail/console-mail-provider";
@@ -58,6 +59,7 @@ registerConversationsModule(container);
 registerEventsModule(container);
 registerMessagingModule(container);
 registerWebhooksModule(container);
+registerAlertsModule(container);
 
 // ── Providers ──
 container.registerSingleton<ICacheProvider>(

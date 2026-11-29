@@ -26,6 +26,7 @@ export const DI_TOKENS = {
   DeviceEventsRepository: "DeviceEventsRepository",
   OutboxRepository: "OutboxRepository",
   WebhookDeliveriesRepository: "WebhookDeliveriesRepository",
+  AlertsRepository: "AlertsRepository",
 
   // ── Providers ──────────────────────────────────────────────────────────
   CacheProvider: "CacheProvider",
