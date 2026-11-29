@@ -375,6 +375,9 @@ model message {
   has_media         Boolean   @default(false)
   content_encrypted String
   raw_encrypted     String
+  /// How far a message we sent got; null for a received one, and when nobody
+  /// knows. Only SERVER_ACK, DELIVERY_ACK and READ (`message_status_chk`).
+  status            message_status?
   sent_at           DateTime
   read_at           DateTime?
   created_at        DateTime  @default(now())

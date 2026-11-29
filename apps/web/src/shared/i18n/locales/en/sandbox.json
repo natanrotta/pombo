@@ -26,7 +26,7 @@
       "document": "Document URL"
     },
     "mediaPlaceholder": "https://... or base64",
-    "mediaHelper": "Provide a public URL or the base64 content.",
+    "mediaHelper": "It starts with a sample file. To use another one, paste a public URL or base64 content.",
     "fileName": "File name",
     "fileNamePlaceholder": "document.pdf",
     "caption": "Caption",
@@ -44,8 +44,32 @@
     "group": "Group"
   },
   "recent": {
-    "title": "Recently sent",
+    "title": "Recent numbers",
     "remove": "Remove from suggestions"
+  },
+  "ready": {
+    "title": "Ready messages",
+    "names": {
+      "greeting": "Greeting",
+      "question": "Question",
+      "formatted": "With formatting",
+      "long": "Long text",
+      "withCaption": "With a caption",
+      "noCaption": "No caption",
+      "sample": "Sample audio"
+    },
+    "texts": {
+      "greeting": "Hi! This is a test message from Pingo. 🐧",
+      "question": "Hi, how are you? Can you confirm that you got this message?",
+      "formatted": "*Bold*, _italic_ and ~strikethrough~.\n\n- First item\n- Second item",
+      "long": "This is a longer test message, to see how the text looks on the phone.\n\nIt has more than one paragraph, accents (café, naïve) and emojis 🎉✅.\n\nIf you read this far, sending long texts works."
+    },
+    "captions": {
+      "image": "Test image from Pingo 🐧",
+      "video": "Test video from Pingo",
+      "document": "Test document from Pingo"
+    },
+    "fileName": "pingo-sample.pdf"
   },
   "status": {
     "PENDING": "Pending",
@@ -56,6 +80,10 @@
     "HELD": "Waiting for approval",
     "SENDING": "Sending",
     "UNCERTAIN": "Not confirmed"
+  },
+  "groupStatus": {
+    "DELIVERY_ACK": "Delivered to at least one person",
+    "READ": "Read by at least one person"
   },
   "errors": {
     "deviceRequired": "Select a device.",

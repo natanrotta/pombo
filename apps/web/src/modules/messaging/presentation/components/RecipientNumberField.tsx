@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import {
   Flex,
   Icon,
@@ -33,13 +33,15 @@ interface RecipientNumberFieldProps extends Omit<
   onSelectRecent: (digits: string) => void;
   /** Fired when a suggestion is dismissed via its × (raw digits). */
   onRemoveRecent: (digits: string) => void;
+  /** Fired when the field loses focus after the user typed in it. */
+  onCommit: () => void;
 }
 
 /**
- * Recipient phone input with a "recently sent" suggestion dropdown. On focus it
- * surfaces the browser-cached recents (see `useRecentRecipients`), narrowing as
- * the user types; picking one fills the field. Structurally a controlled
- * combobox — the `Input` is the `PopoverAnchor`, open state is driven by focus,
+ * Recipient phone input with a dropdown of recent numbers. A click or the focus
+ * shows all of them (see `useRecentRecipients`), and typing narrows the list;
+ * picking one fills the field. Structurally a controlled
+ * combobox — the `Input` is the `PopoverAnchor`, open state is driven by focus and click,
  * and rows use `onMouseDown`+preventDefault so a click doesn't blur the field
  * before it registers.
  */
@@ -51,22 +53,31 @@ function RecipientNumberFieldComponent({
   recents,
   onSelectRecent,
   onRemoveRecent,
+  onCommit,
   ...inputProps
 }: RecipientNumberFieldProps) {
   const { t } = useTranslation("sandbox");
   const { open: isOpen, onOpen, onClose } = useDisclosure();
 
+  // Opening shows every recent, even with a number already in the field: that is
+  // how the user swaps it. Only typing narrows the list.
+  const [isFiltering, setIsFiltering] = useState(false);
+  const hasTypedRef = useRef(false);
+
+  const handleOpen = () => {
+    setIsFiltering(false);
+    onOpen();
+  };
+
   const typedDigits = unformatPhone(value);
   const suggestions = useMemo(
     () =>
-      recents.filter((digits) =>
-        // While typing, keep only recents that contain the typed digits (and
-        // aren't already an exact match); empty input shows all recents.
-        typedDigits
-          ? digits.includes(typedDigits) && digits !== typedDigits
-          : true,
-      ),
-    [recents, typedDigits],
+      isFiltering && typedDigits
+        ? recents.filter(
+            (digits) => digits.includes(typedDigits) && digits !== typedDigits,
+          )
+        : recents,
+    [recents, typedDigits, isFiltering],
   );
 
   const showSuggestions = isOpen && suggestions.length > 0;
@@ -88,15 +99,28 @@ function RecipientNumberFieldComponent({
         <PopoverAnchor>
           <Input
             value={value}
-            onChange={(event) => onChange(event.target.value)}
-            onFocus={onOpen}
-            onBlur={onClose}
+            onChange={(event) => {
+              hasTypedRef.current = true;
+              setIsFiltering(true);
+              onOpen();
+              onChange(event.target.value);
+            }}
+            onFocus={handleOpen}
+            onClick={handleOpen}
+            onBlur={() => {
+              onClose();
+              if (!hasTypedRef.current) return;
+              hasTypedRef.current = false;
+              onCommit();
+            }}
             autoComplete="off"
             {...inputProps}
           />
         </PopoverAnchor>
         <PopoverContent
           w="100%"
+          // The field can be narrower than a full number.
+          minW="260px"
           borderWidth="1.5px"
           borderColor="border.default"
           borderRadius="lg"
@@ -132,6 +156,7 @@ function RecipientNumberFieldComponent({
                   // Keep focus on the input so onBlur doesn't close before onClick.
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
+                    hasTypedRef.current = false; // what was typed is gone
                     onSelectRecent(digits);
                     onClose();
                   }}
@@ -139,7 +164,12 @@ function RecipientNumberFieldComponent({
                   <Icon boxSize={3.5} color="text.muted" flexShrink={0}>
                     <FiClock />
                   </Icon>
-                  <Text fontSize="sm" color="text.primary" flex={1}>
+                  <Text
+                    fontSize="sm"
+                    color="text.primary"
+                    flex={1}
+                    whiteSpace="nowrap"
+                  >
                     {formatPhoneDisplay(digits)}
                   </Text>
                   <IconButton
@@ -150,6 +180,8 @@ function RecipientNumberFieldComponent({
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={(event) => {
                       event.stopPropagation();
+                      // Leaving the field must not save it again.
+                      hasTypedRef.current = false;
                       onRemoveRecent(digits);
                     }}
                   >

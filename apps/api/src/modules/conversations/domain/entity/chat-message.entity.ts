@@ -1,5 +1,6 @@
 import type {
   ChatMessageDTO,
+  DeliveryStatus,
   StoredContent,
   StoredMessageType,
 } from "@pingo/shared-types";
@@ -11,6 +12,7 @@ export interface ChatMessageProps {
   waMessageId: string;
   senderName: string | null;
   fromMe: boolean;
+  status: DeliveryStatus | null;
   type: StoredMessageType;
   hasMedia: boolean;
   /** null when it cannot be decrypted any more. */
@@ -54,6 +56,7 @@ export class ChatMessage {
       waMessageId: this.props.waMessageId,
       senderName: this.props.senderName,
       fromMe: this.props.fromMe,
+      status: this.props.status,
       type: this.props.type,
       content: this.props.content,
       sentAt: this.sentAt.toISOString(),

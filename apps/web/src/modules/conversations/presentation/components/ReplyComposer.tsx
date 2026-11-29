@@ -52,7 +52,12 @@ export function ReplyComposer({
       {
         onSuccess: ({ messageId, status }) => {
           lastTryRef.current = null;
-          onQueued({ messageId, status, text: message });
+          onQueued({
+            messageId,
+            status,
+            text: message,
+            sentAt: new Date().toISOString(),
+          });
           // Keeps what was typed while this one was being accepted.
           setText((current) => (current.trim() === message ? "" : current));
         },

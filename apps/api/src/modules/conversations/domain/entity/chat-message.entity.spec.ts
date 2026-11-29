@@ -28,6 +28,7 @@ describe("ChatMessage", () => {
       waMessageId: "WA",
       senderName: "Ana",
       fromMe: false,
+      status: null,
       type: "text",
       content: { text: "oi" },
       sentAt: "2025-01-01T00:00:00.000Z",

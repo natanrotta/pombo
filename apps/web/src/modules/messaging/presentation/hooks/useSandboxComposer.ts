@@ -13,10 +13,17 @@ import type {
 import { useSendMessage } from "@/modules/messaging/presentation/hooks/useSendMessage";
 import { useRecentRecipients } from "@/modules/messaging/presentation/hooks/useRecentRecipients";
 import {
+  firstReadyContent,
+  READY_MESSAGES,
+  readyContent,
+  type ReadyMessageId,
+} from "@/modules/messaging/presentation/utils/readyMessages";
+import {
   INITIAL_SANDBOX_FORM,
   PHONE_NOT_ON_WHATSAPP,
   SANDBOX_MESSAGE_TYPES,
   buildSendArgs,
+  isPhone,
   sandboxValidators,
   type SandboxForm,
 } from "@/modules/messaging/presentation/utils/sandboxForm";
@@ -36,7 +43,10 @@ export function useSandboxComposer(connectedDevices: Device[]) {
   const [isSending, setIsSending] = useState(false);
 
   const form = useFormState<SandboxForm>(
-    INITIAL_SANDBOX_FORM,
+    {
+      ...INITIAL_SANDBOX_FORM,
+      ...firstReadyContent(INITIAL_SANDBOX_FORM.messageType, t),
+    },
     sandboxValidators,
   );
   const { formData, errors, setField, setError, reset, validate } = form;
@@ -73,28 +83,62 @@ export function useSandboxComposer(connectedDevices: Device[]) {
     [t],
   );
 
-  // Keeps device, phone and count; clears the type-specific fields.
-  const { deviceId, phone, count } = formData;
+  // Keeps device, phone and count; the content becomes the type's first ready
+  // message.
+  const { deviceId, phone, count, messageType } = formData;
   const handleTypeChange = useCallback(
-    (value: string) =>
+    (value: string) => {
+      // Only offered values reach here (the select's options).
+      const nextType = value as SandboxMessageType;
       reset({
         ...INITIAL_SANDBOX_FORM,
         deviceId,
         phone,
         count,
-        // Only offered values reach here (the select's options).
-        messageType: value as SandboxMessageType,
-      }),
-    [reset, deviceId, phone, count],
+        messageType: nextType,
+        ...firstReadyContent(nextType, t),
+      });
+    },
+    [reset, deviceId, phone, count, t],
   );
+
+  const readyOptions = useMemo(
+    () =>
+      READY_MESSAGES[messageType].map((id) => ({
+        id,
+        label: t(`ready.names.${id}`),
+      })),
+    [messageType, t],
+  );
+
+  const applyReadyMessage = useCallback(
+    (id: ReadyMessageId) => {
+      const content = readyContent(messageType, id, t);
+      setField("text", content.text);
+      setField("mediaUrl", content.mediaUrl);
+      setField("caption", content.caption);
+      setField("fileName", content.fileName);
+    },
+    [messageType, setField, t],
+  );
+
+  /** Remembers the typed number before any send, so that leaving the page or a
+   *  failed send does not lose it. */
+  const rememberPhone = useCallback(() => {
+    if (isPhone(phone)) addRecipient(phone);
+  }, [phone, addRecipient]);
 
   /** Empties the queue panel without touching the composed message. */
   const clearSends = useCallback(() => setSends([]), []);
 
   const handleReset = useCallback(() => {
-    reset({ ...INITIAL_SANDBOX_FORM, deviceId });
+    reset({
+      ...INITIAL_SANDBOX_FORM,
+      deviceId,
+      ...firstReadyContent(INITIAL_SANDBOX_FORM.messageType, t),
+    });
     setSends([]);
-  }, [reset, deviceId]);
+  }, [reset, deviceId, t]);
 
   // Enqueue the burst SEQUENTIALLY, revealing each row as it lands so the queue
   // grows live. Abort on the first failure: every message targets the same
@@ -139,6 +183,9 @@ export function useSandboxComposer(connectedDevices: Device[]) {
     typeOptions,
     recents,
     removeRecipient,
+    rememberPhone,
+    readyOptions,
+    applyReadyMessage,
     sends,
     isSending,
     handleTypeChange,

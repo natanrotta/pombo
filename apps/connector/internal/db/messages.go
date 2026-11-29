@@ -66,12 +66,18 @@ func (d *DB) SaveMessage(ctx context.Context, deviceID string, m Message) error 
 	}))
 }
 
+// insertMessage also sets how far a message of ours got. WhatsApp has it, and a
+// receipt that came first is already in the queue's row.
 func insertMessage(ctx context.Context, tx pgx.Tx, deviceID string, m *Message) (bool, error) {
 	m.ID = uuid.NewString()
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO message (id, device_id, chat_jid, wa_message_id, sender_jid, sender_name,
-			from_me, type, has_media, content_encrypted, raw_encrypted, sent_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			from_me, type, has_media, content_encrypted, raw_encrypted, sent_at, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+			CASE WHEN $7 THEN COALESCE((
+				SELECT status FROM outbox_message
+				WHERE device_id = $2 AND wa_message_id = $4
+				  AND status IN ('SERVER_ACK', 'DELIVERY_ACK', 'READ')), 'SERVER_ACK') END)
 		ON CONFLICT (device_id, chat_jid, wa_message_id) DO NOTHING`,
 		m.ID, deviceID, m.Chat.JID, m.WaID, m.SenderJID, nullable(m.SenderName),
 		m.FromMe, m.Type, m.HasMedia, m.Content, m.Raw, utc(m.SentAt))

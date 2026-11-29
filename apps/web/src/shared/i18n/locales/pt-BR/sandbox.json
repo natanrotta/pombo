@@ -26,7 +26,7 @@
       "document": "URL do documento"
     },
     "mediaPlaceholder": "https://... ou base64",
-    "mediaHelper": "Informe uma URL pública ou o conteúdo em base64.",
+    "mediaHelper": "Já vem com um arquivo de exemplo. Para usar outro, cole uma URL pública ou o conteúdo em base64.",
     "fileName": "Nome do arquivo",
     "fileNamePlaceholder": "documento.pdf",
     "caption": "Legenda",
@@ -44,8 +44,32 @@
     "group": "Grupo"
   },
   "recent": {
-    "title": "Recém enviados",
+    "title": "Números recentes",
     "remove": "Remover das sugestões"
+  },
+  "ready": {
+    "title": "Mensagens prontas",
+    "names": {
+      "greeting": "Saudação",
+      "question": "Pergunta",
+      "formatted": "Com formatação",
+      "long": "Texto longo",
+      "withCaption": "Com legenda",
+      "noCaption": "Sem legenda",
+      "sample": "Áudio de exemplo"
+    },
+    "texts": {
+      "greeting": "Olá! Esta é uma mensagem de teste do Pingo. 🐧",
+      "question": "Oi, tudo bem? Pode me confirmar se esta mensagem chegou?",
+      "formatted": "*Negrito*, _itálico_ e ~riscado~.\n\n- Primeiro item\n- Segundo item",
+      "long": "Esta é uma mensagem de teste mais longa, para ver como o texto aparece no celular.\n\nEla tem mais de um parágrafo, acentuação (ação, café, você) e emojis 🎉✅.\n\nSe você leu até aqui, o envio de textos longos está funcionando."
+    },
+    "captions": {
+      "image": "Imagem de teste do Pingo 🐧",
+      "video": "Vídeo de teste do Pingo",
+      "document": "Documento de teste do Pingo"
+    },
+    "fileName": "pingo-exemplo.pdf"
   },
   "status": {
     "PENDING": "Pendente",
@@ -56,6 +80,10 @@
     "HELD": "Aguardando aprovação",
     "SENDING": "Enviando",
     "UNCERTAIN": "Sem confirmação"
+  },
+  "groupStatus": {
+    "DELIVERY_ACK": "Entregue a pelo menos uma pessoa",
+    "READ": "Lida por pelo menos uma pessoa"
   },
   "errors": {
     "deviceRequired": "Selecione um dispositivo.",
