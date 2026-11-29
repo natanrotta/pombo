@@ -26,32 +26,27 @@ export function SandboxPage() {
   return (
     <>
       <PageHeader
+        icon={FiSend}
         title={t("title")}
         description={t("description")}
         actions={
           connectedDevices.length > 0 ? (
             <Flex
               align="center"
-              gap={2.5}
+              gap={2}
               bg="bg.surface"
               borderWidth="1px"
-              borderColor="border.accent"
-              borderRadius="md"
-              px={3.5}
-              py={2}
-              textStyle="mono"
-              fontSize="12px"
-              color="text.brand"
+              borderColor="border.subtle"
+              borderRadius="full"
+              boxShadow="shadow.control"
+              px={3}
+              h={8}
+              fontSize="sm"
+              fontWeight="500"
+              color="text.primary"
               whiteSpace="nowrap"
             >
-              <Box
-                as="span"
-                w="5px"
-                h="5px"
-                borderRadius="full"
-                bg="currentColor"
-                boxShadow="0 0 8px currentColor"
-              />
+              <Box as="span" boxSize={2} borderRadius="full" bg="status.success.solid" />
               {t("ready", { count: connectedDevices.length })}
             </Flex>
           ) : undefined

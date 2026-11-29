@@ -54,7 +54,7 @@ export const NativeSelectField = React.forwardRef<
     <Select.Field
       ref={ref}
       {...fieldBase}
-      h={{ base: "44px", md: "40px" }}
+      h="40px"
       focusVisibleRing="none"
       _focus={{
         borderColor: "border.focus",

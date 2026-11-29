@@ -1,6 +1,5 @@
 export const STORAGE_KEYS = {
   language: "@pombo-web:language",
-  sidebarCollapsed: "@pombo-web:sidebar-collapsed",
   /** Scoped `email:verify` token held during the (pre-session) signup flow.
    *  Kept in **sessionStorage** (survives a same-tab refresh of /verify-email,
    *  clears on tab close) and sent as a Bearer ONLY on /auth/email-verification/*
@@ -11,8 +10,8 @@ export const STORAGE_KEYS = {
    *  surfaced as suggestions when the recipient input is focused. Convenience
    *  only — cleared safely at any time, never contains sensitive data. */
   sandboxRecentRecipients: "@pombo-web:sandbox-recent-recipients",
-  /** Device list layout (`grid` | `list`). A browser preference, like the
-   *  sidebar state — it survives a sign-out. */
+  /** Device list layout (`grid` | `list`). A browser preference:
+   *  it survives a sign-out. */
   devicesView: "@pombo-web:devices-view",
 } as const;
 
@@ -24,6 +23,5 @@ export const STORAGE_KEY_PREFIX = "@pombo-web:";
  *  session-scoped and is wiped (see `clearSessionScopedStorage`). */
 export const DEVICE_PREFERENCE_KEYS: readonly string[] = [
   STORAGE_KEYS.language,
-  STORAGE_KEYS.sidebarCollapsed,
   STORAGE_KEYS.devicesView,
 ];

@@ -48,7 +48,6 @@ export function ApiTokenRevealModal({ token, onClose }: ApiTokenRevealModalProps
               value={token ?? ""}
               onChange={() => undefined}
               readOnly
-              fontFamily="mono"
               fontSize="sm"
             />
             <CopyButton

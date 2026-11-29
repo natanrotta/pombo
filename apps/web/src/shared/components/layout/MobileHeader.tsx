@@ -42,7 +42,7 @@ export const MobileHeader = memo(function MobileHeader({
         >
           <FiMenu />
         </IconButton>
-        <BrandMark variant="header" />
+        <BrandMark showName />
       </Flex>
 
       <Flex align="center" gap={1}>
@@ -54,7 +54,7 @@ export const MobileHeader = memo(function MobileHeader({
             bg="bg.brand.solid"
             color="text.onBrand"
             fontSize="xs"
-            fontWeight="700"
+            fontWeight="500"
             w={8}
             h={8}
           />

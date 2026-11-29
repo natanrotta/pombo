@@ -1,261 +1,290 @@
 import { defineSemanticTokens } from "@chakra-ui/react";
 
-// Semantic aliases (Chakra v3). `base` = light value, `_dark` overrides in dark
-// mode. Palette references use the `{colors.<palette>.<step>}` syntax; raw
-// hex/rgba values are literal.
+// Semantic aliases (Chakra v3), one `_light` and one `_dark` value each. Never
+// `base`: several of these names also exist in Chakra's defaults (`bg.*`,
+// `fg.*`, `border.*`, `shadows.xs…2xl`), which use `_light`. The merge would keep
+// both keys, and Chakra's `_light` would beat our `base` in light mode.
 //
-// The DARK values are the design handoff verbatim (near-black canvas #0B0E0D,
-// panel #0E1211, border #1C2220, accent #3FE08A). The handoff defines no light
-// theme, so the LIGHT values are derived here from the same families: white
-// panels on an off-white canvas, the same green-tinted neutrals for ink and
-// borders, and the emerald ramp's dark end (700) wherever green has to read on
-// white. Both directions keep WCAG AA on body text and on the primary action.
+// The interface is black and gray. Color means something: a state (`status.*`)
+// or the backdrop behind the glass (`bg.sky.*`), never decoration.
 export const semanticTokens = defineSemanticTokens({
   colors: {
     bg: {
-      canvas: { value: { base: "{colors.surface.subtle}", _dark: "{colors.surface.canvas}" } },
-      surface: { value: { base: "#ffffff", _dark: "{colors.surface.panel}" } },
-      elevated: { value: { base: "#ffffff", _dark: "{colors.neutral.900}" } },
-      sunken: { value: { base: "{colors.surface.muted}", _dark: "#080b0a" } },
-      // Field interior. Dark inputs sit BELOW the panel (the handoff draws them
-      // on the canvas), light ones stay white like the surface around them.
-      field: { value: { base: "#ffffff", _dark: "{colors.surface.canvas}" } },
-      muted: { value: { base: "{colors.surface.subtle}", _dark: "#121716" } },
-      hover: { value: { base: "{colors.surface.muted}", _dark: "{colors.neutral.900}" } },
-      active: { value: { base: "#e1e8e4", _dark: "#1a211f" } },
-      glass: {
-        value: {
-          base: "rgba(255, 255, 255, 0.82)",
-          _dark: "rgba(14, 18, 17, 0.82)",
-        },
+      // Chakra's own neutral slots, restated so every stock component (menu,
+      // popover, dialog, select…) paints from the same palette. `panel` fills
+      // the floating layers: it must be the ELEVATED surface.
+      DEFAULT: { value: { _light: "#ffffff", _dark: "#1a1918" } },
+      subtle: { value: { _light: "{colors.neutral.50}", _dark: "#161514" } },
+      emphasized: { value: { _light: "{colors.neutral.200}", _dark: "#34322f" } },
+      panel: { value: { _light: "#ffffff", _dark: "#211f1e" } },
+      // Pages without the frame (phones).
+      canvas: { value: { _light: "{colors.neutral.50}", _dark: "#0f0e0d" } },
+      // The content panel inside the frame.
+      shell: { value: { _light: "#ffffff", _dark: "#141312" } },
+      surface: { value: { _light: "#ffffff", _dark: "#1a1918" } },
+      elevated: { value: { _light: "#ffffff", _dark: "#211f1e" } },
+      // A quiet box inside a card, the header band of a list, a read-only field.
+      sunken: { value: { _light: "{colors.neutral.50}", _dark: "#121110" } },
+      muted: { value: { _light: "{colors.neutral.50}", _dark: "rgba(255, 255, 255, 0.03)" } },
+      hover: { value: { _light: "{colors.neutral.100}", _dark: "rgba(255, 255, 255, 0.06)" } },
+      active: { value: { _light: "{colors.neutral.200}", _dark: "rgba(255, 255, 255, 0.10)" } },
+      glass: { value: { _light: "rgba(255, 255, 255, 0.82)", _dark: "rgba(26, 25, 24, 0.82)" } },
+      topbar: { value: { _light: "rgba(255, 255, 255, 0.92)", _dark: "rgba(20, 19, 18, 0.90)" } },
+      // Tooltip chip: ink on light, paper on dark.
+      ink: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.100}" } },
+      // The sky behind the frame, top to bottom, with its clouds
+      // (`SkyBackdrop`). The only decorative color in the system.
+      sky: {
+        high: { value: { _light: "#86bbdc", _dark: "#101a26" } },
+        mid: { value: { _light: "#d7e4ea", _dark: "#1d2a36" } },
+        low: { value: { _light: "#a3b8c1", _dark: "#0f171c" } },
+        cloud: { value: { _light: "rgba(255, 255, 255, 0.85)", _dark: "rgba(255, 255, 255, 0.07)" } },
       },
-      // Pill switch (ColorModeToggle): the track gradient ends and the thumb.
-      switch: {
-        track: { value: { base: "{colors.surface.muted}", _dark: "{colors.neutral.900}" } },
-        trackEnd: { value: { base: "#e1e8e4", _dark: "#080b0a" } },
-        thumb: { value: { base: "#ffffff", _dark: "{colors.surface.active}" } },
-      },
-      // Decorative ambient glows behind the auth screens (radial gradients).
-      // Same in both modes — they sit on the canvas as light, not as surface.
-      glow: {
-        primary: { value: { base: "rgba(63, 224, 138, 0.20)", _dark: "rgba(63, 224, 138, 0.16)" } },
-        secondary: { value: { base: "rgba(12, 127, 73, 0.16)", _dark: "rgba(34, 199, 118, 0.12)" } },
-        tertiary: { value: { base: "rgba(107, 240, 171, 0.14)", _dark: "rgba(107, 240, 171, 0.10)" } },
-      },
-      topbar: {
-        value: {
-          base: "rgba(255, 255, 255, 0.92)",
-          _dark: "rgba(14, 18, 17, 0.88)",
-        },
-      },
+      // The glass frame: a translucent sheet over the sky, blurred by the shell,
+      // with a bright rim (`border.glass`, `shadows.glass`). The rail has no
+      // fill of its own and lives on this glass.
+      frame: { value: { _light: "rgba(255, 255, 255, 0.36)", _dark: "rgba(255, 255, 255, 0.06)" } },
+      // The active item of the rail: a light tile on the glass.
+      "nav-active": { value: { _light: "#f7f7f5", _dark: "rgba(255, 255, 255, 0.14)" } },
+      "nav-hover": { value: { _light: "rgba(255, 255, 255, 0.40)", _dark: "rgba(255, 255, 255, 0.07)" } },
+      // The primary action is ink on light and paper on dark.
       brand: {
-        // The green wash behind an active nav item, a soft button or a badge.
-        subtle: { value: { base: "{colors.brand.50}", _dark: "{colors.surface.active}" } },
-        "subtle-hover": { value: { base: "{colors.brand.100}", _dark: "#1b2c22" } },
-        emphasis: { value: { base: "{colors.brand.800}", _dark: "{colors.brand.300}" } },
-        // Primary action. Light mode fills with the deep emerald (700) under
-        // white text; dark mode is the accent itself under near-black ink.
-        solid: { value: { base: "{colors.brand.700}", _dark: "{colors.brand.400}" } },
-        "solid-hover": { value: { base: "{colors.brand.800}", _dark: "{colors.brand.300}" } },
-        "solid-active": { value: { base: "{colors.brand.900}", _dark: "{colors.brand.500}" } },
+        subtle: { value: { _light: "{colors.neutral.100}", _dark: "rgba(255, 255, 255, 0.08)" } },
+        "subtle-hover": { value: { _light: "{colors.neutral.200}", _dark: "rgba(255, 255, 255, 0.12)" } },
+        emphasis: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.50}" } },
+        solid: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.50}" } },
+        "solid-hover": { value: { _light: "{colors.neutral.700}", _dark: "{colors.neutral.200}" } },
+        "solid-active": { value: { _light: "{colors.neutral.950}", _dark: "{colors.neutral.300}" } },
       },
-      accent: {
-        subtle: { value: { base: "{colors.accent.50}", _dark: "{colors.surface.active}" } },
-      },
-      overlay: {
-        value: { base: "rgba(14, 22, 20, 0.45)", _dark: "rgba(0, 0, 0, 0.72)" },
-      },
+      // Modal/drawer scrim: the page recedes rather than blacks out.
+      overlay: { value: { _light: "rgba(20, 20, 18, 0.20)", _dark: "rgba(0, 0, 0, 0.56)" } },
+    },
+    // Chakra's foreground slots (stock components read `fg`, `fg.muted`).
+    fg: {
+      DEFAULT: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.100}" } },
+      muted: { value: { _light: "{colors.neutral.500}", _dark: "#9c9a96" } },
+      subtle: { value: { _light: "{colors.neutral.400}", _dark: "#6d6b67" } },
     },
     text: {
-      primary: { value: { base: "#0e1614", _dark: "{colors.neutral.100}" } },
-      secondary: { value: { base: "#46554f", _dark: "#9aa8a2" } },
-      // Metadata (timestamps, phone numbers, field labels).
-      muted: { value: { base: "#626f69", _dark: "{colors.neutral.400}" } },
-      disabled: { value: { base: "{colors.neutral.300}", _dark: "{colors.neutral.600}" } },
-      inverse: { value: { base: "#ffffff", _dark: "{colors.surface.canvas}" } },
-      // Green ink: the accent on dark, the AA-safe deep emerald on white.
-      link: { value: { base: "{colors.brand.700}", _dark: "{colors.brand.400}" } },
-      brand: { value: { base: "{colors.brand.700}", _dark: "{colors.brand.400}" } },
-      accent: { value: { base: "{colors.accent.700}", _dark: "{colors.accent.400}" } },
-      // Text/icon ON the primary action: white over the deep emerald (light),
-      // the handoff's near-black green over the accent (dark).
-      onBrand: { value: { base: "#ffffff", _dark: "#07130c" } },
-      // Icon on the ColorModeToggle thumb (`bg.switch.thumb`).
-      switchThumb: { value: { base: "{colors.text.primary}", _dark: "{colors.brand.400}" } },
+      primary: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.100}" } },
+      secondary: { value: { _light: "{colors.neutral.600}", _dark: "#bcbab6" } },
+      muted: { value: { _light: "{colors.neutral.500}", _dark: "#9c9a96" } },
+      // Lighter than `muted`, so an empty field never reads like a filled one.
+      placeholder: { value: { _light: "{colors.neutral.400}", _dark: "#6d6b67" } },
+      disabled: { value: { _light: "{colors.neutral.300}", _dark: "#4a4844" } },
+      inverse: { value: { _light: "#ffffff", _dark: "{colors.neutral.950}" } },
+      link: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.50}" } },
+      brand: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.50}" } },
+      // Icons at rest on the glass rail.
+      rail: { value: { _light: "{colors.neutral.700}", _dark: "#c9c7c3" } },
+      // On the tooltip chip (`bg.ink`).
+      onInk: { value: { _light: "{colors.neutral.50}", _dark: "{colors.neutral.900}" } },
+      // On `bg.brand.solid`: it flips with the fill, so never use it on red.
+      onBrand: { value: { _light: "#ffffff", _dark: "{colors.neutral.900}" } },
     },
     border: {
-      subtle: { value: { base: "#e6ece9", _dark: "{colors.neutral.900}" } },
-      default: { value: { base: "#dce4e0", _dark: "{colors.neutral.800}" } },
-      strong: { value: { base: "#c3cec8", _dark: "{colors.neutral.700}" } },
-      // The bright green edge: card hover, active control.
-      brand: { value: { base: "{colors.brand.500}", _dark: "{colors.brand.400}" } },
-      // The resting green edge: an online device, a soft button, a green badge.
-      accent: { value: { base: "{colors.brand.200}", _dark: "{colors.surface.line}" } },
-      focus: { value: { base: "{colors.brand.600}", _dark: "{colors.brand.400}" } },
+      // One hairline family; `strong` only for hover and focus affordances.
+      DEFAULT: { value: { _light: "{colors.neutral.200}", _dark: "rgba(255, 255, 255, 0.09)" } },
+      muted: { value: { _light: "{colors.neutral.100}", _dark: "rgba(255, 255, 255, 0.06)" } },
+      subtle: { value: { _light: "{colors.neutral.200}", _dark: "rgba(255, 255, 255, 0.09)" } },
+      default: { value: { _light: "#e2e1df", _dark: "rgba(255, 255, 255, 0.13)" } },
+      emphasized: { value: { _light: "{colors.neutral.300}", _dark: "rgba(255, 255, 255, 0.18)" } },
+      strong: { value: { _light: "{colors.neutral.300}", _dark: "rgba(255, 255, 255, 0.22)" } },
+      // The bright rim of a glass surface.
+      glass: { value: { _light: "rgba(255, 255, 255, 0.70)", _dark: "rgba(255, 255, 255, 0.12)" } },
+      brand: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.50}" } },
+      focus: { value: { _light: "{colors.neutral.600}", _dark: "{colors.neutral.400}" } },
     },
     status: {
+      // The only green: connected, delivered, saved.
       success: {
-        fg: { value: { base: "{colors.brand.700}", _dark: "{colors.brand.400}" } },
-        solid: { value: { base: "{colors.brand.600}", _dark: "{colors.brand.400}" } },
-        bg: { value: { base: "{colors.brand.50}", _dark: "{colors.surface.active}" } },
-        border: { value: { base: "{colors.brand.200}", _dark: "{colors.surface.line}" } },
+        fg: { value: { _light: "{colors.green.700}", _dark: "{colors.green.300}" } },
+        solid: { value: { _light: "{colors.green.600}", _dark: "{colors.green.400}" } },
+        bg: { value: { _light: "{colors.green.50}", _dark: "rgba(34, 197, 94, 0.12)" } },
+        border: { value: { _light: "{colors.green.200}", _dark: "rgba(34, 197, 94, 0.30)" } },
       },
-      // Warning is purple, never yellow/orange/amber (project rule R11). The
-      // handoff painted "pairing" amber; that state moved to `info` (blue), so
-      // purple is left for real warnings — a toast the user must notice.
+      // Purple, never yellow or orange (project rule).
       warning: {
-        fg: { value: { base: "#6d28d9", _dark: "#b58cff" } },
-        solid: { value: { base: "#7c3aed", _dark: "#a273f5" } },
-        bg: { value: { base: "#f4efff", _dark: "#171327" } },
-        border: { value: { base: "#ddd0fa", _dark: "#2e2545" } },
+        fg: { value: { _light: "{colors.purple.600}", _dark: "{colors.purple.300}" } },
+        solid: { value: { _light: "{colors.purple.600}", _dark: "{colors.purple.400}" } },
+        bg: { value: { _light: "{colors.purple.50}", _dark: "rgba(168, 85, 247, 0.12)" } },
+        border: { value: { _light: "{colors.purple.200}", _dark: "rgba(168, 85, 247, 0.30)" } },
       },
       error: {
-        fg: { value: { base: "#c0392b", _dark: "#ff7a6b" } },
-        solid: { value: { base: "#e05548", _dark: "#ff7a6b" } },
-        bg: { value: { base: "#fdedea", _dark: "#1f1413" } },
-        border: { value: { base: "#f5ccc5", _dark: "#3a211e" } },
+        fg: { value: { _light: "{colors.red.700}", _dark: "{colors.red.300}" } },
+        solid: { value: { _light: "{colors.red.600}", _dark: "{colors.red.400}" } },
+        bg: { value: { _light: "{colors.red.50}", _dark: "rgba(239, 68, 68, 0.12)" } },
+        border: { value: { _light: "{colors.red.200}", _dark: "rgba(239, 68, 68, 0.30)" } },
       },
-      // Blue — the handoff's live-work hue: a device pairing, a message being
-      // sent, an informational toast.
+      // The only blue of the interface: live work (a device pairing, a message
+      // being sent). In green it would read as "connected".
       info: {
-        fg: { value: { base: "#2e6fb8", _dark: "#7ab8ff" } },
-        solid: { value: { base: "#3b82f6", _dark: "#7ab8ff" } },
-        bg: { value: { base: "#eaf2fd", _dark: "#101725" } },
-        border: { value: { base: "#c6dbf7", _dark: "#22314a" } },
+        fg: { value: { _light: "#2556b8", _dark: "#9dbdf5" } },
+        solid: { value: { _light: "#316acd", _dark: "#6f9ff0" } },
+        bg: { value: { _light: "#eef4fd", _dark: "rgba(111, 159, 240, 0.12)" } },
+        border: { value: { _light: "#c5d8f7", _dark: "rgba(111, 159, 240, 0.30)" } },
       },
       neutral: {
-        fg: { value: { base: "#6e7c76", _dark: "#9aa8a2" } },
-        bg: { value: { base: "{colors.neutral.50}", _dark: "{colors.neutral.900}" } },
-        border: { value: { base: "{colors.neutral.200}", _dark: "{colors.neutral.800}" } },
+        fg: { value: { _light: "{colors.neutral.600}", _dark: "#bcbab6" } },
+        bg: { value: { _light: "{colors.neutral.100}", _dark: "rgba(255, 255, 255, 0.07)" } },
+        border: { value: { _light: "{colors.neutral.200}", _dark: "rgba(255, 255, 255, 0.12)" } },
       },
-      // Count/total emphasis (the Devices "registrados" stat). Same family as
-      // `info`; they never collide in one view.
-      blue: {
-        fg: { value: { base: "#2e6fb8", _dark: "#7ab8ff" } },
-        bg: { value: { base: "#eaf2fd", _dark: "#101725" } },
-        border: { value: { base: "#c6dbf7", _dark: "#22314a" } },
-      },
+    },
+    // colorPalette slots: without them, `colorPalette="brand"` renders nothing.
+    brand: {
+      solid: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.50}" } },
+      contrast: { value: { _light: "#ffffff", _dark: "{colors.neutral.900}" } },
+      fg: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.50}" } },
+      muted: { value: { _light: "{colors.neutral.200}", _dark: "rgba(255, 255, 255, 0.12)" } },
+      subtle: { value: { _light: "{colors.neutral.100}", _dark: "rgba(255, 255, 255, 0.08)" } },
+      emphasized: { value: { _light: "{colors.neutral.300}", _dark: "rgba(255, 255, 255, 0.18)" } },
+      focusRing: { value: { _light: "{colors.neutral.600}", _dark: "{colors.neutral.400}" } },
     },
   },
   shadows: {
-    // The design separates surfaces with 1px borders, not elevation: dark mode
-    // has effectively no shadow, and light mode keeps a whisper of one so a
-    // white card still detaches from the off-white canvas.
+    // Surfaces are separated by 1px borders; elevation is for what floats. Each
+    // level is a hairline ring, a tight contact shadow and a soft ambient one.
+    // In dark mode the ring becomes a rim of light. Chakra's stock recipes read
+    // the bare `xs…2xl` keys.
+    xs: {
+      value: {
+        _light: "0 0 0 1px rgba(20, 20, 18, 0.05), 0 1px 2px rgba(20, 20, 18, 0.04)",
+        _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.40)",
+      },
+    },
+    sm: {
+      value: {
+        _light: "0 0 0 1px rgba(20, 20, 18, 0.05), 0 2px 6px -2px rgba(20, 20, 18, 0.08)",
+        _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 6px -2px rgba(0, 0, 0, 0.50)",
+      },
+    },
+    md: {
+      value: {
+        _light: "0 0 0 1px rgba(20, 20, 18, 0.05), 0 8px 20px -6px rgba(20, 20, 18, 0.12)",
+        _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 20px -6px rgba(0, 0, 0, 0.60)",
+      },
+    },
+    lg: {
+      value: {
+        _light: "0 0 0 1px rgba(20, 20, 18, 0.05), 0 4px 8px -2px rgba(20, 20, 18, 0.05), 0 16px 36px -10px rgba(20, 20, 18, 0.16)",
+        _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 36px -10px rgba(0, 0, 0, 0.70)",
+      },
+    },
+    xl: {
+      value: {
+        _light: "0 0 0 1px rgba(20, 20, 18, 0.05), 0 8px 16px -4px rgba(20, 20, 18, 0.06), 0 28px 56px -16px rgba(20, 20, 18, 0.22)",
+        _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 28px 56px -16px rgba(0, 0, 0, 0.75)",
+      },
+    },
+    "2xl": {
+      value: {
+        _light: "0 0 0 1px rgba(20, 20, 18, 0.05), 0 12px 24px -6px rgba(20, 20, 18, 0.08), 0 40px 80px -20px rgba(20, 20, 18, 0.26)",
+        _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 40px 80px -20px rgba(0, 0, 0, 0.80)",
+      },
+    },
     shadow: {
       card: {
         value: {
-          base: "0px 1px 2px rgba(14, 22, 20, 0.05)",
-          _dark: "none",
+          _light: "0 1px 2px rgba(20, 20, 18, 0.04)",
+          _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.03)",
         },
       },
       cardHover: {
         value: {
-          base: "0px 6px 20px -8px rgba(14, 22, 20, 0.14)",
-          _dark: "0 0 0 1px rgba(63, 224, 138, 0.10), 0 0 26px rgba(63, 224, 138, 0.05)",
+          _light: "0 1px 2px rgba(20, 20, 18, 0.05), 0 8px 20px -10px rgba(20, 20, 18, 0.16)",
+          _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 20px -10px rgba(0, 0, 0, 0.60)",
         },
       },
       panel: {
         value: {
-          base: "0px 8px 24px -8px rgba(14, 22, 20, 0.14)",
-          _dark: "0px 12px 32px -8px rgba(0, 0, 0, 0.60)",
+          _light: "{shadows.lg}",
+          _dark: "{shadows.lg}",
         },
       },
       lg: {
         value: {
-          base: "0px 16px 40px -12px rgba(14, 22, 20, 0.18)",
-          _dark: "0px 20px 48px -12px rgba(0, 0, 0, 0.66)",
+          _light: "{shadows.xl}",
+          _dark: "{shadows.xl}",
         },
       },
       inner: {
         value: {
-          base: "inset 0 2px 4px 0 rgba(14, 22, 20, 0.06)",
-          _dark: "inset 0 1px 2px 0 rgba(0, 0, 0, 0.35)",
+          _light: "inset 0 1px 2px rgba(20, 20, 18, 0.05)",
+          _dark: "inset 0 1px 2px rgba(0, 0, 0, 0.30)",
         },
       },
-      // Pill switch (ColorModeToggle).
-      switchTrack: {
+      // The resting edge of a button, a field or an icon tile.
+      control: {
         value: {
-          base: "inset 0 1px 2px rgba(14, 22, 20, 0.06)",
-          _dark: "inset 0 1px 2px rgba(0, 0, 0, 0.45)",
+          _light: "0 1px 2px rgba(20, 20, 18, 0.06)",
+          _dark: "0 1px 2px rgba(0, 0, 0, 0.30)",
         },
       },
-      switchThumb: {
-        value: {
-          base: "0 1px 3px rgba(14, 22, 20, 0.20)",
-          _dark: "0 1px 0 rgba(0, 0, 0, 0.45), inset 0 0 0 1px #223a2c",
-        },
-      },
-      // Brand mark (logo tile) and the auth card. The handoff's only continuous
-      // light is the online-device glow, so these stay flat and green-tinted.
+      // Pombo only: the logo tile, the auth card and the pulse of a connected
+      // device (its keyframes interpolate the last two).
       brandMark: {
         value: {
-          base: "0 12px 28px -12px rgba(12, 127, 73, 0.40)",
-          _dark: "0 12px 28px -12px rgba(63, 224, 138, 0.30)",
-        },
-      },
-      brandMarkSm: {
-        value: {
-          base: "0 8px 18px -10px rgba(12, 127, 73, 0.35)",
-          _dark: "0 8px 18px -10px rgba(63, 224, 138, 0.28)",
+          _light: "0 1px 2px rgba(20, 20, 18, 0.08), 0 12px 28px -12px rgba(20, 20, 18, 0.30)",
+          _dark: "0 1px 2px rgba(0, 0, 0, 0.40), 0 12px 28px -12px rgba(0, 0, 0, 0.70)",
         },
       },
       authCard: {
         value: {
-          base: "0 24px 64px -28px rgba(14, 22, 20, 0.20)",
-          _dark: "0 24px 64px -28px rgba(0, 0, 0, 0.70)",
+          _light: "0 0 0 1px rgba(20, 20, 18, 0.04), 0 1px 2px rgba(20, 20, 18, 0.05)",
+          _dark: "0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.40)",
         },
       },
-      // The one continuous animation in the system: the online device breathing.
-      // Kept here so the keyframes in `globalCss` interpolate between tokens.
       liveLow: {
         value: {
-          base: "0 0 0 1px rgba(12, 127, 73, 0.14), 0 0 26px rgba(12, 127, 73, 0.06)",
-          _dark: "0 0 0 1px rgba(63, 224, 138, 0.10), 0 0 26px rgba(63, 224, 138, 0.05)",
+          _light: "0 0 0 1px rgba(22, 163, 74, 0.12), 0 0 22px rgba(22, 163, 74, 0.05)",
+          _dark: "0 0 0 1px rgba(74, 222, 128, 0.12), 0 0 22px rgba(74, 222, 128, 0.05)",
         },
       },
       liveHigh: {
         value: {
-          base: "0 0 0 1px rgba(12, 127, 73, 0.26), 0 0 34px rgba(12, 127, 73, 0.12)",
-          _dark: "0 0 0 1px rgba(63, 224, 138, 0.22), 0 0 34px rgba(63, 224, 138, 0.11)",
+          _light: "0 0 0 1px rgba(22, 163, 74, 0.26), 0 0 30px rgba(22, 163, 74, 0.10)",
+          _dark: "0 0 0 1px rgba(74, 222, 128, 0.26), 0 0 30px rgba(74, 222, 128, 0.10)",
         },
       },
     },
-    // Focus-related shadows use bare keys (no `shadow.` prefix) so existing
-    // consumers like `boxShadow="input-focus"` keep working without edits.
+    // The active tile of the rail.
+    "nav-active": {
+      value: {
+        _light: "0 1px 2px rgba(20, 20, 18, 0.08)",
+        _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.08)",
+      },
+    },
+    // The glass frame: a bright inner rim and a soft drop onto the sky.
+    glass: {
+      value: {
+        _light: "inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 1px 2px rgba(20, 20, 18, 0.06), 0 12px 32px -8px rgba(20, 20, 18, 0.20), 0 40px 80px -40px rgba(20, 20, 18, 0.30)",
+        _dark: "inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px -8px rgba(0, 0, 0, 0.50), 0 40px 80px -40px rgba(0, 0, 0, 0.80)",
+      },
+    },
+    // The content panel inside the frame.
+    frame: {
+      value: {
+        _light: "0 0 0 1px rgba(20, 20, 18, 0.05), 0 1px 3px rgba(20, 20, 18, 0.06)",
+        _dark: "0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.40)",
+      },
+    },
+    // Focus: bare keys, so `boxShadow: "outline"` keeps working.
     outline: {
       value: {
-        base: "0 0 0 3px rgba(18, 164, 94, 0.34)",
-        _dark: "0 0 0 3px rgba(63, 224, 138, 0.32)",
+        _light: "0 0 0 3px rgba(20, 20, 18, 0.22)",
+        _dark: "0 0 0 3px rgba(255, 255, 255, 0.30)",
       },
     },
     "input-focus": {
       value: {
-        base: "0 0 0 3px rgba(18, 164, 94, 0.16)",
-        _dark: "0 0 0 3px rgba(63, 224, 138, 0.18)",
+        _light: "0 0 0 3px rgba(20, 20, 18, 0.07)",
+        _dark: "0 0 0 3px rgba(255, 255, 255, 0.10)",
       },
     },
     "input-error": {
       value: {
-        base: "0 0 0 3px rgba(192, 57, 43, 0.12)",
-        _dark: "0 0 0 3px rgba(255, 122, 107, 0.18)",
-      },
-    },
-    "input-error-focus": {
-      value: {
-        base: "0 0 0 3px rgba(192, 57, 43, 0.20)",
-        _dark: "0 0 0 3px rgba(255, 122, 107, 0.28)",
-      },
-    },
-    "brand-glow": {
-      value: {
-        base: "0 0 0 3px rgba(18, 164, 94, 0.18)",
-        _dark: "0 0 0 3px rgba(63, 224, 138, 0.20)",
-      },
-    },
-    "accent-glow": {
-      value: {
-        base: "0 0 0 3px rgba(18, 164, 94, 0.18)",
-        _dark: "0 0 0 3px rgba(63, 224, 138, 0.18)",
+        _light: "0 0 0 3px rgba(220, 38, 38, 0.12)",
+        _dark: "0 0 0 3px rgba(248, 113, 113, 0.20)",
       },
     },
   },

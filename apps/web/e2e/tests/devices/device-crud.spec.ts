@@ -82,6 +82,12 @@ test.describe("Device Webhook Edit", () => {
     }
   });
 
+  test("goes back to the list through the breadcrumb", async ({ page }) => {
+    await detailPage.devicesBreadcrumb.click();
+
+    await expect(page).toHaveURL(/\/devices$/);
+  });
+
   test("autosaves a webhook URL and keeps it after reload", async ({ page }) => {
     await detailPage.fillWebhookUrl("onConnect", "https://example.com/hooks/connect");
 

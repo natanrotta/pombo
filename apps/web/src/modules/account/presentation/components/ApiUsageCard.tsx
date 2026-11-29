@@ -9,7 +9,7 @@ export function ApiUsageCard() {
 
   return (
     <SectionCard variant="sunken">
-      <Text textStyle="sectionTitle" color="text.primary" mb={1}>
+      <Text textStyle="title" color="text.primary" mb={1}>
         {t("apiToken.usage.title")}
       </Text>
       <Text textStyle="caption" color="text.secondary" mb={3}>

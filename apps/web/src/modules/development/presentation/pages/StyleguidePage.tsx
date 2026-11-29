@@ -15,6 +15,7 @@ import {
   FiClock,
   FiEdit2,
   FiTrash2,
+  FiGrid,
 } from "@/shared/components/icons";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
@@ -84,7 +85,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
       borderRadius="xl"
       p={{ base: 4, md: 6 }}
     >
-      <Heading as="h2" textStyle="sectionTitle" mb={4}>
+      <Heading as="h2" textStyle="title" mb={4}>
         {title}
       </Heading>
       {children}
@@ -238,7 +239,7 @@ function CardSection() {
         <SimpleGrid columns={{ base: 1, md: 3 }} gap={4}>
           {(["default", "glass", "sunken"] as const).map((variant) => (
             <SectionCard key={variant} variant={variant} p={4}>
-              <Text textStyle="bodyStrong">SectionCard</Text>
+              <Text textStyle="label">SectionCard</Text>
               <Label>{variant}</Label>
             </SectionCard>
           ))}
@@ -318,11 +319,6 @@ function ControlSection() {
   return (
     <Section id="controls" title="Controles">
       <Stack gap={6}>
-        <PageHeader
-          title="Título da página"
-          description="Descrição curta do que a página faz."
-          primaryAction={{ label: "Adicionar", onClick: () => {} }}
-        />
         <FilterBar searchValue={search} onSearchChange={setSearch} />
         <Flex gap={4} align="center" wrap="wrap">
           <ActionMenu items={[{ label: "Editar", icon: FiEdit2, onClick: () => {} }]} />
@@ -392,7 +388,7 @@ function OverlaySection() {
 export function StyleguidePage() {
   return (
     <Stack gap={6} pb={10}>
-      <PageHeader title="Styleguide" description="Primitivos do design system em todos os estados." />
+      <PageHeader icon={FiGrid} title="Styleguide" description="Primitivos do design system em todos os estados." />
       <TypographySection />
       <ColorSection />
       <ShadowSection />

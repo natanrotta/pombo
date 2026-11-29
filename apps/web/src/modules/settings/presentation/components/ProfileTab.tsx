@@ -103,7 +103,7 @@ export function ProfileTab() {
       <SectionCard>
         <Flex direction="column" gap={4}>
           <Flex direction="column" gap={0.5}>
-            <Text textStyle="sectionTitle" color="text.primary">
+            <Text textStyle="title" color="text.primary">
               {t("profile.personalData")}
             </Text>
             <Text textStyle="caption" color="text.secondary">
@@ -129,7 +129,7 @@ export function ProfileTab() {
       <SectionCard>
         <Flex direction="column" gap={4}>
           <Flex direction="column" gap={0.5}>
-            <Text textStyle="sectionTitle" color="text.primary">
+            <Text textStyle="title" color="text.primary">
               {t("profile.preferences.title")}
             </Text>
             <Text textStyle="caption" color="text.secondary">
@@ -159,7 +159,7 @@ export function ProfileTab() {
           gap={3}
         >
           <Flex direction="column" gap={0.5} minW={0}>
-            <Text textStyle="sectionTitle" color="text.primary">
+            <Text textStyle="title" color="text.primary">
               {t("profile.security.title")}
             </Text>
             <Text textStyle="caption" color="text.secondary">
@@ -174,7 +174,7 @@ export function ProfileTab() {
             loadingText={t("profile.security.sending")}
             alignSelf={{ base: "flex-start", md: "auto" }}
           >
-            <Icon boxSize={3.5} color="text.brand">
+            <Icon boxSize={3.5}>
               <FiLock />
             </Icon>
             {t("profile.security.changePassword")}
@@ -218,7 +218,7 @@ function PreferenceRow({
       borderColor="border.subtle"
     >
       <Flex direction="column" gap={0.5} minW={0}>
-        <Text textStyle="bodyStrong" color="text.primary">
+        <Text textStyle="label" color="text.primary">
           {title}
         </Text>
         <Text textStyle="caption" color="text.secondary">

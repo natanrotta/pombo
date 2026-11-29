@@ -4,7 +4,7 @@ The Pombo dashboard — a React + Vite single-page app where an account manages 
 
 **Design system:** `@pombo/theme` (`packages/theme`) — tokens, semantic tokens, text styles and recipes. The app only composes it.
 
-**Type:** IBM Plex Sans (body) + IBM Plex Mono (titles, labels, numbers), bundled via `@fontsource`.
+**Type:** Geist Sans (400–700) for everything, self-hosted by `@pombo/theme/fonts`.
 
 **Stack:** React 19 · Vite 5 · TypeScript (strict) · Chakra UI v3 (+ `next-themes`) · TanStack Query 5 · axios · react-hook-form + Zod · react-i18next (pt-BR / en / es) · lucide-react · Bugsnag · Vitest (unit) · Playwright (e2e).
 
@@ -24,7 +24,7 @@ apps/web
 └── src
     ├── main.tsx                # error reporter + stale-chunk listener + i18n → <App/>
     ├── app/
-    │   ├── App.tsx             # GlobalErrorBoundary → AppProviders → SidebarProvider → AppRouter
+    │   ├── App.tsx             # GlobalErrorBoundary → AppProviders → AppRouter
     │   ├── providers/          # Chakra (next-themes) · Toaster · QueryClient · Google OAuth · Auth
     │   ├── router/             # AppRouter, RoutePaths, guards, lazyWithRetry, NotFoundPage
     │   └── theme/              # createSystem(defaultConfig, pomboThemeConfig, globalCss) + token contract spec
@@ -43,7 +43,7 @@ apps/web
     │   └── settings/           # profile (name, avatar, language, color mode)
     ├── shared/
     │   ├── components/         # layout (shell, sidebar, bottom nav) · ui · forms · skeletons · icons · animations
-    │   ├── hooks/ contexts/    # useDetailPageController, useFormState, useNotify, useConfirm, ... · Sidebar
+    │   ├── hooks/              # useDetailPageController, useFormState, useNotify, useConfirm, ...
     │   ├── i18n/               # react-i18next + locales/{pt-BR,en,es}/{common,auth,settings,devices,sandbox}.json
     │   └── constants/ lib/ types/ utils/
     └── test/                   # Vitest setup + renderWithProviders
@@ -72,7 +72,7 @@ Paths live only in `src/app/router/RoutePaths.ts`.
 - `httpClient` (axios, `withCredentials`) calls `/api/*`; the Vite dev server proxies it to the API on `:4444`. Pages never call it: **page → module hook (TanStack Query) → `core/di` repository → `httpClient`**.
 - The session JWT rides the httpOnly `pombo_at` cookie and is never read by JS. The client echoes the `pombo_csrf` cookie as `X-CSRF-Token`, unwraps `{ ok, data }`, and refreshes silently on `AUTH_TOKEN_EXPIRED | INVALID | REVOKED | AUTH_NO_TOKEN` only.
 - During sign-up the API issues a scoped `email:verify` token; it lives in `sessionStorage` and is sent only to `/auth/email-verification/*`.
-- Every session end (sign-out or expiry) clears the query cache and every `@pombo-web:*` storage key except the device preferences (language, sidebar).
+- Every session end (sign-out or expiry) clears the query cache and every `@pombo-web:*` storage key except the device preferences (language, device list layout).
 - There is no realtime transport: QR pairing polls every 3 s, sandbox message status every 2 s.
 
 ## Environment

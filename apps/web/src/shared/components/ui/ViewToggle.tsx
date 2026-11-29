@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { chakra, Flex } from "@chakra-ui/react";
 import { FiGrid, FiList } from "@/shared/components/icons";
+import { segmentedItem, segmentedTrack } from "@/shared/components/ui/segmented";
 
 export type ListView = "grid" | "list";
 
@@ -30,13 +31,7 @@ function ViewToggleComponent({
 
   return (
     <Flex
-      gap="2px"
-      p="3px"
-      bg="bg.surface"
-      borderWidth="1px"
-      borderColor="border.default"
-      borderRadius="md"
-      flexShrink={0}
+      {...segmentedTrack}
     >
       {options.map(({ view, label, icon: OptionIcon }) => {
         const isActive = value === view;
@@ -51,25 +46,7 @@ function ViewToggleComponent({
             display="grid"
             placeItems="center"
             w="34px"
-            h="30px"
-            borderRadius="sm"
-            cursor="pointer"
-            color={isActive ? "text.brand" : "text.secondary"}
-            bg={isActive ? "bg.brand.subtle" : "transparent"}
-            boxShadow={
-              isActive
-                ? "inset 0 0 0 1px var(--chakra-colors-border-accent)"
-                : undefined
-            }
-            transition="background-color 150ms ease, color 150ms ease"
-            _hover={
-              isActive ? { bg: "bg.brand.subtle" } : { color: "text.primary" }
-            }
-            _focusVisible={{
-              outline: "2px solid",
-              outlineColor: "border.focus",
-              outlineOffset: "1px",
-            }}
+            {...segmentedItem(isActive)}
           >
             {/* Inline size: a bare lucide glyph otherwise falls back to its
                 1em box, which reads as a dot at this button size. */}

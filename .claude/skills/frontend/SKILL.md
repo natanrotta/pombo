@@ -67,7 +67,7 @@ During implementation: anything not covered by an AC does not get built (R27). I
 4. **Query keys are centralized** in `core/query/queryKeys.ts` (factory pattern: `all` / `list` / `search` / `detail` / `linked*`).
 5. **API responses are unwrapped by `httpClient`** — repositories receive inner `data` directly.
 6. **NEVER hardcode hex colors** — semantic tokens only (`bg.*`, `text.*`, `border.*`, `status.*`).
-7. **NEVER use yellow / orange / amber tones** — purple for warnings, red for errors, accent (green) for success. Hard project rule.
+7. **NEVER use yellow / orange / amber tones** — purple for warnings, red for errors, green for success, all through `status.*`. Hard project rule.
 8. **NEVER use color-mode conditionals** in components — use semantic tokens with `_dark` variants.
 9. **NEVER hardcode route strings** — `ROUTE_PATHS.x.replace(":id", id)` (`app/router/RoutePaths.ts`).
 10. **NEVER hardcode user-visible strings** — i18n in all 3 locales (pt-BR, en, es).
@@ -134,7 +134,7 @@ If a shared component is missing, propose it as a shared addition rather than du
 3. **Auto-save** — `useDetailPageController` (1500ms debounce) + `showAutoSaved()` toast on save. Inline saves should never need a Save button.
 4. **Unsaved-changes guard** — `useUnsavedChangesGuard(isDirty)` on every editable detail page.
 5. **Optimistic delete** — implement `onMutate`/`onError` rollback in the module's mutation hook (see `patterns/frontend.md` § Optimistic Updates).
-6. **Hover feedback on cards** — `_hover={{ borderColor: "border.brand" }}` (see `EntityCard`).
+6. **Hover feedback on cards** — `_hover={{ boxShadow: "shadow.cardHover" }}` (see `EntityCard`).
 7. **Quick-action reveal** — parent `className="group"`, child `<Flex opacity={0} _groupHover={{ opacity: 1 }} _focusWithin={{ opacity: 1 }} transition="opacity 0.15s ease">`.
 8. **Fetching fade** — `<Box opacity={isFetching ? 0.5 : 1} transition="opacity 0.15s ease">`.
 9. **Toast feedback** — every user action: `showSuccess` / `showError`. Silent operations are bugs.

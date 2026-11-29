@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { Button, Icon } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { FiDownload } from "@/shared/components/icons";
+import { FiDownload, FiCode } from "@/shared/components/icons";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { downloadJson } from "@/shared/utils/download";
@@ -33,11 +33,12 @@ export function ApiPage() {
   return (
     <>
       <PageHeader
+        icon={FiCode}
         title={t("apiPage.title")}
         description={t("apiPage.description")}
         actions={
-          <Button variant="outline" size="md" onClick={handleDownloadCollection}>
-            <Icon boxSize={3.5} color="text.brand">
+          <Button variant="outline" onClick={handleDownloadCollection}>
+            <Icon boxSize={3.5}>
               <FiDownload />
             </Icon>
             {t("apiToken.collection.button")}

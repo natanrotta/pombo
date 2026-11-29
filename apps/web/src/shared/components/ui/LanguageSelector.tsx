@@ -3,6 +3,7 @@ import { useNotify } from "@/shared/hooks/useNotify";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/modules/auth";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
+import { segmentedItem, segmentedTrack } from "@/shared/components/ui/segmented";
 
 const LANGUAGES = [
   { value: "pt-BR", flag: "🇧🇷", code: "pt-br" },
@@ -53,13 +54,7 @@ export function LanguageSelector() {
   return (
     <Flex
       align="center"
-      gap="2px"
-      p="3px"
-      bg="bg.canvas"
-      borderWidth="1px"
-      borderColor="border.default"
-      borderRadius="md"
-      flexShrink={0}
+      {...segmentedTrack}
     >
       {LANGUAGES.map((lang) => {
         const isActive = currentLanguage === lang.value;
@@ -74,33 +69,14 @@ export function LanguageSelector() {
             align="center"
             justify="center"
             gap={1.5}
-            h="30px"
             px={3}
-            borderRadius="sm"
-            cursor="pointer"
-            fontFamily="mono"
-            fontSize="12.5px"
-            color={isActive ? "text.brand" : "text.secondary"}
-            bg={isActive ? "bg.brand.subtle" : "transparent"}
-            boxShadow={
-              isActive
-                ? "inset 0 0 0 1px var(--chakra-colors-border-accent)"
-                : undefined
-            }
-            transition="background-color 150ms ease, color 150ms ease"
-            _hover={
-              isActive ? { bg: "bg.brand.subtle" } : { color: "text.primary" }
-            }
-            _focusVisible={{
-              outline: "2px solid",
-              outlineColor: "border.focus",
-              outlineOffset: "1px",
-            }}
+            fontSize="xs"
+            {...segmentedItem(isActive)}
             onClick={() => handleChange(lang.value)}
           >
             <Text
               as="span"
-              fontSize="13px"
+              fontSize="sm"
               lineHeight="1"
               opacity={isActive ? 1 : 0.75}
             >

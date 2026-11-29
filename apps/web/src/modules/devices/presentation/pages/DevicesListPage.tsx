@@ -147,14 +147,11 @@ export function DevicesListPage() {
   return (
     <>
       <PageHeader
+        icon={FiSmartphone}
         title={t("list.title")}
         description={t("list.description")}
         actions={
-          <Button
-            variant="subtle"
-            size="md"
-            onClick={createModal.onOpen}
-            data-cy="devices-add"
+          <Button onClick={createModal.onOpen} data-cy="devices-add"
           >
             <Icon boxSize={3.5}>
               <FiPlus />
@@ -271,8 +268,9 @@ export function DevicesListPage() {
                 <Box
                   bg="bg.surface"
                   borderWidth="1px"
-                  borderColor="border.default"
-                  borderRadius="lg"
+                  borderColor="border.subtle"
+                  borderRadius="2xl"
+                  boxShadow="shadow.card"
                   overflow="hidden"
                 >
                   <Flex
@@ -280,8 +278,9 @@ export function DevicesListPage() {
                     py={3}
                     gap={3.5}
                     borderBottomWidth="1px"
-                    borderColor="border.default"
-                    textStyle="eyebrow"
+                    borderColor="border.subtle"
+                    bg="bg.muted"
+                    textStyle="caption"
                     color="text.muted"
                   >
                     <Text flex={1} minW={0}>
@@ -310,10 +309,8 @@ export function DevicesListPage() {
                     h="48px"
                     borderRadius="0"
                     borderTopWidth="1px"
-                    borderColor="border.default"
-                    bg="bg.canvas"
-                    color="text.brand"
-                    fontFamily="mono"
+                    borderColor="border.subtle"
+                    color="text.secondary"
                     onClick={createModal.onOpen}
                   >
                     <Icon boxSize={3.5}>
@@ -383,12 +380,12 @@ function ConnectTile({ label, hint, onClick }: ConnectTileProps) {
       bg="transparent"
       borderWidth="1px"
       borderStyle="dashed"
-      borderColor="border.accent"
-      borderRadius="lg"
-      color="text.brand"
+      borderColor="border.strong"
+      borderRadius="2xl"
+      color="text.secondary"
       cursor="pointer"
       transition="background-color 150ms ease, border-color 150ms ease"
-      _hover={{ bg: "bg.brand.subtle", borderColor: "border.brand" }}
+      _hover={{ bg: "bg.muted", color: "text.primary" }}
       _focusVisible={{
         outline: "2px solid",
         outlineColor: "border.focus",
@@ -398,10 +395,10 @@ function ConnectTile({ label, hint, onClick }: ConnectTileProps) {
       <Icon boxSize={5}>
         <FiPlus />
       </Icon>
-      <Text textStyle="mono" fontWeight="500" fontSize="13.5px">
+      <Text textStyle="numeric" fontWeight="500" fontSize="sm">
         {label}
       </Text>
-      <Text textStyle="mono" color="text.muted">
+      <Text textStyle="numeric" fontSize="xs" color="text.muted">
         {hint}
       </Text>
     </chakra.button>

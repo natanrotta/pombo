@@ -18,14 +18,14 @@ describe("clearSessionScopedStorage", () => {
     expect(sessionStorage.getItem(STORAGE_KEYS.emailVerifyToken)).toBeNull();
   });
 
-  it("keeps the device preferences (language and sidebar)", () => {
+  it("keeps the device preferences (language and device list layout)", () => {
     localStorage.setItem(STORAGE_KEYS.language, "en");
-    localStorage.setItem(STORAGE_KEYS.sidebarCollapsed, "true");
+    localStorage.setItem(STORAGE_KEYS.devicesView, "list");
 
     clearSessionScopedStorage();
 
     expect(localStorage.getItem(STORAGE_KEYS.language)).toBe("en");
-    expect(localStorage.getItem(STORAGE_KEYS.sidebarCollapsed)).toBe("true");
+    expect(localStorage.getItem(STORAGE_KEYS.devicesView)).toBe("list");
   });
 
   it("leaves keys outside the app prefix untouched", () => {

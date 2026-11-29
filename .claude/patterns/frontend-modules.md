@@ -174,7 +174,7 @@ They exist today. Do not copy them, and do not add to the list:
 | Query keys | `core/query/queryKeys.ts` | no literal key arrays (`F-H2`, `F-H21`); `development` is the one exception (§ 2.4) |
 | Loading | `shared/components/skeletons` | no page-level `<Spinner>` (`F-H8`); a `size="xs"`/`"sm"` spinner may mark one busy item |
 | Entrance animation | `shared/components` (`PageTransition`, `PageHeader`, `SectionCard`, `EntityCard`, `EmptyState`) | a module gets it by using these; `AuthCard` is the one module file that imports framer-motion |
-| Ambient animation | `keyframes` in `app/theme/index.ts` | a loop means a live or pending state (`livePulse`, `statusBlink`); the rest are the auth brand mark and the `EmptyState` icon |
+| Ambient animation | `keyframes` in `app/theme/index.ts` | a loop means a live or pending state (`livePulse`, `statusBlink`) |
 | Web storage | `STORAGE_KEYS` in `shared/constants/storageKeys.ts` | no literal key in a module; a preference that survives sign-out is listed in `DEVICE_PREFERENCE_KEYS` |
 | Asset shared by the app | `apps/web/assets/`, through the `@assets` alias | Vite fingerprints it. `apps/web/public/` is only for a URL that must not change (see `frontend.md` § Styling System) |
 

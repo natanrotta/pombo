@@ -1,7 +1,6 @@
 import type { PropsWithChildren } from "react";
 import {
   Box,
-  chakra,
   Flex,
   Heading,
   Image,
@@ -10,39 +9,9 @@ import {
   Text,
 } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
+import { SkyBackdrop } from "@/shared/components/layout/SkyBackdrop";
 import { AuthControls } from "@/modules/auth/presentation/components/AuthControls";
 import pomboIcon from "@assets/pombo-icon.svg";
-
-interface GlowSpec {
-  id: string;
-  position: { top?: string; left?: string; bottom?: string; right?: string };
-  size: string;
-  // Full literal per glow: the token-contract spec reads semantic token names
-  // straight from the source.
-  image: string;
-}
-
-// Full-page ambient gradients behind the whole screen.
-const GLOWS: GlowSpec[] = [
-  {
-    id: "primary",
-    position: { top: "-20%", left: "-15%" },
-    size: "780px",
-    image: "radial-gradient(circle, {colors.bg.glow.primary}, transparent 70%)",
-  },
-  {
-    id: "secondary",
-    position: { bottom: "-25%", right: "-15%" },
-    size: "720px",
-    image: "radial-gradient(circle, {colors.bg.glow.secondary}, transparent 70%)",
-  },
-  {
-    id: "tertiary",
-    position: { top: "40%", left: "45%" },
-    size: "520px",
-    image: "radial-gradient(circle, {colors.bg.glow.tertiary}, transparent 70%)",
-  },
-];
 
 /**
  * Two-column frame for sign-in and register: the brand hero on the left
@@ -51,20 +20,7 @@ const GLOWS: GlowSpec[] = [
 export function AuthSplitLayout({ children }: PropsWithChildren) {
   return (
     <Box position="relative" minH="100vh" bg="bg.canvas" overflow="hidden">
-      {GLOWS.map((glow) => (
-        <Box
-          key={glow.id}
-          aria-hidden
-          position="absolute"
-          {...glow.position}
-          w={glow.size}
-          h={glow.size}
-          borderRadius="full"
-          backgroundImage={glow.image}
-          pointerEvents="none"
-          zIndex={0}
-        />
-      ))}
+      <SkyBackdrop />
 
       <Box
         position="absolute"
@@ -123,32 +79,19 @@ function AuthHero() {
 
         <Heading
           as="h1"
-          fontFamily="heading"
           fontWeight="600"
-          fontSize={{ lg: "46px", xl: "56px" }}
+          fontSize={{ lg: "5xl", xl: "6xl" }}
           lineHeight="1.04"
-          letterSpacing="-3px"
+          letterSpacing="-0.04em"
           maxW="13ch"
           color="text.primary"
           mt={2}
         >
           {t("hero.titleLead")}{" "}
-          <chakra.span
-            // The one word that carries the brand, swept by a slow gradient.
-            backgroundImage="linear-gradient(100deg, {colors.brand.400}, {colors.brand.200}, {colors.brand.400})"
-            backgroundSize="200% auto"
-            backgroundClip="text"
-            color="transparent"
-            animation="brandSweep 5s linear infinite"
-          >
-            {t("hero.titleHighlight")}
-          </chakra.span>
-          <chakra.span color="text.brand" aria-hidden="true">
-            .
-          </chakra.span>
+          {t("hero.titleHighlight")}.
         </Heading>
 
-        <Text fontSize="17px" lineHeight="1.5" color="text.secondary" maxW="36ch">
+        <Text fontSize="lg" lineHeight="1.5" color="text.primary" maxW="36ch">
           {tc("platform.tagline")}
         </Text>
 
@@ -162,36 +105,23 @@ function AuthHero() {
   );
 }
 
-/** The brand mark: the icon on a panel tile, floating, with a ring leaving it. */
+/** The logo on a white tile. */
 function BrandTile() {
   const { t } = useTranslation("common");
 
   return (
-    <Box position="relative" w="74px" h="74px" animation="brandFloat 5.5s ease-in-out infinite">
-      <Box
-        aria-hidden
-        position="absolute"
-        inset={0}
-        borderRadius="xl"
-        borderWidth="1px"
-        borderColor="border.brand"
-        animation="brandRing 3.2s ease-out infinite"
-      />
-      <Flex
-        position="relative"
-        w="74px"
-        h="74px"
-        align="center"
-        justify="center"
-        borderRadius="xl"
-        bg="bg.surface"
-        borderWidth="1px"
-        borderColor="border.accent"
-        boxShadow="shadow.brandMark"
-      >
-        <Image src={pomboIcon} alt={t("platform.name")} w="44px" h="44px" />
-      </Flex>
-    </Box>
+    <Flex
+      align="center"
+      justify="center"
+      boxSize={16}
+      borderRadius="2xl"
+      bg="bg.surface"
+      borderWidth="1px"
+      borderColor="border.subtle"
+      boxShadow="shadow.brandMark"
+    >
+      <Image src={pomboIcon} alt={t("platform.name")} boxSize={10} objectFit="contain" />
+    </Flex>
   );
 }
 
@@ -203,12 +133,12 @@ function HeroPill({ label, isLive = false }: { label: string; isLive?: boolean }
       gap={2}
       bg="bg.surface"
       borderWidth="1px"
-      borderColor="border.default"
+      borderColor="border.subtle"
       borderRadius="full"
       px={3.5}
       py={2}
-      textStyle="mono"
-      fontSize="13.5px"
+      textStyle="numeric"
+      fontSize="sm"
       color="text.secondary"
     >
       {isLive && (
@@ -217,9 +147,7 @@ function HeroPill({ label, isLive = false }: { label: string; isLive?: boolean }
           w="5px"
           h="5px"
           borderRadius="full"
-          bg="status.success.fg"
-          boxShadow="0 0 8px currentColor"
-          color="status.success.fg"
+          bg="status.success.solid"
           animation="statusBlink 2.4s ease-in-out infinite"
         />
       )}
@@ -229,8 +157,6 @@ function HeroPill({ label, isLive = false }: { label: string; isLive?: boolean }
 }
 
 function AuthMobileBrand() {
-  const { t } = useTranslation("common");
-
   return (
     <Stack
       gap={3}
@@ -239,15 +165,7 @@ function AuthMobileBrand() {
       display={{ base: "flex", lg: "none" }}
       position="relative"
     >
-      <Image
-        src={pomboIcon}
-        alt={t("platform.name")}
-        w={16}
-        h={16}
-        borderRadius="22%"
-        objectFit="cover"
-        boxShadow="shadow.brandMarkSm"
-      />
+      <BrandTile />
       <BrandEyebrow />
     </Stack>
   );
@@ -258,12 +176,8 @@ function BrandEyebrow() {
 
   return (
     <Text
-      fontFamily="mono"
-      fontSize="12.5px"
-      fontWeight="500"
-      letterSpacing="3.4px"
-      textTransform="uppercase"
-      color="text.brand"
+      textStyle="label"
+      color="text.primary"
     >
       {t("platform.name")}
     </Text>

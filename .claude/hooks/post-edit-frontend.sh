@@ -41,7 +41,7 @@ warn() {
 # F-C3: yellow / orange / amber tones — hard project rule
 if grep -nEi '\b(yellow|orange|amber|gold)\.[0-9]{2,3}|#(ff[a-f0-9]{2}00|ffd700|ffa500|ff8c00)\b' "$file" >/dev/null; then
   lines="$(grep -nEi '\b(yellow|orange|amber|gold)\.[0-9]{2,3}|#(ff[a-f0-9]{2}00|ffd700|ffa500|ff8c00)\b' "$file" | head -3)"
-  warn "F-C3: yellow/orange/amber/gold detected — project rule forbids these. Use 'purple' for warnings, 'red' for errors, 'accent' (green) for success. Lines: $lines"
+  warn "F-C3: yellow/orange/amber/gold detected — project rule forbids these. Use status.warning (purple), status.error (red) or status.success (green). Lines: $lines"
 fi
 
 # F-C21: Chakra v2 props that SILENTLY survive into v3.

@@ -84,10 +84,6 @@
     "name": "Pombo",
     "tagline": "Your messaging gateway"
   },
-  "sidebar": {
-    "expand": "Expand menu",
-    "collapse": "Collapse menu"
-  },
   "theme": {
     "switchToLight": "Switch to light theme",
     "switchToDark": "Switch to dark theme",
