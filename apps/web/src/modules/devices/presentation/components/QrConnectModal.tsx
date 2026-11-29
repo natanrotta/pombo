@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Flex, Icon, Image, Skeleton, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import QRCode from "qrcode";
-import { ErrorCodes } from "@pombo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import { FiAlertTriangle, FiSlash } from "@/shared/components/icons";
 import { AppModal } from "@/shared/components/ui/AppModal";
 import { EmptyState } from "@/shared/components/ui/EmptyState";

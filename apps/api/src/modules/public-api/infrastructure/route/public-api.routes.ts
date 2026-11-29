@@ -16,7 +16,7 @@ import {
 const publicApiRoutes = Router();
 const publicApiController = container.resolve(PublicApiController);
 
-// Every public route: authenticate the pmb_ token first, then a per-token rate
+// Every public route: authenticate the pgo_ token first, then a per-token rate
 // limit. (CSRF is skipped — these routes are mounted before csrfProtection.)
 publicApiRoutes.use(apiTokenAuthMiddleware());
 publicApiRoutes.use(apiTokenRateLimit);

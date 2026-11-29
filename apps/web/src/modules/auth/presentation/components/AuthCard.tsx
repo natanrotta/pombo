@@ -38,45 +38,41 @@ export function AuthCard({
     : { opacity: 0, y: 12 };
 
   return (
+    // The same glass rim as the app frame, around the white card.
     <MotionBox
-      bg="bg.surface"
+      p={2}
+      borderRadius="3xl"
+      bg="bg.frame"
       borderWidth="1px"
-      borderColor="border.default"
-      boxShadow={isSplit ? "shadow.authCard" : "shadow.panel"}
-      borderRadius="xl"
-      p={{ base: 6, md: 8 }}
+      borderColor="border.glass"
+      boxShadow="glass"
+      backdropFilter="blur(18px) saturate(1.2)"
       initial={initial}
       animate={{ opacity: 1, x: 0, y: 0 }}
       transition={enterFrom ? TRANSITION_PAGE_SWAP : TRANSITION_SLOW}
       w="full"
     >
-      <Stack gap={isSplit ? 1.5 : 2} mb={isSplit ? 7 : 6}>
-        {!isSplit && (
-          <Text
-            fontWeight="700"
-            color="text.brand"
-            letterSpacing="wide"
-            fontSize="sm"
-          >
-            {t("platform.name")}
+      <Box
+        bg="bg.surface"
+        borderRadius="2xl"
+        boxShadow="shadow.authCard"
+        p={{ base: 6, md: 8 }}
+      >
+        <Stack gap={isSplit ? 1.5 : 2} mb={isSplit ? 7 : 6}>
+          {!isSplit && (
+            <Text textStyle="label" color="text.brand">
+              {t("platform.name")}
+            </Text>
+          )}
+          <Heading as="h2" textStyle="display" color="text.primary">
+            {title}
+          </Heading>
+          <Text color="text.secondary" fontSize="md">
+            {subtitle}
           </Text>
-        )}
-        <Heading
-          as="h2"
-          fontFamily="heading"
-          fontWeight="500"
-          fontSize={{ base: "22px", md: "26px" }}
-          letterSpacing="-0.9px"
-          textTransform="lowercase"
-          color="text.primary"
-        >
-          {title}
-        </Heading>
-        <Text color="text.secondary" fontSize="15px">
-          {subtitle}
-        </Text>
-      </Stack>
-      {children}
+        </Stack>
+        {children}
+      </Box>
     </MotionBox>
   );
 }

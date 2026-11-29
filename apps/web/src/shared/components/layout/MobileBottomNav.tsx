@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Box, Flex, Icon, Text } from "@chakra-ui/react";
 import { NavLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { SlidingHighlight } from "@/shared/components/layout/SlidingHighlight";
 import {
   navigationSections,
   type NavigationItem,
@@ -11,6 +12,9 @@ import {
 const bottomNavItems: NavigationItem[] = navigationSections.flatMap(
   (section) => section.items,
 );
+
+// One bottom bar per app, so one fixed shared-layout id is enough.
+const HIGHLIGHT_ID = "mobile-bottom-nav-highlight";
 
 const NavItem = memo(function NavItem({ item }: { item: NavigationItem }) {
   const { t } = useTranslation("common");
@@ -23,40 +27,39 @@ const NavItem = memo(function NavItem({ item }: { item: NavigationItem }) {
           direction="column"
           align="center"
           justify="center"
-          gap={0.5}
-          py={1.5}
-          color={isActive ? "text.brand" : "text.muted"}
-          cursor="pointer"
+          py={2}
+          color={isActive ? "text.primary" : "text.muted"}
           transition="color 0.15s ease"
           _active={{ transform: "scale(0.92)" }}
         >
           <Flex
             align="center"
             justify="center"
-            w={10}
-            h={7}
+            w={12}
+            h={9}
+            position="relative"
             borderRadius="full"
-            bg={isActive ? "bg.brand.subtle" : "transparent"}
-            transition="background 0.2s ease"
           >
-            <Icon boxSize={5}>
+            {isActive && (
+              <SlidingHighlight
+                layoutId={HIGHLIGHT_ID}
+                radius="full"
+                style={{ background: "var(--chakra-colors-bg-hover)" }}
+              />
+            )}
+            <Icon boxSize={5} position="relative">
               <ItemIcon />
             </Icon>
           </Flex>
-          <Text
-            fontSize="2xs"
-            fontWeight={isActive ? "700" : "500"}
-            lineHeight="1"
-            letterSpacing="0.01em"
-          >
-            {t(item.labelKey)}
-          </Text>
+          {/* Icons only on screen; the name stays for screen readers. */}
+          <Text srOnly>{t(item.labelKey)}</Text>
         </Flex>
       )}
     </NavLink>
   );
 });
 
+/** The floating capsule: opaque, so no page text shows through the tabs. */
 export const MobileBottomNav = memo(function MobileBottomNav() {
   const { t } = useTranslation("common");
 
@@ -68,13 +71,13 @@ export const MobileBottomNav = memo(function MobileBottomNav() {
       left={3}
       right={3}
       zIndex={10}
-      bg="bg.topbar"
-      backdropFilter="blur(20px)"
+      bg="bg.elevated"
       borderWidth="1px"
       borderColor="border.subtle"
-      borderRadius="2xl"
-      boxShadow="shadow.cardHover"
+      borderRadius="full"
+      boxShadow="shadow.lg"
       overflow="hidden"
+      px={1}
     >
       <Flex as="nav" aria-label={t("layout.mainNavigation")}>
         {bottomNavItems.map((item) => (

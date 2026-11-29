@@ -1,7 +1,7 @@
 import { Client } from "pg";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
-// A fixed 64-bit key shared by EVERY pombo instance — a second instance
+// A fixed 64-bit key shared by EVERY pingo instance — a second instance
 // computes the SAME key and fails to acquire, guaranteeing exactly one replica
 // owns the live WhatsApp sockets (two replicas sharing the authState would
 // corrupt the Signal keys). Deliberately NOT an env var.

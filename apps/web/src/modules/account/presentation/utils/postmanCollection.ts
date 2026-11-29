@@ -1,6 +1,6 @@
 /**
- * Builds a Postman Collection v2.1 for the public Pombo API (`/api/v1`) — the
- * surface an external integration drives with its `pmb_` token. Every request
+ * Builds a Postman Collection v2.1 for the public Pingo API (`/api/v1`) — the
+ * surface an external integration drives with its `pgo_` token. Every request
  * inherits collection-level Bearer auth (`{{token}}`) and uses `{{baseUrl}}`,
  * `{{deviceId}}` and `{{phone}}` variables so the file is import-and-run.
  *
@@ -80,11 +80,11 @@ function post(name: string, path: string, body: unknown): PostmanItem {
 export function buildPostmanCollection(baseUrl: string): PostmanCollection {
   return {
     info: {
-      name: "Pombo API",
+      name: "Pingo API",
       schema:
         "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
       description:
-        "Public Pombo API (/api/v1). Set the `token` variable to your `pmb_` API token, `deviceId` to a connected device id, and `phone` to the recipient (E.164, e.g. 5548999999999).",
+        "Public Pingo API (/api/v1). Set the `token` variable to your `pgo_` API token, `deviceId` to a connected device id, and `phone` to the recipient (E.164, e.g. 5548999999999).",
     },
     auth: {
       type: "bearer",
@@ -116,7 +116,7 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
         item: [
           post("Send text", "send-text", {
             phone: "{{phone}}",
-            message: "Hello from Pombo",
+            message: "Hello from Pingo",
           }),
           post("Send image", "send-image", {
             phone: "{{phone}}",

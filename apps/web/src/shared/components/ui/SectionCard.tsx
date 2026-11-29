@@ -57,7 +57,7 @@ function SectionCardComponent({
   return (
     <MotionBox
       {...styles}
-      borderRadius="lg"
+      borderRadius="2xl"
       p={{ base: 4, md: 5 }}
       borderLeftWidth={accentColor ? "3px" : undefined}
       borderLeftColor={accentColor}

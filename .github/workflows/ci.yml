@@ -36,7 +36,7 @@ jobs:
       - name: Install (frozen lockfile)
         run: yarn install --frozen-lockfile
 
-      # turbo builds @pombo/shared-types first (`dependsOn: ^build`).
+      # turbo builds @pingo/shared-types first (`dependsOn: ^build`).
       - name: Type-check
         run: yarn type-check
 

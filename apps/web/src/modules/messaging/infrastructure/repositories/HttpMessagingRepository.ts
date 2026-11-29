@@ -19,7 +19,7 @@ function newIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return `pmb-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return `pgo-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 // The httpClient response interceptor unwraps `{ ok, data }` → each call

@@ -11,13 +11,13 @@ Every frontend skill (`/frontend`, `/fullstack`, `/ui-design`, `/code-review`, `
 - **Bundler:** Vite 5
 - **Framework:** React 19 (functional + hooks, no class components; the two error boundaries are the exception)
 - **Router:** React Router v6 (`<Routes>` tree, pages via `lazyWithRetry` + Suspense)
-- **UI:** Chakra UI **v3** with a custom system + semantic tokens; no Chakra v2 API. The design system (palettes, semantic tokens, text styles, recipes, `fieldBase`) lives in the source-only package `packages/theme` (`@pombo/theme`); `app/theme/index.ts` only composes it — `createSystem(defaultConfig, pomboThemeConfig, config)`, where `config` holds the app's `globalCss` and `keyframes`. The **snippets** in `src/components/ui/*` (the upstream `chakra snippet` shape) are the ONLY place a v3 compound component (Dialog, Menu, Popover, Field, Drawer, NativeSelect, NumberInput, PinInput, Tooltip, Avatar, Toaster) is assembled — product code consumes the snippet, never `Dialog.Root` directly. Their look is written on the snippet as style props; only the single-slot recipes (`button`, `badge`, `input`, `textarea`) live in the theme.
-- **Color mode:** `next-themes` (class strategy) behind `components/ui/color-mode`. `useColorMode()` / `useColorModeValue()` come from there, never from `@chakra-ui/react`. Storage key: `pombo-color-mode`; `defaultTheme="system"`.
+- **UI:** Chakra UI **v3** with a custom system + semantic tokens; no Chakra v2 API. The design system (palettes, semantic tokens, text styles, recipes, `fieldBase`) lives in the source-only package `packages/theme` (`@pingo/theme`); `app/theme/index.ts` only composes it — `createSystem(defaultConfig, pingoThemeConfig, config)`, where `config` holds the app's `globalCss` and `keyframes`. The **snippets** in `src/components/ui/*` (the upstream `chakra snippet` shape) are the ONLY place a v3 compound component (Dialog, Menu, Popover, Field, Drawer, NativeSelect, NumberInput, PinInput, Tooltip, Avatar, Toaster) is assembled — product code consumes the snippet, never `Dialog.Root` directly. Their look comes from the recipes and slot recipes of `packages/theme`, not from style props on the snippet.
+- **Color mode:** `next-themes` (class strategy) behind `components/ui/color-mode`. `useColorMode()` / `useColorModeValue()` come from there, never from `@chakra-ui/react`. Storage key: `pingo-color-mode`; `defaultTheme="system"`.
 - **State (server):** TanStack Query v5
-- **State (global UI):** React Context only — the session in `modules/auth/presentation/context`, the sidebar in `shared/contexts` — **no Redux, no Zustand**. If a feature needs its own navigation/UI state (never server data — that lives in TanStack Query), use a small feature-scoped Context under `presentation/context/` and document why.
+- **State (global UI):** React Context only — the session in `modules/auth/presentation/context` — **no Redux, no Zustand**. If a feature needs its own navigation/UI state (never server data — that lives in TanStack Query), use a small feature-scoped Context under `presentation/context/` and document why.
 - **Forms (validated):** react-hook-form + Zod (lazy schema builders for i18n)
 - **Forms (simple modals):** `useFormState` hook
-- **HTTP:** Axios with interceptors (session cookie ride-along, refresh, CSRF, language, envelope unwrap). There is no streaming transport today. If you ever need one (SSE — e.g. live device/message events), Axios can't stream in the browser — use native `fetch` and re-attach `credentials: "include"` + the CSRF header yourself (the `pombo_csrf` cookie reader in `httpClient.ts` is private; export it then).
+- **HTTP:** Axios with interceptors (session cookie ride-along, refresh, CSRF, language, envelope unwrap). There is no streaming transport today. If you ever need one (SSE — e.g. live device/message events), Axios can't stream in the browser — use native `fetch` and re-attach `credentials: "include"` + the CSRF header yourself (the `pingo_csrf` cookie reader in `httpClient.ts` is private; export it then).
 - **Animations:** framer-motion 12 (`motion.create(Box)` — `motion(Component)` is deprecated) for entrances, Chakra `keyframes` for the few loops. See "Animations" below.
 - **Icons:** lucide, only through the hand-maintained barrel `@/shared/components/icons`, which gives every icon a `1em` box so it scales with its text. Pass the glyph as a child: `<Icon><FiPlus /></Icon>`. An icon received as a lowercase prop is bound to a capitalized local first (`const ActionIcon = action.icon`): JSX reads `<icon />` as an HTML tag.
 - **Error reporting:** Bugsnag behind the vendor-neutral `shared/lib/error-reporter.ts` — see `patterns/bugsnag.md`
@@ -41,7 +41,7 @@ core/           di/ (repository registry — the composition root), errors/ (App
 modules/<module>/
                 index.ts, domain/{entities,repositories}, infrastructure/repositories,
                 presentation/{pages,components,hooks,context,utils}
-shared/         components/{ui,forms,layout,skeletons,animations,icons}, hooks/, contexts/ (Sidebar),
+shared/         components/{ui,forms,layout,skeletons,animations,icons}, hooks/,
                 i18n/, lib/, utils/, constants/, types/
 test/           render helper and Vitest setup
 ```
@@ -59,7 +59,7 @@ For "user opens device detail" (illustrative — mirrors `modules/devices`):
 3. `useDeviceDetail(id)` is called — the module's canonical detail hook (`modules/devices/presentation/hooks/useDevices.ts`); it owns the `useQuery` for `queryKeys.devices.detail(id)` and the mutations that write it
 4. TanStack Query checks cache for `queryKeys.devices.detail(id)`; if stale or missing → `queryFn` runs
 5. `queryFn` → `repositories.devices.getById(id, signal)` → `HttpDeviceRepository.getById` → `` httpClient.get(`/devices/${id}`, { signal }) ``
-6. Axios request interceptor: the session rides the httpOnly `pombo_at` cookie automatically (`withCredentials: true`) — JS never holds the JWT; the interceptor attaches `X-CSRF-Token` (from the `pombo_csrf` cookie) and `Accept-Language` (from localStorage). The only Bearer header still built by hand is the short-lived scoped `email:verify` token on `/auth/email-verification/*` routes.
+6. Axios request interceptor: the session rides the httpOnly `pingo_at` cookie automatically (`withCredentials: true`) — JS never holds the JWT; the interceptor attaches `X-CSRF-Token` (from the `pingo_csrf` cookie) and `Accept-Language` (from localStorage). The only Bearer header still built by hand is the short-lived scoped `email:verify` token on `/auth/email-verification/*` routes.
 7. API responds `{ ok: true, data: { id, name, ... } }`
 8. Axios response interceptor unwraps: returns `data` directly (or throws `AppError` on `{ ok: false }` / network error)
 9. TanStack Query caches under `queryKeys.devices.detail(id)`; the component re-renders with `data` populated
@@ -79,9 +79,9 @@ import type {
   DeviceResponseDTO,
   RegisterDeviceRequestDTO,
   UpdateDeviceWebhooksRequestDTO,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 
-export type { DeviceStatus, DeviceWebhooks } from "@pombo/shared-types";
+export type { DeviceStatus, DeviceWebhooks } from "@pingo/shared-types";
 
 export type Device = DeviceResponseDTO;               // dates are ISO strings; convert only at render
 export type CreateDeviceInput = RegisterDeviceRequestDTO;
@@ -108,7 +108,7 @@ export interface DeviceRepository {
 }
 ```
 
-**Rules:** the interface states exactly what the domain needs — no generic CRUD base class. Pombo's domains are not uniform CRUD (`create` returns a one-time secret, `update` is webhook-only, pairing has `connect`/`getQr`), and a shared base would have to be widened until it said nothing. Name the methods after the domain action, not after the HTTP verb. A read takes an optional `signal`.
+**Rules:** the interface states exactly what the domain needs — no generic CRUD base class. Pingo's domains are not uniform CRUD (`create` returns a one-time secret, `update` is webhook-only, pairing has `connect`/`getQr`), and a shared base would have to be widened until it said nothing. Name the methods after the domain action, not after the HTTP verb. A read takes an optional `signal`.
 
 ### HTTP Repository (Infrastructure)
 
@@ -260,7 +260,7 @@ export const EntityRow = memo(function EntityRow({ title, onAction }: EntityRowP
 
 ### HTTP Client (`core/http/httpClient.ts`)
 
-- baseURL: `import.meta.env.VITE_API_URL || "/api"`, timeout 30s, `withCredentials: true` (httpOnly `pombo_at` session + refresh cookies)
+- baseURL: `import.meta.env.VITE_API_URL || "/api"`, timeout 30s, `withCredentials: true` (httpOnly `pingo_at` session + refresh cookies)
 - Request interceptor: the session cookie is sent automatically — no `Authorization` header for normal calls. Attaches CSRF header + `Accept-Language`; deletes `Content-Type` for `FormData` (browser sets boundary). The scoped `email:verify` Bearer is the sole exception (email-verification routes only).
 - Response interceptor:
   - Success: unwraps `{ ok: true, data }` → returns `data`
@@ -429,12 +429,12 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 ### Auth
 
 - `AuthContext` (`modules/auth/presentation/context/`) provides `{ user, isAuthenticated, isLoading, isSubmitting, signIn, signUp, verifyEmailPin, signInWithGoogle, signOut, refreshUser, updateProfile, ... }` — the full contract is `authContextValue.ts`
-- `useAuth()` to read (from `@/modules/auth`). Sign-up creates **no** session: the user confirms the e-mail PIN at `/verify-email` with a scoped token kept in `sessionStorage`, and `verifyEmailPin` opens the session. The session JWT lives in the httpOnly `pombo_at` cookie — JS never sees or stores it (closes XSS→session theft). `AuthSession` carries only `{ user }`.
+- `useAuth()` to read (from `@/modules/auth`). Sign-up creates **no** session: the user confirms the e-mail PIN at `/verify-email` with a scoped token kept in `sessionStorage`, and `verifyEmailPin` opens the session. The session JWT lives in the httpOnly `pingo_at` cookie — JS never sees or stores it (closes XSS→session theft). `AuthSession` carries only `{ user }`.
 - After login, `i18n.changeLanguage(user.language)` is called automatically
 - Token refresh handled transparently by `httpClient` interceptor (cookie-only)
 - **Dev quick login:** in `vite dev` the sign-in page shows a floating DEV button that lists the users of the local database and signs in with one click (`modules/development`). The API serves it only with `NODE_ENV=local` and `DEV_QUICK_LOGIN_ENABLED=true`; `VITE_DEV_QUICK_LOGIN=false` hides the button, and no production bundle has the code (`frontend-modules.md` § 2.4)
-- **Session-termination hygiene:** every sign-out path — explicit `signOut()` AND the token-expiry handler (`setAuthExpiredHandler`) — must both `queryClient.clear()` and wipe any browser-persisted, session-scoped data (localStorage/sessionStorage keys under the `@pombo-web:` prefix, except the device preferences in `DEVICE_PREFERENCE_KEYS` — language, sidebar and the device list layout). The storage half is `clearSessionScopedStorage()` (`shared/utils/sessionStorageCleanup.ts`), called by `HttpAuthRepository.signOut` and by the interceptor's expiry path. A shared device must never leak one account's data to the next.
-- **Renaming a persisted storage key silently resets a user's preference** (tests always start from empty storage, so nothing fails). Read the old key as a `??` fallback (not `||`, so a stored `"false"` survives) and remove it on the next write — see `SidebarContext`
+- **Session-termination hygiene:** every sign-out path — explicit `signOut()` AND the token-expiry handler (`setAuthExpiredHandler`) — must both `queryClient.clear()` and wipe any browser-persisted, session-scoped data (localStorage/sessionStorage keys under the `@pingo-web:` prefix, except the device preferences in `DEVICE_PREFERENCE_KEYS` — language and the device list layout). The storage half is `clearSessionScopedStorage()` (`shared/utils/sessionStorageCleanup.ts`), called by `HttpAuthRepository.signOut` and by the interceptor's expiry path. A shared device must never leak one account's data to the next.
+- **Renaming a persisted storage key silently resets a user's preference** (tests always start from empty storage, so nothing fails). Read the old key as a `??` fallback (not `||`, so a stored `"false"` survives) and remove it on the next write
 
 ### i18n
 
@@ -451,7 +451,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 
 ## Styling System
 
-**Absolute rule:** Chakra UI inline props only. **Never** CSS modules, styled-components, or external `.css` files (the bundled `@fontsource` files in `main.tsx` are the only CSS imports).
+**Absolute rule:** Chakra UI inline props only. **Never** CSS modules, styled-components, or external `.css` files (the font files behind `@pingo/theme/fonts` are the only CSS imports).
 
 ### Semantic Tokens (mandatory — never hardcode hex)
 
@@ -459,52 +459,61 @@ The values live in `packages/theme/src/foundations/semantic-tokens.ts` — read 
 
 | Family | Tokens | Use |
 |--------|--------|-----|
-| Background | `bg.canvas` · `bg.surface` · `bg.elevated` · `bg.sunken` · `bg.field` · `bg.muted` · `bg.hover` · `bg.active` · `bg.glass` · `bg.topbar` · `bg.overlay` | page, cards, popovers, insets, field interior, hover/active fills, frosted bars |
-| Brand fills | `bg.brand.{subtle,subtle-hover,emphasis,solid,solid-hover,solid-active}` · `bg.accent.subtle` | selected nav item, primary action |
-| Component fills | `bg.switch.{track,trackEnd,thumb}` · `bg.glow.{primary,secondary,tertiary}` | the color-mode switch · decorative radial glows (auth) |
-| Text | `text.primary` · `text.secondary` · `text.muted` · `text.disabled` · `text.inverse` · `text.link` · `text.brand` · `text.accent` · `text.onBrand` · `text.switchThumb` | |
-| Border | `border.subtle` · `border.default` · `border.strong` · `border.brand` · `border.accent` · `border.focus` | |
-| Status | `status.{success,warning,error,info,neutral,blue}.{fg,bg,border}` · `status.{success,warning,error,info}.solid` | badges, toasts (`solid` = the filled icon badge) |
+| Background | `bg.canvas` · `bg.surface` · `bg.elevated` · `bg.sunken` · `bg.muted` · `bg.hover` · `bg.active` · `bg.glass` · `bg.topbar` · `bg.overlay` · `bg.ink` | page on phones, cards, popovers, insets and header bands, hover/active fills, frosted bars, scrim, tooltip chip |
+| Shell | `bg.sky.{high,mid,low,cloud}` · `bg.frame` · `bg.shell` · `bg.nav-active` · `bg.nav-hover` · `text.rail` · `border.glass` | the sky (`SkyBackdrop`), the glass frame, the content panel, the rail's items and icons |
+| Primary fills | `bg.brand.{subtle,subtle-hover,emphasis,solid,solid-hover,solid-active}` | the primary action: ink in light mode, paper in dark |
+| Text | `text.primary` · `text.secondary` · `text.muted` · `text.placeholder` · `text.disabled` · `text.inverse` · `text.link` · `text.brand` · `text.onBrand` · `text.onInk` | `text.onBrand` flips with `bg.brand.solid`, so on a red fill use `white` |
+| Border | `border.subtle` · `border.default` · `border.strong` · `border.brand` · `border.focus` | `border.brand` (ink) marks what is selected; a live device uses `status.success.border` |
+| Status | `status.{success,warning,error,info,neutral}.{fg,bg,border}` · `status.{success,warning,error,info}.solid` | badges, toasts (`solid` = the filled icon badge) |
 
 Dark mode is automatic via the `_dark` half of each token's value — **never** write color-mode conditionals (`useColorMode().colorMode === "dark" ? ... : ...`) in components. Only the mode switchers (`ColorModeToggle`, the user menu) read the mode, plus `GoogleSignInButton`, because Google's widget takes its theme as a string prop.
 
-Tokens are authored in the v3 shape (`defineSemanticTokens`, nested, `{ value: { base, _dark } }`):
+Tokens are authored in the v3 shape (`defineSemanticTokens`, nested, `{ value: { _light, _dark } }`):
 
 ```ts
-bg: { canvas: { value: { base: "{colors.surface.subtle}", _dark: "{colors.surface.canvas}" } } },
-text: { link: { value: { base: "{colors.brand.700}", _dark: "{colors.brand.400}" } } },
+bg: { canvas: { value: { _light: "{colors.neutral.50}", _dark: "#0f0e0d" } } },
+text: { link: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral.50}" } } },
 ```
 
 **Traps that type-check and still render wrong:**
+- A semantic token with `base` instead of `_light`. Chakra ships its own `bg.*`, `fg.*`, `border.*` and `shadows.xs…2xl` with `_light`; the merge keeps both keys and Chakra's `_light` wins in light mode, so ours is silently ignored there.
 - `bgGradient="linear(...)"` (the v2 string) renders nothing. v3 wants `bgGradient="to-br"` + `gradientFrom`/`gradientTo`; a radial wash has no shorthand, so write `backgroundImage="radial-gradient(...)"` (`F-C21`).
-- `{colors.x.y}` resolves inside any raw CSS value and follows the color mode, even in a portal: `backgroundImage="radial-gradient(circle, {colors.bg.glow.primary}, transparent)"`. To paint one semantic color as a layer over `bg`, use a one-color gradient: `linear-gradient({colors.t}, {colors.t})`.
+- `{colors.x.y}` resolves inside any raw CSS value and follows the color mode, even in a portal: `backgroundImage="radial-gradient(circle, {colors.bg.sky.cloud}, transparent)"`. To paint one semantic color as a layer over `bg`, use a one-color gradient: `linear-gradient({colors.t}, {colors.t})`.
 - Chakra's default `input`/`textarea` recipe has its own grey focus ring. A recipe that overrides only `base` loses to it: `fieldBase` is repeated inside `variants.variant.outline` with `focusVisibleRing: "none"`. Keep both. The same goes for the button `size` variants, declared only so the default stays `sm` (Chakra's is `md`).
 - Chakra v3's `_groupHover` / `_groupFocusWithin` match the `group` **class**, not `role="group"`.
 - `MenuItem` needs a unique `value`; without it, it can render and never fire `onClick`.
 - `PinInput` takes an array with exactly `count` strings: `Array.from({ length: N }, (_, i) => pin[i] ?? "")`, read back through `valueAsString` (see `EmailVerificationPage`). A short array leaves `undefined` in the last boxes.
 
-**The token contract:** `app/theme/tokenContract.spec.ts` checks that every semantic token has a light and a dark value, that no value or used palette is yellow/orange/amber, and that every token named in `apps/web/src` and `packages/theme/src` exists. Write token names as literal strings (in a config map if needed), never as template strings, so the spec can see them. Prove a new assertion with a throwaway failing case first: this spec has passed while looking at the wrong files.
+**The token contract:** `app/theme/tokenContract.spec.ts` checks that every semantic token has a light and a dark value that Chakra's defaults do not override; that no value or used palette is yellow/orange/amber; that color appears only in `status.*`, `bg.sky.*`, the live-device shadows and `input-error`; that the main text and surface pairs (both primary buttons included) reach WCAG AA in both modes, and the rail icons 3:1 over any part of the sky; and that every token named in `apps/web/src` and `packages/theme/src` exists. Write token names as literal strings (in a config map if needed), never as template strings, so the spec can see them. Prove a new assertion with a throwaway failing case first: this spec has passed while looking at the wrong files.
 
-**Static assets:** a file used by the app goes in `apps/web/assets/` and is imported through `@assets/...` (Vite fingerprints it; `index.html` uses the relative `./assets/...`). `apps/web/public/` is only for a URL that must not change: the API puts `${FRONTEND_URL}/pombo-icon.svg` in its e-mails. Before you move or rename a public file, search `apps/api` too, or the e-mails ship a broken image.
+**The typography contract:** `app/theme/typographyContract.spec.ts` checks the single family, the loaded weights, that no call site sets `fontFamily`, and that no `fontSize` is a loose px/rem value (`16px` is the one exception).
+
+**Static assets:** a file used by the app goes in `apps/web/assets/` and is imported through `@assets/...` (Vite fingerprints it; `index.html` uses the relative `./assets/...`). `apps/web/public/` is only for a URL that must not change: the API puts `${FRONTEND_URL}/pingo-icon.svg` in its e-mails. Before you move or rename a public file, search `apps/api` too, or the e-mails ship a broken image.
 
 ### Color Palettes
 
 | Palette | Usage |
 |---------|-------|
-| `brand` / `accent` | One emerald ramp with two names: `brand` for the strong uses (primary action, links, focus), `accent` for the soft washes and success |
-| `neutral` | Text, borders, backgrounds (green-tinted gray — the only gray) |
-| `surface` | Named anchors (canvas, panel, active, line) that the semantic tokens point at |
+| `brand` | Not a ramp: only the `colorPalette` slots of the primary action (ink in light, paper in dark) |
+| `neutral` | Text, borders, backgrounds: a slightly warm gray. `gray` is an alias, so stock Chakra parts match |
+| `green` / `red` (Chakra's) | Success / error, through `status.success.*` and `status.error.*` |
 | `purple` (Chakra's) | Warnings / attention states, through `status.warning.*` |
 
-A live state that is not an error or a warning (a device pairing, a message being sent) uses `status.info` (blue).
+**Color means something.** The interface is black and gray; color marks a state or paints the sky behind the glass, never decoration. `status.success` is the only green. `status.info` is the only blue: live work, such as a device pairing or a message being sent, which in green would read as connected.
 
-**Hard rule (user preference):** **NEVER use yellow or orange tones.** Use `purple` for warnings, `red` for errors, `green` (`accent`) for success. This applies to backgrounds, borders, text, badges, icons, gradients — everywhere.
+**Hard rule (user preference):** **NEVER use yellow or orange tones.** Use `status.warning.*` (purple) for warnings, `status.error.*` (red) for errors, `status.success.*` (green) for success. This applies to backgrounds, borders, text, badges, icons, gradients — everywhere.
 
 ### Shadows
 
-The design separates surfaces with 1px borders, not elevation: dark mode has almost no shadow.
+Surfaces are separated by a 1px border (`border.subtle`) and almost no shadow; elevation is for what floats. Each level of the scale is a hairline ring, a tight contact shadow and a soft ambient one. In dark mode the ring becomes a rim of light.
 
-`shadow.card`, `shadow.cardHover`, `shadow.panel` (popovers, toasts), `shadow.lg` (modals), `shadow.inner` (sunken), `shadow.switchTrack` / `shadow.switchThumb`, `shadow.brandMark` / `shadow.brandMarkSm` / `shadow.authCard` (auth screens), `shadow.liveLow` / `shadow.liveHigh` (the two ends of the live-device glow), the static `sm`, and the focus/glow family `outline`, `input-focus`, `input-error`, `input-error-focus`, `brand-glow`, `accent-glow`. An unknown shadow name renders nothing — `tokenContract.spec.ts` fails on it.
+- **Scale:** `xs` to `2xl` (Chakra's own recipes read these too).
+- **Surfaces:** `shadow.card` / `shadow.cardHover`, `shadow.panel`, `shadow.lg`, `shadow.inner`, `shadow.control` (buttons, fields and icon tiles).
+- **Shell:** `glass` (the frame), `frame` (the content panel), `nav-active` (the active tile of the rail).
+- **Pingo only:** `shadow.authCard` (auth screens), `shadow.liveLow` / `shadow.liveHigh` (the two ends of the live-device glow).
+- **Focus:** `outline`, `input-focus`, `input-error`.
+
+Menus, popovers, dialogs, drawers, tooltips and selects get their surface, radius, elevation and motion from `packages/theme/src/foundations/slot-recipes.ts`: do not restyle them in a snippet or at a call site. An unknown shadow name renders nothing; `tokenContract.spec.ts` fails on it.
 
 ### Spacing
 
@@ -523,30 +532,34 @@ Always responsive object syntax:
 
 ### Typography
 
-The scale is the text styles of `packages/theme` (IBM Plex Mono for titles, labels and numbers; IBM Plex Sans for prose). Their sizes are in px on purpose: they are the design's own. Pick a `textStyle` first; use a plain `fontSize` only when none fits.
+One family carries everything: **Geist Sans** (400, 500, 600, 700), self-hosted by `@pingo/theme/fonts`. Hierarchy comes from size, weight and color; there is no second face, no mono and no italic, so never set `fontFamily`. Pick a `textStyle` first; otherwise use a step of the rem scale (`fontSize="2xs"` to `"4xl"`), never px.
 
 | `textStyle` | Use |
 |---|---|
-| `pageTitle` | Page title — comes with `PageHeader` (lowercase mono, green full stop) |
-| `sectionTitle` | Card and section title |
-| `eyebrow` | Field label and column header (tiny uppercase mono) — comes with the `Field` snippet |
-| `body` (global default) / `bodyStrong` | Prose |
+| `display` | The auth card title |
+| `title` | Card, modal and section title |
+| `subtitle` | The supporting line under a title |
+| `body` / `label` | Reading text / emphasized text |
 | `caption` | Secondary description |
-| `mono` | Numbers, phones, tokens, timestamps |
-| `metric` | The big number of a stat tile |
-| `display` | Auth-screen statement |
+| `overline` | Uppercase label: stat tile, column header |
+| `numeric` | Numbers, phones, tokens, times (tabular digits). It sets no size: pair it with a `fontSize` |
+| `numericLg` | The big number of a stat tile |
+
+A form label takes its style from the app theme's `field` recipe, through the `Field` snippet.
 
 Field text is `16px` on phones (`fieldBase`): below that, iOS Safari zooms the page when a field gets focus. Do not shrink it.
 
 ### Animations (`shared/constants/animation.ts`)
 
-The design moves **in color, not in space**: hover, focus and state changes are 150ms transitions on background, border, text color, shadow or opacity. A card lights up its border (`_hover={{ borderColor: "border.brand" }}` in `EntityCard`) and stays where it is. (`SectionCard` still has an `isInteractive` lift; no screen uses it, so do not start.)
+Hover, focus and state changes are short transitions on background, border, text color, shadow or opacity. On hover a card raises its elevation (`shadow.card` → `shadow.cardHover`, see `EntityCard`) and stays where it is; a pressed button settles to 98%. (`SectionCard` still has an `isInteractive` lift; no screen uses it, so do not start.)
 
 - **Entrances:** framer-motion, with `EASE_ORGANIC = [0.22, 1, 0.36, 1]` and `TRANSITION_FAST` (200ms), `TRANSITION_DEFAULT` (250ms), `TRANSITION_SLOW` (300ms), `TRANSITION_PAGE_SWAP` (400ms, auth cards). `EASE_ORGANIC` is typed as a 4-tuple because framer-motion 12 refuses a plain `number[]`. The shared components already animate in, so a screen rarely needs its own.
+- **Floating layers and modals:** `pingo-pop-*` and `pingo-dialog-*`, in `packages/theme/src/foundations/animations.ts`, through the slot recipes.
+- **Sidebar:** the rail is fixed, so nothing in it resizes; `SlidingHighlight` moves the active tile and respects `prefers-reduced-motion`.
 - **Route change:** `<PageTransition>`, a short cross-fade keyed by pathname.
-- **Loops:** only for a live or pending state: `livePulse` (a connected device) and `statusBlink` (pairing, sending), declared as `keyframes` in `app/theme/index.ts`. The auth brand mark and the `EmptyState` icon are the decorative exceptions; do not add another.
+- **Loops:** only for a live or pending state: `livePulse` (a connected device) and `statusBlink` (pairing, sending), declared as `keyframes` in `app/theme/index.ts`. The only other motion is the mascot's; do not add a decorative loop.
 - **New transitions name their properties** (`transition="border-color 150ms ease"`), never `all`.
-- MotionBox pattern: `const MotionBox = motion.create(Box)`. When the component also takes Chakra style props, re-type it — framer's `transition`/`style` and Chakra's collide — and narrow the component's own props the same way, or a `...rest` spread widens them again (see `SectionCard`, `PageHeader`):
+- MotionBox pattern: `const MotionBox = motion.create(Box)`. When the component also takes Chakra style props, re-type it — framer's `transition`/`style` and Chakra's collide — and narrow the component's own props the same way, or a `...rest` spread widens them again (see `SectionCard`):
   ```ts
   type MotionBoxProps = PropsWithChildren<
     Omit<BoxProps, keyof MotionProps> &
@@ -565,21 +578,22 @@ The design moves **in color, not in space**: hover, focus and state changes are 
 
 | Component | Purpose |
 |-----------|---------|
-| `PageHeader` | The ONE page header (`title` + `description` + `count`/`countLabel` pill + `primaryAction` + `actions`) — use it on every list/detail page; never hand-roll a title row |
+| `PageHeader` | The ONE page header: a 56px band with an `icon` tile (required), an optional `parent={{ label, to }}` breadcrumb, `title`, `description`, `count`/`countLabel` pill, `actions` and `primaryAction` — use it on every list/detail page; never hand-roll a title row |
 | `SectionCard` | Content section (variants: `default` / `glass` / `sunken`) |
-| `StatTiles` | The counters above a list: one bordered block split into tiles (tiny label + big mono number, tone-coloured) |
+| `StatTiles` | The counters above a list: one bordered block split into tiles (tiny label + big number, tone-coloured) |
 | `EntityCard` | List card (avatar + title + badges + meta + actions; `hoverAction` reveals the call to action, `isLive` makes a live entity breathe) |
 | `ViewToggle` | Cards ⇄ rows switch for a list |
 | `InlineSelect` | Borderless select that sits inside another control's chrome (the `FilterBar`'s status picker) |
 | `StatusBadge` | Colored status badge |
 | `InfoRow` | Label/value row inside a section |
-| `EmptyState` | Empty state with icon + title + description + CTA |
+| `EmptyState` | Plain empty state: icon, title, description, CTA |
+| `segmented.ts` | `segmentedTrack` and `segmentedItem(isActive)`: the look of every segmented control (`ViewToggle`, `ColorModeToggle`, `LanguageSelector`) |
 | `ActionMenu` | Dropdown 3-dot menu |
 | `ConfirmDialog` | Confirmation before a destructive action (`role="alertdialog"`) |
 | `AppModal` | Standard modal wrapper (header + body + cancel/primary footer) |
 | `SaveButton` | Save with isDirty/isSaving |
 | `CopyButton` | Copy-to-clipboard with a success toast |
-| `FilterBar` | The list filter row: mono `/` prompt, query, clear affordance and an optional `trailing` control |
+| `FilterBar` | The list filter row: search icon, query, clear affordance and an optional `trailing` control |
 | `DetailPageGuard` | Loading/error/not-found wrapper for detail pages |
 | `ColorModeToggle` | Dark/light segmented control (`shape="pill"` on the auth screens) |
 | `LanguageSelector` | Locale switch (pt-BR / en / es) |
@@ -589,15 +603,23 @@ The design moves **in color, not in space**: hover, focus and state changes are 
 
 **Styleguide:** the pieces above and the fields render in their main states (all but `DetailPageGuard`, `InlineSelect` and the two error boundaries) on the DEV-only route `/dev/styleguide` (`modules/development`, mounted only when `import.meta.env.DEV`; a production build that bundles it fails — `frontend-modules.md` § 2.4). A new or changed shared primitive gets a spot there, and the visual baselines in `e2e/tests/design-system/` get updated in the same change. A look that resembles an existing piece becomes a variant of it, not a copy (`F-H33`). Interactive primitives without a unique semantic selector carry a `data-cy` (the app's test-id attribute; the list is in `e2e.md`).
 
-**Custom button variants:** the recipe's `danger` and `dangerOutline` variants are not in Chakra's generated types, and every recipe variant paints explicit tokens regardless of `colorPalette` — on a `Button` it has no effect (`colorPalette="red"` renders green), so never use it to signal danger. A destructive primary action uses `variant={"danger" as "solid"}` (see `ConfirmDialog`, pinned by `AppModal.spec.tsx`); a destructive secondary action uses `variant={"dangerOutline" as "outline"}` (see `DeviceDetailPage`). The cast only bridges the missing typegen.
+**Custom button variants:** the recipe's `danger` and `dangerOutline` variants are not in Chakra's generated types, and every recipe variant paints explicit tokens regardless of `colorPalette` — on a `Button` it has no effect (`colorPalette="red"` renders black), so never use it to signal danger. A destructive primary action uses `variant={"danger" as "solid"}` (see `ConfirmDialog`, pinned by `AppModal.spec.tsx`); a destructive secondary action uses `variant={"dangerOutline" as "outline"}` (see `DeviceDetailPage`). The cast only bridges the missing typegen.
+
+### Mascot (`@pingo/theme/mascot`)
+
+`PingoMascot` draws the product's character everywhere: an animated SVG whose eyes follow the cursor, with states (`idle`, `thinking`, `speaking`, `happy`) and random quirks while idle. Below about 40px use `crop="face"`; use `animated={false}` where it repeats in a list. It stays still under `prefers-reduced-motion`. It is decorative (`aria-hidden`), so the text or link around it carries the name. Its orange beak, feet and eyes are part of the illustration, the one exception to the color rules: never reuse those colors in the interface. The favicon and the e-mail icon are generated from it by `pingoIcon.spec.tsx` (`yarn vitest run pingoIcon -u`).
 
 ### Skeletons (`shared/components/skeletons/`)
 
-`ListPageSkeleton`, `DetailPageSkeleton` (`profile` / `two-column` / `single`), `EntityCardSkeleton`, `FilterBarSkeleton`, `SectionCardSkeleton`. Shell-level: `AppShellSkeleton` (the `ProtectedRoute` state while the session resolves — honors the collapsed sidebar width from `SIDEBAR_WIDTH`) and `RouteContentSkeleton` (the route `Suspense` fallback; it fades in after a CSS delay, so fast loads never flash it).
+`ListPageSkeleton`, `DetailPageSkeleton` (`profile` / `two-column` / `single`), `EntityCardSkeleton`, `FilterBarSkeleton`, `SectionCardSkeleton`. Shell-level: `AppShellSkeleton` (the `ProtectedRoute` state while the session resolves — the same `ShellFrame` and rail) and `RouteContentSkeleton` (the route `Suspense` fallback; it fades in after a CSS delay, so fast loads never flash it).
 
 ### App shell (`shared/components/layout/`)
 
-`AppShell` (sidebar on desktop, `MobileHeader` + `MobileBottomNav` on phones), `SidebarNav` (`SidebarNavItems`, `SidebarUserMenu`), `BrandMark`, `AppVersion`, and `navigation.ts`, the one list of menu items. The route animation is `shared/components/animations/PageTransition`.
+From `lg` up, `AppShell` is the whole screen: `ShellFrame` puts a glass frame (24px radius) over `SkyBackdrop`, with the icon rail on the glass and a white content panel (16px radius) beside it. `AppShellSkeleton` uses the same frame. The window never scrolls there; `main` (`data-app-scroll`) is the only scroll root, so use it, not `window`, for scroll logic. The glass is a background layer, never an ancestor: an ancestor with `backdrop-filter` would trap every `position: fixed` overlay. The sky is CSS gradients over `bg.sky.*`, with no image, and the auth screens reuse it.
+
+The sidebar is a fixed 60px icon rail (`shared/constants/layout.ts`): the logo, 32px items, then settings and the user menu at the bottom. Names show in a tooltip on hover and on keyboard focus, and stay in the accessibility tree. Phones keep the window scroll, with `MobileHeader`, `MobileBottomNav` (an icon-only capsule) and a labelled drawer. `SidebarNav`, `SidebarNavItems` and `SidebarUserMenu` serve both through `variant: "rail" | "drawer"`.
+
+Navigation lives in one file, `navigation.ts` (sections `main` and `footer`). The route animation is `shared/components/animations/PageTransition`.
 
 ---
 
@@ -623,7 +645,7 @@ The design moves **in color, not in space**: hover, focus and state changes are 
 
 ## Tests
 
-- **Unit / component (Vitest + jsdom):** co-located `*.spec.ts(x)` next to the source (`yarn workspace @pombo/web test`). Render through `renderWithProviders` (`src/test/render.tsx`), with the interface in pt-BR (`src/test/setup.ts`). Cover pure utils, hooks, and component logic; mock at the repository boundary. Stub `httpClient` itself only to test code below that boundary (`HttpAuthRepository.spec.ts`) or the dev module, which has no registry in `core/di`. A red `yarn test` blocks the PR.
+- **Unit / component (Vitest + jsdom):** co-located `*.spec.ts(x)` next to the source (`yarn workspace @pingo/web test`). Render through `renderWithProviders` (`src/test/render.tsx`), with the interface in pt-BR (`src/test/setup.ts`). Cover pure utils, hooks, and component logic; mock at the repository boundary. Stub `httpClient` itself only to test code below that boundary (`HttpAuthRepository.spec.ts`) or the dev module, which has no registry in `core/di`. A red `yarn test` blocks the PR.
 - No `__tests__/` folders — colocation is the convention.
 - **E2E (Playwright):** in `apps/web/e2e/`. `/finish-task` runs it only when `apps/web/**` changed; CI runs it on every PR. Everything about it is in `e2e.md`.
 

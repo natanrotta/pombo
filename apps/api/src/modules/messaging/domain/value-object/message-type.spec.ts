@@ -1,4 +1,4 @@
-import { MESSAGE_TYPES, type MessageType } from "@pombo/shared-types";
+import { MESSAGE_TYPES, type MessageType } from "@pingo/shared-types";
 import { outbox_message_type } from "@generated/prisma/enums";
 import { RICH_MESSAGE_TYPES } from "./message-type";
 

@@ -1,4 +1,4 @@
-# Pombo
+# Pingo
 
 > A multi-tenant **WhatsApp gateway**: accounts connect their WhatsApp numbers (devices), send messages through a dashboard or a token-authenticated public API, and receive delivery events on HMAC-signed webhooks. TypeScript monorepo — Turborepo, Prisma, Docker, and a full Claude Code agent/skill setup.
 
@@ -10,8 +10,8 @@
 |---|---|---|---|
 | **API** | `apps/api` | Node.js · Express 4 · Prisma 7 (Postgres 15) · Redis/BullMQ · Baileys · tsyringe DI · Zod · Vitest | `4444` |
 | **Web** | `apps/web` | React 19 · Vite 5 · Chakra UI 3 · TanStack Query 5 · react-i18next · Vitest + Playwright | `4000` |
-| **Theme** | `packages/theme` | `@pombo/theme` — the design system (Chakra v3 tokens, semantic tokens, text styles, recipes), consumed as source | — |
-| **Shared types** | `packages/shared-types` | `@pombo/shared-types` — the wire contract (DTOs, status unions, `ErrorCodes`, envelope) shared by API + web | — |
+| **Theme** | `packages/theme` | `@pingo/theme` — the design system (Chakra v3 tokens, semantic tokens, text styles, recipes), consumed as source | — |
+| **Shared types** | `packages/shared-types` | `@pingo/shared-types` — the wire contract (DTOs, status unions, `ErrorCodes`, envelope) shared by API + web | — |
 
 All four are yarn/Turborepo workspaces.
 
@@ -47,14 +47,14 @@ The WhatsApp gateway is **off** locally (`WHATSAPP_ENABLED=false` in `.env.examp
 |---|---|
 | `yarn dev` | Postgres + Redis + migrations + test user + API (detached) + web, all with hot reload |
 | `yarn backend:up` | Postgres + Redis + API in the **foreground** (you see the API logs) |
-| `yarn backend:up-d` | Same, **detached** (logs → `/tmp/pombo-api.log`) |
+| `yarn backend:up-d` | Same, **detached** (logs → `/tmp/pingo-api.log`) |
 | `yarn backend:down` | Stop the API + web dev servers and the Docker services |
 | `yarn web:up` | Web dev server on `:4000` |
 | `yarn services:up` / `yarn services:down` | Postgres + Redis only (`docker-compose.local.yml`) |
 | `yarn docker:reset` | Stop the services **and drop their volumes** (fresh database) |
 | `yarn drop:all` | Stop and remove **every** Docker container on the machine (network-error escape hatch) |
 
-> The API runs against the **built** `packages/shared-types/dist`; the web reads the package source directly. The root scripts above rebuild it for you — if you start the API any other way (e.g. `yarn workspace @pombo/api dev`), run `yarn shared:build` after editing the package.
+> The API runs against the **built** `packages/shared-types/dist`; the web reads the package source directly. The root scripts above rebuild it for you — if you start the API any other way (e.g. `yarn workspace @pingo/api dev`), run `yarn shared:build` after editing the package.
 
 ### Database (Prisma)
 
@@ -77,7 +77,7 @@ The WhatsApp gateway is **off** locally (`WHATSAPP_ENABLED=false` in `.env.examp
 | `yarn build` | Build API + web + shared-types (Turborepo) |
 | `yarn build:web` | Web production build + `dist/version.json` |
 | `yarn type-check` · `yarn lint` · `yarn test` | The CI gate (`.github/workflows/ci.yml`) |
-| `yarn workspace @pombo/web test:e2e` | Playwright against an ephemeral stack |
+| `yarn workspace @pingo/web test:e2e` | Playwright against an ephemeral stack |
 | `yarn format` | Prettier write |
 
 ### Deploy / ops

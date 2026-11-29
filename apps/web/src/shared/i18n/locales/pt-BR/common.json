@@ -81,12 +81,8 @@
     "hidePassword": "Ocultar senha"
   },
   "platform": {
-    "name": "Pombo",
+    "name": "Pingo",
     "tagline": "Seu gateway de mensagens"
-  },
-  "sidebar": {
-    "expand": "Expandir menu",
-    "collapse": "Recolher menu"
   },
   "theme": {
     "switchToLight": "Mudar para tema claro",

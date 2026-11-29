@@ -24,13 +24,13 @@ test.describe("API Token", () => {
     await apiTokenPage.generateOrRegenerateToken();
 
     const revealedToken = await apiTokenPage.getRevealedToken();
-    expect(revealedToken).toMatch(/^pmb_/);
+    expect(revealedToken).toMatch(/^pgo_/);
     await expect(apiTokenPage.revealCopyButton).toBeVisible();
 
     await apiTokenPage.closeReveal();
 
     await expect(apiTokenPage.visiblePrefix).toBeVisible();
-    expect(await apiTokenPage.getVisiblePrefix()).toMatch(/^pmb_/);
+    expect(await apiTokenPage.getVisiblePrefix()).toMatch(/^pgo_/);
   });
 
   test("regenerating through the confirm dialog issues a token with a different prefix", async () => {
@@ -48,7 +48,7 @@ test.describe("API Token", () => {
 
     await expect(apiTokenPage.revealModal).toBeVisible();
     const newToken = await apiTokenPage.getRevealedToken();
-    expect(newToken).toMatch(/^pmb_/);
+    expect(newToken).toMatch(/^pgo_/);
     await apiTokenPage.closeReveal();
 
     expect(await apiTokenPage.getVisiblePrefix()).not.toBe(previousPrefix);
@@ -58,7 +58,7 @@ test.describe("API Token", () => {
     const download = await apiTokenPage.downloadCollection();
 
     expect(download.suggestedFilename()).toBe(
-      "pombo-api.postman_collection.json",
+      "pingo-api.postman_collection.json",
     );
     await expect(
       page

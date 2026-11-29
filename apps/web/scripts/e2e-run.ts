@@ -181,7 +181,7 @@ function seedUserPresent(): boolean {
       "-U",
       "postgres",
       "-d",
-      "pombo_e2e",
+      "pingo_e2e",
       "-tAc",
       `SELECT COUNT(*) FROM "user" WHERE email = '${SEED_USER_EMAIL}';`,
     ],
@@ -199,7 +199,7 @@ function dockerDown(label: string) {
   // crashed run — or from the same compose file invoked from another worktree
   // (different compose project) — slip past `down -v` and collide on the next
   // `up`. Force-remove by name; silent if they don't exist.
-  spawnSync("docker", ["rm", "-f", "pombo-postgres-e2e", "pombo-redis-e2e"], {
+  spawnSync("docker", ["rm", "-f", "pingo-postgres-e2e", "pingo-redis-e2e"], {
     stdio: "ignore",
   });
 }
@@ -274,7 +274,7 @@ async function main() {
     }
 
     // Step 5 — spawn API.
-    log("api", "spawning API on :3334 (DB=pombo_e2e)…");
+    log("api", "spawning API on :3334 (DB=pingo_e2e)…");
     apiProcess = spawn("npx", ["tsx", "src/main.ts"], {
       cwd: API_DIR,
       env: apiEnv,

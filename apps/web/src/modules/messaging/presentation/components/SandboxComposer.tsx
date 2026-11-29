@@ -105,7 +105,6 @@ export function SandboxComposer({ composer }: SandboxComposerProps) {
             {t("actions.clear")}
           </Button>
           <Button
-            variant="subtle"
             size="md"
             onClick={composer.handleSend}
             loading={composer.isSending}

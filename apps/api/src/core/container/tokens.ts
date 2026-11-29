@@ -20,7 +20,7 @@ export const DI_TOKENS = {
   // Account (tenancy + public-API credential)
   ApiTokenRepository: "ApiTokenRepository",
 
-  // WhatsApp Gateway (pombo)
+  // WhatsApp Gateway (pingo)
   DevicesRepository: "DevicesRepository",
   AuthStateRepository: "AuthStateRepository",
   OutboxRepository: "OutboxRepository",
@@ -42,7 +42,7 @@ export const DI_TOKENS = {
   LoggerProvider: "LoggerProvider",
   MailProvider: "MailProvider",
 
-  // WhatsApp Gateway (pombo) providers
+  // WhatsApp Gateway (pingo) providers
   /** Typed in-process domain event bus (session + message-status vocabulary).
    *  Distinct from `EventBus` (Redis pub/sub for SSE). */
   DomainEventBus: "DomainEventBus",

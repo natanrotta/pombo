@@ -55,7 +55,7 @@ export function ConfirmDialog({
         document.querySelector<HTMLButtonElement>("[data-confirm-cancel]")
       }
     >
-      <DialogContent data-cy="confirm-dialog" borderRadius="lg" mx={{ base: 4, md: 0 }}>
+      <DialogContent data-cy="confirm-dialog" mx={{ base: 4, md: 0 }}>
         <DialogHeader>
           <DialogTitle fontSize="md" fontWeight="700">
             {resolvedTitle}

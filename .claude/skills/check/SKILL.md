@@ -3,7 +3,7 @@ name: check
 description: Run all monorepo quality validations and automatically fix any issues found.
 ---
 
-# Quality Check — Pombo
+# Quality Check — Pingo
 
 Run all monorepo quality validations and automatically fix any issues found.
 
@@ -17,7 +17,7 @@ Run all monorepo quality validations and automatically fix any issues found.
 
 - Root scripts use Turborepo to fan out into every workspace that has the script (`apps/api`, `apps/web`, `packages/*`). Run everything on the Node version in `.nvmrc` (`nvm use` in the same call)
 - Unit tests = Vitest in both apps, sempre via turbo (`yarn test`, ou `yarn turbo run test --filter=<workspace>`) — ver a nota na seção 4
-- Web e2e = Playwright (`yarn workspace @pombo/web test:e2e`)
+- Web e2e = Playwright (`yarn workspace @pingo/web test:e2e`)
 - API lint auto-fixes (`--fix` flag); the web lint does NOT auto-fix
 
 ---
@@ -68,10 +68,10 @@ Then re-run `yarn format:check` to confirm.
 yarn test
 ```
 
-To scope to one workspace: `yarn turbo run test --filter=@pombo/api` (or `@pombo/web`).
+To scope to one workspace: `yarn turbo run test --filter=@pingo/api` (or `@pingo/web`).
 
-Via turbo, **nunca** `yarn workspace @pombo/api test`: o script do workspace é um
-`vitest run` pelado, e a API resolve `@pombo/shared-types` pelo `main` do pacote
+Via turbo, **nunca** `yarn workspace @pingo/api test`: o script do workspace é um
+`vitest run` pelado, e a API resolve `@pingo/shared-types` pelo `main` do pacote
 (`packages/shared-types/dist`). Chamado direto, o vitest roda contra o dist que
 estiver no disco — se ele estiver velho, os símbolos novos chegam como `undefined`
 e a suíte quebra longe da causa. `turbo run test` honra o `dependsOn: ["^build"]`
@@ -82,7 +82,7 @@ If it fails: analyze the failing test, identify root cause, fix the **code** (no
 ### 5. E2E tests (Playwright) — only if frontend files changed
 
 ```
-yarn workspace @pombo/web test:e2e
+yarn workspace @pingo/web test:e2e
 ```
 
 When to run: any change under `apps/web/**`. Backend-only changes can skip e2e for speed.

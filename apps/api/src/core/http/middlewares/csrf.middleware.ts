@@ -28,9 +28,9 @@ const PUBLIC_CREDENTIAL_PATHS = new Set([
  * request counts as "authenticated" — and must carry a matching CSRF cookie +
  * `X-CSRF-Token` header — when it presents EITHER credential the API accepts:
  * an `Authorization: Bearer` header (API/admin clients) OR the httpOnly
- * `pombo_at` session cookie (the web app after the cookie migration). Failing
+ * `pingo_at` session cookie (the web app after the cookie migration). Failing
  * the double-submit is rejected (fail-closed). Keying on the session cookie too
- * closes the narrow gap where a `pombo_at`-authenticated POST arriving without
+ * closes the narrow gap where a `pingo_at`-authenticated POST arriving without
  * the CSRF cookie would otherwise slip through the unauthenticated branch.
  *
  * Public unsafe endpoints (sign-in, sign-up, password-reset) legitimately
@@ -38,7 +38,7 @@ const PUBLIC_CREDENTIAL_PATHS = new Set([
  * continue to pass through.
  *
  * The credential-issuing ones (PUBLIC_CREDENTIAL_PATHS) also pass when only a
- * stale `pombo_at` is left in the browser; otherwise that cookie would lock the
+ * stale `pingo_at` is left in the browser; otherwise that cookie would lock the
  * user out of signing in again.
  *
  * If the CSRF cookie IS present on an otherwise unauthenticated request,
@@ -58,7 +58,7 @@ export function csrfProtection(
   // cookie-authenticated. A browser never auto-attaches the Authorization header
   // on a forged cross-site request, so those routes are not CSRF-vulnerable —
   // and the double-submit guard (which would otherwise demand a cookie the
-  // token-only admin doesn't set, and which the web app's `pombo_csrf` cookie
+  // token-only admin doesn't set, and which the web app's `pingo_csrf` cookie
   // leaks into on localhost) must not apply to them.
   if (req.path.startsWith("/api/admin/")) {
     return next();
@@ -68,7 +68,7 @@ export function csrfProtection(
   const headerToken = req.headers["x-csrf-token"] as string | undefined;
 
   // A credential-issuing endpoint with no CSRF cookie and no Bearer is as
-  // public as a first visit, whatever stale `pombo_at` the browser still holds.
+  // public as a first visit, whatever stale `pingo_at` the browser still holds.
   // With a CSRF cookie present, the double-submit below still applies.
   if (
     PUBLIC_CREDENTIAL_PATHS.has(req.path) &&

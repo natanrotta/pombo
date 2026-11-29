@@ -144,7 +144,7 @@ export function mockAppConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     FRONTEND_URL: "http://localhost:3000",
     PASSWORD_RESET_TOKEN_TTL_MINUTES: 60,
     EMAIL_VERIFICATION_PIN_TTL_MINUTES: 15,
-    // WhatsApp Gateway (pombo) defaults — mirror the env defaults.
+    // WhatsApp Gateway (pingo) defaults — mirror the env defaults.
     WHATSAPP_ENABLED: false,
     DISCONNECT_DEBOUNCE_MS: 30000,
     RECONNECT_BASE_DELAY_MS: 3000,

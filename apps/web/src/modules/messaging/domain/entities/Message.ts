@@ -1,6 +1,6 @@
 /**
  * Messaging vocabulary for the web module. The wire contract is declared once
- * in `@pombo/shared-types`; these aliases only give it the module's names.
+ * in `@pingo/shared-types`; these aliases only give it the module's names.
  */
 import type {
   MessageStatusResponseDTO,
@@ -13,9 +13,9 @@ import type {
   SendMessageResponseDTO,
   SendTextMessageRequestDTO,
   SendVideoMessageRequestDTO,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 
-export type { MessageStatus, MessageType } from "@pombo/shared-types";
+export type { MessageStatus, MessageType } from "@pingo/shared-types";
 
 /** The compose options the Sandbox offers. `"group"` is a UI-only routing
  *  concept: a group send is a text message to a `@g.us` JID, stored on the

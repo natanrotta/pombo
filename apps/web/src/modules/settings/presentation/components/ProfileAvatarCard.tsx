@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   MAX_IMAGE_UPLOAD_BYTES,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 import { Avatar } from "@/components/ui/avatar";
 import { FiCamera } from "@/shared/components/icons";
 import { SectionCard } from "@/shared/components/ui/SectionCard";
@@ -78,7 +78,7 @@ export function ProfileAvatarCard() {
             name={user?.name}
             bg="bg.brand.subtle"
             color="text.brand"
-            boxShadow="inset 0 0 0 1px var(--chakra-colors-border-accent)"
+            boxShadow="inset 0 0 0 1px var(--chakra-colors-border-brand)"
           />
           {/* The camera sits on the avatar's edge, like a badge. */}
           <chakra.button
@@ -125,10 +125,10 @@ export function ProfileAvatarCard() {
         />
 
         <Flex direction="column" gap={1} minW={0} flex="1 1 180px">
-          <Text fontSize="19px" fontWeight="600" color="text.primary" lineClamp={1}>
+          <Text fontSize="xl" fontWeight="600" color="text.primary" lineClamp={1}>
             {user?.name}
           </Text>
-          <Text textStyle="mono" fontSize="13px" color="text.muted" lineClamp={1}>
+          <Text textStyle="numeric" fontSize="sm" color="text.muted" lineClamp={1}>
             {user?.email}
           </Text>
         </Flex>

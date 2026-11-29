@@ -3,7 +3,7 @@
 #
 # Responde "subiu? qual versão? tá saudável?" numa tela só. Read-only.
 # Uso (da sua máquina):  make app-status        (repassa o API_URL do infra/deploy.env)
-#      (no host):        API_URL=https://api.your-domain.tld bash /opt/pombo/app/infra/status-app.sh
+#      (no host):        API_URL=https://api.your-domain.tld bash /opt/pingo/app/infra/status-app.sh
 #
 # Par do infra/status.sh (que cobre o host de DATA: Postgres/Redis/backup).
 set -uo pipefail
@@ -19,15 +19,15 @@ c_wn() { printf '  \033[33m!\033[0m %s\n' "$1"; }
 jget() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }   # extrai "campo":"valor" (string) de JSON simples
 jnum() { sed -n "s/.*\"$1\":\([0-9][0-9]*\).*/\1/p"; }     # extrai "campo":123 (número) de JSON simples
 
-echo "================ POMBO · STATUS APP · $(date '+%F %T %Z') ================"
+echo "================ PINGO · STATUS APP · $(date '+%F %T %Z') ================"
 
 echo; echo "## Containers"
-docker ps --filter "name=pombo-" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' 2>/dev/null \
+docker ps --filter "name=pingo-" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' 2>/dev/null \
   || c_no "docker indisponível"
 
 echo; echo "## Imagem da API"
-IMG=$(docker inspect --format '{{.Config.Image}}' pombo-api 2>/dev/null)
-[ -n "$IMG" ] && c_ok "imagem: $IMG" || c_no "container pombo-api não encontrado"
+IMG=$(docker inspect --format '{{.Config.Image}}' pingo-api 2>/dev/null)
+[ -n "$IMG" ] && c_ok "imagem: $IMG" || c_no "container pingo-api não encontrado"
 
 echo; echo "## API (local — $API_LOCAL)"
 HZ=$(curl -fsS --max-time 5 "$API_LOCAL/healthz" 2>/dev/null | tr -d '\r\n')

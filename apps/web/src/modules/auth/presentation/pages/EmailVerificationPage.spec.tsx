@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ErrorCodes } from "@pombo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import { renderWithProviders } from "@/test/render";
 import { EmailVerificationPage } from "./EmailVerificationPage";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";

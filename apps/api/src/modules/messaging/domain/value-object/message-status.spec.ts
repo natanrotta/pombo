@@ -1,7 +1,7 @@
 import {
   MESSAGE_STATUSES as SHARED_MESSAGE_STATUSES,
   type MessageStatus,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 import { message_status } from "@generated/prisma/enums";
 import { canTransitionTo } from "./message-status";
 

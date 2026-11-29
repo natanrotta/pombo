@@ -2,9 +2,8 @@ import { type Page, type Locator } from "@playwright/test";
 
 /**
  * The persistent app chrome mounted on every authenticated route: the
- * primary nav (sidebar on desktop, bottom pill on mobile — see `mainNav`),
- * the user menu (profile / color mode / sign out), the sidebar collapse
- * toggle, and the 404 fallback it renders for an unmatched route.
+ * primary nav (icon rail on desktop, bottom capsule on mobile — see `mainNav`),
+ * the user menu (profile / color mode / sign out), and the 404 fallback it renders for an unmatched route.
  */
 export class AppShellPage {
   readonly page: Page;
@@ -14,10 +13,9 @@ export class AppShellPage {
    * breakpoint, never unmounted. `.filter({ visible: true })` resolves to
    * whichever one the current viewport actually shows instead of reaching
    * for `nth()`/`first()`, so the same locator drives both the desktop
-   * sidebar and the mobile bottom-nav specs.
+   * rail and the mobile bottom-nav specs.
    */
   readonly mainNav: Locator;
-  readonly collapseToggle: Locator;
   readonly userMenuTrigger: Locator;
   readonly userMenuProfileItem: Locator;
   readonly userMenuColorModeItem: Locator;
@@ -31,10 +29,6 @@ export class AppShellPage {
     this.mainNav = page
       .getByRole("navigation", { name: /navegação principal|main navigation/i })
       .filter({ visible: true });
-
-    this.collapseToggle = page.getByRole("button", {
-      name: /expandir menu|recolher menu|expand menu|collapse menu/i,
-    });
 
     this.userMenuTrigger = page.getByTestId("user-menu-trigger");
     this.userMenuProfileItem = page.getByRole("menuitem", {
@@ -61,16 +55,9 @@ export class AppShellPage {
     await this.navLink(name).click();
   }
 
-  async toggleSidebarCollapse(): Promise<void> {
-    await this.collapseToggle.click();
-  }
-
-  /** Reads the sidebar's persisted preference straight from storage —
-   *  faster and less brittle than inferring it from rendered widths. */
-  async isSidebarCollapsed(): Promise<boolean> {
-    return this.page.evaluate(
-      () => localStorage.getItem("@pombo-web:sidebar-collapsed") === "true",
-    );
+  /** The name a rail icon shows on hover or keyboard focus. */
+  navTooltip(name: RegExp): Locator {
+    return this.page.getByRole("tooltip", { name });
   }
 
   async openUserMenu(): Promise<void> {
@@ -85,7 +72,7 @@ export class AppShellPage {
   /** `next-themes` writes the explicit choice synchronously on toggle —
    *  safe to read right after the click resolves, no poll needed. */
   async getColorMode(): Promise<string | null> {
-    return this.page.evaluate(() => localStorage.getItem("pombo-color-mode"));
+    return this.page.evaluate(() => localStorage.getItem("pingo-color-mode"));
   }
 
   async signOut(): Promise<void> {

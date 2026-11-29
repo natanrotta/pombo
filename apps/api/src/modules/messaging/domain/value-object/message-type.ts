@@ -1,4 +1,4 @@
-import type { MessageType } from "@pombo/shared-types";
+import type { MessageType } from "@pingo/shared-types";
 
 /**
  * The content kind of an outbox message. Declared in the shared wire contract

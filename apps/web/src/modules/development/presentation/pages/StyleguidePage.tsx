@@ -10,11 +10,13 @@ import {
   Text,
   useDisclosure,
 } from "@chakra-ui/react";
-import { buttonRecipe, semanticTokens, textStyles } from "@pombo/theme";
+import { buttonRecipe, semanticTokens, textStyles } from "@pingo/theme";
+import { PingoMascot, type PingoSize, type PingoState } from "@pingo/theme/mascot";
 import {
   FiClock,
   FiEdit2,
   FiTrash2,
+  FiGrid,
 } from "@/shared/components/icons";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
@@ -49,7 +51,7 @@ import { useNotify } from "@/shared/hooks/useNotify";
  * so a design change can be judged — and snapshot-tested
  * (`e2e/tests/design-system/styleguide-visual.spec.ts`) — in light and dark.
  *
- * Token swatches are read from `@pombo/theme`, so they follow the design with
+ * Token swatches are read from `@pingo/theme`, so they follow the design with
  * no edit here. Demo copy is literal pt-BR on purpose: this is a development
  * tool, not a product screen, so it stays out of the i18n catalog.
  */
@@ -70,6 +72,9 @@ const shadowTokens = tokenPaths(semanticTokens.shadows);
 const textStyleNames = Object.keys(textStyles);
 const buttonVariants = Object.keys(buttonRecipe.variants?.variant ?? {});
 const BUTTON_SIZES = ["xs", "sm", "md"] as const;
+const MASCOT_SIZES: PingoSize[] = ["md", "lg", "xl"];
+const MASCOT_STATES: PingoState[] = ["idle", "thinking", "speaking", "happy"];
+const MASCOT_QUIRKS = ["wink", "look", "wave", "boing", "waddle", "glasses", "sleepy"] as const;
 const STATUSES = ["success", "info", "warning", "error", "neutral"] as const;
 const STAT_TONES: StatTileTone[] = ["default", "success", "error", "info"];
 
@@ -84,7 +89,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
       borderRadius="xl"
       p={{ base: 4, md: 6 }}
     >
-      <Heading as="h2" textStyle="sectionTitle" mb={4}>
+      <Heading as="h2" textStyle="title" mb={4}>
         {title}
       </Heading>
       {children}
@@ -107,11 +112,53 @@ function TypographySection() {
         {textStyleNames.map((name) => (
           <Flex key={name} gap={4} align="baseline" wrap="wrap">
             <Code minW="120px">{name}</Code>
-            <Text textStyle={name}>Pombo — gateway de mensagens</Text>
+            <Text textStyle={name}>Pingo — gateway de mensagens</Text>
           </Flex>
         ))}
       </Stack>
     </Section>
+  );
+}
+
+function MascotSection() {
+  return (
+    <Section id="mascot" title="Mascote">
+      <Stack gap={6}>
+        <Flex gap={6} align="end" wrap="wrap">
+          <Specimen label="face 28px">
+            <PingoMascot size="sm" crop="face" />
+          </Specimen>
+          {MASCOT_SIZES.map((size) => (
+            <Specimen key={size} label={size}>
+              <PingoMascot size={size} />
+            </Specimen>
+          ))}
+        </Flex>
+        <Flex gap={6} wrap="wrap">
+          {MASCOT_STATES.map((state) => (
+            <Specimen key={state} label={state}>
+              <PingoMascot state={state} quirk="none" />
+            </Specimen>
+          ))}
+        </Flex>
+        <Flex gap={6} wrap="wrap">
+          {MASCOT_QUIRKS.map((quirk) => (
+            <Specimen key={quirk} label={quirk}>
+              <PingoMascot quirk={quirk} />
+            </Specimen>
+          ))}
+        </Flex>
+      </Stack>
+    </Section>
+  );
+}
+
+function Specimen({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Stack gap={2} align="center">
+      {children}
+      <Label>{label}</Label>
+    </Stack>
   );
 }
 
@@ -238,7 +285,7 @@ function CardSection() {
         <SimpleGrid columns={{ base: 1, md: 3 }} gap={4}>
           {(["default", "glass", "sunken"] as const).map((variant) => (
             <SectionCard key={variant} variant={variant} p={4}>
-              <Text textStyle="bodyStrong">SectionCard</Text>
+              <Text textStyle="label">SectionCard</Text>
               <Label>{variant}</Label>
             </SectionCard>
           ))}
@@ -260,8 +307,8 @@ function CardSection() {
               <InfoRow label="Número" value="+55 11 99999-0000" />
               <InfoRow
                 label="Token"
-                value="pmb_ab12…cd34"
-                action={<CopyButton value="pmb_ab12cd34" ariaLabel="Copiar token" />}
+                value="pgo_ab12…cd34"
+                action={<CopyButton value="pgo_ab12cd34" ariaLabel="Copiar token" />}
               />
             </Stack>
           </SectionCard>
@@ -318,11 +365,6 @@ function ControlSection() {
   return (
     <Section id="controls" title="Controles">
       <Stack gap={6}>
-        <PageHeader
-          title="Título da página"
-          description="Descrição curta do que a página faz."
-          primaryAction={{ label: "Adicionar", onClick: () => {} }}
-        />
         <FilterBar searchValue={search} onSearchChange={setSearch} />
         <Flex gap={4} align="center" wrap="wrap">
           <ActionMenu items={[{ label: "Editar", icon: FiEdit2, onClick: () => {} }]} />
@@ -392,7 +434,8 @@ function OverlaySection() {
 export function StyleguidePage() {
   return (
     <Stack gap={6} pb={10}>
-      <PageHeader title="Styleguide" description="Primitivos do design system em todos os estados." />
+      <PageHeader icon={FiGrid} title="Styleguide" description="Primitivos do design system em todos os estados." />
+      <MascotSection />
       <TypographySection />
       <ColorSection />
       <ShadowSection />

@@ -50,10 +50,10 @@ export const DeviceRow = memo(function DeviceRow({
       _last={{ borderBottomWidth: 0 }}
     >
       <Flex direction="column" gap={1} minW={0}>
-        <Text fontWeight="500" fontSize="15px" lineClamp={1}>
+        <Text fontWeight="500" fontSize="md" lineClamp={1}>
           {device.name}
         </Text>
-        <Text textStyle="mono" color="text.muted" lineClamp={1}>
+        <Text textStyle="numeric" fontSize="xs" color="text.muted" lineClamp={1}>
           {subtitle} · {meta}
         </Text>
       </Flex>
@@ -65,7 +65,7 @@ export const DeviceRow = memo(function DeviceRow({
       <Text
         display={{ base: "none", md: "block" }}
         justifySelf="end"
-        textStyle="mono"
+        textStyle="numeric" fontSize="xs"
         fontWeight="500"
         color="text.brand"
         whiteSpace="nowrap"

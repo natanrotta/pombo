@@ -3,7 +3,7 @@ name: start-task
 description: First step of EVERY code task in this repo. Creates a git worktree + branch from develop (or reopens an existing branch for a follow-up, or uses the worktree the session already runs in), then continues the whole task in the SAME session — /triage → specialist → /finish-task, which opens the PR and removes the worktree. Use whenever the user describes a change, a bug or a feature, unless they explicitly ask to stay on the current branch.
 ---
 
-# Start Task — Pombo Orchestrator
+# Start Task — Pingo Orchestrator
 
 You start a new task in **worktree mode**. Your job is **Phase 0** of the task lifecycle: create an isolated git worktree + branch from `develop`, prepare it for work (env files + deps + Prisma client), and then **continue the entire task in the current Claude Code session** with the worktree as the working directory. Do NOT open a new editor window. Do NOT write a handoff file. There is no handoff — it's the same conversation from `/start-task` all the way to the PR.
 
@@ -24,7 +24,7 @@ Arguments: `$ARGUMENTS` — can be:
 
 Run `git rev-parse --show-toplevel` and `git rev-parse --git-common-dir`.
 
-- The main checkout is at `/Users/natanrotta/Documents/repositories/pombo`.
+- The main checkout is the first entry of `git worktree list`.
 - If `show-toplevel` is NOT the main checkout, the session already runs in a worktree (one the app opened, or an earlier `/start-task`). Do not abort and do not create another: use it as the task's worktree.
   - On a feature branch (anything but `main` / `develop`): keep the branch, whatever its name.
   - Detached, or on `main` / `develop`: run step 2, pick a name with step 3, then `git switch -c <branch> origin/develop`. If `git log --oneline origin/develop..HEAD` lists commits, branch from them instead (`git switch -c <branch>`), so none is lost.
@@ -63,31 +63,33 @@ Parse `$ARGUMENTS`. Keep the **full original text** as the `TASK_BRIEF` variable
 
 ### 4. Create the worktree
 
-Worktree path convention (fixed):
+Worktree path convention (fixed): a `pingo-worktrees` folder beside the main checkout, whatever the checkout's own folder is called:
 
 ```
-~/Documents/repositories/pombo-worktrees/<branch-name-sanitized>
+<parent of the main checkout>/pingo-worktrees/<branch-name-sanitized>
 ```
 
 Where `<branch-name-sanitized>` replaces `/` with `+` (e.g. `feature/DEVEL-1234-foo` → `feature+DEVEL-1234-foo`).
 
-Create the parent directory if it doesn't exist:
+Create the parent directory if it doesn't exist. Shell variables don't survive between commands, so set these two again in each block below:
 
 ```bash
-mkdir -p ~/Documents/repositories/pombo-worktrees
+MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+WORKTREES="$(dirname "$MAIN")/pingo-worktrees"
+mkdir -p "$WORKTREES"
 ```
 
 Create the worktree with a **new branch** based on `origin/develop`:
 
 ```bash
-git worktree add ~/Documents/repositories/pombo-worktrees/<sanitized> -b <branch> origin/develop
+git worktree add "$WORKTREES/<sanitized>" -b <branch> origin/develop
 ```
 
 **Follow-up on an existing PR** (the user names the PR or branch, or the brief is a change to work already pushed): the branch exists on the remote and its worktree was removed by `/finish-task`. Reopen it without asking:
 
 ```bash
 git fetch origin <branch>
-git worktree add ~/Documents/repositories/pombo-worktrees/<sanitized> -B <branch> origin/<branch>
+git worktree add "$WORKTREES/<sanitized>" -B <branch> origin/<branch>
 ```
 
 `/finish-task` then pushes to the same PR and removes the worktree again.
@@ -101,7 +103,7 @@ If `-b` fails because the branch already exists, it is either a follow-up (the b
 The worktree starts with a fresh working tree but `.env` files are not tracked. Copy them from the main checkout; when the main checkout has no `apps/api/.env` or `apps/web/.env`, start from the matching `.env.example` in the worktree's own tree. A file the worktree already has is never overwritten (a worktree the app opened may have its own):
 
 ```bash
-MAIN=/Users/natanrotta/Documents/repositories/pombo
+MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 WT=<worktree-path>
 for f in .env apps/api/.env apps/web/.env apps/api/.env.local apps/web/.env.local apps/api/.env.e2e; do
   if [ ! -f "$WT/$f" ] && [ -f "$MAIN/$f" ]; then cp "$MAIN/$f" "$WT/$f"; fi
@@ -155,7 +157,7 @@ Instead, immediately continue with the task lifecycle in the current conversatio
 3. **All tool calls from this point on must target the worktree path**, not the main checkout:
    - Absolute paths rooted at the worktree (preferred for `Read`, `Edit`, `Write`, `Glob`, `Grep`).
    - `cd <worktree-path> && …` for `Bash` commands that must run with the worktree as cwd (tests, yarn scripts, git commands).
-   - Never edit the main checkout's files (`/Users/natanrotta/Documents/repositories/pombo/`) — that would corrupt it. The one subfolder you may edit there is the task's own worktree, when the app opened it under `.claude/worktrees/`.
+   - Never edit the main checkout's files — that would corrupt it. The one subfolder you may edit there is the task's own worktree, when the app opened it under `.claude/worktrees/`.
 4. After implementation, invoke `/finish-task` from the worktree directory. It opens the PR and removes the worktree (Phase 8).
 
 ---

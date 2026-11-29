@@ -29,7 +29,7 @@ export function DetailPageGuard({
 
   if (error) {
     return (
-      <Text color="red.500" textAlign="center" py={10}>
+      <Text color="status.error.fg" textAlign="center" py={10}>
         {errorMessage ?? t("errors.loadError")}
       </Text>
     );

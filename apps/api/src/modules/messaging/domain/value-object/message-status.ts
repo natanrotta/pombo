@@ -1,4 +1,4 @@
-import type { MessageStatus } from "@pombo/shared-types";
+import type { MessageStatus } from "@pingo/shared-types";
 
 /**
  * The message-delivery status vocabulary + the monotonic transition rule. The
@@ -8,7 +8,7 @@ import type { MessageStatus } from "@pombo/shared-types";
 export type { MessageStatus };
 
 /** Every status, for computing the "allowed-from" set of a transition. */
-export { MESSAGE_STATUSES } from "@pombo/shared-types";
+export { MESSAGE_STATUSES } from "@pingo/shared-types";
 
 const RANK: Record<MessageStatus, number> = {
   PENDING: 0,

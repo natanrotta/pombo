@@ -12,8 +12,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  FiArrowLeft,
   FiLogOut,
+  FiSmartphone,
   FiTrash2,
   FiZap,
 } from "@/shared/components/icons";
@@ -74,89 +74,85 @@ function DeviceDetailContent({ device }: { device: Device }) {
   const isConnected = device.status === "CONNECTED";
 
   return (
-    <Flex direction="column" gap={5}>
+    <>
       <PageHeader
+        icon={FiSmartphone}
+        parent={{ label: t("list.title"), to: ROUTE_PATHS.devices }}
         title={device.name}
         description={t("detail.description")}
-        actions={
-          <Button variant="ghost" onClick={() => navigate(ROUTE_PATHS.devices)}>
-            <Icon>
-              <FiArrowLeft />
-            </Icon>
-            {t("detail.back")}
-          </Button>
-        }
       />
 
-      <SectionCard>
-        <Flex
-          direction={{ base: "column", md: "row" }}
-          justify="space-between"
-          align={{ base: "stretch", md: "center" }}
-          gap={4}
-        >
-          <SimpleGrid columns={{ base: 1, sm: 3 }} gap={5} flex="1">
-            <Stack gap={1.5} align="flex-start">
-              <Text textStyle="eyebrow" color="text.muted">
-                {t("detail.statusLabel")}
-              </Text>
-              <Box>
-                <DeviceStatusBadge status={device.status} />
-              </Box>
-            </Stack>
-            <InfoRow
-              label={t("detail.identifier")}
-              value={
-                device.identifier
-                  ? formatPhoneDisplay(device.identifier)
-                  : t("list.notPaired")
-              }
-            />
-            <InfoRow
-              label={t("detail.lastConnected")}
-              value={
-                device.lastConnectedAt
-                  ? formatDateTime(device.lastConnectedAt)
-                  : t("list.neverConnected")
-              }
-            />
-          </SimpleGrid>
+      <Flex direction="column" gap={5}>
+        <SectionCard>
+          <Flex
+            direction={{ base: "column", md: "row" }}
+            justify="space-between"
+            align={{ base: "stretch", md: "center" }}
+            gap={4}
+          >
+            <SimpleGrid columns={{ base: 1, sm: 3 }} gap={5} flex="1">
+              <Stack gap={1.5} align="flex-start">
+                <Text textStyle="caption" color="text.muted">
+                  {t("detail.statusLabel")}
+                </Text>
+                <Box>
+                  <DeviceStatusBadge status={device.status} />
+                </Box>
+              </Stack>
+              <InfoRow
+                label={t("detail.identifier")}
+                value={
+                  device.identifier
+                    ? formatPhoneDisplay(device.identifier)
+                    : t("list.notPaired")
+                }
+              />
+              <InfoRow
+                label={t("detail.lastConnected")}
+                value={
+                  device.lastConnectedAt
+                    ? formatDateTime(device.lastConnectedAt)
+                    : t("list.neverConnected")
+                }
+              />
+            </SimpleGrid>
 
-          <Flex gap={2} align="center">
-            {isConnected ? (
+            <Flex gap={2} align="center">
+              {isConnected ? (
+                <Button
+                  variant="outline"
+                  onClick={() => disconnectConfirm.requestConfirm(device.id)}
+                >
+                  <Icon>
+                    <FiLogOut />
+                  </Icon>
+                  {t("detail.disconnect")}
+                </Button>
+              ) : (
+                <Button onClick={qrModal.onOpen}>
+                  <Icon>
+                    <FiZap />
+                  </Icon>
+                  {t("detail.connect")}
+                </Button>
+              )}
               <Button
-                variant="outline"
-                onClick={() => disconnectConfirm.requestConfirm(device.id)}
+                // The recipe's destructive outline; Chakra's generated types
+                // don't know custom variant names.
+                variant={"dangerOutline" as "outline"}
+                onClick={() => deleteConfirm.requestConfirm(device.id)}
               >
                 <Icon>
-                  <FiLogOut />
+                  <FiTrash2 />
                 </Icon>
-                {t("detail.disconnect")}
+                {t("detail.delete")}
               </Button>
-            ) : (
-              <Button onClick={qrModal.onOpen}>
-                <Icon>
-                  <FiZap />
-                </Icon>
-                {t("detail.connect")}
-              </Button>
-            )}
-            <Button
-              // The recipe's destructive outline; Chakra's generated types
-              // don't know custom variant names.
-              variant={"dangerOutline" as "outline"}
-              onClick={() => deleteConfirm.requestConfirm(device.id)}
-            >
-              <Icon>
-                <FiTrash2 />
-              </Icon>
-              {t("detail.delete")}
-            </Button>
+            </Flex>
           </Flex>
-        </Flex>
-      </SectionCard>
+        </SectionCard>
 
-      <DeviceWebhooksSection device={device} />
+        <DeviceWebhooksSection device={device} />
+      </Flex>
 
       <QrConnectModal
         isOpen={qrModal.open}
@@ -182,7 +178,7 @@ function DeviceDetailContent({ device }: { device: Device }) {
         confirmLabel={t("detail.disconnect")}
         isLoading={disconnectDevice.isPending}
       />
-    </Flex>
+    </>
   );
 }
 

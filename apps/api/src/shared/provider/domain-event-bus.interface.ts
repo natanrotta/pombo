@@ -1,7 +1,7 @@
-import type { MessageStatus } from "@pombo/shared-types";
+import type { MessageStatus } from "@pingo/shared-types";
 
 /**
- * The cross-module domain event bus (pombo WhatsApp gateway).
+ * The cross-module domain event bus (pingo WhatsApp gateway).
  *
  * Distinct from `IEventBus` (the Redis pub/sub string bus used for SSE
  * fan-out): this is a typed, in-process bus carrying the WhatsApp session +

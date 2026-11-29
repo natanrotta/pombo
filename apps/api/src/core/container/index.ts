@@ -99,7 +99,7 @@ container.registerSingleton<ILoggerProvider>(
   PinoLoggerProvider,
 );
 
-// ── WhatsApp Gateway (pombo) providers ──
+// ── WhatsApp Gateway (pingo) providers ──
 // The typed in-process domain event bus (session + message-status vocabulary).
 // Distinct from the Redis `EventBus` used for SSE.
 container.registerSingleton<IDomainEventBus>(

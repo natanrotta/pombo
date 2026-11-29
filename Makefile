@@ -1,4 +1,4 @@
-# Pombo — operações de infra de produção a partir da SUA máquina.
+# Pingo — operações de infra de produção a partir da SUA máquina.
 #
 # A interface do dia a dia são QUATRO comandos guiados (perguntam, acompanham o
 # run e verificam /api/health) — NÃO precisa deste Makefile pro fluxo normal:
@@ -32,15 +32,15 @@ $(foreach v,$(DEPLOY_VARS),$(if $(filter environment% command%,$(origin $(v))),,
 endif
 
 TAG       ?= latest
-APP_DIR   ?= /opt/pombo/app/infra/app
+APP_DIR   ?= /opt/pingo/app/infra/app
 SSH_USER  := $(or $(strip $(SSH_USER)),root)
 API_URL   := $(patsubst %/,%,$(strip $(API_URL)))
 APP_HOST  := $(strip $(APP_HOST))
 DATA_HOST := $(strip $(DATA_HOST))
 GH_REPO   := $(strip $(GH_REPO))
 GH_OWNER  := $(shell printf '%s' '$(firstword $(subst /, ,$(GH_REPO)))' | tr '[:upper:]' '[:lower:]')
-# Mesma imagem que o build-api.yml publica: ghcr.io/<owner>/pombo-api.
-IMAGE     := $(or $(strip $(IMAGE)),$(if $(GH_OWNER),ghcr.io/$(GH_OWNER)/pombo-api))
+# Mesma imagem que o build-api.yml publica: ghcr.io/<owner>/pingo-api.
+IMAGE     := $(or $(strip $(IMAGE)),$(if $(GH_OWNER),ghcr.io/$(GH_OWNER)/pingo-api))
 # Usuário do `docker login` = o owner do caminho da imagem.
 IMAGE_OWNER := $(word 2,$(subst /, ,$(IMAGE)))
 
@@ -82,7 +82,7 @@ deploy-direct: ## Plano B sem Actions: cutover DIRETO via SSH (TAG=vX.Y|latest) 
 runner-setup: ## Instala/registra o runner self-hosted do deploy no host de APP (1x; token via gh).
 	$(call require,APP_HOST)
 	$(call require,GH_REPO)
-	@echo "🤖 Registrando o runner self-hosted (label pombo-app) em $(GH_REPO)…"
+	@echo "🤖 Registrando o runner self-hosted (label pingo-app) em $(GH_REPO)…"
 	@TOKEN=$$(gh api -X POST repos/$(GH_REPO)/actions/runners/registration-token -q .token) && \
 	  { printf 'set -- %s %s\n' "$$TOKEN" "https://github.com/$(GH_REPO)"; cat infra/app/setup-github-runner.sh; } \
 	  | ssh $(SSH_USER)@$(APP_HOST) 'bash -s'
@@ -124,26 +124,26 @@ ssh-data: ## Abre SSH no host de DATA.
 # Setup de segredos (chave age, rclone R2, healthchecks.io) é manual — ver
 # infra/backup/README.md. Estes alvos ligam/operam a automação depois disso.
 .PHONY: backup-setup
-backup-setup: ## Ativa o backup Nível 1 no host de DATA (scripts + systemd timers). Pré: /etc/pombo/backup.env preenchido.
+backup-setup: ## Ativa o backup Nível 1 no host de DATA (scripts + systemd timers). Pré: /etc/pingo/backup.env preenchido.
 	$(call require,DATA_HOST)
-	ssh $(SSH_USER)@$(DATA_HOST) 'mkdir -p /opt/pombo/backup-src'
-	scp infra/backup/*.sh $(SSH_USER)@$(DATA_HOST):/opt/pombo/backup-src/
-	ssh $(SSH_USER)@$(DATA_HOST) 'bash /opt/pombo/backup-src/install-backup.sh'
+	ssh $(SSH_USER)@$(DATA_HOST) 'mkdir -p /opt/pingo/backup-src'
+	scp infra/backup/*.sh $(SSH_USER)@$(DATA_HOST):/opt/pingo/backup-src/
+	ssh $(SSH_USER)@$(DATA_HOST) 'bash /opt/pingo/backup-src/install-backup.sh'
 
 .PHONY: backup-now
 backup-now: ## Roda um backup AGORA no host de DATA (o agendado é 2x/dia) e mostra o log.
 	$(call require,DATA_HOST)
-	ssh $(SSH_USER)@$(DATA_HOST) 'systemctl start pombo-backup.service && sleep 2 && journalctl -u pombo-backup.service -n 25 --no-pager'
+	ssh $(SSH_USER)@$(DATA_HOST) 'systemctl start pingo-backup.service && sleep 2 && journalctl -u pingo-backup.service -n 25 --no-pager'
 
 .PHONY: backup-status
 backup-status: ## Timers (2x/dia + GFS) + contagem/últimos dumps no R2 (host de DATA).
 	$(call require,DATA_HOST)
-	ssh $(SSH_USER)@$(DATA_HOST) 'systemctl list-timers "pombo-backup*" --no-pager; echo; . /etc/pombo/backup.env 2>/dev/null && { echo "dumps em daily/: $$(rclone lsf "$${RCLONE_REMOTE:-r2}:$${RCLONE_BUCKET:-pombo-backups}/daily/" --files-only 2>/dev/null | grep -c .) (teto $${DAILY_RETENTION_COUNT:-5})"; rclone lsl "$${RCLONE_REMOTE:-r2}:$${RCLONE_BUCKET:-pombo-backups}/daily/" 2>/dev/null | tail -5; } || echo "(rclone/remote indisponível)"'
+	ssh $(SSH_USER)@$(DATA_HOST) 'systemctl list-timers "pingo-backup*" --no-pager; echo; . /etc/pingo/backup.env 2>/dev/null && { echo "dumps em daily/: $$(rclone lsf "$${RCLONE_REMOTE:-r2}:$${RCLONE_BUCKET:-pingo-backups}/daily/" --files-only 2>/dev/null | grep -c .) (teto $${DAILY_RETENTION_COUNT:-5})"; rclone lsl "$${RCLONE_REMOTE:-r2}:$${RCLONE_BUCKET:-pingo-backups}/daily/" 2>/dev/null | tail -5; } || echo "(rclone/remote indisponível)"'
 
 .PHONY: backup-check
 backup-check: ## Confere a invariante de retenção no R2 (0<count<=N). Sai != 0 em erro.
 	$(call require,DATA_HOST)
-	ssh $(SSH_USER)@$(DATA_HOST) '. /etc/pombo/backup.env 2>/dev/null; /opt/pombo/backup-check.sh'
+	ssh $(SSH_USER)@$(DATA_HOST) '. /etc/pingo/backup.env 2>/dev/null; /opt/pingo/backup-check.sh'
 
 .PHONY: restore-drill
 restore-drill: ## Ensaio de restauração LOCAL (não toca prod). Uso: make restore-drill AGE_KEY=/caminho/backup-age.key
@@ -153,7 +153,7 @@ restore-drill: ## Ensaio de restauração LOCAL (não toca prod). Uso: make rest
 # ── Help ───────────────────────────────────────────────────────────────────────
 .PHONY: help
 help: ## Lista os alvos disponíveis.
-	@echo "Pombo — infra de produção (camada avançada). O fluxo normal é o yarn:"; \
+	@echo "Pingo — infra de produção (camada avançada). O fluxo normal é o yarn:"; \
 	 echo "  yarn make-tag · yarn deploy · yarn rollback · yarn monitor-status"; echo
 	@echo "Alvos deste Makefile (SSH/backup/plano B) — hosts em $(DEPLOY_ENV):"
 	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \

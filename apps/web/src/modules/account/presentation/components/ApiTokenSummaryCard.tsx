@@ -41,7 +41,7 @@ export function ApiTokenSummaryCard({
           gap={3}
         >
           <Flex direction="column" gap={0.5} minW={0}>
-            <Text textStyle="sectionTitle" color="text.primary">
+            <Text textStyle="title" color="text.primary">
               {t("apiToken.title")}
             </Text>
             <Text textStyle="caption" color="text.secondary">
@@ -49,7 +49,7 @@ export function ApiTokenSummaryCard({
             </Text>
           </Flex>
           <Button
-            variant="subtle"
+            variant="outline"
             size="md"
             onClick={onRegenerate}
             alignSelf={{ base: "flex-start", md: "auto" }}
@@ -77,8 +77,8 @@ export function ApiTokenSummaryCard({
             as="code"
             flex="1"
             minW={0}
-            textStyle="mono"
-            fontSize="13.5px"
+            textStyle="numeric"
+            fontSize="sm"
             color="text.brand"
             lineClamp={1}
           >

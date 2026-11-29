@@ -1,4 +1,4 @@
-import type { MessageStatusResponseDTO } from "@pombo/shared-types";
+import type { MessageStatusResponseDTO } from "@pingo/shared-types";
 import { type MessageStatus } from "../value-object/message-status";
 import { type MessageType } from "../value-object/message-type";
 

@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { generateApiToken } from "./api-token.generator";
 
 describe("generateApiToken", () => {
-  it("mints a pmb_ token with 40 hex chars (160 bits)", () => {
+  it("mints a pgo_ token with 40 hex chars (160 bits)", () => {
     const { token } = generateApiToken();
-    expect(token).toMatch(/^pmb_[0-9a-f]{40}$/);
+    expect(token).toMatch(/^pgo_[0-9a-f]{40}$/);
   });
 
   it("stores a SHA-256 hash of the clear token, not the token itself", () => {

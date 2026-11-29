@@ -20,7 +20,8 @@ const WEBHOOK_FIELD_LABELS: Record<WebhookField, RegExp> = {
  *  delete confirm dialog. */
 export class DeviceDetailPage {
   readonly page: Page;
-  readonly backButton: Locator;
+  /** The breadcrumb link, in the page header (the rail has its own link). */
+  readonly devicesBreadcrumb: Locator;
   readonly connectButton: Locator;
   readonly disconnectButton: Locator;
   readonly deleteButton: Locator;
@@ -40,7 +41,9 @@ export class DeviceDetailPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.backButton = page.getByRole("button", { name: /^voltar$|^back$/i });
+    this.devicesBreadcrumb = page
+      .getByTestId("page-header")
+      .getByRole("link", { name: /^dispositivos$|^devices$/i });
     this.connectButton = page.getByRole("button", { name: /^conectar$|^connect$/i });
     this.disconnectButton = page.getByRole("button", { name: /^desconectar$|^disconnect$/i });
     this.deleteButton = page.getByRole("button", { name: /^excluir$|^delete$/i });

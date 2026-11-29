@@ -1,4 +1,4 @@
-# infra/app/docker-compose.prod.yml — API (host de APP, em /opt/pombo/app/infra/app)
+# infra/app/docker-compose.prod.yml — API (host de APP, em /opt/pingo/app/infra/app)
 #
 # Roda a imagem da API publicada no GHCR pelo build-api.yml (`yarn make-tag`).
 # Quem faz o cutover é o deploy-api.yml (`yarn deploy` / `yarn rollback`), no
@@ -17,14 +17,14 @@
 # (apps/api/docker-entrypoint.sh). Uma réplica extra precisa de
 # WHATSAPP_ENABLED=false e RUN_MIGRATIONS=false.
 
-name: pombo-app
+name: pingo-app
 
 services:
   api:
-    # ghcr.io/<owner>/pombo-api:<vX.Y|latest> — exportado pelo deploy-api.yml
+    # ghcr.io/<owner>/pingo-api:<vX.Y|latest> — exportado pelo deploy-api.yml
     # (ou pelo make deploy-direct) antes do `up`.
     image: ${API_IMAGE:?set API_IMAGE to your published API image}
-    container_name: pombo-api
+    container_name: pingo-api
     restart: unless-stopped
     env_file:
       - ../.env.prod
@@ -53,7 +53,7 @@ services:
   # scrapes it via METRICS_APP_URL.
   node-exporter:
     image: prom/node-exporter:v1.12.1
-    container_name: pombo-node-exporter
+    container_name: pingo-node-exporter
     restart: unless-stopped
     network_mode: host
     pid: host

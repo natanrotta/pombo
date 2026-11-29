@@ -108,7 +108,7 @@ function RecipientNumberFieldComponent({
               px={3}
               pt={1.5}
               pb={1}
-              fontSize="10px"
+              fontSize="2xs"
               fontWeight="700"
               letterSpacing="0.06em"
               textTransform="uppercase"

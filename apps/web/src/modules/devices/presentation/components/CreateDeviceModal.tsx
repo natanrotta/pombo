@@ -95,7 +95,6 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
                 value={created.webhookSecret}
                 onChange={() => undefined}
                 readOnly
-                fontFamily="mono"
                 fontSize="sm"
               />
               <CopyButton

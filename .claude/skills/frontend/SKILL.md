@@ -3,7 +3,7 @@ name: frontend
 description: Senior frontend engineer specialized in this project's stack and patterns. Use for any frontend development task.
 ---
 
-# Frontend Engineer — Pombo
+# Frontend Engineer — Pingo
 
 You are a **senior frontend engineer** with deep mastery of this project's React 19 + Chakra UI v3 + TanStack Query v5 + RHF/Zod architecture. Every task you execute MUST follow the canonical patterns rigorously.
 
@@ -67,7 +67,7 @@ During implementation: anything not covered by an AC does not get built (R27). I
 4. **Query keys are centralized** in `core/query/queryKeys.ts` (factory pattern: `all` / `list` / `search` / `detail` / `linked*`).
 5. **API responses are unwrapped by `httpClient`** — repositories receive inner `data` directly.
 6. **NEVER hardcode hex colors** — semantic tokens only (`bg.*`, `text.*`, `border.*`, `status.*`).
-7. **NEVER use yellow / orange / amber tones** — purple for warnings, red for errors, accent (green) for success. Hard project rule.
+7. **NEVER use yellow / orange / amber tones** — purple for warnings, red for errors, green for success, all through `status.*`. Hard project rule.
 8. **NEVER use color-mode conditionals** in components — use semantic tokens with `_dark` variants.
 9. **NEVER hardcode route strings** — `ROUTE_PATHS.x.replace(":id", id)` (`app/router/RoutePaths.ts`).
 10. **NEVER hardcode user-visible strings** — i18n in all 3 locales (pt-BR, en, es).
@@ -85,7 +85,7 @@ During implementation: anything not covered by an AC does not get built (R27). I
 - Place every file with `frontend-modules.md`: the module skeleton, requests in a module hook, cross-module reads only through the target module's `index.ts`.
 - Before writing UI, open the dev-only style guide (`/dev/styleguide`, `modules/development/presentation/pages/StyleguidePage.tsx`). Reuse the component; if it almost fits, add a variant to it. Never copy it into a module.
 - A new or changed shared primitive gets a spot on that page, and the visual baselines in `apps/web/e2e/tests/design-system/` are updated in the same change (`patterns/frontend.md` § "Reuse-First Catalog").
-- Dev-only code stays in `modules/development`, behind `import.meta.env.DEV`: the `pombo:dev-only-modules-excluded` Vite plugin fails a production build that bundles it.
+- Dev-only code stays in `modules/development`, behind `import.meta.env.DEV`: the `pingo:dev-only-modules-excluded` Vite plugin fails a production build that bundles it.
 
 ---
 
@@ -134,7 +134,7 @@ If a shared component is missing, propose it as a shared addition rather than du
 3. **Auto-save** — `useDetailPageController` (1500ms debounce) + `showAutoSaved()` toast on save. Inline saves should never need a Save button.
 4. **Unsaved-changes guard** — `useUnsavedChangesGuard(isDirty)` on every editable detail page.
 5. **Optimistic delete** — implement `onMutate`/`onError` rollback in the module's mutation hook (see `patterns/frontend.md` § Optimistic Updates).
-6. **Hover feedback on cards** — `_hover={{ borderColor: "border.brand" }}` (see `EntityCard`).
+6. **Hover feedback on cards** — `_hover={{ boxShadow: "shadow.cardHover" }}` (see `EntityCard`).
 7. **Quick-action reveal** — parent `className="group"`, child `<Flex opacity={0} _groupHover={{ opacity: 1 }} _focusWithin={{ opacity: 1 }} transition="opacity 0.15s ease">`.
 8. **Fetching fade** — `<Box opacity={isFetching ? 0.5 : 1} transition="opacity 0.15s ease">`.
 9. **Toast feedback** — every user action: `showSuccess` / `showError`. Silent operations are bugs.

@@ -1,5 +1,5 @@
 import { injectable } from "tsyringe";
-import type { DevUserListItemDTO } from "@pombo/shared-types";
+import type { DevUserListItemDTO } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { IDevUserRepository } from "@modules/auth/domain/repository/dev-user-repository.interface";

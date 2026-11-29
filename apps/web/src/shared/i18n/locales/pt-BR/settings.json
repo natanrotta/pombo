@@ -23,7 +23,7 @@
     "usage": {
       "title": "Como usar",
       "description": "Envie o token no cabeçalho Authorization de cada requisição à API.",
-      "codeExample": "Authorization: Bearer pmb_…",
+      "codeExample": "Authorization: Bearer pgo_…",
       "copy": "Copiar exemplo"
     },
     "collection": {
@@ -73,7 +73,7 @@
       "language": "Idioma",
       "languageDescription": "Interface e mensagens do sistema",
       "theme": "Tema",
-      "themeDescription": "O escuro é o padrão do Pombo"
+      "themeDescription": "O escuro é o padrão do Pingo"
     }
   }
 }

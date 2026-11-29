@@ -73,12 +73,12 @@ export const SandboxQueueItem = memo(function SandboxQueueItem({
       borderColor="border.subtle"
       _last={{ borderBottomWidth: 0 }}
     >
-      <Text textStyle="mono" fontSize="11.5px" color="text.disabled">
+      <Text textStyle="numeric" fontSize="2xs" color="text.disabled">
         {String(index).padStart(2, "0")}
       </Text>
 
       <Flex direction="column" gap={0.5} minW={0}>
-        <Text textStyle="mono" color="text.primary" lineClamp={1}>
+        <Text textStyle="numeric" fontSize="xs" color="text.primary" lineClamp={1}>
           {messageId}
         </Text>
         {/* Only what the badge does NOT already say. */}

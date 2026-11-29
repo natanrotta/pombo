@@ -89,8 +89,8 @@ sel = sys.argv[1].strip().lower()
 projects = json.load(sys.stdin)
 # An exact match on id / api_key / FULL name wins. Use the full name, the
 # api_key, or the id for unambiguous targeting; a partial-name substring that
-# matches more than one project (e.g. "pombo api" hits both "Pombo API LOCAL"
-# and "Pombo API PROD") is rejected as ambiguous below.
+# matches more than one project (e.g. "pingo api" hits both "Pingo API LOCAL"
+# and "Pingo API PROD") is rejected as ambiguous below.
 exact = [p for p in projects if sel in (p.get("id","").lower(), p.get("api_key","").lower(), p.get("name","").lower())]
 if len(exact) == 1:
     print(exact[0]["id"]); sys.exit(0)
@@ -231,7 +231,7 @@ for p in pts[-14:]:
 
 cmd_monitor() {
   local since="${1:-7d}" tmp
-  echo "=================  POMBO · BUGSNAG MONITOR  (window: $since)  ================="
+  echo "=================  PINGO · BUGSNAG MONITOR  (window: $since)  ================="
   echo
   # mktemp (not a fixed /tmp name) so two concurrent monitors never clobber each
   # other. The heredoc below reads this FILE (not stdin), so it is safe — unlike

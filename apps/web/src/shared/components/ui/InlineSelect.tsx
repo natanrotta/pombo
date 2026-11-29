@@ -43,8 +43,7 @@ function InlineSelectComponent<T extends string>({
         pl={3}
         pr={8}
         color="text.secondary"
-        fontFamily="mono"
-        fontSize="12.5px"
+        fontSize="xs"
         cursor="pointer"
         transition="color 150ms ease"
         _hover={{ color: "text.primary" }}

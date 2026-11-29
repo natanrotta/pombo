@@ -34,7 +34,7 @@ const silentLogger: SocketConfig["logger"] = {
 export const baseSocketConfig = {
   syncFullHistory: false,
   markOnlineOnConnect: false,
-  browser: Browsers.ubuntu("pombo"),
+  browser: Browsers.ubuntu("pingo"),
   generateHighQualityLinkPreview: false,
   logger: silentLogger,
   keepAliveIntervalMs: 25_000,

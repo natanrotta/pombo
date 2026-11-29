@@ -109,7 +109,7 @@ async function main() {
   // (O build-api.yml revalida no passo [2/5] de qualquer forma — isto é o
   // fail-fast local.)
   hr();
-  if (!runCheck("testes unitários do backend", "yarn", ["workspace", "@pombo/api", "test"])) {
+  if (!runCheck("testes unitários do backend", "yarn", ["workspace", "@pingo/api", "test"])) {
     if (!(await confirm("Os testes do backend falharam. Gerar o build mesmo assim? (o CI vai revalidar)"))) {
       warn("Cancelado — nada foi disparado.");
       askClose();

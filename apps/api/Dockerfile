@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-# apps/api/Dockerfile — the ONE image definition for @pombo/api.
+# apps/api/Dockerfile — the ONE image definition for @pingo/api.
 #
-# Build context = the repo root (the API depends on the @pombo/shared-types
+# Build context = the repo root (the API depends on the @pingo/shared-types
 # workspace, consumed as its dist/). Stages:
 #
 #   base       manifests only → the yarn cache layer every other stage shares
@@ -15,8 +15,8 @@
 #   dev        `yarn dev` with the source bind-mounted (docker-compose.local.yml,
 #              API_PORT=4444 from apps/api/.env)
 #
-#   docker build -f apps/api/Dockerfile --target runtime -t pombo-api .
-#   docker build -f apps/api/Dockerfile --target dev     -t pombo-api:dev .
+#   docker build -f apps/api/Dockerfile --target runtime -t pingo-api .
+#   docker build -f apps/api/Dockerfile --target dev     -t pingo-api:dev .
 #
 # CI stamps the version: --build-arg APP_VERSION=vX.Y --build-arg GIT_COMMIT=<sha>
 # (both surface at GET /api/health; APP_VERSION is what `yarn deploy` verifies).
@@ -46,7 +46,7 @@ RUN yarn install --frozen-lockfile --network-timeout 100000
 # ── build ────────────────────────────────────────────────────────────────────
 FROM deps AS build
 COPY packages/shared-types ./packages/shared-types
-RUN yarn workspace @pombo/shared-types build
+RUN yarn workspace @pingo/shared-types build
 COPY apps/api ./apps/api
 # `prisma generate` needs no database; the generated client is pure TypeScript
 # and compiles into dist/ with the rest of the source.
@@ -95,7 +95,7 @@ ENTRYPOINT ["docker-entrypoint"]
 FROM deps AS dev
 ENV NODE_ENV=local
 COPY packages/shared-types ./packages/shared-types
-RUN yarn workspace @pombo/shared-types build
+RUN yarn workspace @pingo/shared-types build
 COPY apps/api ./apps/api
 WORKDIR /usr/src/app/apps/api
 EXPOSE 4444

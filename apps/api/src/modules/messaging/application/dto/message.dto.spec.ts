@@ -6,7 +6,7 @@ import type {
   SendImageMessageRequestDTO,
   SendTextMessageRequestDTO,
   SendVideoMessageRequestDTO,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 import {
   SendMessageDTOSchema,
   SendGroupMessageDTOSchema,
@@ -149,7 +149,7 @@ describe("message DTOs", () => {
   });
 });
 
-describe("message request DTOs ↔ @pombo/shared-types", () => {
+describe("message request DTOs ↔ @pingo/shared-types", () => {
   it("accept exactly the bodies the shared contract declares", () => {
     // Type-level — enforced by `yarn type-check`.
     expectTypeOf<

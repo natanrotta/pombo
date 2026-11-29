@@ -63,8 +63,8 @@ A new file that fails questions 1–3 is a code smell. Stop and reconsider.
 
 | ID | Rule | Anchor |
 |----|------|--------|
-| R10 | Semantic tokens only (`bg.*`, `text.*`, `border.*`, `status.*`), defined in `packages/theme` (`@pombo/theme`). **No hardcoded hex/rgba outside the theme** — a new visual need is a new token. Chakra **v3**: `colorPalette` (not `colorScheme`); compound components come from the snippets in `src/components/ui/*`. `app/theme/tokenContract.spec.ts` fails on a token without `_dark`, a warm hue, or an unknown token name. | `F-C2` |
-| R11 | **No yellow / orange / amber.** Purple for warnings, red for errors, accent (green) for success. | `F-C3` (hard project rule) |
+| R10 | Semantic tokens only (`bg.*`, `text.*`, `border.*`, `status.*`), defined in `packages/theme` (`@pingo/theme`). **No hardcoded hex/rgba outside the theme** — a new visual need is a new token. Chakra **v3**: `colorPalette` (not `colorScheme`); compound components come from the snippets in `src/components/ui/*`. `app/theme/tokenContract.spec.ts` fails on a token without `_dark`, a warm hue, or an unknown token name. | `F-C2` |
+| R11 | **No yellow / orange / amber.** Purple for warnings, red for errors, green for success, all through `status.*`. | `F-C3` (hard project rule) |
 | R12 | Components never call `httpClient` directly. Always: hook → repository → httpClient. | `F-C1`, `F-C7` |
 | R13 | New repository → registered in `core/di/repositories.ts`. New query key → added to `core/query/queryKeys.ts` (factory: `all` / `list` / `search` / `detail` / `linked*`). The dev-only `modules/development` keeps its own of both, because the shared ones ship. | `F-H1`, `F-H2` |
 | R14 | Every mutation has `onError`. `invalidateQueries` is selective — never `queryKeys.X.all` unless every sub-key is genuinely affected. | `F-C5`, `F-C6` |
@@ -83,7 +83,7 @@ A new file that fails questions 1–3 is a code smell. Stop and reconsider.
 | R20 | Backend response field renames update the frontend entity in the same PR. New backend `ErrorCode` ships with translations in all 3 locales AND a frontend toast. | `X-C1`, `X-C2`, `X-H1`, `X-H5` |
 | R21 | New env var → registered in the Zod schema (`apps/api/src/core/config/schema/`, parsed by `env.ts`) and in both env templates. An applied migration, the baseline included, is **never** edited or regenerated: every schema change is a new migration, and it considers rollback for non-empty production tables. | `X-H4`, `X-C3` |
 | R22 | **No secrets in commits.** API keys, tokens, DB URLs with creds → environment only. | `X-C4` |
-| R23 | LLM calls always via an `ILlmProvider` port (never a vendor SDK/`fetch` in a use case). Embeddings via an embedding service. Retrieval filtered by `account_id` (+ the conversation's entity). Usage/cost logged via an AI-usage repository. (Pombo has no AI infra yet — the first AI task builds this foundation; see `/ai-backend`.) | `B-C13` |
+| R23 | LLM calls always via an `ILlmProvider` port (never a vendor SDK/`fetch` in a use case). Embeddings via an embedding service. Retrieval filtered by `account_id` (+ the conversation's entity). Usage/cost logged via an AI-usage repository. (Pingo has no AI infra yet — the first AI task builds this foundation; see `/ai-backend`.) | `B-C13` |
 
 ### Tests (mandatory in this project)
 

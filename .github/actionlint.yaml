@@ -2,4 +2,4 @@
 # infra/app/setup-github-runner.sh registers with this label.
 self-hosted-runner:
   labels:
-    - pombo-app
+    - pingo-app

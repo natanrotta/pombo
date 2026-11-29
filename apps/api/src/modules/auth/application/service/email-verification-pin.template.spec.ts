@@ -5,13 +5,13 @@ describe("renderEmailVerificationPinEmail", () => {
     userName: "João",
     pin: "482913",
     ttlMinutes: 10,
-    logoUrl: "http://localhost:3000/pombo-icon.svg",
+    logoUrl: "http://localhost:3000/pingo-icon.svg",
   };
 
   describe("locale resolution", () => {
     it("defaults to pt-BR when locale is omitted", () => {
       expect(renderEmailVerificationPinEmail(baseVars).subject).toBe(
-        "Seu código de confirmação — Pombo",
+        "Seu código de confirmação — Pingo",
       );
     });
 
@@ -20,27 +20,27 @@ describe("renderEmailVerificationPinEmail", () => {
         ...baseVars,
         locale: "en",
       });
-      expect(subject).toBe("Your confirmation code — Pombo");
+      expect(subject).toBe("Your confirmation code — Pingo");
       expect(html).toContain('lang="en"');
     });
 
     it("renders Spanish when locale is 'es'", () => {
       expect(
         renderEmailVerificationPinEmail({ ...baseVars, locale: "es" }).subject,
-      ).toBe("Tu código de confirmación — Pombo");
+      ).toBe("Tu código de confirmación — Pingo");
     });
 
     it("matches base language for regional tags (es-AR → es)", () => {
       expect(
         renderEmailVerificationPinEmail({ ...baseVars, locale: "es-AR" })
           .subject,
-      ).toBe("Tu código de confirmación — Pombo");
+      ).toBe("Tu código de confirmación — Pingo");
     });
 
     it("falls back to pt-BR for unknown locales", () => {
       expect(
         renderEmailVerificationPinEmail({ ...baseVars, locale: "de" }).subject,
-      ).toBe("Seu código de confirmação — Pombo");
+      ).toBe("Seu código de confirmação — Pingo");
     });
   });
 
@@ -65,10 +65,10 @@ describe("renderEmailVerificationPinEmail", () => {
       expect(result.text).toContain("482913");
     });
 
-    it("renders the Pombo logo image with the absolute URL", () => {
+    it("renders the Pingo logo image with the absolute URL", () => {
       const { html } = renderEmailVerificationPinEmail(baseVars);
-      expect(html).toContain('src="http://localhost:3000/pombo-icon.svg"');
-      expect(html).toContain('alt="Pombo"');
+      expect(html).toContain('src="http://localhost:3000/pingo-icon.svg"');
+      expect(html).toContain('alt="Pingo"');
     });
   });
 

@@ -3,7 +3,7 @@ name: finish-task
 description: Finalizes a task by verifying test coverage, spec compliance, BE↔FE contract sync, running code review and the full validation loop (with auto-fix retries, plus e2e when the web changed), then committing, pushing, opening the PR to develop, and removing the worktree. Invoke at the END of every worktree-mode implementation task.
 ---
 
-# Finish Task — Pombo Orchestrator
+# Finish Task — Pingo Orchestrator
 
 You are the **task finisher**. You run the last phases of the task lifecycle defined in the root `CLAUDE.md`:
 
@@ -222,11 +222,11 @@ The branch now lives on the remote, so the worktree is only disk. Remove it righ
      listens on `:4000` / `:4444`, even from another worktree, and `backend:down` stops the shared database.
    - **Anything else** (another Claude session, the user's terminal, editor or server) → leave the worktree in place
      and report what is using it; `/cleanup-task` sweeps it later.
-3. **Leave it first:** run the removal from the main checkout, `/Users/natanrotta/Documents/repositories/pombo`
+3. **Leave it first:** run the removal from the main checkout (`<main>`, the first entry of `git worktree list`)
    (a session rooted in the worktree keeps working from there).
-4. **Remove:** `git -C /Users/natanrotta/Documents/repositories/pombo worktree remove <worktree>`, then, only if
-   that succeeded, `git -C /Users/natanrotta/Documents/repositories/pombo branch -D <branch>` (safe: step 1 proved
-   it is pushed) and `git -C /Users/natanrotta/Documents/repositories/pombo worktree prune`. The local
+4. **Remove:** `git -C <main> worktree remove <worktree>`, then, only if
+   that succeeded, `git -C <main> branch -D <branch>` (safe: step 1 proved
+   it is pushed) and `git -C <main> worktree prune`. The local
    `.claude/specs/<slug>.md` goes with the worktree. If the removal is refused, report the message and stop.
 5. **Never** archive, close or delete the Claude session — only the directory goes.
 6. A follow-up on the same PR reopens the branch with `/start-task` (it reuses `origin/<branch>`).

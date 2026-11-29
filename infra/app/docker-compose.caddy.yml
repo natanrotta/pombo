@@ -14,15 +14,15 @@
 #
 # Subir:   docker compose -f docker-compose.caddy.yml up -d
 # Validar: curl -s https://<API_DOMAIN>/healthz   # → ok
-name: pombo-caddy
+name: pingo-caddy
 
 services:
   caddy:
     image: caddy:2-alpine
-    container_name: pombo-caddy
+    container_name: pingo-caddy
     restart: unless-stopped
     # host network: necessário p/ bind 80/443 no host E alcançar o
-    # 127.0.0.1:3333 onde a API (pombo-api) publica.
+    # 127.0.0.1:3333 onde a API (pingo-api) publica.
     network_mode: host
     environment:
       API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN (e.g. api.your-domain.tld)}

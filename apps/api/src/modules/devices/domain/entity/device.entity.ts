@@ -1,4 +1,4 @@
-import type { DeviceResponseDTO, DeviceWebhooks } from "@pombo/shared-types";
+import type { DeviceResponseDTO, DeviceWebhooks } from "@pingo/shared-types";
 import { type DeviceStatus } from "../value-object/device-status";
 
 /** Per-event webhook delivery URLs — declared in the shared wire contract. */

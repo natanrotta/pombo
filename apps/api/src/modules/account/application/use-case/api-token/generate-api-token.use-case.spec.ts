@@ -14,13 +14,13 @@ describe("GenerateApiTokenUseCase", () => {
     sut = new GenerateApiTokenUseCase(repo);
   });
 
-  it("returns a clear pmb_ token exactly once", async () => {
+  it("returns a clear pgo_ token exactly once", async () => {
     const { token } = await sut.execute({
       accountId: ACCOUNT_A,
       userId: USER_1,
     });
 
-    expect(token).toMatch(/^pmb_[0-9a-f]{40}$/);
+    expect(token).toMatch(/^pgo_[0-9a-f]{40}$/);
   });
 
   it("persists only the SHA-256 hash, never the clear token (R22)", async () => {

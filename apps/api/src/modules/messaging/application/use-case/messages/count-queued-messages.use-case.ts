@@ -1,7 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
-import type { QueueSummaryResponseDTO } from "@pombo/shared-types";
+import type { QueueSummaryResponseDTO } from "@pingo/shared-types";
 
 /**
  * How many messages are queued for the account right now — the counter the

@@ -119,7 +119,6 @@
   },
   "detail": {
     "description": "Estado, conexión y webhooks del dispositivo.",
-    "back": "Volver",
     "statusLabel": "Estado",
     "identifier": "Número",
     "lastConnected": "Última conexión",

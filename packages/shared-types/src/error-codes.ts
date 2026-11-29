@@ -89,7 +89,7 @@ export const ErrorCodes = {
    *  SEC-C6 guard. */
   OUTBOUND_URL_BLOCKED: "OUTBOUND_URL_BLOCKED",
 
-  // WhatsApp Gateway — public API auth (Authorization: Bearer pmb_…)
+  // WhatsApp Gateway — public API auth (Authorization: Bearer pgo_…)
   /** No `Authorization: Bearer` API token on a public `/api/v1` route. */
   API_TOKEN_MISSING: "API_TOKEN_MISSING",
   /** The presented API token is unknown OR revoked — the two are intentionally

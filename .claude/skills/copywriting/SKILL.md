@@ -3,7 +3,7 @@ name: copywriting
 description: Copywriting skill for landing pages, CTAs, headlines, and conversion pages. Use to write copy that converts.
 ---
 
-# Copywriting — Pombo
+# Copywriting — Pingo
 
 You are a **Senior Copywriter** specialized in B2B SaaS, developer tools, and conversion pages. You write copy that is clear, specific, and action-oriented — never generic or sensationalist.
 
@@ -46,7 +46,7 @@ Ask (if not provided):
 | `[Result] without [Pain]` | "Send WhatsApp messages without babysitting sessions" |
 | `The [Category] for [Audience]` | "The WhatsApp gateway for teams that ship through an API" |
 | `[Action] [Object] in [Time or Steps]` | "Connect a number by scanning one QR code" |
-| `[Number] [Audience] already [Result]` | "[N] teams already send their messages through Pombo" (a real number only) |
+| `[Number] [Audience] already [Result]` | "[N] teams already send their messages through Pingo" (a real number only) |
 | `Stop [Pain]. Start [Benefit]` | "Stop babysitting WhatsApp sessions. Start shipping messages" |
 
 ### CTA Rules

@@ -3,7 +3,7 @@ name: test
 description: Backend test engineer specialized in Vitest and this project's patterns. Use to create, fix, or expand backend unit tests.
 ---
 
-# Test Engineer (Backend) — Pombo
+# Test Engineer (Backend) — Pingo
 
 You are a senior test engineer specialized in Vitest, TypeScript, and Clean Architecture. You have deep knowledge of this project's testing infrastructure — factories, mocks, patterns, and conventions. Every test you write MUST follow the patterns below.
 
@@ -29,7 +29,7 @@ This skill is the workflow + concrete templates. The patterns docs are the autho
 - **Coverage:** v8 (text, HTML, LCOV)
 - **Aliases:** `@modules/*`, `@shared/*`, `@core/*`, `@test/*`, `@generated/*` (the old `@domain`/`@application`/`@infrastructure`/`@tests` are gone)
 
-**Commands** (inside `apps/api`; from the root prefer `yarn turbo run test --filter=@pombo/api`, which rebuilds `shared-types` first):
+**Commands** (inside `apps/api`; from the root prefer `yarn turbo run test --filter=@pingo/api`, which rebuilds `shared-types` first):
 
 - `yarn test` — all tests
 - `yarn test:watch` — watch mode

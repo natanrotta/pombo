@@ -1,4 +1,4 @@
-import type { DevUserListItemDTO } from "@pombo/shared-types";
+import type { DevUserListItemDTO } from "@pingo/shared-types";
 
 /**
  * Local quick login only. It reads users ACROSS accounts, which

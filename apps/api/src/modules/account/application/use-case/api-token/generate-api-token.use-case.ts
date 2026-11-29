@@ -2,7 +2,7 @@ import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { IApiTokenRepository } from "@modules/account/domain/repository/api-token-repository.interface";
 import { generateApiToken } from "@modules/account/application/service/api-token.generator";
-import type { GenerateApiTokenResponseDTO } from "@pombo/shared-types";
+import type { GenerateApiTokenResponseDTO } from "@pingo/shared-types";
 
 export interface GenerateApiTokenInput {
   accountId: string;

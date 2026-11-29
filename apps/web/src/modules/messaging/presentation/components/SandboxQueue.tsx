@@ -1,5 +1,6 @@
-import { Box, Button, Flex, Icon, Text } from "@chakra-ui/react";
+import { Box, Button, Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
+import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { FiActivity } from "@/shared/components/icons";
 import { SandboxQueueItem, type SandboxQueueEntry } from "./SandboxQueueItem";
 
@@ -23,8 +24,9 @@ export function SandboxQueue({ items, onClear }: SandboxQueueProps) {
       minH="400px"
       bg="bg.surface"
       borderWidth="1px"
-      borderColor="border.default"
-      borderRadius="lg"
+      borderColor="border.subtle"
+      borderRadius="2xl"
+      boxShadow="shadow.card"
       overflow="hidden"
       data-cy="sandbox-queue"
     >
@@ -35,10 +37,10 @@ export function SandboxQueue({ items, onClear }: SandboxQueueProps) {
         px={4.5}
         py={4}
         borderBottomWidth="1px"
-        borderColor="border.default"
+        borderColor="border.subtle"
       >
         <Flex direction="column" gap={0.5} minW={0}>
-          <Text textStyle="sectionTitle" color="text.primary">
+          <Text textStyle="title" color="text.primary">
             {t("queue.title")}
           </Text>
           <Text textStyle="caption" color="text.secondary">
@@ -53,25 +55,13 @@ export function SandboxQueue({ items, onClear }: SandboxQueueProps) {
       </Flex>
 
       {total === 0 ? (
-        <Flex
-          flex="1"
-          direction="column"
-          align="center"
-          justify="center"
-          gap={2.5}
-          textAlign="center"
-          px={7}
-          py={10}
-        >
-          <Icon boxSize={10} color="border.strong">
-            <FiActivity />
-          </Icon>
-          <Text textStyle="sectionTitle" color="text.secondary">
-            {t("queue.empty.title")}
-          </Text>
-          <Text textStyle="caption" color="text.muted" maxW="32ch">
-            {t("queue.empty.description")}
-          </Text>
+        <Flex flex="1" align="center" justify="center">
+          <EmptyState
+            icon={FiActivity}
+            title={t("queue.empty.title")}
+            description={t("queue.empty.description")}
+            size="sm"
+          />
         </Flex>
       ) : (
         <Box flex="1">

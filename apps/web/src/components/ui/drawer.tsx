@@ -27,7 +27,6 @@ export const DrawerContent = React.forwardRef<
       <ChakraDrawer.Positioner padding={offset}>
         <ChakraDrawer.Content
           ref={ref}
-          bg="bg.surface"
           {...rest}
           asChild={false}
         >

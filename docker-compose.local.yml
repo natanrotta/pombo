@@ -15,12 +15,12 @@
 
 # Fixed project name: every worktree shares this one stack. Without it, each
 # checkout would fight over the fixed container names.
-name: pombo
+name: pingo
 
 services:
   db:
     image: postgres:15-alpine
-    container_name: pombo-db
+    container_name: pingo-db
     restart: unless-stopped
     ports:
       - "5442:5432"
@@ -38,7 +38,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: pombo-redis
+    container_name: pingo-redis
     restart: unless-stopped
     ports:
       - "6389:6379"
@@ -55,7 +55,7 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
       target: dev
-    container_name: pombo-api
+    container_name: pingo-api
     ports:
       - "4444:4444"
     depends_on:

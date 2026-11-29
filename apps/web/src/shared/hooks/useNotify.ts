@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AppError, isRateLimitError } from "@/core/errors/AppError";
-import { ErrorCodes, type ValidationErrorDetails } from "@pombo/shared-types";
+import { ErrorCodes, type ValidationErrorDetails } from "@pingo/shared-types";
 import { toaster } from "@/components/ui/toaster";
 
 export function useNotify() {

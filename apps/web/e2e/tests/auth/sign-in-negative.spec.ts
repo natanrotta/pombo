@@ -10,7 +10,7 @@ import { DEMO_USER } from "../../fixtures/constants";
  *
  * Every test starts signed out — `global.setup.ts`'s storage state is never
  * reused here (E-C2). Locale is pinned to pt-BR: a fresh, empty storage
- * state has no `@pombo-web:language` key, so without this the app falls
+ * state has no `@pingo-web:language` key, so without this the app falls
  * back to the runner's `navigator.language`, which would make the exact
  * mocked-message assertion below non-deterministic across machines/CI.
  */

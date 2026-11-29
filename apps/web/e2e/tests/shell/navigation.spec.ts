@@ -10,7 +10,7 @@ test.describe("Shell Navigation", () => {
     await page.goto("/devices");
   });
 
-  test("navigates through every sidebar item and marks the active one", async ({ page }) => {
+  test("navigates through every rail item and marks the active one", async ({ page }) => {
     const targets = [
       { name: /^sandbox$/i, url: /\/sandbox$/, heading: /^sandbox$/i },
       { name: /^perfil$|^profile$/i, url: /\/perfil$/, heading: /^perfil$|^profile$/i },
@@ -26,16 +26,14 @@ test.describe("Shell Navigation", () => {
     }
   });
 
-  test("collapses the sidebar and keeps the choice after reload", async ({ page }) => {
-    expect(await shell.isSidebarCollapsed()).toBe(false);
+  test("shows the name of a rail icon on hover and on keyboard focus", async ({ page }) => {
+    await shell.navLink(/^sandbox$/i).hover();
+    await expect(shell.navTooltip(/^sandbox$/i)).toBeVisible();
 
-    await shell.toggleSidebarCollapse();
-    expect(await shell.isSidebarCollapsed()).toBe(true);
-    await expect(shell.collapseToggle).toHaveAccessibleName(/expandir menu|expand menu/i);
-
-    await page.reload();
-    expect(await shell.isSidebarCollapsed()).toBe(true);
-    await expect(shell.collapseToggle).toHaveAccessibleName(/expandir menu|expand menu/i);
+    await shell.navLink(/^sandbox$/i).focus();
+    await page.keyboard.press("Tab");
+    await expect(shell.navLink(/^api$/i)).toBeFocused();
+    await expect(shell.navTooltip(/^api$/i)).toBeVisible();
   });
 
   test("toggles color mode from the user menu", async () => {

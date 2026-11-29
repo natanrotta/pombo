@@ -104,7 +104,7 @@ app.use(express.json({ limit: "10kb" }));
 
 app.use(httpLogger);
 
-// Public token API (Authorization: Bearer pmb_…). Header-authenticated with no
+// Public token API (Authorization: Bearer pgo_…). Header-authenticated with no
 // cookies, so it is CSRF-exempt by construction — mounted BEFORE csrfProtection.
 // It carries its own token auth + per-token rate limit inside the router. Still
 // sits behind helmet, the global rate limit, CORS and the JSON body parser

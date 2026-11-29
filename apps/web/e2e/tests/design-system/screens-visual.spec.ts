@@ -87,6 +87,9 @@ async function openSettled(page: Page, path: string, heading: RegExp) {
   await waitForSettledUi(page);
 }
 
+// The mascot blinks, looks around and naps on timers: hold it still.
+test.use({ contextOptions: { reducedMotion: "reduce" } });
+
 for (const scheme of SCHEMES) {
   test.describe(`Auth screen — ${scheme}`, () => {
     // Signed out, and with the locale pinned: the sign-in page is public.
@@ -149,7 +152,7 @@ for (const scheme of SCHEMES) {
       // screen is pinned to the "has a token" state.
       await page.route("**/api/account/api-token", (route) =>
         fulfillData(route, {
-          prefix: "pmb_b57c",
+          prefix: "pgo_b57c",
           createdAt: "2026-03-01T12:00:00.000Z",
           lastUsedAt: null,
         }),

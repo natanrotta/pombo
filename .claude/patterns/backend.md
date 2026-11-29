@@ -24,7 +24,7 @@ Every backend skill (`/backend`, `/fullstack`, `/ai-backend`, `/architect`, `/co
 - **Logger:** Pino through `ILoggerProvider` — never `console.*`
 - **Errors:** `AppError` hierarchy; reporting through the error-reporter facade (Bugsnag behind it, see `bugsnag.md`)
 - **i18n:** i18next (pt-BR primary, en, es)
-- **Wire contract:** `@pombo/shared-types`, shared with the web
+- **Wire contract:** `@pingo/shared-types`, shared with the web
 - **Tests:** Vitest 3.2 (globals)
 
 ---
@@ -34,7 +34,7 @@ Every backend skill (`/backend`, `/fullstack`, `/ai-backend`, `/architect`, `/co
 For `POST /devices` (the real flow — `modules/devices`):
 
 1. `modules/devices/infrastructure/route/device.routes.ts` → router matches verb/path (mounted at `/devices` by `core/http/routes/index.ts`, behind the global limiter, CSRF and `userRateLimit`)
-2. `authMiddleware()` — verifies the JWT from the `pombo_at` cookie, loads the user, attaches `req.auth = { userId, accountId, language, scope? }`
+2. `authMiddleware()` — verifies the JWT from the `pingo_at` cookie, loads the user, attaches `req.auth = { userId, accountId, language, scope? }`
 3. `validateRequest({ body: RegisterDeviceDTOSchema })` — Zod parse; on failure throws `ValidationError`
 4. `asyncHandler(controller.register.bind(controller))` — wraps async to forward rejections to error middleware
 5. `DeviceController.register(req, res)` — `container.resolve(RegisterDeviceUseCase).execute(req.auth.accountId, req.body)`
@@ -73,13 +73,13 @@ export class Device {
   get name(): string { return this.props.name; }
   // ... one getter per field
 
-  public toJSON(): DeviceResponseDTO {   // wire DTO from @pombo/shared-types
+  public toJSON(): DeviceResponseDTO {   // wire DTO from @pingo/shared-types
     return { id: this.id, name: this.name, /* ... */ };  // never the webhookSecret
   }
 }
 ```
 
-**Rules:** immutable props, private; only getters; `toJSON()` controls serialization and is typed with the response DTO from `@pombo/shared-types` (the web consumes the same type; status/type unions and `DeviceWebhooks` are re-exported from the package, and a `*-status.spec.ts` pins each union to its Prisma enum; each request Zod schema is pinned to its DTO with `expectTypeOf<z.input<typeof Schema>>()` in the `*.dto.spec.ts`, see § Wire contract) — and a projection with a DIFFERENT exposure gets its own named method instead of a flag (`ApiToken.toMetadata()` hides the hash; never a `toJSON(includeSecret)`); no business behavior in entities (use cases own logic) — derived read-only getters over own state (`user.isActive`, `device.isConnected`) are fine and preferred over `status === "ACTIVE"` literals in use cases; nested relations as `Xxx[]` of IDs or nested entities.
+**Rules:** immutable props, private; only getters; `toJSON()` controls serialization and is typed with the response DTO from `@pingo/shared-types` (the web consumes the same type; status/type unions and `DeviceWebhooks` are re-exported from the package, and a `*-status.spec.ts` pins each union to its Prisma enum; each request Zod schema is pinned to its DTO with `expectTypeOf<z.input<typeof Schema>>()` in the `*.dto.spec.ts`, see § Wire contract) — and a projection with a DIFFERENT exposure gets its own named method instead of a flag (`ApiToken.toMetadata()` hides the hash; never a `toJSON(includeSecret)`); no business behavior in entities (use cases own logic) — derived read-only getters over own state (`user.isActive`, `device.isConnected`) are fine and preferred over `status === "ACTIVE"` literals in use cases; nested relations as `Xxx[]` of IDs or nested entities.
 
 ### Repository Interface (`modules/<m>/domain/repository/<x>-repository.interface.ts`)
 
@@ -188,7 +188,7 @@ export const UpdateDeviceWebhooksDTOSchema = z.object({
 
 export type RegisterDeviceDTO = z.infer<typeof RegisterDeviceDTOSchema>;
 export type UpdateDeviceWebhooksDTO = z.infer<typeof UpdateDeviceWebhooksDTOSchema>;
-// The response type (DeviceResponseDTO) comes from @pombo/shared-types.
+// The response type (DeviceResponseDTO) comes from @pingo/shared-types.
 ```
 
 **Reuse first:** `UuidParamSchema` from `shared/dto/common.dto.ts` for every `/:id` route param. **No custom messages on Zod checks** (`.uuid("…")`, `.min(1, "…")`): a schema-level message overrides the per-request error map that localizes validation errors (`validate-request.middleware.ts`) — the plain check is what makes `validation:string.uuid` apply. Always `.trim()` strings; use `z.coerce.date()` for date strings, `z.coerce.number()` for query numerics; nullable+optional means `null` clears and omit means unchanged. A validator for a value the client picked from a list must accept **everything** that list returns. Check its shape, not an assumed narrow id format (the group JID is `/^[^@\s]+@g\.us$/`).
@@ -256,7 +256,7 @@ export function registerAccountModule(container: DependencyContainer): void {
 
 ### Auth context
 
-`authMiddleware()` populates `req.auth = { userId, accountId, language, scope? }` (session JWT in the `pombo_at` cookie). `apiTokenAuthMiddleware()` populates `req.apiAuth = { accountId, tokenId }` on the public `/api/v1/*` surface (`pmb_` Bearer token, SHA-256 matched against the stored hash). Treat them as guaranteed inside any route after the middleware runs. Never trust a client-supplied `accountId` — always read the tenant from `req.auth.accountId` / `req.apiAuth.accountId`.
+`authMiddleware()` populates `req.auth = { userId, accountId, language, scope? }` (session JWT in the `pingo_at` cookie). `apiTokenAuthMiddleware()` populates `req.apiAuth = { accountId, tokenId }` on the public `/api/v1/*` surface (`pgo_` Bearer token, SHA-256 matched against the stored hash). Treat them as guaranteed inside any route after the middleware runs. Never trust a client-supplied `accountId` — always read the tenant from `req.auth.accountId` / `req.apiAuth.accountId`.
 
 ### Multi-tenancy
 
@@ -383,14 +383,14 @@ Use `ILoggerProvider` (Pino) — never `console.log`. Structured fields: `accoun
 
 3 locales: pt-BR (default), en, es. `localeMiddleware` reads `Accept-Language` and sets `req.locale`. Error messages auto-translated by `errorHandlerMiddleware`. Add new ErrorCodes to **all 3** locale files.
 
-### Wire contract (`@pombo/shared-types`)
+### Wire contract (`@pingo/shared-types`)
 
 Everything the web reads or sends is declared once in `packages/shared-types`: DTOs, status unions, `ErrorCodes`, upload limits. Only shapes the web never sees (the `/api/v1` DTOs) stay in the API.
 
 - **Unions are `as const` arrays** (`DEVICE_STATUSES` → `DeviceStatus`). The `*-status.spec.ts` next to the value object compares each array with the Prisma enum, at runtime and with `expectTypeOf`.
 - **Request schemas are pinned to their DTO** with `expectTypeOf<z.input<typeof Schema>>().toEqualTypeOf<RequestDTO>()`. Use `z.input`, not `z.infer`, because the client sends the input side. `yarn type-check` includes the specs, so a drift fails there.
 - **A response DTO describes the controller body, not the use-case output.** A use-case result may carry more (the refresh token that only goes to a cookie): keep it an API-internal type, and end the controller body with `satisfies ApiSuccessResponse<Dto>`.
-- **The API reads the built `dist`** (CommonJS), so run `yarn shared:build` after a change. The web reads the TypeScript source through `apps/web/aliases.ts`: a linked package that goes through Vite's pre-bundle goes stale and leaves the app blank. A package that only the web uses points `main`, `types` and `exports` at its source instead, as `@pombo/theme` does.
+- **The API reads the built `dist`** (CommonJS), so run `yarn shared:build` after a change. The web reads the TypeScript source through `apps/web/aliases.ts`: a linked package that goes through Vite's pre-bundle goes stale and leaves the app blank. A package that only the web uses points `main`, `types` and `exports` at its source instead, as `@pingo/theme` does.
 
 ---
 

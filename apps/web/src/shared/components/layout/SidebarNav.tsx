@@ -1,58 +1,54 @@
-import { Box, Flex, Icon, IconButton } from "@chakra-ui/react";
+import { Flex } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { FiChevronsLeft, FiChevronsRight } from "@/shared/components/icons";
+import { NavLink } from "react-router-dom";
+import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { BrandMark } from "@/shared/components/layout/BrandMark";
 import { SidebarNavItems } from "@/shared/components/layout/SidebarNavItems";
 import { SidebarUserMenu } from "@/shared/components/layout/SidebarUserMenu";
-import { useSidebar } from "@/shared/contexts/useSidebar";
+
+/** `rail`: the desktop column of icons. `drawer`: icons with labels, on phones. */
+export type SidebarVariant = "rail" | "drawer";
 
 interface SidebarNavProps {
-  /** Drawer usage: always expanded, and no collapse toggle. */
-  forceExpanded?: boolean;
+  variant: SidebarVariant;
   onNavigate?: () => void;
 }
 
-export function SidebarNav({ forceExpanded, onNavigate }: SidebarNavProps) {
+export function SidebarNav({ variant, onNavigate }: SidebarNavProps) {
   const { t } = useTranslation("common");
-  const sidebar = useSidebar();
-  const isCollapsed = forceExpanded ? false : sidebar.isCollapsed;
+  const isRail = variant === "rail";
 
   return (
     <Flex
       direction="column"
+      align={isRail ? "center" : "stretch"}
       h="full"
-      px={isCollapsed ? 2 : 4}
+      px={isRail ? 0 : 3}
       py={4}
-      gap={3}
-      overflow="hidden"
-      transition="padding 0.2s ease"
+      gap={4}
     >
-      <Box px={1}>
-        <BrandMark variant="sidebar" isCollapsed={isCollapsed} />
-      </Box>
+      <Flex
+        asChild
+        borderRadius="lg"
+        _focusVisible={{
+          outline: "2px solid",
+          outlineColor: "border.focus",
+          outlineOffset: "2px",
+        }}
+      >
+        {/* Brand-qualified: the list below has its own "Devices" link, and two
+            links with one name are indistinguishable to a screen reader. */}
+        <NavLink
+          to={ROUTE_PATHS.devices}
+          onClick={onNavigate}
+          aria-label={`${t("platform.name")} — ${t("nav.devices")}`}
+        >
+          <BrandMark showName={!isRail} />
+        </NavLink>
+      </Flex>
 
-      {!forceExpanded && (
-        <Flex justify={isCollapsed ? "center" : "flex-end"} px={1}>
-          <IconButton
-            aria-label={
-              isCollapsed ? t("sidebar.expand") : t("sidebar.collapse")
-            }
-            size="xs"
-            variant="ghost"
-            color="text.muted"
-            _hover={{ color: "text.primary", bg: "bg.hover" }}
-            onClick={sidebar.toggleSidebar}
-          >
-            <Icon>
-              {isCollapsed ? <FiChevronsRight /> : <FiChevronsLeft />}
-            </Icon>
-          </IconButton>
-        </Flex>
-      )}
-
-      <SidebarNavItems isCollapsed={isCollapsed} onNavigate={onNavigate} />
-
-      <SidebarUserMenu isCollapsed={isCollapsed} />
+      <SidebarNavItems variant={variant} onNavigate={onNavigate} />
+      <SidebarUserMenu variant={variant} />
     </Flex>
   );
 }

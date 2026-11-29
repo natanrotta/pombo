@@ -20,7 +20,7 @@ enum user_status {
   PENDING
 }
 
-// ── WhatsApp Gateway (pombo) enums ──────────────────────────────────────────
+// ── WhatsApp Gateway (pingo) enums ──────────────────────────────────────────
 
 /// Lifecycle of a WhatsApp device socket. A device is only "live" when
 /// CONNECTED; every other status means /health reports degraded.
@@ -54,7 +54,7 @@ enum outbox_message_type {
 }
 
 // ============================================================
-// ACCOUNT (tenancy root — pombo)
+// ACCOUNT (tenancy root — pingo)
 // ============================================================
 
 /// The tenant boundary. One account owns N users, N devices and its API
@@ -76,15 +76,15 @@ model account {
 }
 
 // ============================================================
-// API TOKEN (public API credential — pombo)
+// API TOKEN (public API credential — pingo)
 // ============================================================
 
 /// A long-lived credential for the public `/api/v1` surface, distinct from the
-/// login JWT. Only the SHA-256 `token_hash` is stored — the raw `pmb_…` token
+/// login JWT. Only the SHA-256 `token_hash` is stored — the raw `pgo_…` token
 /// is shown exactly once at generation. Invariant: at most one active
 /// (`revoked_at IS NULL`) token per account; generating a new one revokes the
 /// previous in the same transaction. `token_prefix` is the display-safe
-/// fragment (`pmb_…` + last chars), never the secret.
+/// fragment (`pgo_…` + last chars), never the secret.
 model api_token {
   id                 String    @id @default(uuid())
   account_id         String

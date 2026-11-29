@@ -64,10 +64,10 @@ export const EntityCard = memo(function EntityCard({
       data-cy="entity-card"
       bg="bg.surface"
       borderWidth="1px"
-      // A live entity rests on a green edge and breathes; everything else
-      // carries the plain border.
-      borderColor={isLive ? "border.accent" : "border.default"}
-      borderRadius="lg"
+      // A live entity rests on a green edge and breathes: green means
+      // connected, and nothing else is green.
+      borderColor={isLive ? "status.success.border" : "border.subtle"}
+      borderRadius="2xl"
       boxShadow="shadow.card"
       animation={isLive ? "livePulse 3.4s ease-in-out infinite" : undefined}
       p={4}
@@ -86,9 +86,15 @@ export const EntityCard = memo(function EntityCard({
       onFocus={onHover}
       // Chakra v3's `_groupHover` matches the `group` class, not `role="group"`.
       className="group"
-      // The design moves in color, not in space: the edge lights up, the card
-      // stays put.
-      _hover={onClick ? { borderColor: "border.brand" } : undefined}
+      // Hover lifts the elevation one step; the card itself stays put.
+      _hover={
+        onClick
+          ? {
+              borderColor: isLive ? "status.success.border" : "border.strong",
+              boxShadow: "shadow.cardHover",
+            }
+          : undefined
+      }
       position="relative"
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
@@ -105,12 +111,12 @@ export const EntityCard = memo(function EntityCard({
               showArrow
               positioning={{ placement: "top" }}
             >
-              <Text fontWeight="500" fontSize="16.5px" lineClamp={1}>
+              <Text fontWeight="500" fontSize="md" lineClamp={1}>
                 {title}
               </Text>
             </Tooltip>
             {subtitle && (
-              <Text textStyle="mono" color="text.muted" lineClamp={1} mt={1}>
+              <Text textStyle="numeric" fontSize="xs" color="text.muted" lineClamp={1} mt={1}>
                 {subtitle}
               </Text>
             )}
@@ -170,7 +176,7 @@ export const EntityCard = memo(function EntityCard({
                   <meta.icon />
                 </Icon>
                 <Text
-                  textStyle="mono"
+                  textStyle="numeric" fontSize="xs"
                   color={meta.color ?? "text.muted"}
                   whiteSpace="nowrap"
                 >
@@ -181,7 +187,7 @@ export const EntityCard = memo(function EntityCard({
           </Flex>
           {hoverAction && (
             <Text
-              textStyle="mono"
+              textStyle="numeric" fontSize="xs"
               fontWeight="500"
               color="text.brand"
               whiteSpace="nowrap"
@@ -225,7 +231,7 @@ export const EntityCard = memo(function EntityCard({
                     size="xs"
                     variant="ghost"
                     color="text.secondary"
-                    _hover={{ color: "text.brand", bg: "bg.brand.subtle" }}
+                    _hover={{ color: "text.primary", bg: "bg.hover" }}
                     onClick={action.onClick}
                   >
                     <Icon boxSize={3.5}>

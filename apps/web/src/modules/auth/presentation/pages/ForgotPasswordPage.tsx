@@ -61,11 +61,11 @@ export function ForgotPasswordPage() {
               align="center"
               gap={3}
               p={4}
-              bg="bg.accent.subtle"
+              bg="bg.brand.subtle"
               color="text.brand"
               borderRadius="xl"
               borderWidth="1px"
-              borderColor="border.accent"
+              borderColor="border.subtle"
             >
               <Icon boxSize={5} flexShrink={0}>
                 <FiCheckCircle />

@@ -8,10 +8,7 @@ export interface FieldProps extends Omit<ChakraField.RootProps, "label"> {
   optionalText?: React.ReactNode;
 }
 
-/**
- * Label and error styling come from the v2 `FormLabel` / `FormError` theme
- * overrides — in v3 those are Field slots, so they live here.
- */
+/** The label style comes from the app theme's `field` recipe. */
 export const Field = React.forwardRef<HTMLDivElement, FieldProps>(
   function Field(props, ref) {
     const { label, children, helperText, errorText, optionalText, ...rest } =
@@ -19,11 +16,7 @@ export const Field = React.forwardRef<HTMLDivElement, FieldProps>(
     return (
       <ChakraField.Root ref={ref} width="full" {...rest}>
         {label && (
-          <ChakraField.Label
-            textStyle="eyebrow"
-            color="text.muted"
-            mb="1.5"
-          >
+          <ChakraField.Label>
             {label}
             <ChakraField.RequiredIndicator fallback={optionalText} />
           </ChakraField.Label>
