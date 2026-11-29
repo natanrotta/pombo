@@ -33,6 +33,11 @@ export interface IConversationsRepository {
     deviceId: string,
     options: { search?: string | undefined; limit: number },
   ): Promise<Chat[]>;
+  /** The newest message of each chat that has one stored, in any order. */
+  findLastMessages(
+    deviceId: string,
+    chatJids: string[],
+  ): Promise<ChatMessage[]>;
   findMessage(deviceId: string, id: string): Promise<ChatMessage | null>;
   findMessages(deviceId: string, ids: string[]): Promise<ChatMessage[]>;
   /** Newest first. */

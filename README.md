@@ -36,7 +36,7 @@ yarn dev                          # creates apps/api/.env if missing, then Postg
 Open **http://localhost:4000** and click **DEV Quick login** in the bottom-left corner, or sign in with `demo@example.com` / `Demo1234!`.
 
 - **`apps/api/.env`:** the first start creates it from `.env.example`, with random secrets. In an existing file, a start only adds the generated secrets that are missing (and says which); nothing else changes, and nothing is created if the shell already sets `NODE_ENV` or `DATABASE_URL`.
-- **Test user:** every start (`yarn dev`, `yarn backend:up`, `yarn backend:up-d`) runs `yarn db:prepare`. It applies the pending migrations and restores the test user (password, status, verified e-mail, not deleted) without touching its devices or messages. It refuses to run unless `NODE_ENV=local` is set explicitly in `apps/api/.env` (as in `.env.example`) and `DATABASE_URL` points to one of this repo's local databases (`localhost:5442`, or `:5433` for e2e).
+- **Test user:** every start (`yarn dev`, `yarn backend:up`, `yarn backend:up-d`) runs `yarn db:prepare`. It regenerates the Prisma client, applies the pending migrations and restores the test user (password, status, verified e-mail, not deleted) without touching its devices or messages. It refuses to run unless `NODE_ENV=local` is set explicitly in `apps/api/.env` (as in `.env.example`) and `DATABASE_URL` points to one of this repo's local databases (`localhost:5442`, or `:5433` for e2e).
 - **Quick login:** lists the active users of your local database and signs in with one click, no password. It needs `NODE_ENV=local` **and** `DEV_QUICK_LOGIN_ENABLED=true` in `apps/api/.env` (the `.env.example` default; add the line if your `.env` is older). The API answers it only to requests from this machine (so not with the API running in Docker, or through `VITE_HTTPS`). It refuses to boot with the flag on outside local, and the web production build does not include it.
 
 **Pair a number:** Devices → Add → Connect, then scan the QR or use a code. Use a spare number while you test. With `WHATSAPP_ENABLED=false`, every endpoint still answers, and connecting returns `WA_GATEWAY_DISABLED`. With it on and the connector stopped, connecting answers 503.
@@ -69,7 +69,7 @@ Open **http://localhost:4000** and click **DEV Quick login** in the bottom-left 
 | `yarn db:migrate` | `prisma migrate dev` — apply/create migrations |
 | `yarn db:deploy` | `prisma migrate deploy` — apply pending migrations only |
 | `yarn db:reset` | Drop and re-apply every migration |
-| `yarn db:prepare` | Apply pending migrations + restore the test user (runs on every start; local databases only) |
+| `yarn db:prepare` | Regenerate the Prisma client + apply pending migrations + restore the test user (runs on every start; local databases only) |
 | `yarn db:seed` · `yarn db:reset-seed` | Restore the test user · reset the database, then seed it |
 | `yarn db:studio` | Open Prisma Studio |
 | `yarn db:generate` | Regenerate the Prisma client |

@@ -4,6 +4,11 @@
   "searchPlaceholder": "Search conversations...",
   "device": "Device",
   "group": "Group",
+  "you": "You",
+  "day": {
+    "today": "Today",
+    "yesterday": "Yesterday"
+  },
   "noMessages": "No messages",
   "thread": "Messages with {{name}}",
   "loadOlder": "Load older messages",
@@ -51,7 +56,9 @@
     "placeholder": "Write a message...",
     "send": "Send message",
     "queued": "This number is offline. The message waits in the queue and goes out when it is back, unless it expires first.",
-    "blocked": "This number cannot send now. See why, and what to do, on the device page."
+    "blocked": "This number cannot send now. See why, and what to do, on the device page.",
+    "notSent": "It was not sent.",
+    "retry": "Try again"
   },
   "type": {
     "text": "Text",

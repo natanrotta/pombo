@@ -67,6 +67,7 @@ const CHATS = [
     isGroup: false,
     lastMessageAt: "2026-03-10T13:30:00.000Z",
     lastInboundAt: "2026-03-10T13:29:00.000Z",
+    lastMessage: null,
   },
   {
     jid: "120363000000000000@g.us",
@@ -75,6 +76,7 @@ const CHATS = [
     isGroup: true,
     lastMessageAt: "2026-03-10T11:00:00.000Z",
     lastInboundAt: "2026-03-10T11:00:00.000Z",
+    lastMessage: null,
   },
 ];
 

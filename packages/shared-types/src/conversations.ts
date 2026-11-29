@@ -23,7 +23,11 @@ export type StoredMessageType = (typeof STORED_MESSAGE_TYPES)[number];
 
 /** How far a message we sent got: WhatsApp has it, the phone has it, it was
  *  read. In a group, one person is enough. */
-export const DELIVERY_STATUSES = ["SERVER_ACK", "DELIVERY_ACK", "READ"] as const;
+export const DELIVERY_STATUSES = [
+  "SERVER_ACK",
+  "DELIVERY_ACK",
+  "READ",
+] as const;
 
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
@@ -76,6 +80,13 @@ export interface ChatMessageDTO {
   /** `null` when it cannot be decrypted any more (the key was changed). */
   content: StoredContent | null;
   sentAt: string;
+}
+
+/** The dashboard's `POST /devices/:id/chats/list` item. The token surfaces
+ *  return `ChatDTO`. */
+export interface ChatPreviewDTO extends ChatDTO {
+  /** Its text is cut. `null` when no message of the chat is stored. */
+  lastMessage: ChatMessageDTO | null;
 }
 
 /** A page of messages. Pass `nextBefore` as `before` for the older page;

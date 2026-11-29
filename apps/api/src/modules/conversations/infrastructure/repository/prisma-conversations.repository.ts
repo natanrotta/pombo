@@ -112,6 +112,31 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     }
   }
 
+  async findLastMessages(
+    deviceId: string,
+    chatJids: string[],
+  ): Promise<ChatMessage[]> {
+    if (chatJids.length === 0) return [];
+    try {
+      // One index lookup per chat. Prisma's `distinct` would load every message.
+      const rows = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT last.id
+        FROM unnest(${chatJids}::text[]) AS chat(jid)
+        CROSS JOIN LATERAL (
+          SELECT id FROM message
+          WHERE device_id = ${deviceId} AND chat_jid = chat.jid
+          ORDER BY sent_at DESC, id DESC
+          LIMIT 1
+        ) AS last`;
+      return await this.findMessages(
+        deviceId,
+        rows.map(({ id }) => id),
+      );
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async findMessage(deviceId: string, id: string): Promise<ChatMessage | null> {
     const [message] = await this.findMessages(deviceId, [id]);
     return message ?? null;

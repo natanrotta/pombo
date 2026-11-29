@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AppModal } from "@/shared/components/ui/AppModal";
 import { Notice } from "@/shared/components/ui/Notice";
 import { CopyButton } from "@/shared/components/ui/CopyButton";
+import { ConnectionGuide } from "@/modules/account/presentation/components/ConnectionGuide";
 import { FormField } from "@/shared/components/forms/FormField";
 
 interface ApiTokenRevealModalProps {
@@ -11,7 +12,7 @@ interface ApiTokenRevealModalProps {
   onClose: () => void;
 }
 
-/** Shows a freshly generated token — the only time it is ever visible. */
+/** Shows a new token, the only time it is visible, and how to use it. */
 export function ApiTokenRevealModal({
   token,
   onClose,
@@ -25,6 +26,8 @@ export function ApiTokenRevealModal({
       title={t("apiToken.reveal.title")}
       primaryActionLabel={t("apiToken.reveal.done")}
       onPrimaryAction={onClose}
+      size="lg"
+      scrollBehavior="inside"
     >
       <Flex direction="column" gap={4}>
         <Notice>{t("apiToken.reveal.warning")}</Notice>
@@ -45,6 +48,12 @@ export function ApiTokenRevealModal({
               ariaLabel={t("apiToken.reveal.copy")}
             />
           </Flex>
+        </Box>
+        <Box>
+          <Text as="h3" textStyle="title" color="text.primary" mb={3}>
+            {t("guide.choose")}
+          </Text>
+          <ConnectionGuide token={token ?? undefined} />
         </Box>
       </Flex>
     </AppModal>

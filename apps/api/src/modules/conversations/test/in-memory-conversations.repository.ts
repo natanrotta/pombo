@@ -66,6 +66,18 @@ export class InMemoryConversationsRepository implements IConversationsRepository
       .map((props) => new Chat(props));
   }
 
+  async findLastMessages(
+    deviceId: string,
+    chatJids: string[],
+  ): Promise<ChatMessage[]> {
+    const last = await Promise.all(
+      chatJids.map((chatJid) =>
+        this.listMessages(deviceId, { chatJid, limit: 1 }),
+      ),
+    );
+    return last.flat();
+  }
+
   async findMessage(deviceId: string, id: string): Promise<ChatMessage | null> {
     return (await this.findMessages(deviceId, [id]))[0] ?? null;
   }

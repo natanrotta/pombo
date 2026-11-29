@@ -30,7 +30,7 @@
     "test:coverage": "vitest run --coverage",
     "test:ui": "vitest --ui",
     "seed": "tsx prisma/seed.ts",
-    "db:prepare": "tsx prisma/check-local-database.ts && prisma migrate deploy && yarn seed",
+    "db:prepare": "tsx prisma/check-local-database.ts && prisma generate && prisma migrate deploy && yarn seed",
     "db:reset-seed": "yarn prisma:reset && yarn seed"
   },
   "dependencies": {

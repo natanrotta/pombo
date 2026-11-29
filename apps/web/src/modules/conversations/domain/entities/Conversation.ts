@@ -4,13 +4,13 @@
  * render it as text only.
  */
 import type {
-  ChatDTO,
+  ChatPreviewDTO,
   ChatMessageDTO,
   ChatMessagesPageDTO,
   MarkChatReadResponseDTO,
 } from "@pingo/shared-types";
 
-export type Chat = ChatDTO;
+export type Chat = ChatPreviewDTO;
 export type ChatMessage = ChatMessageDTO;
 export type ChatMessagesPage = ChatMessagesPageDTO;
 export type MarkChatReadResult = MarkChatReadResponseDTO;

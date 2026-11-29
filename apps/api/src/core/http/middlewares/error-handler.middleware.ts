@@ -1,3 +1,4 @@
+import { pathOnly } from "@shared/util/path-only";
 import { Request, Response, NextFunction } from "express";
 import type { ApiErrorResponse } from "@pingo/shared-types";
 import { AppError, ErrorCodes } from "@shared/error";
@@ -21,13 +22,6 @@ function translateError(
   const key = `errors:${code}`;
   const translated = i18n.t(key, { lng: locale });
   return translated !== key ? translated : fallback;
-}
-
-// Query strings can carry PHI (e.g. `?search=<patient-name>`). Keep only the
-// path when attaching the URL to a report so no patient-identifying data
-// reaches the error reporter.
-function pathOnly(url: string): string {
-  return url.split("?")[0] ?? url;
 }
 
 export function errorHandlerMiddleware(
