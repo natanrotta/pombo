@@ -43,6 +43,7 @@
   "OUTREACH_PAUSED": "WhatsApp restricted messages to new contacts. People who already wrote to this number are not affected",
   "MESSAGE_STATE_CONFLICT": "This message changed state and the action no longer applies",
   "CHAT_NOT_FOUND": "Chat not found",
+  "CHAT_CHANGED": "The chat changed after the last message you read. Read its messages again before you answer.",
   "MEDIA_UNAVAILABLE": "This media is no longer available",
   "MEDIA_TOO_LARGE": "This media is too large to download",
   "OUTBOUND_URL_BLOCKED": "Destination URL not allowed",

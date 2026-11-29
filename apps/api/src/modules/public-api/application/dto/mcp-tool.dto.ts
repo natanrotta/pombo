@@ -10,6 +10,10 @@ import { GetUpdatesQuerySchema } from "@modules/events/application/dto/device-up
 import { textField } from "@modules/messaging/application/dto/message.dto";
 import { MESSAGE_TYPES } from "@modules/messaging/domain/value-object/message-type";
 import { toDigits } from "@modules/messaging/domain/value-object/wa-jid";
+import {
+  DismissWaitingChatDTOSchema,
+  ListWaitingChatsDTOSchema,
+} from "@modules/replies/application/dto/waiting-chats.dto";
 
 // Optional: a token that reaches a single device does not need to name it.
 const deviceId = z.string().uuid().optional();
@@ -28,6 +32,12 @@ export const SearchMessagesArgsSchema = SearchMessagesDTOSchema.extend({
   deviceId,
 }).strict();
 export const GetUpdatesArgsSchema = GetUpdatesQuerySchema.extend({
+  deviceId,
+}).strict();
+export const WaitingChatsArgsSchema = ListWaitingChatsDTOSchema.extend({
+  deviceId,
+}).strict();
+export const NoReplyNeededArgsSchema = DismissWaitingChatDTOSchema.extend({
   deviceId,
 }).strict();
 export const DownloadMediaArgsSchema = z
@@ -59,6 +69,7 @@ export const SendArgsSchema = z
     replyToMessageId: z.string().uuid().optional(),
     emoji: z.string().max(16).optional(),
     reactToMessageId: z.string().uuid().optional(),
+    lastMessageId: z.string().uuid().optional(),
     idempotencyKey: z.string().trim().min(8).max(200),
   })
   .strict()

@@ -94,6 +94,39 @@ export interface ChatPreviewDTO extends ChatDTO {
   lastMessage: LastMessageDTO | null;
 }
 
+/** A message as an agent gets it, without what it does not need. */
+export interface WaitingMessageDTO extends Omit<
+  ChatMessageDTO,
+  "chatJid" | "waMessageId" | "status"
+> {
+  /** Nothing of ours answers it yet. The others are only context. */
+  isNew: boolean;
+  /** The `id` of the message it quotes, when that one is here too. */
+  replyTo?: string;
+}
+
+/** A chat that waits for an answer, with its newest messages, oldest first. */
+export interface WaitingChatDTO extends Pick<
+  ChatDTO,
+  "jid" | "phone" | "name" | "isGroup"
+> {
+  /** When the first unanswered message was sent. */
+  waitingSince: string;
+  /** Can be more than the ones in `messages`. */
+  newMessages: number;
+  messages: WaitingMessageDTO[];
+}
+
+/** The chats that wait for an answer, the longest wait first. */
+export interface WaitingChatsDTO {
+  /** Off for this device: no chat ever waits. */
+  enabled: boolean;
+  chats: WaitingChatDTO[];
+  /** There are more: ask again after answering these. Always false for who
+   *  cannot send, because nothing is reserved and the same ones come back. */
+  hasMore: boolean;
+}
+
 /** A page of messages. Pass `nextBefore` as `before` for the older page;
  *  `null` means there is none. */
 export interface ChatMessagesPageDTO {

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { WAITING_LIMITS, type WaitingSettings } from "@pingo/shared-types";
 import type {
   RegisterDeviceRequestDTO,
   RequestPairingCodeRequestDTO,
@@ -71,15 +72,15 @@ describe("device DTOs", () => {
   });
 });
 
-describe("onReceiveSecret", () => {
-  const parse = (onReceiveSecret: unknown) =>
-    UpdateDeviceWebhooksDTOSchema.safeParse({ onReceiveSecret });
+describe.each(["onReceiveSecret", "onWaitingSecret"])("%s", (field) => {
+  const parse = (value: unknown) =>
+    UpdateDeviceWebhooksDTOSchema.safeParse({ [field]: value });
   const secret = (bytes: number) =>
     `whsec_${Buffer.alloc(bytes, 0xfb).toString("base64")}`;
 
   it("accepts a Standard Webhooks secret, or null to remove it", () => {
     expect(parse(` ${secret(32)} `).data).toEqual({
-      onReceiveSecret: secret(32),
+      [field]: secret(32),
     });
     expect(parse(secret(24)).success).toBe(true);
     expect(parse(null).success).toBe(true);
@@ -97,6 +98,30 @@ describe("onReceiveSecret", () => {
     secret(32).slice(0, -2),
   ])("refuses %j", (value) => {
     expect(parse(value).success).toBe(false);
+  });
+});
+
+describe("waiting", () => {
+  const isValid = (waiting: unknown) =>
+    UpdateDeviceWebhooksDTOSchema.safeParse({ waiting }).success;
+
+  it.each(Object.keys(WAITING_LIMITS) as (keyof WaitingSettings)[])(
+    "%s stays inside its limits, and is a whole number",
+    (field) => {
+      const { min, max } = WAITING_LIMITS[field];
+      for (const value of [min, max]) {
+        expect(isValid({ [field]: value })).toBe(true);
+      }
+      for (const value of [min - 1, max + 1, min + 0.5, String(min), null]) {
+        expect(isValid({ [field]: value })).toBe(false);
+      }
+    },
+  );
+
+  it("is optional, and has no other settings", () => {
+    expect(isValid(undefined)).toBe(true);
+    expect(isValid({})).toBe(true);
+    expect(isValid({ maxChats: 1, interval: 1 })).toBe(false);
   });
 });
 

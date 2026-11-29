@@ -150,12 +150,13 @@ describe("createWhatsAppMcpHandler", () => {
   ])("serves the %s clients", async (_revision, modern) => {
     expect(
       await listTools({ ...access, scopes: ["read", "send"] }, modern),
-    ).toHaveLength(9);
+    ).toHaveLength(11);
   });
 
   it("offers only what the token can use", async () => {
     expect(await listTools(access)).not.toContain("whatsapp_send");
     expect(await listTools({ ...access, scopes: ["send"] })).toEqual([
+      "whatsapp_no_reply_needed",
       "whatsapp_send",
       "whatsapp_mark_read",
     ]);

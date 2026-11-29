@@ -15,6 +15,7 @@ const ALL_HOOKS: DeviceWebhooks = {
   onMessageStatus: url,
   onSend: url,
   onAlert: url,
+  onWaiting: url,
 };
 
 describe("RelayEventsUseCase", () => {
@@ -83,6 +84,18 @@ describe("RelayEventsUseCase", () => {
   ] as const)("%s (%s) is not news", async (status, reason) => {
     session(status, reason);
     expect(await relay()).toMatchObject({ toSeq: 1, deliveries: [] });
+  });
+
+  it("chats that wait go to their own URL, with no content", async () => {
+    const data = {
+      reason: "chat_limit",
+      chats: 10,
+      waitingSince: "2025-01-01T00:00:00.000Z",
+    } as const;
+    events.append(deviceId, "chats.waiting", data);
+    expect((await relay()).deliveries).toMatchObject([
+      { hook: "onWaiting", event: { type: "chats.waiting", data } },
+    ]);
   });
 
   it("holds a drop back, and a reconnection cancels the earlier ones", async () => {

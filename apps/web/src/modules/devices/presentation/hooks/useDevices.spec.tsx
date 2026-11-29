@@ -67,6 +67,8 @@ function makeDevice(id: string, overrides: Partial<Device> = {}): Device {
     outreachPausedUntil: null,
     requireApproval: false,
     hasReceiveSecret: false,
+    hasWaitingSecret: false,
+    waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
     webhooks: {
       onConnect: null,
       onDisconnect: null,
@@ -74,6 +76,7 @@ function makeDevice(id: string, overrides: Partial<Device> = {}): Device {
       onMessageStatus: null,
       onSend: null,
       onAlert: null,
+      onWaiting: null,
     },
     lastConnectedAt: null,
     createdAt: "2026-01-01T00:00:00.000Z",

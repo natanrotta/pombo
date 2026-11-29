@@ -39,6 +39,8 @@ const HOUR_MS = 60 * 60 * 1000;
 /** The key is part of a database index, which limits its size. */
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 const FIRST_CONTACT_WINDOW_MS = 24 * HOUR_MS;
+/** How far back the last message the caller read is looked for. */
+const RECENT_MESSAGES = 20;
 
 /** A typed phone number, or a chat id of the inbox. */
 export type SendRecipient =
@@ -57,6 +59,9 @@ export interface SendMessageInput {
   /** Whether the API token may send a file from a URL. The dashboard always
    *  may. */
   allowMediaUrls?: boolean | undefined;
+  /** The newest message of the chat that the caller read. A newer one refuses
+   *  the send, because the answer did not take it into account. */
+  lastMessageId?: string | undefined;
 }
 
 interface Recipient {
@@ -128,6 +133,7 @@ export class SendMessageUseCase {
     const recipient = await this.resolve(device, input);
     this.assertAllowed(recipient, input.allowedRecipients);
     await this.assertReferences(device.id, recipient.jid, input.message);
+    await this.assertUnchanged(device.id, recipient.jid, input.lastMessageId);
 
     const now = Date.now();
     const isFirstContact =
@@ -326,6 +332,30 @@ export class SendMessageUseCase {
         ErrorCodes.MESSAGE_NOT_FOUND,
       );
     }
+  }
+
+  /**
+   * Without this, somebody who writes while an agent thinks would look answered,
+   * and an answer typed on the phone meanwhile would be followed by another one.
+   */
+  private async assertUnchanged(
+    deviceId: string,
+    chatJid: string,
+    lastMessageId: string | undefined,
+  ): Promise<void> {
+    if (lastMessageId === undefined) return;
+    const recent = await this.conversations.listMessages(deviceId, {
+      chatJid,
+      limit: RECENT_MESSAGES,
+    });
+    const position = recent.findIndex(({ id }) => id === lastMessageId);
+    const newer = recent.slice(0, Math.max(position, 0));
+    if (position >= 0 && newer.every((message) => message.isReaction)) return;
+    throw new ConflictError(
+      "The chat has newer messages: read it again before you answer",
+      undefined,
+      ErrorCodes.CHAT_CHANGED,
+    );
   }
 }
 

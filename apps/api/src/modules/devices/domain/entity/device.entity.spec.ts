@@ -32,6 +32,7 @@ describe("Device entity", () => {
         onMessageStatus: null,
         onSend: "https://hook/send",
         onAlert: null,
+        onWaiting: null,
       },
       lastConnectedAt: new Date("2025-02-02T00:00:00.000Z"),
     });
@@ -67,10 +68,17 @@ describe("Device entity", () => {
   it("toJSON says there is a receiver's secret, and never shows it", () => {
     const json = makeDevice({
       sealedReceiveSecret: "v1.sealed",
+      sealedWaitingSecret: "v1.sealed",
     }).toJSON();
-    expect(json.hasReceiveSecret).toBe(true);
+    expect(json).toMatchObject({
+      hasReceiveSecret: true,
+      hasWaitingSecret: true,
+    });
     expect(JSON.stringify(json)).not.toContain("v1.sealed");
-    expect(makeDevice().toJSON().hasReceiveSecret).toBe(false);
+    expect(makeDevice().toJSON()).toMatchObject({
+      hasReceiveSecret: false,
+      hasWaitingSecret: false,
+    });
   });
 
   it("an outreach pause ends by itself", () => {

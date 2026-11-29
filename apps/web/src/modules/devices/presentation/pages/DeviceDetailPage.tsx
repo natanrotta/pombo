@@ -33,6 +33,7 @@ import { DeviceConnectionLogSection } from "@/modules/devices/presentation/compo
 import { DeviceSettingsSection } from "@/modules/devices/presentation/components/DeviceSettingsSection";
 import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
 import { DeviceWebhooksSection } from "@/modules/devices/presentation/components/DeviceWebhooksSection";
+import { WaitingChatsSection } from "@/modules/devices/presentation/components/WaitingChatsSection";
 import { FailedWebhooksSection } from "@/modules/devices/presentation/components/FailedWebhooksSection";
 import { QrConnectModal } from "@/modules/devices/presentation/components/QrConnectModal";
 import {
@@ -196,6 +197,7 @@ function DeviceDetailContent({ device }: { device: Device }) {
         <DeviceSettingsSection device={device} />
         <FailedWebhooksSection deviceId={device.id} />
         <DeviceWebhooksSection device={device} />
+        <WaitingChatsSection device={device} />
         <DeviceConnectionLogSection deviceId={device.id} />
       </Flex>
 

@@ -1,4 +1,7 @@
-import type { ConnectionLogEntryDTO } from "@pingo/shared-types";
+import type {
+  ConnectionLogEntryDTO,
+  WaitingSettings,
+} from "@pingo/shared-types";
 import { Device, type DeviceWebhooks } from "../entity/device.entity";
 
 export interface CreateDeviceData {
@@ -12,6 +15,8 @@ export interface CreateDeviceData {
 export interface UpdateDeviceWebhooksData extends Partial<DeviceWebhooks> {
   /** Already sealed. */
   sealedReceiveSecret?: string | null;
+  sealedWaitingSecret?: string | null;
+  waiting?: { [K in keyof WaitingSettings]?: number | undefined };
 }
 
 export interface UpdateDeviceSettingsData {
@@ -38,6 +43,8 @@ export interface IDevicesRepository {
   findByName(accountId: string, name: string): Promise<Device | null>;
   list(accountId: string): Promise<Device[]>;
   create(data: CreateDeviceData): Promise<Device>;
+  /** Setting `onWaiting` when it had no URL also starts `waitingSince`, and
+   *  clearing it ends it. */
   updateWebhooks(
     accountId: string,
     id: string,
@@ -62,6 +69,9 @@ export interface IDevicesRepository {
   /** The devices of every account that were paired at least once or are banned,
    *  for the alerts. */
   listForAlertsInternal(): Promise<Device[]>;
+  /** The connected devices with `onWaiting`, if they connected before
+   *  `connectedBefore`. */
+  listWaitingInternal(connectedBefore: Date): Promise<Device[]>;
   /** The devices of every account, only counted, for `/health`. */
   countInternal(): Promise<{ total: number; connected: number }>;
   /** Purges the timeline across every account. Returns how many rows left. */

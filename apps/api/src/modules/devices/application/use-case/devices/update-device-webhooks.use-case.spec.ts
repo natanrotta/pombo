@@ -2,7 +2,10 @@ import { UpdateDeviceWebhooksUseCase } from "./update-device-webhooks.use-case";
 import { RegisterDeviceUseCase } from "./register-device.use-case";
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { ErrorCodes } from "@shared/error/error-codes";
-import { receiveSecretContext } from "@modules/devices/domain/entity/device.entity";
+import {
+  receiveSecretContext,
+  waitingSecretContext,
+} from "@modules/devices/domain/entity/device.entity";
 import { fakeContentCipher, mockLoggerProvider } from "@test/mocks";
 
 const ACCOUNT_A = "account-a";
@@ -40,6 +43,7 @@ describe("UpdateDeviceWebhooksUseCase", () => {
       onMessageStatus: null,
       onSend: "https://hook/send",
       onAlert: null,
+      onWaiting: null,
     });
     // Never exposes the secret.
     expect(result).not.toHaveProperty("webhookSecret");
@@ -100,6 +104,56 @@ describe("UpdateDeviceWebhooksUseCase", () => {
     await sut.execute(ACCOUNT_A, id, { onReceiveSecret: null }, "u");
     expect(await stored()).toBeNull();
     expect(JSON.stringify(logger.info.mock.calls)).not.toMatch(/whsec_|https:/);
+  });
+
+  it("keeps the two receivers' secrets apart", async () => {
+    const { devices, id, sut, cipher, logger } = await setup();
+    const result = await sut.execute(
+      ACCOUNT_A,
+      id,
+      {
+        onReceiveSecret: "whsec_cmVjZWl2ZQ==",
+        onWaitingSecret: "whsec_d2FpdA==",
+      },
+      "u",
+    );
+    expect(result).toMatchObject({
+      hasReceiveSecret: true,
+      hasWaitingSecret: true,
+    });
+    expect(JSON.stringify(result)).not.toContain("whsec_");
+
+    const { sealedWaitingSecret } = (await devices.findByIdInternal(id))!;
+    expect(cipher.open(waitingSecretContext(id), sealedWaitingSecret!)).toBe(
+      "whsec_d2FpdA==",
+    );
+    expect(
+      cipher.open(receiveSecretContext(id), sealedWaitingSecret!),
+    ).toBeNull();
+
+    await sut.execute(ACCOUNT_A, id, { onWaitingSecret: null }, "u");
+    expect(await devices.findByIdInternal(id)).toMatchObject({
+      sealedWaitingSecret: null,
+      sealedReceiveSecret: expect.any(String) as string,
+    });
+    expect(logger.info.mock.calls[0]![0]).toMatchObject({
+      changed: ["onReceiveSecret", "onWaitingSecret"],
+    });
+  });
+
+  it("changes only the limits that were sent", async () => {
+    const { id, sut } = await setup();
+    const result = await sut.execute(
+      ACCOUNT_A,
+      id,
+      { waiting: { maxChats: 3 } },
+      "u",
+    );
+    expect(result.waiting).toEqual({
+      maxChats: 3,
+      maxWaitMinutes: 15,
+      messagesPerChat: 15,
+    });
   });
 
   it("throws DEVICE_NOT_FOUND for a device owned by another account (R3)", async () => {

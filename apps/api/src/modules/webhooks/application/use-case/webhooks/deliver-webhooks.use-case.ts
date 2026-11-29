@@ -1,6 +1,10 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
-import { receiveSecretContext } from "@modules/devices/domain/entity/device.entity";
+import {
+  type Device,
+  receiveSecretContext,
+  waitingSecretContext,
+} from "@modules/devices/domain/entity/device.entity";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import type { WebhookDelivery } from "@modules/webhooks/domain/entity/webhook-delivery.entity";
 import type { IWebhookSender } from "@modules/webhooks/domain/provider/webhook-sender.interface";
@@ -73,12 +77,10 @@ export class DeliverWebhooksUseCase {
       return;
     }
 
-    const sealedSecret =
-      delivery.hook === "onReceive" ? device.sealedReceiveSecret : null;
+    const sealed = sealedSecretOf(device, delivery.hook);
     const receiverSecret =
-      sealedSecret &&
-      this.cipher.open(receiveSecretContext(device.id), sealedSecret);
-    if (!delivery.event || (sealedSecret && !receiverSecret)) {
+      sealed && this.cipher.open(sealed.context, sealed.secret);
+    if (!delivery.event || (sealed && !receiverSecret)) {
       // Sealed with another key: trying again would not help.
       await this.deliveries.markFailed(delivery.id, {
         statusCode: null,
@@ -127,5 +129,28 @@ export class DeliverWebhooksUseCase {
       this.config.WEBHOOK_RETRY_BASE_DELAY_MS * 2 ** exponent,
       MAX_RETRY_DELAY_MS,
     );
+  }
+}
+
+/** The secret that the receiver of this hook gave, if any. */
+function sealedSecretOf(
+  device: Device,
+  hook: WebhookDelivery["hook"],
+): { context: string; secret: string } | null {
+  const sealed = (context: string, secret: string | null) =>
+    secret ? { context, secret } : null;
+  switch (hook) {
+    case "onReceive":
+      return sealed(
+        receiveSecretContext(device.id),
+        device.sealedReceiveSecret,
+      );
+    case "onWaiting":
+      return sealed(
+        waitingSecretContext(device.id),
+        device.sealedWaitingSecret,
+      );
+    default:
+      return null;
   }
 }

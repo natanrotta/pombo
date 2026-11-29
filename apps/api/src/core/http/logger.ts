@@ -34,6 +34,7 @@ const SENSITIVE_BODY_FIELDS = [
   "email",
   "token",
   "onReceiveSecret",
+  "onWaitingSecret",
   // The customer's URLs: they identify them and can carry a token.
   "onConnect",
   "onDisconnect",
@@ -41,6 +42,7 @@ const SENSITIVE_BODY_FIELDS = [
   "onMessageStatus",
   "onSend",
   "onAlert",
+  "onWaiting",
   "refreshToken",
   "credential",
   "access_token",

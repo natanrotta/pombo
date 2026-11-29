@@ -266,7 +266,8 @@ the module graph has no cycle
 
 Today's graph is `alerts → devices`, `auth → user`, `conversations → devices`, `events → conversations,
 devices`, `messaging → conversations, devices`, `webhooks → conversations, devices,
-events`, and `public-api → account, conversations, devices, events, messaging`. Keep it
+events`, `replies → conversations, devices`, and `public-api → account, conversations, devices, events,
+messaging, replies`. Keep it
 acyclic. When the arrow would have to point back:
 
 - **To react to something that happened on WhatsApp**, read the device's event log
@@ -297,9 +298,10 @@ dashboard, the public token API, MCP and signed outbound webhooks.
 | `user` | the user entity and port, the cached repository, the sign-up transaction (which creates `account` + `user` together) | `user` |
 | `devices` | the WhatsApp number: register, pairing (QR or code), connect, disconnect (pauses), unlink, settings, webhook URLs, groups, connection history; the gateway port and its connector adapter | `device`, `device_connection_log` |
 | `conversations` | the short-lived inbox: chats, messages (encrypted), search, read receipts and media on demand. The connector writes it | `chat`, `message` |
-| `events` | the read side of the per-device event log: cursor, gaps and long poll. The connector writes it, and `messaging` appends its review decisions (`core/database/append-device-event.ts`) | `device_event_stream`, `device_event` |
+| `events` | the read side of the per-device event log: cursor, gaps and long poll. The connector writes it, and `messaging` (review decisions) and `replies` (chats that wait) append to it (`core/database/append-device-event.ts`) | `device_event_stream`, `device_event` |
 | `messaging` | admission to the outbox: one send use case for every surface (idempotency, recipient, first-contact limit, approval), status and review. The connector sends and sets the pace | `outbox_message` |
 | `alerts` | internal problem e-mails to who operates this Pingo: the state of every paired device, the connector and the database, checked every 30 s; one e-mail per problem, and one when a connection or service is back | `alert` |
+| `replies` | the chats that wait for an answer: who waits (one SQL query over `chat`, `message` and `outbox_message`, which it only reads), the event that calls an agent once for many of them, the reservation and the dismissal. Its rules are in `IRepliesRepository` | `reply_notice` |
 | `webhooks` | outbound delivery to the customer's URLs: fan-out from the event log, HMAC-SHA256 signature, durable retries in Postgres, dead letters and resend | `webhook_delivery` |
 | `public-api` | the token surfaces: REST (`/api/v1/*`) and MCP (`/api/mcp`), with one `pgo_` guard, per-token rate limit and public DTOs | none |
 

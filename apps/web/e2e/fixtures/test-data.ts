@@ -43,6 +43,8 @@ export function createMockDevice<T extends { id: string; name: string }>(
     outreachPausedUntil: null,
     requireApproval: false,
     hasReceiveSecret: false,
+    hasWaitingSecret: false,
+    waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
     webhooks: {
       onConnect: null,
       onDisconnect: null,
@@ -50,6 +52,7 @@ export function createMockDevice<T extends { id: string; name: string }>(
       onMessageStatus: null,
       onSend: null,
       onAlert: null,
+      onWaiting: null,
     },
     lastConnectedAt: null,
     createdAt: "2026-02-01T12:00:00.000Z",

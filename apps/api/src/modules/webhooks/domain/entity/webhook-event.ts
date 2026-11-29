@@ -1,5 +1,6 @@
 import type {
   DeviceAlertKind,
+  DeviceEventPayloads,
   MessageStatus,
   StoredMessageType,
 } from "@pingo/shared-types";
@@ -39,6 +40,8 @@ export interface WebhookData {
     status: MessageStatus;
     reason: string | null;
   };
+  /** Read the chats with the MCP tool `whatsapp_waiting_chats`. */
+  "chats.waiting": DeviceEventPayloads["chats.waiting"];
 }
 
 export type WebhookType = keyof WebhookData;

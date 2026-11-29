@@ -4,19 +4,32 @@ import { FormField } from "@/shared/components/forms/FormField";
 import { useFormState } from "@/shared/hooks/useFormState";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { useUpdateDeviceWebhooks } from "@/modules/devices/presentation/hooks/useDevices";
-import type { Device } from "@/modules/devices/domain/entities/Device";
+import type { UpdateDeviceWebhooksInput } from "@/modules/devices/domain/entities/Device";
 
-interface ReceiveSecretFieldProps {
-  device: Device;
+interface WebhookSecretFieldProps {
+  deviceId: string;
+  field: keyof Pick<
+    UpdateDeviceWebhooksInput,
+    "onReceiveSecret" | "onWaitingSecret"
+  >;
+  isConfigured: boolean;
+  title: string;
+  description: string;
 }
 
-/** The secret of who receives the messages (an OpenBot routine, for example).
+/** The secret of who receives a webhook (an OpenBot routine, for example).
  *  It can be saved, replaced and removed, but never seen again. Saved by a
  *  click, not by autosave: half a secret must not be stored. */
-export function ReceiveSecretField({ device }: ReceiveSecretFieldProps) {
+export function WebhookSecretField({
+  deviceId,
+  field,
+  isConfigured,
+  title,
+  description,
+}: WebhookSecretFieldProps) {
   const { t } = useTranslation("devices");
   const { showSuccess } = useNotify();
-  const updateWebhooks = useUpdateDeviceWebhooks(device.id);
+  const updateWebhooks = useUpdateDeviceWebhooks(deviceId);
   const form = useFormState<{ secret: string }>(
     { secret: "" },
     {
@@ -27,17 +40,15 @@ export function ReceiveSecretField({ device }: ReceiveSecretFieldProps) {
     },
   );
 
-  const save = (onReceiveSecret: string | null) =>
+  const save = (secret: string | null) =>
     updateWebhooks.mutate(
-      { onReceiveSecret },
+      { [field]: secret },
       {
         onSuccess: () => {
           form.reset({ secret: "" });
           updateWebhooks.reset(); // It also holds the secret.
           showSuccess(
-            t(
-              onReceiveSecret ? "receiveSecret.saved" : "receiveSecret.removed",
-            ),
+            t(secret ? "receiveSecret.saved" : "receiveSecret.removed"),
           );
         },
       },
@@ -57,10 +68,10 @@ export function ReceiveSecretField({ device }: ReceiveSecretFieldProps) {
       borderColor="border.subtle"
     >
       <Text textStyle="label" color="text.primary">
-        {t("receiveSecret.title")}
+        {title}
       </Text>
       <Text textStyle="caption" color="text.muted">
-        {t("receiveSecret.description")}
+        {description}
       </Text>
       <Flex
         direction={{ base: "column", md: "row" }}
@@ -70,10 +81,8 @@ export function ReceiveSecretField({ device }: ReceiveSecretFieldProps) {
         <FormField
           type="password"
           autoComplete="off"
-          aria-label={t("receiveSecret.title")}
-          placeholder={
-            device.hasReceiveSecret ? t("receiveSecret.configured") : "whsec_…"
-          }
+          aria-label={title}
+          placeholder={isConfigured ? t("receiveSecret.configured") : "whsec_…"}
           value={form.formData.secret}
           onChange={(value) => form.setField("secret", value)}
           error={form.errors.secret ? t("receiveSecret.invalid") : undefined}
@@ -87,7 +96,7 @@ export function ReceiveSecretField({ device }: ReceiveSecretFieldProps) {
         >
           {t("receiveSecret.save")}
         </Button>
-        {device.hasReceiveSecret && (
+        {isConfigured && (
           <Button
             variant={"dangerOutline" as "outline"}
             flexShrink={0}

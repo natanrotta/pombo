@@ -103,6 +103,8 @@ export const ErrorCodes = {
   /** The message has no media, or WhatsApp no longer has it. */
   MEDIA_UNAVAILABLE: "MEDIA_UNAVAILABLE",
   MEDIA_TOO_LARGE: "MEDIA_TOO_LARGE",
+  /** The chat has a newer message than the one the caller read. */
+  CHAT_CHANGED: "CHAT_CHANGED",
 
   /** A session operation while the API runs with `WHATSAPP_ENABLED=false`. */
   WA_GATEWAY_DISABLED: "WA_GATEWAY_DISABLED",
