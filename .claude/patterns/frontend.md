@@ -11,13 +11,13 @@ Every frontend skill (`/frontend`, `/fullstack`, `/ui-design`, `/code-review`, `
 - **Bundler:** Vite 5
 - **Framework:** React 19 (functional + hooks, no class components; the two error boundaries are the exception)
 - **Router:** React Router v6 (`<Routes>` tree, pages via `lazyWithRetry` + Suspense)
-- **UI:** Chakra UI **v3** with a custom system + semantic tokens; no Chakra v2 API. The design system (palettes, semantic tokens, text styles, recipes, `fieldBase`) lives in the source-only package `packages/theme` (`@pombo/theme`); `app/theme/index.ts` only composes it — `createSystem(defaultConfig, pomboThemeConfig, config)`, where `config` holds the app's `globalCss` and `keyframes`. The **snippets** in `src/components/ui/*` (the upstream `chakra snippet` shape) are the ONLY place a v3 compound component (Dialog, Menu, Popover, Field, Drawer, NativeSelect, NumberInput, PinInput, Tooltip, Avatar, Toaster) is assembled — product code consumes the snippet, never `Dialog.Root` directly. Their look comes from the recipes and slot recipes of `packages/theme`, not from style props on the snippet.
-- **Color mode:** `next-themes` (class strategy) behind `components/ui/color-mode`. `useColorMode()` / `useColorModeValue()` come from there, never from `@chakra-ui/react`. Storage key: `pombo-color-mode`; `defaultTheme="system"`.
+- **UI:** Chakra UI **v3** with a custom system + semantic tokens; no Chakra v2 API. The design system (palettes, semantic tokens, text styles, recipes, `fieldBase`) lives in the source-only package `packages/theme` (`@pingo/theme`); `app/theme/index.ts` only composes it — `createSystem(defaultConfig, pingoThemeConfig, config)`, where `config` holds the app's `globalCss` and `keyframes`. The **snippets** in `src/components/ui/*` (the upstream `chakra snippet` shape) are the ONLY place a v3 compound component (Dialog, Menu, Popover, Field, Drawer, NativeSelect, NumberInput, PinInput, Tooltip, Avatar, Toaster) is assembled — product code consumes the snippet, never `Dialog.Root` directly. Their look comes from the recipes and slot recipes of `packages/theme`, not from style props on the snippet.
+- **Color mode:** `next-themes` (class strategy) behind `components/ui/color-mode`. `useColorMode()` / `useColorModeValue()` come from there, never from `@chakra-ui/react`. Storage key: `pingo-color-mode`; `defaultTheme="system"`.
 - **State (server):** TanStack Query v5
 - **State (global UI):** React Context only — the session in `modules/auth/presentation/context` — **no Redux, no Zustand**. If a feature needs its own navigation/UI state (never server data — that lives in TanStack Query), use a small feature-scoped Context under `presentation/context/` and document why.
 - **Forms (validated):** react-hook-form + Zod (lazy schema builders for i18n)
 - **Forms (simple modals):** `useFormState` hook
-- **HTTP:** Axios with interceptors (session cookie ride-along, refresh, CSRF, language, envelope unwrap). There is no streaming transport today. If you ever need one (SSE — e.g. live device/message events), Axios can't stream in the browser — use native `fetch` and re-attach `credentials: "include"` + the CSRF header yourself (the `pombo_csrf` cookie reader in `httpClient.ts` is private; export it then).
+- **HTTP:** Axios with interceptors (session cookie ride-along, refresh, CSRF, language, envelope unwrap). There is no streaming transport today. If you ever need one (SSE — e.g. live device/message events), Axios can't stream in the browser — use native `fetch` and re-attach `credentials: "include"` + the CSRF header yourself (the `pingo_csrf` cookie reader in `httpClient.ts` is private; export it then).
 - **Animations:** framer-motion 12 (`motion.create(Box)` — `motion(Component)` is deprecated) for entrances, Chakra `keyframes` for the few loops. See "Animations" below.
 - **Icons:** lucide, only through the hand-maintained barrel `@/shared/components/icons`, which gives every icon a `1em` box so it scales with its text. Pass the glyph as a child: `<Icon><FiPlus /></Icon>`. An icon received as a lowercase prop is bound to a capitalized local first (`const ActionIcon = action.icon`): JSX reads `<icon />` as an HTML tag.
 - **Error reporting:** Bugsnag behind the vendor-neutral `shared/lib/error-reporter.ts` — see `patterns/bugsnag.md`
@@ -59,7 +59,7 @@ For "user opens device detail" (illustrative — mirrors `modules/devices`):
 3. `useDeviceDetail(id)` is called — the module's canonical detail hook (`modules/devices/presentation/hooks/useDevices.ts`); it owns the `useQuery` for `queryKeys.devices.detail(id)` and the mutations that write it
 4. TanStack Query checks cache for `queryKeys.devices.detail(id)`; if stale or missing → `queryFn` runs
 5. `queryFn` → `repositories.devices.getById(id, signal)` → `HttpDeviceRepository.getById` → `` httpClient.get(`/devices/${id}`, { signal }) ``
-6. Axios request interceptor: the session rides the httpOnly `pombo_at` cookie automatically (`withCredentials: true`) — JS never holds the JWT; the interceptor attaches `X-CSRF-Token` (from the `pombo_csrf` cookie) and `Accept-Language` (from localStorage). The only Bearer header still built by hand is the short-lived scoped `email:verify` token on `/auth/email-verification/*` routes.
+6. Axios request interceptor: the session rides the httpOnly `pingo_at` cookie automatically (`withCredentials: true`) — JS never holds the JWT; the interceptor attaches `X-CSRF-Token` (from the `pingo_csrf` cookie) and `Accept-Language` (from localStorage). The only Bearer header still built by hand is the short-lived scoped `email:verify` token on `/auth/email-verification/*` routes.
 7. API responds `{ ok: true, data: { id, name, ... } }`
 8. Axios response interceptor unwraps: returns `data` directly (or throws `AppError` on `{ ok: false }` / network error)
 9. TanStack Query caches under `queryKeys.devices.detail(id)`; the component re-renders with `data` populated
@@ -79,9 +79,9 @@ import type {
   DeviceResponseDTO,
   RegisterDeviceRequestDTO,
   UpdateDeviceWebhooksRequestDTO,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 
-export type { DeviceStatus, DeviceWebhooks } from "@pombo/shared-types";
+export type { DeviceStatus, DeviceWebhooks } from "@pingo/shared-types";
 
 export type Device = DeviceResponseDTO;               // dates are ISO strings; convert only at render
 export type CreateDeviceInput = RegisterDeviceRequestDTO;
@@ -108,7 +108,7 @@ export interface DeviceRepository {
 }
 ```
 
-**Rules:** the interface states exactly what the domain needs — no generic CRUD base class. Pombo's domains are not uniform CRUD (`create` returns a one-time secret, `update` is webhook-only, pairing has `connect`/`getQr`), and a shared base would have to be widened until it said nothing. Name the methods after the domain action, not after the HTTP verb. A read takes an optional `signal`.
+**Rules:** the interface states exactly what the domain needs — no generic CRUD base class. Pingo's domains are not uniform CRUD (`create` returns a one-time secret, `update` is webhook-only, pairing has `connect`/`getQr`), and a shared base would have to be widened until it said nothing. Name the methods after the domain action, not after the HTTP verb. A read takes an optional `signal`.
 
 ### HTTP Repository (Infrastructure)
 
@@ -260,7 +260,7 @@ export const EntityRow = memo(function EntityRow({ title, onAction }: EntityRowP
 
 ### HTTP Client (`core/http/httpClient.ts`)
 
-- baseURL: `import.meta.env.VITE_API_URL || "/api"`, timeout 30s, `withCredentials: true` (httpOnly `pombo_at` session + refresh cookies)
+- baseURL: `import.meta.env.VITE_API_URL || "/api"`, timeout 30s, `withCredentials: true` (httpOnly `pingo_at` session + refresh cookies)
 - Request interceptor: the session cookie is sent automatically — no `Authorization` header for normal calls. Attaches CSRF header + `Accept-Language`; deletes `Content-Type` for `FormData` (browser sets boundary). The scoped `email:verify` Bearer is the sole exception (email-verification routes only).
 - Response interceptor:
   - Success: unwraps `{ ok: true, data }` → returns `data`
@@ -429,11 +429,11 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 ### Auth
 
 - `AuthContext` (`modules/auth/presentation/context/`) provides `{ user, isAuthenticated, isLoading, isSubmitting, signIn, signUp, verifyEmailPin, signInWithGoogle, signOut, refreshUser, updateProfile, ... }` — the full contract is `authContextValue.ts`
-- `useAuth()` to read (from `@/modules/auth`). Sign-up creates **no** session: the user confirms the e-mail PIN at `/verify-email` with a scoped token kept in `sessionStorage`, and `verifyEmailPin` opens the session. The session JWT lives in the httpOnly `pombo_at` cookie — JS never sees or stores it (closes XSS→session theft). `AuthSession` carries only `{ user }`.
+- `useAuth()` to read (from `@/modules/auth`). Sign-up creates **no** session: the user confirms the e-mail PIN at `/verify-email` with a scoped token kept in `sessionStorage`, and `verifyEmailPin` opens the session. The session JWT lives in the httpOnly `pingo_at` cookie — JS never sees or stores it (closes XSS→session theft). `AuthSession` carries only `{ user }`.
 - After login, `i18n.changeLanguage(user.language)` is called automatically
 - Token refresh handled transparently by `httpClient` interceptor (cookie-only)
 - **Dev quick login:** in `vite dev` the sign-in page shows a floating DEV button that lists the users of the local database and signs in with one click (`modules/development`). The API serves it only with `NODE_ENV=local` and `DEV_QUICK_LOGIN_ENABLED=true`; `VITE_DEV_QUICK_LOGIN=false` hides the button, and no production bundle has the code (`frontend-modules.md` § 2.4)
-- **Session-termination hygiene:** every sign-out path — explicit `signOut()` AND the token-expiry handler (`setAuthExpiredHandler`) — must both `queryClient.clear()` and wipe any browser-persisted, session-scoped data (localStorage/sessionStorage keys under the `@pombo-web:` prefix, except the device preferences in `DEVICE_PREFERENCE_KEYS` — language and the device list layout). The storage half is `clearSessionScopedStorage()` (`shared/utils/sessionStorageCleanup.ts`), called by `HttpAuthRepository.signOut` and by the interceptor's expiry path. A shared device must never leak one account's data to the next.
+- **Session-termination hygiene:** every sign-out path — explicit `signOut()` AND the token-expiry handler (`setAuthExpiredHandler`) — must both `queryClient.clear()` and wipe any browser-persisted, session-scoped data (localStorage/sessionStorage keys under the `@pingo-web:` prefix, except the device preferences in `DEVICE_PREFERENCE_KEYS` — language and the device list layout). The storage half is `clearSessionScopedStorage()` (`shared/utils/sessionStorageCleanup.ts`), called by `HttpAuthRepository.signOut` and by the interceptor's expiry path. A shared device must never leak one account's data to the next.
 - **Renaming a persisted storage key silently resets a user's preference** (tests always start from empty storage, so nothing fails). Read the old key as a `??` fallback (not `||`, so a stored `"false"` survives) and remove it on the next write
 
 ### i18n
@@ -451,7 +451,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 
 ## Styling System
 
-**Absolute rule:** Chakra UI inline props only. **Never** CSS modules, styled-components, or external `.css` files (the font files behind `@pombo/theme/fonts` are the only CSS imports).
+**Absolute rule:** Chakra UI inline props only. **Never** CSS modules, styled-components, or external `.css` files (the font files behind `@pingo/theme/fonts` are the only CSS imports).
 
 ### Semantic Tokens (mandatory — never hardcode hex)
 
@@ -510,7 +510,7 @@ Surfaces are separated by a 1px border (`border.subtle`) and almost no shadow; e
 - **Scale:** `xs` to `2xl` (Chakra's own recipes read these too).
 - **Surfaces:** `shadow.card` / `shadow.cardHover`, `shadow.panel`, `shadow.lg`, `shadow.inner`, `shadow.control` (buttons, fields and icon tiles).
 - **Shell:** `glass` (the frame), `frame` (the content panel), `nav-active` (the active tile of the rail).
-- **Pombo only:** `shadow.authCard` (auth screens), `shadow.liveLow` / `shadow.liveHigh` (the two ends of the live-device glow).
+- **Pingo only:** `shadow.authCard` (auth screens), `shadow.liveLow` / `shadow.liveHigh` (the two ends of the live-device glow).
 - **Focus:** `outline`, `input-focus`, `input-error`.
 
 Menus, popovers, dialogs, drawers, tooltips and selects get their surface, radius, elevation and motion from `packages/theme/src/foundations/slot-recipes.ts`: do not restyle them in a snippet or at a call site. An unknown shadow name renders nothing; `tokenContract.spec.ts` fails on it.
@@ -532,7 +532,7 @@ Always responsive object syntax:
 
 ### Typography
 
-One family carries everything: **Geist Sans** (400, 500, 600, 700), self-hosted by `@pombo/theme/fonts`. Hierarchy comes from size, weight and color; there is no second face, no mono and no italic, so never set `fontFamily`. Pick a `textStyle` first; otherwise use a step of the rem scale (`fontSize="2xs"` to `"4xl"`), never px.
+One family carries everything: **Geist Sans** (400, 500, 600, 700), self-hosted by `@pingo/theme/fonts`. Hierarchy comes from size, weight and color; there is no second face, no mono and no italic, so never set `fontFamily`. Pick a `textStyle` first; otherwise use a step of the rem scale (`fontSize="2xs"` to `"4xl"`), never px.
 
 | `textStyle` | Use |
 |---|---|
@@ -554,7 +554,7 @@ Field text is `16px` on phones (`fieldBase`): below that, iOS Safari zooms the p
 Hover, focus and state changes are short transitions on background, border, text color, shadow or opacity. On hover a card raises its elevation (`shadow.card` → `shadow.cardHover`, see `EntityCard`) and stays where it is; a pressed button settles to 98%. (`SectionCard` still has an `isInteractive` lift; no screen uses it, so do not start.)
 
 - **Entrances:** framer-motion, with `EASE_ORGANIC = [0.22, 1, 0.36, 1]` and `TRANSITION_FAST` (200ms), `TRANSITION_DEFAULT` (250ms), `TRANSITION_SLOW` (300ms), `TRANSITION_PAGE_SWAP` (400ms, auth cards). `EASE_ORGANIC` is typed as a 4-tuple because framer-motion 12 refuses a plain `number[]`. The shared components already animate in, so a screen rarely needs its own.
-- **Floating layers and modals:** `pombo-pop-*` and `pombo-dialog-*`, in `packages/theme/src/foundations/animations.ts`, through the slot recipes.
+- **Floating layers and modals:** `pingo-pop-*` and `pingo-dialog-*`, in `packages/theme/src/foundations/animations.ts`, through the slot recipes.
 - **Sidebar:** the rail is fixed, so nothing in it resizes; `SlidingHighlight` moves the active tile and respects `prefers-reduced-motion`.
 - **Route change:** `<PageTransition>`, a short cross-fade keyed by pathname.
 - **Loops:** only for a live or pending state: `livePulse` (a connected device) and `statusBlink` (pairing, sending), declared as `keyframes` in `app/theme/index.ts`. The only other motion is the mascot's; do not add a decorative loop.
@@ -605,7 +605,7 @@ Hover, focus and state changes are short transitions on background, border, text
 
 **Custom button variants:** the recipe's `danger` and `dangerOutline` variants are not in Chakra's generated types, and every recipe variant paints explicit tokens regardless of `colorPalette` — on a `Button` it has no effect (`colorPalette="red"` renders black), so never use it to signal danger. A destructive primary action uses `variant={"danger" as "solid"}` (see `ConfirmDialog`, pinned by `AppModal.spec.tsx`); a destructive secondary action uses `variant={"dangerOutline" as "outline"}` (see `DeviceDetailPage`). The cast only bridges the missing typegen.
 
-### Mascot (`@pombo/theme/mascot`)
+### Mascot (`@pingo/theme/mascot`)
 
 `PingoMascot` draws the product's character everywhere: an animated SVG whose eyes follow the cursor, with states (`idle`, `thinking`, `speaking`, `happy`) and random quirks while idle. Below about 40px use `crop="face"`; use `animated={false}` where it repeats in a list. It stays still under `prefers-reduced-motion`. It is decorative (`aria-hidden`), so the text or link around it carries the name. Its orange beak, feet and eyes are part of the illustration, the one exception to the color rules: never reuse those colors in the interface. The favicon and the e-mail icon are generated from it by `pingoIcon.spec.tsx` (`yarn vitest run pingoIcon -u`).
 
@@ -645,7 +645,7 @@ Navigation lives in one file, `navigation.ts` (sections `main` and `footer`). Th
 
 ## Tests
 
-- **Unit / component (Vitest + jsdom):** co-located `*.spec.ts(x)` next to the source (`yarn workspace @pombo/web test`). Render through `renderWithProviders` (`src/test/render.tsx`), with the interface in pt-BR (`src/test/setup.ts`). Cover pure utils, hooks, and component logic; mock at the repository boundary. Stub `httpClient` itself only to test code below that boundary (`HttpAuthRepository.spec.ts`) or the dev module, which has no registry in `core/di`. A red `yarn test` blocks the PR.
+- **Unit / component (Vitest + jsdom):** co-located `*.spec.ts(x)` next to the source (`yarn workspace @pingo/web test`). Render through `renderWithProviders` (`src/test/render.tsx`), with the interface in pt-BR (`src/test/setup.ts`). Cover pure utils, hooks, and component logic; mock at the repository boundary. Stub `httpClient` itself only to test code below that boundary (`HttpAuthRepository.spec.ts`) or the dev module, which has no registry in `core/di`. A red `yarn test` blocks the PR.
 - No `__tests__/` folders — colocation is the convention.
 - **E2E (Playwright):** in `apps/web/e2e/`. `/finish-task` runs it only when `apps/web/**` changed; CI runs it on every PR. Everything about it is in `e2e.md`.
 

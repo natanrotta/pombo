@@ -45,8 +45,8 @@ export interface MeResponseDTO {
  * Body of every endpoint that mints a full session (`sign-in`,
  * `email-verification/verify`). The session itself rides httpOnly cookies;
  * `token` is echoed for non-browser clients (the web ignores it) and
- * `csrfToken` is the value of the JS-readable `pombo_csrf` cookie. The refresh
- * token is never in the body — it lives only in the `pombo_rt` cookie.
+ * `csrfToken` is the value of the JS-readable `pingo_csrf` cookie. The refresh
+ * token is never in the body — it lives only in the `pingo_rt` cookie.
  */
 export interface SessionResponseDTO {
   user: MeResponseDTO;

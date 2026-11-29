@@ -1,7 +1,7 @@
 import {
   EMAIL_PALETTE,
   renderEmailButton,
-  renderPomboEmailLayout,
+  renderPingoEmailLayout,
   resolveEmailLocale,
   stripHtml,
 } from "./email-layout";
@@ -34,45 +34,46 @@ describe("stripHtml", () => {
   });
 });
 
-describe("renderPomboEmailLayout", () => {
+describe("renderPingoEmailLayout", () => {
   const baseVars = {
     locale: "pt-BR" as const,
     subject: "Assunto",
     previewText: "Prévia",
-    brand: "Pombo",
-    brandTagline: "Pombo · Seu gateway de mensagens",
-    logoUrl: "https://app.pombo.com/pingo-icon.svg",
+    brand: "Pingo",
+    brandTagline: "Pingo · Seu gateway de mensagens",
+    logoUrl: "https://app.example.com/pingo-icon.svg",
     bodyHtml: "<p>corpo</p>",
     footerHtml: "<p>rodapé</p>",
   };
 
   it("returns a full HTML document with the resolved lang", () => {
-    const html = renderPomboEmailLayout({ ...baseVars, locale: "en" });
+    const html = renderPingoEmailLayout({ ...baseVars, locale: "en" });
     expect(html).toMatch(/^<!doctype html>/);
     expect(html).toContain('lang="en"');
   });
 
-  it("renders the Pombo logo with the absolute URL and brand alt", () => {
-    const html = renderPomboEmailLayout(baseVars);
-    expect(html).toContain('src="https://app.pombo.com/pingo-icon.svg"');
-    expect(html).toContain('alt="Pombo"');
+  it("renders the Pingo logo with the absolute URL and brand alt", () => {
+    const html = renderPingoEmailLayout(baseVars);
+    expect(html).toContain('src="https://app.example.com/pingo-icon.svg"');
+    expect(html).toContain('alt="Pingo"');
   });
 
   it("injects the caller's body and footer HTML", () => {
-    const html = renderPomboEmailLayout(baseVars);
+    const html = renderPingoEmailLayout(baseVars);
     expect(html).toContain("<p>corpo</p>");
     expect(html).toContain("<p>rodapé</p>");
   });
 
-  it("applies the Pombo emerald palette, not a slate/blue canvas", () => {
-    const html = renderPomboEmailLayout(baseVars);
+  it("paints from the ink palette, with no leftover green or blue", () => {
+    const html = renderPingoEmailLayout(baseVars);
     expect(html).toContain(EMAIL_PALETTE.canvas);
+    expect(html).not.toContain("#059669");
     expect(html).not.toContain("#3b82f6");
     expect(html).not.toContain("#f5f7fb");
   });
 
   it("escapes the values it owns (subject, preview, logo URL)", () => {
-    const html = renderPomboEmailLayout({
+    const html = renderPingoEmailLayout({
       ...baseVars,
       subject: "<b>x</b>",
       logoUrl: "https://app/logo.svg?a=1&b=2",
@@ -83,7 +84,7 @@ describe("renderPomboEmailLayout", () => {
 });
 
 describe("renderEmailButton", () => {
-  it("renders an emerald button with the escaped href and label", () => {
+  it("renders an ink button with the escaped href and label", () => {
     const html = renderEmailButton("https://app/reset?a=1&b=2", "Redefinir");
     expect(html).toContain(`background-color:${EMAIL_PALETTE.brandButton}`);
     expect(html).toContain("https://app/reset?a=1&amp;b=2");

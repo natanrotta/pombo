@@ -1,6 +1,6 @@
 /**
  * Device vocabulary for the web module. The wire contract is declared once in
- * `@pombo/shared-types` (the API types its responses with the same DTOs); these
+ * `@pingo/shared-types` (the API types its responses with the same DTOs); these
  * aliases only give it the module's names.
  */
 import type {
@@ -11,9 +11,9 @@ import type {
   RegisterDeviceRequestDTO,
   RegisterDeviceResponseDTO,
   UpdateDeviceWebhooksRequestDTO,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 
-export type { DeviceStatus, DeviceWebhooks } from "@pombo/shared-types";
+export type { DeviceStatus, DeviceWebhooks } from "@pingo/shared-types";
 
 export type Device = DeviceResponseDTO;
 export type CreateDeviceInput = RegisterDeviceRequestDTO;

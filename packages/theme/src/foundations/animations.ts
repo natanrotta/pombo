@@ -14,19 +14,19 @@ import { defineAnimationStyles, defineKeyframes } from "@chakra-ui/react";
  * Chakra already disables these under `prefers-reduced-motion`.
  */
 export const keyframes = defineKeyframes({
-  "pombo-pop-in": {
+  "pingo-pop-in": {
     from: { opacity: 0, transform: "scale(0.96)" },
     to: { opacity: 1, transform: "scale(1)" },
   },
-  "pombo-pop-out": {
+  "pingo-pop-out": {
     from: { opacity: 1, transform: "scale(1)" },
     to: { opacity: 0, transform: "scale(0.97)" },
   },
-  "pombo-dialog-in": {
+  "pingo-dialog-in": {
     from: { opacity: 0, transform: "translateY(12px) scale(0.97)" },
     to: { opacity: 1, transform: "translateY(0) scale(1)" },
   },
-  "pombo-dialog-out": {
+  "pingo-dialog-out": {
     from: { opacity: 1, transform: "translateY(0) scale(1)" },
     to: { opacity: 0, transform: "translateY(6px) scale(0.98)" },
   },
@@ -36,16 +36,16 @@ const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
 
 export const animationStyles = defineAnimationStyles({
-  "pombo-pop-in": {
+  "pingo-pop-in": {
     value: {
-      animationName: "pombo-pop-in",
+      animationName: "pingo-pop-in",
       animationDuration: "180ms",
       animationTimingFunction: EASE_OUT,
     },
   },
-  "pombo-pop-out": {
+  "pingo-pop-out": {
     value: {
-      animationName: "pombo-pop-out",
+      animationName: "pingo-pop-out",
       animationDuration: "120ms",
       animationTimingFunction: EASE_IN,
     },
@@ -54,19 +54,19 @@ export const animationStyles = defineAnimationStyles({
 
 /** Slot styles for a floating layer's content (`_open` / `_closed`). */
 export const popMotion = {
-  _open: { animationStyle: "pombo-pop-in", animationDuration: "180ms" },
-  _closed: { animationStyle: "pombo-pop-out", animationDuration: "120ms" },
+  _open: { animationStyle: "pingo-pop-in", animationDuration: "180ms" },
+  _closed: { animationStyle: "pingo-pop-out", animationDuration: "120ms" },
 } as const;
 
 /** Slot styles for a dialog's content, applied through its motion preset. */
 export const dialogMotion = {
   _open: {
-    animationName: "pombo-dialog-in",
+    animationName: "pingo-dialog-in",
     animationDuration: "260ms",
     animationTimingFunction: EASE_OUT,
   },
   _closed: {
-    animationName: "pombo-dialog-out",
+    animationName: "pingo-dialog-out",
     animationDuration: "160ms",
     animationTimingFunction: EASE_IN,
   },

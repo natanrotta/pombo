@@ -5,10 +5,10 @@
 | **Status** | executado — Fases 1–10 entregues; design do handoff aplicado (tema + as cinco telas) |
 | **Branch** | `claude/web-rebuild-roadmap-5b5abe` |
 | **Data** | 2026-09-16 |
-| **Handoff** | [Pombo Design Foundation](https://claude.ai/design/p/f0e6e630-b1b7-447e-beaf-294e973f8037?file=Pombo+Design+Foundation.dc.html) — arquivos `Pombo Design Foundation.dc.html` + `support.js` |
+| **Handoff** | [Pingo Design Foundation](https://claude.ai/design/p/f0e6e630-b1b7-447e-beaf-294e973f8037) — arquivos `Pingo Design Foundation.dc.html` + `support.js` |
 | **Base analisada** | `origin/develop` @ `fc274d8` (último commit em `apps/web`: `76254d1`, migração Chakra v3 + React 19, 2026-09-15) |
 
-Este documento é o plano completo, sem código, para reconstruir o frontend do Pombo. Ele foi produzido a partir de um inventário exaustivo do `apps/web` e do contrato HTTP do `apps/api` (apêndices A–D). Cada fase vira **um PR** com **uma Task Spec** própria em `.claude/specs/web-rebuild-<fase>.md`, seguindo o fluxo SDD do `CLAUDE.md` (`/start-task` → `/triage` → especialista → babysit → `/finish-task`).
+Este documento é o plano completo, sem código, para reconstruir o frontend do Pingo. Ele foi produzido a partir de um inventário exaustivo do `apps/web` e do contrato HTTP do `apps/api` (apêndices A–D). Cada fase vira **um PR** com **uma Task Spec** própria em `.claude/specs/web-rebuild-<fase>.md`, seguindo o fluxo SDD do `CLAUDE.md` (`/start-task` → `/triage` → especialista → babysit → `/finish-task`).
 
 ---
 
@@ -16,7 +16,7 @@ Este documento é o plano completo, sem código, para reconstruir o frontend do 
 
 O arquivo de design ficou inacessível durante a maior parte da execução (o MCP `DesignSync` exige `/design-login`, que só roda em sessão interativa; o navegador embutido cai na tela de sign-in, a extensão do Chrome estava desconectada e `WebFetch` responde 403). Por isso as Fases 1, 2 e 4–10 foram feitas como reconstrução **estrutural**, preservando o visual antigo.
 
-Em 2026-09-16 o usuário autorizou o acesso (`/design-login`), e o projeto foi lido direto do claude.ai/design: `Pombo Design Foundation.dc.html` (tokens e regras) e as cinco telas — `Pombo Home`, `Pombo Login`, `Pombo Sandbox`, `Pombo Profile` e `Pombo API`. A Fase 3 (tema) e a aplicação tela a tela vieram em seguida, cada uma em seu commit.
+Em 2026-09-16 o usuário autorizou o acesso (`/design-login`), e o projeto foi lido direto do claude.ai/design: `Pingo Design Foundation.dc.html` (tokens e regras) e as cinco telas — `Pingo Home`, `Pingo Login`, `Pingo Sandbox`, `Pingo Profile` e `Pingo API`. A Fase 3 (tema) e a aplicação tela a tela vieram em seguida, cada uma em seu commit.
 
 Decisões do usuário no momento do intake, registradas em `.claude/specs/web-rebuild-fase-3-theme.md`:
 
@@ -55,15 +55,15 @@ A migração v2→v3 de 15/09 é limpa (zero `colorScheme`, `spacing`, `isOpen` 
 3. **Resíduo de boilerplate de outro produto.** Error codes `COPILOT_*`, `INSUFFICIENT_TOKENS`, `WORKPLACE_NOT_FOUND`; comentário em `httpClient.ts` sobre um `HttpCopilotRepository` inexistente; `PageTransition` documenta `/templates/:id`; `vite.config.ts` cita `buildPatientDocumentFilename`.
 4. **Quatro sistemas de formulário para o mesmo trabalho.** RHF+Zod (SignIn/Register), `useFormState` (Sandbox/CreateDevice), `useState` cru (Forgot/Reset) e `useDetailPageController` (Profile/Webhooks).
 5. **Testes na superfície errada.** Zero testes em devices, messaging e account — o produto inteiro. O `global.setup.ts` do e2e asserta `/dashboard`, rota que não existe (o catch-all `*` faz o teste passar sempre). Sem page objects, sem `test-data.ts`.
-6. **Contrato duplicado.** `@pombo/shared-types` está declarado como dependência e tem dois special-cases no `vite.config.ts`, mas **nenhum import** em `apps/web`. Só cobre auth/user; Device, Message, ApiToken e os `ErrorCode`s são redeclarados em cada app e vão drifar (`X-C1`).
-7. **Duplicações e drift de config.** Nav declarada em `navigation.ts` e redeclarada em `MobileBottomNav`; alias map escrito 3× (tsconfig, vite, vitest — e `@assets` falta no vitest, então 4 componentes não são testáveis); dois `pombo-icon.svg`; `.playwright/report/index.html` (514 KB) commitado.
+6. **Contrato duplicado.** `@pingo/shared-types` está declarado como dependência e tem dois special-cases no `vite.config.ts`, mas **nenhum import** em `apps/web`. Só cobre auth/user; Device, Message, ApiToken e os `ErrorCode`s são redeclarados em cada app e vão drifar (`X-C1`).
+7. **Duplicações e drift de config.** Nav declarada em `navigation.ts` e redeclarada em `MobileBottomNav`; alias map escrito 3× (tsconfig, vite, vitest — e `@assets` falta no vitest, então 4 componentes não são testáveis); dois `pingo-icon.svg`; `.playwright/report/index.html` (514 KB) commitado.
 8. **Observabilidade meio-ligada.** `RouteErrorBoundary` (que captura todo erro de página) só faz `console.error`; só o `GlobalErrorBoundary` reporta ao Bugsnag.
 9. **Docs falsas.** `apps/web/README.md` diz React 18 + Chakra 2 e cita `modules/dashboard`; `patterns/frontend.md` documenta um `withAppShell()` que não existe e tokens do theme azul antigo.
 10. **`SettingsRepository` vazio** (`interface {}` / `class {}`) registrado no DI.
 
 ### 1.3 O que NÃO está errado (e o roadmap preserva)
 
-- O contrato de auth do cliente: cookie httpOnly `pombo_at`, CSRF double-submit `pombo_csrf` → `X-CSRF-Token`, refresh single-flight só para `AUTH_TOKEN_EXPIRED|INVALID|REVOKED|AUTH_NO_TOKEN`, token escopado `email:verify` em `sessionStorage` só para `/auth/email-verification/*`.
+- O contrato de auth do cliente: cookie httpOnly `pingo_at`, CSRF double-submit `pingo_csrf` → `X-CSRF-Token`, refresh single-flight só para `AUTH_TOKEN_EXPIRED|INVALID|REVOKED|AUTH_NO_TOKEN`, token escopado `email:verify` em `sessionStorage` só para `/auth/email-verification/*`.
 - A cadeia `hook → repositório → httpClient` e as query keys centralizadas (BASELINE R12/R13).
 - Os snippets v3 em `src/components/ui/*` como único ponto de montagem de compound components.
 - i18n em 3 locales com paridade total.
@@ -79,7 +79,7 @@ Inventário completo no Apêndice B. O que muda a forma de desenhar telas:
 - **Não existe:** SSE/WebSocket (QR, status de device e status de mensagem são **polling** — 3 s / refetch / 2 s), paginação (`GET /devices` devolve array puro), histórico de mensagens (o outbox é protocolo, não histórico, e expira em 24 h), CRUD de webhooks (é `PATCH /devices/:id/webhooks`, 5 URLs por device), log de entregas de webhook, lista/revogação de API token (é um credencial única, `POST` rotaciona e revoga a anterior), roles/onboarding/billing/contatos.
 - **Segredos de exibição única:** `webhookSecret` só na resposta 201 de `POST /devices`; `token` só na 201 de `POST /account/api-token`. A UI precisa do padrão "mostra uma vez + copiar + aviso irrecuperável" (já existe, precisa sobreviver ao redesign).
 - **Estados que a UI é obrigada a tratar:** os 5 status de device (`DISCONNECTED | CONNECTING | QR_PENDING | CONNECTED | LOGGED_OUT`); `{ status: "QR_PENDING", qr: null }` como transiente legal (skeleton e espera o próximo poll); `WA_GATEWAY_DISABLED` (409) como empty state de primeira classe — o gateway vem **desligado por padrão** em todo ambiente; `DEVICE_OFFLINE` (503) na lista de grupos; 202 em connect/send significa *aceito*, não *feito*; `PENDING` pode durar minutos por causa do pacer anti-ban; 429 no auth (10 req / 15 min por IP) precisa de UI graciosa com `Retry-After`; lag de até 60 s na revogação do API token (cache Redis).
-- **Config que a web não pode quebrar:** `FRONTEND_URL` monta `${FRONTEND_URL}/reset-password?token=…` e `${FRONTEND_URL}/pombo-icon.svg` (e-mails transacionais) — a rota `/reset-password` e o asset público `/pombo-icon.svg` são contrato. CORS só permite os headers `Content-Type, Authorization, Accept-Language, X-CSRF-Token, Idempotency-Key`; qualquer header novo é mudança de API. Body JSON limitado a 10 KB → mídia é sempre URL, nunca base64.
+- **Config que a web não pode quebrar:** `FRONTEND_URL` monta `${FRONTEND_URL}/reset-password?token=…` e `${FRONTEND_URL}/pingo-icon.svg` (e-mails transacionais) — a rota `/reset-password` e o asset público `/pingo-icon.svg` são contrato. CORS só permite os headers `Content-Type, Authorization, Accept-Language, X-CSRF-Token, Idempotency-Key`; qualquer header novo é mudança de API. Body JSON limitado a 10 KB → mídia é sempre URL, nunca base64.
 
 ---
 
@@ -91,10 +91,10 @@ Cada decisão abaixo foi tomada com base no inventário. As marcadas **[ABERTA]*
 |---|---|---|---|
 | **D1** | **Reconstrução in-place e incremental na própria `apps/web`, um PR por fase.** | 11 páginas / 15 k LOC não justificam um segundo app; a paridade de rotas, i18n, auth e e2e se mantém viva a cada PR; o Cloudflare Pages continua servindo o mesmo `dist`. | `apps/web-v2` paralela com cut-over — dobra manutenção durante meses e esconde regressão até o corte. **[ABERTA — confirmar]** |
 | **D2** | **Chakra UI v3 permanece como sistema de componentes.** | Migrado há 2 dias, em paridade com o `cuidda`; trocar de lib seria uma segunda migração sem ganho de produto. O redesign entra via tokens + recipes + snippets, exatamente onde a v3 foi desenhada para receber. | Tailwind/shadcn/Panda — reescrita total dos 43 wrappers e perda da paridade com o `cuidda`. |
-| **D3** | **A fundação de design vira o pacote `packages/theme` (`@pombo/theme`)**, espelho estrutural do `@cuidda/theme`: `tokens` (colors, fonts, fontSizes, radii, shadows), `semanticTokens`, `textStyles`, `recipes`, exportados como um `defineConfig`. O app compõe `createSystem(defaultConfig, pomboThemeConfig, appConfig)`. | O pacote é o artefato que representa o handoff; separa "o que a marca é" de "como o app usa"; a spec anterior já deixou isso como diferido explícito; permite um segundo consumidor (site/admin) sem copiar theme. | Manter em `apps/web/src/app/theme` — funciona, mas o theme vira dependência implícita do app e drifta no primeiro consumidor novo. |
-| **D4** | **Manter a tríade `domain/infrastructure/presentation` por módulo** e a DI em `core/di/repositories.ts`; **não** achatar para feature-slices neste roadmap. | `.claude/**` é compartilhado com o `cuidda` (fonte de verdade do workflow); `patterns/frontend.md`, BASELINE R12/R13, os hooks de lint e o `code-auditor` codificam a tríade. Achatar diverge o Pombo do `cuidda` dois dias depois de convergir, e obriga a reescrever os patterns compartilhados. | Feature-slice (`modules/<m>/{api,hooks,components,pages}`) — mais leve para 5 módulos, mas o custo de divergência do workflow compartilhado supera o ganho. **[ABERTA — o usuário pediu "mudar a arquitetura"; se a intenção é achatar, isso vira a Fase 11 e inclui o port dos patterns]** |
+| **D3** | **A fundação de design vira o pacote `packages/theme` (`@pingo/theme`)**, espelho estrutural do `@cuidda/theme`: `tokens` (colors, fonts, fontSizes, radii, shadows), `semanticTokens`, `textStyles`, `recipes`, exportados como um `defineConfig`. O app compõe `createSystem(defaultConfig, pingoThemeConfig, appConfig)`. | O pacote é o artefato que representa o handoff; separa "o que a marca é" de "como o app usa"; a spec anterior já deixou isso como diferido explícito; permite um segundo consumidor (site/admin) sem copiar theme. | Manter em `apps/web/src/app/theme` — funciona, mas o theme vira dependência implícita do app e drifta no primeiro consumidor novo. |
+| **D4** | **Manter a tríade `domain/infrastructure/presentation` por módulo** e a DI em `core/di/repositories.ts`; **não** achatar para feature-slices neste roadmap. | `.claude/**` é compartilhado com o `cuidda` (fonte de verdade do workflow); `patterns/frontend.md`, BASELINE R12/R13, os hooks de lint e o `code-auditor` codificam a tríade. Achatar diverge o Pingo do `cuidda` dois dias depois de convergir, e obriga a reescrever os patterns compartilhados. | Feature-slice (`modules/<m>/{api,hooks,components,pages}`) — mais leve para 5 módulos, mas o custo de divergência do workflow compartilhado supera o ganho. **[ABERTA — o usuário pediu "mudar a arquitetura"; se a intenção é achatar, isso vira a Fase 11 e inclui o port dos patterns]** |
 | **D5** | **Três caminhos oficiais de formulário, quatro é demais:** RHF + Zod (`buildXSchema()` lazy) para formulários validados; `useFormState` para modais simples; `useDetailPageController` + `useUnsavedChangesGuard` para páginas de detalhe com autosave. **`useState` cru sai** (Forgot/Reset migram para RHF + Zod). | É o que a BASELINE R16 já diz; hoje o app não cumpre. | Reduzir a 1 caminho (só RHF) — quebra o autosave de detalhe, que é o padrão certo para Profile/Webhooks. |
-| **D6** | **`@pombo/shared-types` passa a ser o contrato de verdade** para Device, DeviceStatus, DeviceWebhooks, Message (send DTOs + MessageStatus + MessageType), ApiToken metadata, `MeResponseDTO` e o enum `ErrorCode`; os dois apps importam de lá. | Mata a duplicação que hoje existe (`X-C1`) e dá `tsc` como gate de sincronia BE↔FE. | Continuar duplicando e confiar no `check-contract-sync.sh` (heurístico, advisory). |
+| **D6** | **`@pingo/shared-types` passa a ser o contrato de verdade** para Device, DeviceStatus, DeviceWebhooks, Message (send DTOs + MessageStatus + MessageType), ApiToken metadata, `MeResponseDTO` e o enum `ErrorCode`; os dois apps importam de lá. | Mata a duplicação que hoje existe (`X-C1`) e dá `tsc` como gate de sincronia BE↔FE. | Continuar duplicando e confiar no `check-contract-sync.sh` (heurístico, advisory). |
 | **D7** | **Galeria de design system em rota DEV-only** (`/dev/design-system`, `import.meta.env.DEV`), com **Playwright `toHaveScreenshot`** sobre ela como guarda de regressão visual em light e dark. | O redesign toca todo pixel; sem baseline visual a única defesa é olho humano. A galeria também é a documentação viva dos primitivos. O `cuidda` tem `modules/development` com a mesma função. | Chromatic/Storybook — dependência e infra novas para um app de 11 páginas. |
 | **D8** | **Fontes self-hosted via `@fontsource-variable/*`** (ou `@fontsource/*`) se o design trocar as famílias; `index.html` deixa de carregar Google Fonts render-blocking. | Performance (sem round-trip externo no critical path), privacidade, build determinístico. | Manter `<link>` para Google Fonts — é o que existe; aceitável se o design mantiver Inter + JetBrains Mono. **Depende da Fase 0.** |
 | **D9** | **Nenhuma capacidade nova de backend entra neste roadmap.** Histórico de mensagens, realtime (SSE), paginação, log de entregas de webhook e revogação explícita de token são gaps reais, mas são roadmap próprio (`/fullstack`). | O escopo pedido é tema + design + arquitetura do web. Misturar backend novo faz cada fase depender de migração e API. | Incluir "inbox" ou "webhook deliveries" porque o design pode sugerir — só se a Fase 0 mostrar telas que exigem isso. **[ABERTA]** |
@@ -116,7 +116,7 @@ Legenda: **Tamanho** S/M/L (esforço relativo); **Especialista** conforme o rote
 | Depende de | acesso ao handoff |
 
 **Entregas**
-- `docs/design/Pombo Design Foundation.dc.html` + `docs/design/support.js` versionados (o `.dc.html` é um documento `<x-dc>` com artboards inline-styled; `support.js` é o runtime que o renderiza — abre no navegador sem build).
+- `docs/design/Pingo Design Foundation.dc.html` + `docs/design/support.js` versionados (o `.dc.html` é um documento `<x-dc>` com artboards inline-styled; `support.js` é o runtime que o renderiza — abre no navegador sem build).
 - `docs/design/foundation-map.md`: tabela **design → token/recipe alvo**, cobrindo: paletas (ramps 50–900 em hex/oklch) → `tokens.colors`; superfícies/texto/borda/status light+dark → `semanticTokens` (`bg.*`, `text.*`, `border.*`, `status.*`); famílias, escala e pesos → `fonts`/`fontSizes`/`textStyles`; radii; sombras; espaçamento; motion (durações/easings → `shared/constants/animation.ts`); e um inventário de componentes desenhados (button variants/sizes, inputs/select/textarea, badge/status, cards, nav/sidebar/bottom-nav, modal/drawer, toast, empty state, skeleton, tabs/table se existirem) com o mapeamento para o snippet ou wrapper que o implementa.
 - Lista de **conflitos com as regras vigentes**: se o design usar amarelo/laranja/âmbar, isso colide com BASELINE R11 (`F-C3`) e precisa de decisão (mudar a regra e o hook `post-edit-frontend.sh`, ou ajustar o design). Idem para qualquer tom que colida com o esquema warning=roxo / info=azul.
 - Decisão D8 (fontes) fechada.
@@ -144,7 +144,7 @@ Legenda: **Tamanho** S/M/L (esforço relativo); **Especialista** conforme o rote
 - `.playwright/` entra no `.gitignore`; `apps/web/.playwright/report/index.html` sai do git.
 - `global.setup.ts`: a sanity check passa a abrir `/devices` e assertar o shell (não `/dashboard`).
 - Corrigir o `RouteErrorBoundary` para reportar ao `errorReporter` (não só `console.error` em DEV).
-- Sign-out limpa todas as chaves `@pombo-web:*` exceto o idioma (`patterns/frontend.md` § Auth exige; hoje `sandbox-recent-recipients` sobrevive); `sidebar-collapsed` ganha o prefixo.
+- Sign-out limpa todas as chaves `@pingo-web:*` exceto o idioma (`patterns/frontend.md` § Auth exige; hoje `sandbox-recent-recipients` sobrevive); `sidebar-collapsed` ganha o prefixo.
 - `apps/web/README.md` reescrito para o estado real.
 
 **Critérios de aceite**
@@ -154,7 +154,7 @@ Legenda: **Tamanho** S/M/L (esforço relativo); **Especialista** conforme o rote
 - AC-1.4 — Nenhuma mudança visível: as 11 páginas renderizam igual (verificação manual light/dark + o e2e existente).
 - AC-1.5 — `RouteErrorBoundary` tem spec cobrindo a chamada ao `errorReporter.notify`.
 
-### Fase 2 — Contrato compartilhado (`@pombo/shared-types`)
+### Fase 2 — Contrato compartilhado (`@pingo/shared-types`)
 
 | | |
 |---|---|
@@ -169,12 +169,12 @@ Legenda: **Tamanho** S/M/L (esforço relativo); **Especialista** conforme o rote
 - `vite.config.ts` mantém os dois special-cases de CJS (já existem e agora passam a ter consumidor).
 
 **Critérios de aceite**
-- AC-2.1 — `grep -rn "@pombo/shared-types" apps/web/src` retorna importações reais em `devices`, `messaging`, `account`, `core/errors`.
+- AC-2.1 — `grep -rn "@pingo/shared-types" apps/web/src` retorna importações reais em `devices`, `messaging`, `account`, `core/errors`.
 - AC-2.2 — Nenhum tipo de resposta HTTP de device/message/api-token é declarado duas vezes no monorepo.
 - AC-2.3 — Spec no `apps/api` falha se um `ErrorCode` for adicionado sem entrar nas 3 locales de `errors.json` **e** no pacote.
 - AC-2.4 — Zero mudança de comportamento; `yarn test` verde nos dois apps.
 
-### Fase 3 — `@pombo/theme` com a fundação do design
+### Fase 3 — `@pingo/theme` com a fundação do design
 
 | | |
 |---|---|
@@ -183,16 +183,16 @@ Legenda: **Tamanho** S/M/L (esforço relativo); **Especialista** conforme o rote
 | Depende de | Fase 0, Fase 1 |
 
 **Escopo**
-- Criar `packages/theme` (`@pombo/theme`) com a forma do `@cuidda/theme`: `src/index.ts` exportando `pomboThemeConfig = defineConfig({ theme: { tokens, semanticTokens, textStyles, recipes } })` + `src/foundations/{colors,typography,radii,shadows,semantic-tokens,text-styles,recipes}.ts`. `peerDependency` em `@chakra-ui/react ^3.36`. Sem `globalCss`, sem color mode — isso é do app.
+- Criar `packages/theme` (`@pingo/theme`) com a forma do `@cuidda/theme`: `src/index.ts` exportando `pingoThemeConfig = defineConfig({ theme: { tokens, semanticTokens, textStyles, recipes } })` + `src/foundations/{colors,typography,radii,shadows,semantic-tokens,text-styles,recipes}.ts`. `peerDependency` em `@chakra-ui/react ^3.36`. Sem `globalCss`, sem color mode — isso é do app.
 - Popular as foundations a partir do `foundation-map.md` (Fase 0): novas ramps, novos semânticos light/dark, tipografia, radii, sombras, recipes (`button`, `badge`, `input`, `textarea` + os que o design exigir).
-- `apps/web/src/app/theme/index.ts` vira composição: `createSystem(defaultConfig, pomboThemeConfig, appConfig)` onde `appConfig` só tem `globalCss` (body, scrollbar, seleção) e overrides de app. As foundations locais são deletadas.
+- `apps/web/src/app/theme/index.ts` vira composição: `createSystem(defaultConfig, pingoThemeConfig, appConfig)` onde `appConfig` só tem `globalCss` (body, scrollbar, seleção) e overrides de app. As foundations locais são deletadas.
 - Fontes conforme D8 (`@fontsource-*` + `index.html` sem Google Fonts, ou manter os `<link>`).
 - Eliminar **todo** hex/rgba fora do theme: `toaster.tsx` (16 hex → `status.*.bg/fg/border`, ganhando dark mode), `SignInPage`/`RegisterPage` (12 rgba → tokens `bg.brand.*`/gradientes por token), `ColorModeToggle` (condicional de color mode → tokens com `_dark`), `recipes.danger` (`#ffffff` → `text.onBrand`/`white`).
 - Spec de contrato de tokens no pacote (a exemplo de `zIndexTokenContract.spec.ts` do `cuidda`): todo semântico tem `base` **e** `_dark`; nenhum valor de `colors` contém amarelo/laranja/âmbar (exceto o que a Fase 0 tiver liberado explicitamente).
 - `post-edit-frontend.sh` e `code-review-checklist.md` atualizados se a Fase 0 mudou alguma regra de cor.
 
 **Critérios de aceite**
-- AC-3.1 — `packages/theme` existe, `yarn workspace @pombo/theme type-check` verde, e `apps/web/src/app/theme/foundations/` não existe mais.
+- AC-3.1 — `packages/theme` existe, `yarn workspace @pingo/theme type-check` verde, e `apps/web/src/app/theme/foundations/` não existe mais.
 - AC-3.2 — `grep -rnE "#[0-9a-fA-F]{3,8}\b|rgba?\(" apps/web/src --include=*.tsx --include=*.ts` retorna apenas o que a spec da fase listar como exceção documentada (meta: zero fora de `packages/theme`).
 - AC-3.3 — Nenhum `useColorMode().colorMode === …` fora de `GoogleSignInButton` (exceção documentada: o SDK do Google exige tema por prop).
 - AC-3.4 — Toasts corretos em dark mode (verificação manual + screenshot na galeria da Fase 4).
@@ -237,8 +237,8 @@ Legenda: **Tamanho** S/M/L (esforço relativo); **Especialista** conforme o rote
 - Color mode e idioma nos lugares que o design definir (hoje: user menu + `PageHeader` do perfil).
 
 **Critérios de aceite**
-- AC-5.1 — Shell responsivo em `base`/`md`/`lg` conforme o design; sidebar colapsável mantém `@pombo-web:sidebar-collapsed`.
-- AC-5.2 — `e2e/tests/shell/navigation.spec.ts`: navega pelos 4 itens, abre o user menu, alterna color mode (persistência em `pombo-color-mode`), troca idioma, faz sign-out (limpa storage e vai para `/sign-in`).
+- AC-5.1 — Shell responsivo em `base`/`md`/`lg` conforme o design; sidebar colapsável mantém `@pingo-web:sidebar-collapsed`.
+- AC-5.2 — `e2e/tests/shell/navigation.spec.ts`: navega pelos 4 itens, abre o user menu, alterna color mode (persistência em `pingo-color-mode`), troca idioma, faz sign-out (limpa storage e vai para `/sign-in`).
 - AC-5.3 — Snapshot da galeria + snapshot do shell (light/dark) verdes.
 
 ### Fase 6 — Autenticação (5 telas)
@@ -272,7 +272,7 @@ Legenda: **Tamanho** S/M/L (esforço relativo); **Especialista** conforme o rote
 **Escopo**
 - `DevicesListPage` (stats, filtro client-side, cards, criar, excluir, desconectar), `DeviceDetailPage` (info, conectar/QR/desconectar/excluir, webhooks com autosave), `CreateDeviceModal` (segredo de exibição única), `QrConnectModal` (poll 3 s, transiente `qr: null` → skeleton), `DeviceWebhooksSection` (5 URLs, `useDetailPageController` + `useUnsavedChangesGuard`), `DeviceCard`, `DeviceStatusBadge` (5 status).
 - Empty states de primeira classe: sem devices; `WA_GATEWAY_DISABLED`; `DEVICE_OFFLINE` nos grupos.
-- Tipos vindos do `@pombo/shared-types` (Fase 2).
+- Tipos vindos do `@pingo/shared-types` (Fase 2).
 - **Testes unitários dos hooks** (`useDevices.ts` — hoje zero): invalidação seletiva (`F-C6`), `useDeviceQr` com `gcTime: 0` e `enabled`, `useUpdateDeviceWebhooks` com `setQueryData(detail)`.
 
 **Critérios de aceite**
@@ -328,7 +328,7 @@ Legenda: **Tamanho** S/M/L (esforço relativo); **Especialista** conforme o rote
 - Auditoria final: `/normalize apps/web` (auditor) + `/security` (o token escopado em `sessionStorage`, CSP/CORS do lado do cliente) + `/ui-design` (consistência) — relatórios anexados ao PR.
 - Performance: conferir `manualChunks` após as trocas de deps; orçamento de bundle inicial registrado na spec (medido com `vite build --report` ou `rollup-plugin-visualizer` em dev only).
 - A11y: todo ícone-botão com `aria-label`, foco visível nos tokens, contraste AA nos pares `text.*` × `bg.*` (verificado na galeria) — incluindo as iniciais do avatar (`text.onBrand` sobre `bg.brand.solid` dá 3,8:1 no claro).
-- Docs: `.claude/patterns/frontend.md` (remover `withAppShell`, tokens do theme azul, adicionar `@pombo/theme`, galeria, `data-cy`), `BASELINE.md` (R10 aponta para o pacote), `code-review-checklist.md`, `e2e.md` (novos POMs/fixtures), `apps/web/README.md`, `packages/theme/README.md`. Port das mudanças de patterns para o `cuidda` (memória: `.claude/**` é compartilhado — sincronizar por diff normalizado).
+- Docs: `.claude/patterns/frontend.md` (remover `withAppShell`, tokens do theme azul, adicionar `@pingo/theme`, galeria, `data-cy`), `BASELINE.md` (R10 aponta para o pacote), `code-review-checklist.md`, `e2e.md` (novos POMs/fixtures), `apps/web/README.md`, `packages/theme/README.md`. Port das mudanças de patterns para o `cuidda` (memória: `.claude/**` é compartilhado — sincronizar por diff normalizado).
 - `.claude/learning/violations.md` com o ledger das fases; radar de promoção rodado.
 - **Pendências herdadas das Fases 4–9** (registradas nos Decisions logs das specs):
   - Regenerar os snapshots da galeria (a variante `dangerOutline` da Fase 7 muda o baseline "buttons") e criar os de shell/devices/perfil.
@@ -420,7 +420,7 @@ Onze PRs (doze com a Fase 11). Fases 1 e 2 começam imediatamente; a Fase 3 é o
 | Divergência de `.claude/**` em relação ao `cuidda` | Média | Médio | D4 mantém a tríade; toda mudança de patterns vai na Fase 10 com port explícito |
 | Fase 3 grande demais para revisar | Alta | Médio | Ordem interna commitável: pacote → foundations → composição no app → eliminação de hex → spec de contrato; PR descreve a ordem |
 | Quebra do contrato de auth (cookies/CSRF/refresh) durante a Fase 6 | Baixa | Alto | `httpClient.ts` e `AuthContext` fora do escopo da Fase 6 (só as páginas mudam); `/duck-debug` obrigatório; e2e de auth negativo |
-| `@pombo/shared-types` como CJS continua exigindo special-cases no Vite | Certa | Baixo | Já existem e funcionam; alternativa (ESM `"type": "module"` como o `@cuidda/theme`) avaliada na spec da Fase 2 |
+| `@pingo/shared-types` como CJS continua exigindo special-cases no Vite | Certa | Baixo | Já existem e funcionam; alternativa (ESM `"type": "module"` como o `@cuidda/theme`) avaliada na spec da Fase 2 |
 | Snapshots Playwright flaky entre máquinas (fontes/antialias) | Média | Baixo | Rodar snapshots só no container do e2e / CI (mesma imagem); `maxDiffPixelRatio` documentado |
 | Aumento de bundle por fontes self-hosted | Baixa | Baixo | Só os pesos usados; `font-display: swap`; orçamento na Fase 10 |
 
@@ -447,7 +447,7 @@ Onze PRs (doze com a Fase 11). Fases 1 e 2 começam imediatamente; a Fase 3 é o
 
 ## Apêndice B — Contrato HTTP (37 rotas de negócio + 2 de health)
 
-**Auth** (`/api/auth`, sem rate limit de usuário, `authRateLimit` 10/15 min por IP): `POST sign-up` (201, `{requiresEmailVerification, token, email, csrfToken}`), `POST sign-in` (200, `{user, token, csrfToken}`), `POST google` (200/201, `{kind, user, …}`), `POST password/request-reset` (204 sempre), `POST password/reset` (204), `POST refresh` (200, cookie `pombo_rt` em path `/api/auth`), `POST email-verification/send` (204, cooldown 60 s → 429), `POST email-verification/verify` (200, sessão completa), `POST sign-out` (204, incrementa `tokenVersion` — invalida todo access token), `GET me`, `PUT profile`, `PUT profile/avatar` (multipart `file`, 5 MB, MIME allowlist), `DELETE account` (204).
+**Auth** (`/api/auth`, sem rate limit de usuário, `authRateLimit` 10/15 min por IP): `POST sign-up` (201, `{requiresEmailVerification, token, email, csrfToken}`), `POST sign-in` (200, `{user, token, csrfToken}`), `POST google` (200/201, `{kind, user, …}`), `POST password/request-reset` (204 sempre), `POST password/reset` (204), `POST refresh` (200, cookie `pingo_rt` em path `/api/auth`), `POST email-verification/send` (204, cooldown 60 s → 429), `POST email-verification/verify` (200, sessão completa), `POST sign-out` (204, incrementa `tokenVersion` — invalida todo access token), `GET me`, `PUT profile`, `PUT profile/avatar` (multipart `file`, 5 MB, MIME allowlist), `DELETE account` (204).
 
 **Account** (`/api/account`): `GET api-token` (`{prefix, createdAt, lastUsedAt} | null`), `POST api-token` (201 `{token}` — rotaciona e revoga a anterior).
 
@@ -455,7 +455,7 @@ Onze PRs (doze com a Fase 11). Fases 1 e 2 começam imediatamente; a Fase 3 é o
 
 **Messaging** (`/api`): `POST devices/:id/messages` (`{phone, text}`), `…/messages/group` (`{groupJid, text}`), `…/messages/{image|audio|video|document}` (`{phone, <media>: url|base64, caption?, fileName?}`) — todos 202 `{messageId, status: "PENDING"}`, **`Idempotency-Key` obrigatório** (400 se ausente; 409 `IDEMPOTENCY_KEY_CONFLICT` se payload diferente); `GET messages/:id` (`{messageId, status, failureReason, createdAt, updatedAt}`; status `PENDING → SERVER_ACK → DELIVERY_ACK → READ`, `FAILED` de qualquer estado exceto `READ`).
 
-**Public API** (`/api/v1`, Bearer `pmb_…`, 120/min por token): `GET devices`, `POST devices/:deviceId/send-{text|image|audio|video|document}` (`message` em vez de `text`, E.164 estrito, `Idempotency-Key` opcional).
+**Public API** (`/api/v1`, Bearer `pgo_…`, 120/min por token): `GET devices`, `POST devices/:deviceId/send-{text|image|audio|video|document}` (`message` em vez de `text`, E.164 estrito, `Idempotency-Key` opcional).
 
 **Health**: `GET /healthz` (texto), `GET /api/health` (`{ok, version, uptimeSeconds, gateway?}` — fora do envelope).
 

@@ -72,7 +72,7 @@ const devDepsNoImmutableCache = () => ({
 // guarantee into a gate instead of a convention.
 const DEV_ONLY_MODULE_DIR = "/src/modules/development/";
 const devOnlyModulesExcluded = () => ({
-  name: "pombo:dev-only-modules-excluded",
+  name: "pingo:dev-only-modules-excluded",
   apply: "build" as const,
   generateBundle(
     this: { error: (message: string) => never },
@@ -134,7 +134,7 @@ export default defineConfig(({ command }) => ({
     alias: aliases,
     dedupe,
   },
-  // `@pombo/shared-types` is aliased to its TypeScript source (see aliases.ts),
+  // `@pingo/shared-types` is aliased to its TypeScript source (see aliases.ts),
   // so it is compiled like app code: no CJS interop and no dep pre-bundle that
   // goes stale when the package changes.
   build: {

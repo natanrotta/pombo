@@ -1,6 +1,6 @@
-# @pombo/api
+# @pingo/api
 
-REST API of the Pombo **multi-tenant WhatsApp gateway** — Clean Architecture on a module-first codebase.
+REST API of the Pingo **multi-tenant WhatsApp gateway** — Clean Architecture on a module-first codebase.
 
 **Stack:** Node.js · Express 4 · TypeScript · Prisma 7 (PostgreSQL 15) · Redis (BullMQ queues, caches, rate limits) · Baileys (WhatsApp) · tsyringe (DI) · Zod · pino · Vitest.
 
@@ -38,7 +38,7 @@ Path aliases: `@modules/*`, `@core/*`, `@shared/*`, `@test/*`, `@generated/*`.
 |---|---|
 | **auth** | Sign-up/in (password + Google), refresh, sign-out, password reset, e-mail-verification PIN, own profile/avatar, account deletion. |
 | **user** | User identity core (entity + status + repository), consumed by `auth`. No HTTP surface. |
-| **account** | The tenant (every user belongs to one) and its public-API token (`pmb_…`, stored as a SHA-256 hash): read metadata, generate/rotate. |
+| **account** | The tenant (every user belongs to one) and its public-API token (`pgo_…`, stored as a SHA-256 hash): read metadata, generate/rotate. |
 | **devices** | WhatsApp numbers: register, connect/QR, disconnect, groups, per-device webhook config; session lifecycle listeners. |
 | **messaging** | Send text/group/image/audio/video/document, message status, the outbox (queued offline sends, drain on reconnect, TTL prune) and the per-device send throttle. |
 | **webhooks** | Outbound delivery of device/message events to customer URLs — HMAC-SHA256 signed, bounded retries. |
@@ -59,7 +59,7 @@ GET  /api/health                     { ok, version, uptimeSeconds, gateway? } �
 /api/devices    POST / · GET / · GET /:id · GET /:id/qr · GET /:id/groups
                 PATCH /:id/webhooks · POST /:id/connect · POST /:id/disconnect · DELETE /:id
 /api            POST /devices/:id/messages[/group|/image|/audio|/video|/document] · GET /messages/:id
-/api/v1         GET /devices · POST /devices/:deviceId/send-{text,image,audio,video,document}   (Bearer pmb_…)
+/api/v1         GET /devices · POST /devices/:deviceId/send-{text,image,audio,video,document}   (Bearer pgo_…)
 ```
 
 Session routes use cookies + CSRF; `/api/v1` uses the API token and no CSRF.
@@ -93,12 +93,12 @@ yarn db:seed               # restore the test user (demo@example.com / Demo1234!
 
 Inside the workspace (`apps/api`): `yarn dev`, `yarn build`, `yarn test`, `yarn prisma:studio`.
 
-Image: `docker build -f apps/api/Dockerfile --target runtime -t pombo-api .` (from the repo root). Release and deploy: [`DEPLOY.md`](../../DEPLOY.md).
+Image: `docker build -f apps/api/Dockerfile --target runtime -t pingo-api .` (from the repo root). Release and deploy: [`DEPLOY.md`](../../DEPLOY.md).
 
 ## Testing
 
 Vitest, with `*.spec.ts` co-located next to the code they test (use cases, entities, DTOs and controllers are mandatory):
 
 ```bash
-yarn workspace @pombo/api test
+yarn workspace @pingo/api test
 ```

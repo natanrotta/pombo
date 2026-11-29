@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   MAX_IMAGE_UPLOAD_BYTES,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 import { Avatar } from "@/components/ui/avatar";
 import { FiCamera } from "@/shared/components/icons";
 import { SectionCard } from "@/shared/components/ui/SectionCard";

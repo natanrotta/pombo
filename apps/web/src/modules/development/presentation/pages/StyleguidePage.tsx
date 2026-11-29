@@ -10,8 +10,8 @@ import {
   Text,
   useDisclosure,
 } from "@chakra-ui/react";
-import { buttonRecipe, semanticTokens, textStyles } from "@pombo/theme";
-import { PingoMascot, type PingoSize, type PingoState } from "@pombo/theme/mascot";
+import { buttonRecipe, semanticTokens, textStyles } from "@pingo/theme";
+import { PingoMascot, type PingoSize, type PingoState } from "@pingo/theme/mascot";
 import {
   FiClock,
   FiEdit2,
@@ -51,7 +51,7 @@ import { useNotify } from "@/shared/hooks/useNotify";
  * so a design change can be judged — and snapshot-tested
  * (`e2e/tests/design-system/styleguide-visual.spec.ts`) — in light and dark.
  *
- * Token swatches are read from `@pombo/theme`, so they follow the design with
+ * Token swatches are read from `@pingo/theme`, so they follow the design with
  * no edit here. Demo copy is literal pt-BR on purpose: this is a development
  * tool, not a product screen, so it stays out of the i18n catalog.
  */
@@ -112,7 +112,7 @@ function TypographySection() {
         {textStyleNames.map((name) => (
           <Flex key={name} gap={4} align="baseline" wrap="wrap">
             <Code minW="120px">{name}</Code>
-            <Text textStyle={name}>Pombo — gateway de mensagens</Text>
+            <Text textStyle={name}>Pingo — gateway de mensagens</Text>
           </Flex>
         ))}
       </Stack>
@@ -307,8 +307,8 @@ function CardSection() {
               <InfoRow label="Número" value="+55 11 99999-0000" />
               <InfoRow
                 label="Token"
-                value="pmb_ab12…cd34"
-                action={<CopyButton value="pmb_ab12cd34" ariaLabel="Copiar token" />}
+                value="pgo_ab12…cd34"
+                action={<CopyButton value="pgo_ab12cd34" ariaLabel="Copiar token" />}
               />
             </Stack>
           </SectionCard>

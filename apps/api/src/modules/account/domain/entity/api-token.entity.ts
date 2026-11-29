@@ -1,11 +1,11 @@
-import type { ApiTokenMetadataDTO } from "@pombo/shared-types";
+import type { ApiTokenMetadataDTO } from "@pingo/shared-types";
 
 export interface ApiTokenProps {
   id: string;
   accountId: string;
-  /** SHA-256 hash of the raw token. The clear `pmb_…` value is never stored. */
+  /** SHA-256 hash of the raw token. The clear `pgo_…` value is never stored. */
   tokenHash: string;
-  /** Display-safe fragment (`pmb_…` + last chars) — never the secret. */
+  /** Display-safe fragment (`pgo_…` + last chars) — never the secret. */
   tokenPrefix: string;
   createdByUserId: string;
   lastUsedAt: Date | null;

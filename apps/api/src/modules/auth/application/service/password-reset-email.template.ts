@@ -1,6 +1,6 @@
 /**
  * Renders the HTML + plain-text bodies for the password-reset e-mail.
- * Locale-aware (pt-BR / en / es) and built on the shared Pombo e-mail layout,
+ * Locale-aware (pt-BR / en / es) and built on the shared Pingo e-mail layout,
  * matching the e-mail-verification-PIN template.
  *
  * Locale comes from the user's `user.language` (we already loaded the
@@ -12,7 +12,7 @@ import {
   EMAIL_PALETTE,
   type EmailLocale,
   renderEmailButton,
-  renderPomboEmailLayout,
+  renderPingoEmailLayout,
   resolveEmailLocale,
   stripHtml,
 } from "@shared/util/email/email-layout";
@@ -24,7 +24,7 @@ export interface PasswordResetEmailVars {
   resetUrl: string;
   /** Token TTL in minutes — surfaced in the copy so users know the window. */
   ttlMinutes: number;
-  /** Absolute URL to the Pombo logo (e.g. `${FRONTEND_URL}/pingo-icon.svg`).
+  /** Absolute URL to the Pingo logo (e.g. `${FRONTEND_URL}/pingo-icon.svg`).
    *  Must be absolute — e-mail clients can't resolve app-relative paths. */
   logoUrl: string;
   /** Defaults to pt-BR when omitted or unknown. */
@@ -51,10 +51,10 @@ interface CopyBundle {
 
 const COPY: Record<PasswordResetEmailLocale, CopyBundle> = {
   "pt-BR": {
-    subject: "Redefinição de senha — Pombo",
-    preheader: "Crie uma nova senha para acessar sua conta na Pombo.",
-    brand: "Pombo",
-    brandTagline: "Pombo · Seu gateway de mensagens",
+    subject: "Redefinição de senha — Pingo",
+    preheader: "Crie uma nova senha para acessar sua conta na Pingo.",
+    brand: "Pingo",
+    brandTagline: "Pingo · Seu gateway de mensagens",
     headline: (name) => `Olá, ${name}`,
     bodyIntro: (ttl) =>
       `Recebemos uma solicitação para redefinir a senha da sua conta. Clique no botão abaixo para criar uma nova senha — o link expira em <strong style="color:${EMAIL_PALETTE.textStrong};">${ttl} minutos</strong> e só pode ser usado uma vez.`,
@@ -65,10 +65,10 @@ const COPY: Record<PasswordResetEmailLocale, CopyBundle> = {
       "Se você não solicitou essa redefinição, pode ignorar este e-mail com segurança.",
   },
   en: {
-    subject: "Reset your password — Pombo",
-    preheader: "Create a new password to access your Pombo account.",
-    brand: "Pombo",
-    brandTagline: "Pombo · Your messaging gateway",
+    subject: "Reset your password — Pingo",
+    preheader: "Create a new password to access your Pingo account.",
+    brand: "Pingo",
+    brandTagline: "Pingo · Your messaging gateway",
     headline: (name) => `Hi ${name},`,
     bodyIntro: (ttl) =>
       `We received a request to reset your account password. Click the button below to set a new one — the link expires in <strong style="color:${EMAIL_PALETTE.textStrong};">${ttl} minutes</strong> and can only be used once.`,
@@ -79,10 +79,10 @@ const COPY: Record<PasswordResetEmailLocale, CopyBundle> = {
       "If you didn't request this reset, you can safely ignore this email.",
   },
   es: {
-    subject: "Restablecer contraseña — Pombo",
-    preheader: "Crea una nueva contraseña para acceder a tu cuenta de Pombo.",
-    brand: "Pombo",
-    brandTagline: "Pombo · Tu gateway de mensajería",
+    subject: "Restablecer contraseña — Pingo",
+    preheader: "Crea una nueva contraseña para acceder a tu cuenta de Pingo.",
+    brand: "Pingo",
+    brandTagline: "Pingo · Tu gateway de mensajería",
     headline: (name) => `Hola, ${name}`,
     bodyIntro: (ttl) =>
       `Recibimos una solicitud para restablecer la contraseña de tu cuenta. Haz clic en el botón para crear una nueva — el enlace expira en <strong style="color:${EMAIL_PALETTE.textStrong};">${ttl} minutos</strong> y solo se puede usar una vez.`,
@@ -105,7 +105,7 @@ export function renderPasswordResetEmail(
 
   const subject = copy.subject;
 
-  // Card body: headline → intro → emerald CTA button → copy-paste fallback.
+  // Card body: headline → intro → CTA button → copy-paste fallback.
   const bodyHtml = `<h1 style="margin:0;font-size:22px;line-height:1.35;font-weight:600;color:${p.textStrong};letter-spacing:-0.015em;">
                   ${escapeHtml(copy.headline(vars.userName))}
                 </h1>
@@ -118,14 +118,14 @@ export function renderPasswordResetEmail(
                 </div>
                 <p style="margin:20px 0 0 0;font-size:12px;line-height:1.5;color:${p.textMuted};word-break:break-all;">
                   ${escapeHtml(copy.fallbackHint)}<br />
-                  <a href="${resetUrlSafe}" style="color:${p.brandLink};text-decoration:none;">${resetUrlSafe}</a>
+                  <a href="${resetUrlSafe}" style="color:${p.brandLink};text-decoration:underline;">${resetUrlSafe}</a>
                 </p>`;
 
   const footerHtml = `<p style="margin:0;font-size:12px;line-height:1.5;color:${p.textMuted};">
                   ${escapeHtml(copy.ignore)}
                 </p>`;
 
-  const html = renderPomboEmailLayout({
+  const html = renderPingoEmailLayout({
     locale,
     subject,
     previewText: copy.preheader,

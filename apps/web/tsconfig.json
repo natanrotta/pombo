@@ -17,7 +17,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@assets/*": ["./assets/*"],
-      "@pombo/shared-types": ["../../packages/shared-types/src/index.ts"]
+      "@pingo/shared-types": ["../../packages/shared-types/src/index.ts"]
     }
   },
   "include": ["src"],

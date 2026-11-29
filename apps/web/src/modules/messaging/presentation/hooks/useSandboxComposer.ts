@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ErrorCodes } from "@pombo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import { useFormState } from "@/shared/hooks/useFormState";
 import { useNotify } from "@/shared/hooks/useNotify";

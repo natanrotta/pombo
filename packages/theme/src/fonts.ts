@@ -1,8 +1,8 @@
 /**
- * Self-hosted faces for the Pombo type system — import once at an app's entry:
+ * Self-hosted faces for the Pingo type system — import once at an app's entry:
  *
  * ```ts
- * import "@pombo/theme/fonts";
+ * import "@pingo/theme/fonts";
  * ```
  *
  * Only the `latin` subset (it carries every Portuguese and Spanish accent) and

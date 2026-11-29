@@ -2,7 +2,7 @@ import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
-import type { MessageStatusResponseDTO } from "@pombo/shared-types";
+import type { MessageStatusResponseDTO } from "@pingo/shared-types";
 import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 

@@ -1,6 +1,6 @@
 import { Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { PingoMascot } from "@pombo/theme/mascot";
+import { PingoMascot } from "@pingo/theme/mascot";
 
 interface BrandMarkProps {
   showName?: boolean;

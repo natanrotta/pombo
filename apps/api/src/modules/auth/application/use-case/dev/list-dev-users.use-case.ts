@@ -1,5 +1,5 @@
 import { inject, injectable } from "tsyringe";
-import type { DevUserListItemDTO } from "@pombo/shared-types";
+import type { DevUserListItemDTO } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import { IDevUserRepository } from "@modules/auth/domain/repository/dev-user-repository.interface";
 

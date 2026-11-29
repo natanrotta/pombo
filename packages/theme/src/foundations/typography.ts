@@ -1,7 +1,7 @@
 import { defineTokens } from "@chakra-ui/react";
 
 /**
- * One typeface carries the whole Pombo type system: Geist.
+ * One typeface carries the whole Pingo type system: Geist.
  *
  * - `body` (Geist 400/500/600) carries every piece of interface text: lists,
  *   forms, buttons, labels, tables and messages. 500 is the interface
@@ -11,7 +11,7 @@ import { defineTokens } from "@chakra-ui/react";
  *   a second face.
  *
  * The family name must match the `@font-face` declarations the apps load from
- * `@pombo/theme/fonts`.
+ * `@pingo/theme/fonts`.
  *
  * `mono` is not another family: Chakra's own `Code`/`Kbd` recipes read the
  * token, so it is pointed at the body stack instead of leaking a monospace

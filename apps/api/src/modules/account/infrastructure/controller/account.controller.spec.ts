@@ -34,7 +34,7 @@ describe("AccountController", () => {
 
   it("getApiToken → 200 with the metadata (or null) for the account", async () => {
     mockExecute.mockResolvedValue({
-      prefix: "pmb_a1b2…9f3c",
+      prefix: "pgo_a1b2…9f3c",
       createdAt: "2026-01-01T00:00:00.000Z",
       lastUsedAt: null,
     });
@@ -47,7 +47,7 @@ describe("AccountController", () => {
     expect(json).toHaveBeenCalledWith({
       ok: true,
       data: {
-        prefix: "pmb_a1b2…9f3c",
+        prefix: "pgo_a1b2…9f3c",
         createdAt: "2026-01-01T00:00:00.000Z",
         lastUsedAt: null,
       },
@@ -55,7 +55,7 @@ describe("AccountController", () => {
   });
 
   it("generateApiToken → 201 with the clear token", async () => {
-    mockExecute.mockResolvedValue({ token: "pmb_deadbeef" });
+    mockExecute.mockResolvedValue({ token: "pgo_deadbeef" });
     const { req, res, status, json } = mockReqRes();
 
     await controller.generateApiToken(req, res);
@@ -67,7 +67,7 @@ describe("AccountController", () => {
     expect(status).toHaveBeenCalledWith(201);
     expect(json).toHaveBeenCalledWith({
       ok: true,
-      data: { token: "pmb_deadbeef" },
+      data: { token: "pgo_deadbeef" },
     });
   });
 });

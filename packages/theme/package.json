@@ -1,8 +1,8 @@
 {
-  "name": "@pombo/theme",
+  "name": "@pingo/theme",
   "version": "0.1.0",
   "private": true,
-  "description": "Pombo design system foundations (Chakra v3 tokens, semantic tokens, text styles and recipes) consumed by every Pombo frontend.",
+  "description": "Pingo design system foundations (Chakra v3 tokens, semantic tokens, text styles and recipes) consumed by every Pingo frontend.",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",

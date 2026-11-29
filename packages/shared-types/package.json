@@ -1,8 +1,8 @@
 {
-  "name": "@pombo/shared-types",
+  "name": "@pingo/shared-types",
   "version": "0.1.0",
   "private": true,
-  "description": "Canonical TypeScript contracts and shared runtime constants/helpers for @pombo/api and @pombo/web.",
+  "description": "Canonical TypeScript contracts and shared runtime constants/helpers for @pingo/api and @pingo/web.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

@@ -36,7 +36,7 @@ i18n
     },
     detection: {
       order: ["localStorage", "navigator"],
-      lookupLocalStorage: "@pombo-web:language",
+      lookupLocalStorage: "@pingo-web:language",
       caches: ["localStorage"],
     },
   });

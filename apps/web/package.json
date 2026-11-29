@@ -1,8 +1,8 @@
 {
-  "name": "@pombo/web",
+  "name": "@pingo/web",
   "version": "1.0.0",
   "private": true,
-  "description": "Pombo - Web Client",
+  "description": "Pingo - Web Client",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
@@ -26,8 +26,8 @@
     "@chakra-ui/react": "^3.36.0",
     "@emotion/react": "^11.14.0",
     "@hookform/resolvers": "^5.4.0",
-    "@pombo/shared-types": "*",
-    "@pombo/theme": "*",
+    "@pingo/shared-types": "*",
+    "@pingo/theme": "*",
     "@react-oauth/google": "^0.13.5",
     "@tanstack/react-query": "^5.101.2",
     "@tanstack/react-query-devtools": "^5.101.2",

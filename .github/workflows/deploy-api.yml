@@ -4,8 +4,8 @@
 # scripts/rollback.mjs). The cutover runs ON the APP host through the
 # self-hosted runner registered by `make runner-setup` (infra/app/
 # setup-github-runner.sh) — no inbound SSH. The host keeps the repo checkout at
-# /opt/pombo/app, the real env at /opt/pombo/app/infra/.env.prod (readable by the
-# runner user) and the compose in /opt/pombo/app/infra/app. Without a runner the
+# /opt/pingo/app, the real env at /opt/pingo/app/infra/.env.prod (readable by the
+# runner user) and the compose in /opt/pingo/app/infra/app. Without a runner the
 # fallback is `make deploy-direct` (same cutover, over SSH).
 #
 # Verdicts (what the operator sees):
@@ -33,14 +33,14 @@ permissions:
 
 env:
   TAG: ${{ inputs.tag }}
-  APP_DIR: /opt/pombo/app/infra/app
-  ENV_PROD: /opt/pombo/app/infra/.env.prod
+  APP_DIR: /opt/pingo/app/infra/app
+  ENV_PROD: /opt/pingo/app/infra/.env.prod
   # The public API base (https://api.your-domain.tld) — a repository variable.
   API_URL: ${{ vars.API_URL }}
 
 jobs:
   cutover:
-    runs-on: [self-hosted, pombo-app]
+    runs-on: [self-hosted, pingo-app]
     timeout-minutes: 20
     steps:
       - name: "[1/4] Pre-flight (fails = PRODUCTION UNTOUCHED)"
@@ -51,7 +51,7 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+$ || "$TAG" == "latest" ]] \
             || { echo "::error::tag must be vMAJOR.MINOR or latest (got '$TAG') — PRODUCTION UNTOUCHED"; exit 1; }
           OWNER="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
-          echo "IMAGE=ghcr.io/${OWNER}/pombo-api:${TAG}" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${OWNER}/pingo-api:${TAG}" >> "$GITHUB_ENV"
           [ -n "$API_URL" ] \
             || { echo "::error::repository variable API_URL is not set — PRODUCTION UNTOUCHED"; exit 1; }
           [ -f "$APP_DIR/docker-compose.prod.yml" ] \

@@ -27,7 +27,7 @@ describe("GetApiTokenMetadataUseCase", () => {
     const metadata = await sut.execute(ACCOUNT_A);
 
     expect(metadata).not.toBeNull();
-    expect(metadata?.prefix).toMatch(/^pmb_[0-9a-f]{4}…[0-9a-f]{4}$/);
+    expect(metadata?.prefix).toMatch(/^pgo_[0-9a-f]{4}…[0-9a-f]{4}$/);
     expect(metadata?.createdAt).toBeTruthy();
     expect(metadata?.lastUsedAt).toBeNull();
     // The projection never carries a `token` or `tokenHash` field (R22).

@@ -7,8 +7,8 @@ import {
 } from "@chakra-ui/react";
 import { fieldAnatomy } from "@chakra-ui/react/anatomy";
 // Palettes, semantic aliases, type scale, radii, elevation, motion and the
-// component recipes live in `@pombo/theme`. Everything below is web-only.
-import { pomboThemeConfig } from "@pombo/theme";
+// component recipes live in `@pingo/theme`. Everything below is web-only.
+import { pingoThemeConfig } from "@pingo/theme";
 
 /**
  * Preserved from the pre-v3 theme so a returning user keeps the color mode they
@@ -16,7 +16,7 @@ import { pomboThemeConfig } from "@pombo/theme";
  * `components/ui/provider`, which also keeps `defaultTheme="system"` — the OS
  * preference wins on the very first visit, the explicit choice sticks after.
  */
-export const COLOR_MODE_STORAGE_KEY = "pombo-color-mode";
+export const COLOR_MODE_STORAGE_KEY = "pingo-color-mode";
 
 // The web app's button sizes, one step tighter than the shared theme.
 const webButtonRecipe = defineRecipe({
@@ -92,4 +92,4 @@ const config = defineConfig({
   },
 });
 
-export const system = createSystem(defaultConfig, pomboThemeConfig, config);
+export const system = createSystem(defaultConfig, pingoThemeConfig, config);

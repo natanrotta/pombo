@@ -1,4 +1,4 @@
-import type { DevImpersonateResponseDTO, DevUserListItemDTO } from "@pombo/shared-types";
+import type { DevImpersonateResponseDTO, DevUserListItemDTO } from "@pingo/shared-types";
 import { httpClient } from "@/core/http/httpClient";
 
 export class HttpDevAuthRepository {

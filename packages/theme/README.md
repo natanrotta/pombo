@@ -1,6 +1,6 @@
-# @pombo/theme
+# @pingo/theme
 
-The Pombo design system as a Chakra UI v3 config fragment: palettes, semantic tokens, type, radii, elevation, motion and component recipes. It says what the brand looks like and nothing about a specific app: the only `globalCss` is the typography baseline, and there is no color-mode wiring.
+The Pingo design system as a Chakra UI v3 config fragment: palettes, semantic tokens, type, radii, elevation, motion and component recipes. It says what the brand looks like and nothing about a specific app: the only `globalCss` is the typography baseline, and there is no color-mode wiring.
 
 Source-only: `main` points at `src/index.ts`, so consumers compile it like their own code and there is no build step.
 
@@ -8,14 +8,14 @@ Source-only: `main` points at `src/index.ts`, so consumers compile it like their
 
 ```ts
 import { createSystem, defaultConfig, defineConfig } from "@chakra-ui/react";
-import { pomboThemeConfig } from "@pombo/theme";
+import { pingoThemeConfig } from "@pingo/theme";
 
 const appConfig = defineConfig({ globalCss: { /* app-only */ } });
 
-export const system = createSystem(defaultConfig, pomboThemeConfig, appConfig);
+export const system = createSystem(defaultConfig, pingoThemeConfig, appConfig);
 ```
 
-Import the font once, at the app's entry: `import "@pombo/theme/fonts";`
+Import the font once, at the app's entry: `import "@pingo/theme/fonts";`
 
 `createSystem` merges left to right, so the app layers its own config over the foundations without forking them. `apps/web/src/app/theme/index.ts` is the reference consumer.
 
@@ -29,9 +29,9 @@ Import the font once, at the app's entry: `import "@pombo/theme/fonts";`
 | `src/foundations/radii.ts` · `animations.ts` | Radii · motion of floating layers and dialogs |
 | `src/foundations/recipes.ts` | `button`, `badge`, `heading`, `input`, `textarea` and the shared `fieldBase` |
 | `src/foundations/slot-recipes.ts` | `card`, `combobox`, `dialog`, `drawer`, `hoverCard`, `menu`, `popover`, `select`, `tabs`, `tooltip` |
-| `src/brand/` | `PingoMascot` (`@pombo/theme/mascot`) and its gaze and quirk engines. The consumer dedupes `react`, `react-dom`, `@chakra-ui/react` and `@emotion/react` |
-| `src/fonts.ts` | The self-hosted Geist Sans files (`@pombo/theme/fonts`) |
-| `src/index.ts` | `pomboThemeConfig` plus the individual foundations |
+| `src/brand/` | `PingoMascot` (`@pingo/theme/mascot`) and its gaze and quirk engines. The consumer dedupes `react`, `react-dom`, `@chakra-ui/react` and `@emotion/react` |
+| `src/fonts.ts` | The self-hosted Geist Sans files (`@pingo/theme/fonts`) |
+| `src/index.ts` | `pingoThemeConfig` plus the individual foundations |
 
 ## Rules
 

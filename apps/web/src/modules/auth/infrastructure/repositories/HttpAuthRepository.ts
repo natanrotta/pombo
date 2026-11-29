@@ -4,8 +4,8 @@ import type {
   SignInResponseDTO,
   SignUpResponseDTO,
   VerifyEmailPinResponseDTO,
-} from "@pombo/shared-types";
-import { ErrorCodes } from "@pombo/shared-types";
+} from "@pingo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import { httpClient } from "@/core/http/httpClient";
 import type { AuthRepository } from "@/modules/auth/domain/repositories/AuthRepository";

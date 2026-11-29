@@ -10,7 +10,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { SkyBackdrop } from "@/shared/components/layout/SkyBackdrop";
 import { AuthControls } from "@/modules/auth/presentation/components/AuthControls";
-import { PingoMascot } from "@pombo/theme/mascot";
+import { PingoMascot } from "@pingo/theme/mascot";
 
 /**
  * Two-column frame for sign-in and register: the brand hero on the left

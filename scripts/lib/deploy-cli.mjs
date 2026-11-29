@@ -111,7 +111,7 @@ export function has(cmd) {
  * true on exit 0. Pauses the readline interface around the child so keystrokes
  * typed during the (possibly long) run aren't swallowed by readline before the
  * next prompt; `stdio: "inherit"` is what actually hands stdin/stdout to the
- * child. Used to gate a dispatch on `yarn workspace @pombo/api test`.
+ * child. Used to gate a dispatch on `yarn workspace @pingo/api test`.
  */
 export function runCheck(title, cmd, args) {
   info(`Verificando: ${title}…`);
@@ -151,7 +151,7 @@ export function requireGh() {
   try {
     return capture("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]);
   } catch {
-    fail("Não consegui detectar o repositório GitHub. Rode o comando de dentro do repo do Pombo.");
+    fail("Não consegui detectar o repositório GitHub. Rode o comando de dentro do repo do Pingo.");
   }
 }
 

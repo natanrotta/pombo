@@ -2,7 +2,7 @@ import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
-import type { DeviceConnectionResponseDTO } from "@pombo/shared-types";
+import type { DeviceConnectionResponseDTO } from "@pingo/shared-types";
 import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 

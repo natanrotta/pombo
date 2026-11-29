@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export type { RegisterDeviceResponseDTO } from "@pombo/shared-types";
+export type { RegisterDeviceResponseDTO } from "@pingo/shared-types";
 
 export const RegisterDeviceDTOSchema = z.object({
   name: z.string().trim().min(1).max(100),

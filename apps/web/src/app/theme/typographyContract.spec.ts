@@ -95,6 +95,6 @@ describe("typography contract", () => {
     const entry = readFileSync(path.join(SRC_ROOT, "main.tsx"), "utf8");
 
     expect(html).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
-    expect(entry).toContain('import "@pombo/theme/fonts"');
+    expect(entry).toContain('import "@pingo/theme/fonts"');
   });
 });

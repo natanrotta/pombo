@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { act, type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
-import { ErrorCodes } from "@pombo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import i18n from "@/shared/i18n";
 import { AppError } from "@/core/errors/AppError";
 import type { Device } from "@/modules/devices";

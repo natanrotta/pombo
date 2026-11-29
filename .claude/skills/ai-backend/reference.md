@@ -78,7 +78,7 @@ Model names, API keys and base URLs come from `core/config/env.ts` (Zod — R21)
 
 ## Streaming and SSE
 
-Flow: `graph.streamEvents(v2)` → `mapGraphEventsToSse()` → controller writes SSE. Pombo has no SSE controller yet, but it already has the fan-out primitive: `IEventBus` (`DI_TOKENS.EventBus`, Redis pub/sub — documented "for SSE" in `core/container/tokens.ts`). Reuse it when the producer is not the request handler (a BullMQ worker streaming a long job): the worker `publish(channel, payload)`es, the controller `subscribe`s and calls `unsubscribe()` on `req.on("close")`. Same-process chat streams write straight from the `AsyncGenerator`.
+Flow: `graph.streamEvents(v2)` → `mapGraphEventsToSse()` → controller writes SSE. Pingo has no SSE controller yet, but it already has the fan-out primitive: `IEventBus` (`DI_TOKENS.EventBus`, Redis pub/sub — documented "for SSE" in `core/container/tokens.ts`). Reuse it when the producer is not the request handler (a BullMQ worker streaming a long job): the worker `publish(channel, payload)`es, the controller `subscribe`s and calls `unsubscribe()` on `req.on("close")`. Same-process chat streams write straight from the `AsyncGenerator`.
 
 **Events:** `context_ready { cached, contextType }` · `token { content }` · `tool_start` / `tool_done { tool }` · `tool_progress` (custom) · `done { usage, toolsUsed }` · `error { code, message }`.
 

@@ -52,7 +52,7 @@ jobs:
             echo "::error::tag $VERSION already exists — pick the next version"; exit 1
           fi
           OWNER="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
-          echo "IMAGE=ghcr.io/${OWNER}/pombo-api" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${OWNER}/pingo-api" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -63,8 +63,8 @@ jobs:
         run: |
           yarn install --frozen-lockfile
           yarn shared:build
-          yarn workspace @pombo/api type-check
-          yarn workspace @pombo/api test
+          yarn workspace @pingo/api type-check
+          yarn workspace @pingo/api test
 
       - uses: docker/setup-buildx-action@v3
 

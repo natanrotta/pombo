@@ -14,7 +14,7 @@
 #     API_IMAGE=<the not-yet-pushed tag> and runs `up --wait` BEFORE the push.
 #   `yarn deploy`: offers the same smoke of the published image as an optional
 #     local pre-flight.
-#   By hand: API_IMAGE=ghcr.io/<owner>/pombo-api:vX.Y \
+#   By hand: API_IMAGE=ghcr.io/<owner>/pingo-api:vX.Y \
 #     docker compose -f docker-compose.smoke.yml up --wait --wait-timeout 180
 #     (then `down -v`).
 #
@@ -22,20 +22,20 @@
 # healthy; non-zero if the container crashes/exits or never gets healthy within
 # start_period. No `restart:` on purpose: a bad boot EXITS (fail fast).
 
-name: pombo-smoke
+name: pingo-smoke
 
 services:
   postgres-smoke:
     image: postgres:15-alpine
     environment:
-      POSTGRES_DB: pombo_smoke
+      POSTGRES_DB: pingo_smoke
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: smoke
     # In-RAM DB: boots fast and vanishes on stop.
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d pombo_smoke"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pingo_smoke"]
       interval: 2s
       timeout: 2s
       retries: 30
@@ -63,7 +63,7 @@ services:
       # NODE_ENV=production exercises the production boot path. Every value below
       # is DISPOSABLE (exists only so the boot passes) — never a real secret.
       NODE_ENV: production
-      DATABASE_URL: postgresql://postgres:smoke@postgres-smoke:5432/pombo_smoke?schema=public
+      DATABASE_URL: postgresql://postgres:smoke@postgres-smoke:5432/pingo_smoke?schema=public
       REDIS_HOST: redis-smoke
       REDIS_PORT: "6379"
       JWT_SECRET: smoke-only-jwt-secret-not-a-real-secret-32c

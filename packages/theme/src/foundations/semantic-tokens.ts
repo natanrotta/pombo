@@ -220,7 +220,7 @@ export const semanticTokens = defineSemanticTokens({
           _dark: "0 1px 2px rgba(0, 0, 0, 0.30)",
         },
       },
-      // Pombo only: the auth card and the pulse of a connected
+      // Pingo only: the auth card and the pulse of a connected
       // device (its keyframes interpolate the last two).
       authCard: {
         value: {

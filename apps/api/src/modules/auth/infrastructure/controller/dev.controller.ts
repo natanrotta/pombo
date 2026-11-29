@@ -5,7 +5,7 @@ import type {
   ApiSuccessResponse,
   DevImpersonateResponseDTO,
   DevUserListItemDTO,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 import {
   DevImpersonateUseCase,
   ListDevUsersUseCase,

@@ -18,8 +18,8 @@
 #
 # O que faz (idempotente — re-rodar mantém um registro existente):
 #   1. cria o usuário de serviço `ghrunner` e o coloca no grupo docker
-#   2. baixa a última versão do actions/runner em /opt/pombo/gh-runner
-#   3. registra no repo com o label `pombo-app` (runs-on: [self-hosted, pombo-app])
+#   2. baixa a última versão do actions/runner em /opt/pingo/gh-runner
+#   3. registra no repo com o label `pingo-app` (runs-on: [self-hosted, pingo-app])
 #   4. instala como serviço systemd (sobe sozinho no boot do host)
 #   5. garante que o ghrunner consegue LER o .env.prod (env_file do compose)
 #
@@ -28,9 +28,9 @@ set -euo pipefail
 
 TOKEN="${1:?uso: setup-github-runner.sh <registration-token> <repo-url>}"
 REPO_URL="${2:?uso: setup-github-runner.sh <registration-token> <repo-url> (ex.: https://github.com/OWNER/REPO)}"
-RUNNER_DIR="/opt/pombo/gh-runner"
+RUNNER_DIR="/opt/pingo/gh-runner"
 RUNNER_USER="ghrunner"
-ENV_PROD="${ENV_PROD:-/opt/pombo/app/infra/.env.prod}"
+ENV_PROD="${ENV_PROD:-/opt/pingo/app/infra/.env.prod}"
 
 echo "→ Usuário de serviço ${RUNNER_USER} (grupo docker)…"
 id -u "$RUNNER_USER" >/dev/null 2>&1 \
@@ -54,10 +54,10 @@ else
   "$RUNNER_DIR/bin/installdependencies.sh" || true
   chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_DIR"
 
-  echo "→ Registrando no repo (label: pombo-app)…"
+  echo "→ Registrando no repo (label: pingo-app)…"
   cd "$RUNNER_DIR"
   sudo -u "$RUNNER_USER" ./config.sh --url "$REPO_URL" --token "$TOKEN" \
-    --name pombo-app --labels pombo-app --work _work --unattended --replace
+    --name pingo-app --labels pingo-app --work _work --unattended --replace
 fi
 
 echo "→ Serviço systemd (sobe no boot)…"

@@ -152,7 +152,7 @@ for (const scheme of SCHEMES) {
       // screen is pinned to the "has a token" state.
       await page.route("**/api/account/api-token", (route) =>
         fulfillData(route, {
-          prefix: "pmb_b57c",
+          prefix: "pgo_b57c",
           createdAt: "2026-03-01T12:00:00.000Z",
           lastUsedAt: null,
         }),

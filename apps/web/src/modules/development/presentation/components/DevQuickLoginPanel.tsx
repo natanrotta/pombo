@@ -1,6 +1,6 @@
 import { Badge, Box, Button, Flex, Skeleton, Spinner, Stack, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import type { DevUserListItemDTO } from "@pombo/shared-types";
+import type { DevUserListItemDTO } from "@pingo/shared-types";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { Avatar } from "@/components/ui/avatar";
 import { useDevQuickLogin } from "@/modules/development/presentation/hooks/useDevQuickLogin";

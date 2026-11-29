@@ -164,7 +164,7 @@ async function main() {
   // MANUAL (`yarn rollback`): o workflow nunca reverte sozinho. Opcionalmente o
   // operador pode re-rodar o smoke local do artefato exato.
   const owner = repo.split("/")[0];
-  const image = `ghcr.io/${owner}/pombo-api:${tag}`;
+  const image = `ghcr.io/${owner}/pingo-api:${tag}`;
   hr();
   info(
     `A imagem ${c.cyan(image)} já foi boot-verificada no build. O deploy re-verifica ` +

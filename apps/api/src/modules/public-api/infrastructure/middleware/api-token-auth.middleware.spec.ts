@@ -79,7 +79,7 @@ describe("apiTokenAuthMiddleware", () => {
   });
 
   it("rejects an unknown token (API_TOKEN_INVALID)", async () => {
-    const { next } = await run("Bearer pmb_unknowntoken");
+    const { next } = await run("Bearer pgo_unknowntoken");
     expect((next.mock.calls[0]![0] as UnauthorizedError).code).toBe(
       ErrorCodes.API_TOKEN_INVALID,
     );

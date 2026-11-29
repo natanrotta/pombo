@@ -19,7 +19,7 @@ de longo prazo, em prefixos separados — não contam no limite dos 5.
 | `backup-check.sh` | confere a invariante de retenção (0 < count ≤ 5) — read-only, sai != 0 em erro |
 | `restore-drill.sh` | restaura o último dump num container descartável (**não toca prod**) |
 | `install-backup.sh` | ativa tudo no host de DATA (scripts + systemd timers 2x/dia + GFS) |
-| `backup.env.example` | template de `/etc/pombo/backup.env` |
+| `backup.env.example` | template de `/etc/pingo/backup.env` |
 
 ## Setup (uma vez) — segredos, manual
 
@@ -31,22 +31,22 @@ age-keygen -o backup-age.key      # NA SUA máquina, NÃO no host
 ```
 
 ### 2. Cloudflare R2 + rclone (no host de DATA)
-Crie o bucket `pombo-backups` no R2 + um API token escopado nele (Object Read & Write). No host de DATA:
+Crie o bucket `pingo-backups` no R2 + um API token escopado nele (Object Read & Write). No host de DATA:
 ```sh
 rclone config     # n) new · name: r2 · type: s3 · provider: Cloudflare
                   # + access_key/secret + endpoint https://<accountid>.r2.cloudflarestorage.com
                   # + no_check_bucket = true (token escopado no bucket)
-rclone lsf r2:pombo-backups/   # valida DENTRO do bucket (lsd na conta dá 403 com token escopado)
+rclone lsf r2:pingo-backups/   # valida DENTRO do bucket (lsd na conta dá 403 com token escopado)
 ```
 
 ### 3. Dead-man switch
 Crie um check em healthchecks.io com **período ~12h** (roda 2x/dia) + folga
 (grace ≥ ~15min, cobre o `RandomizedDelaySec`) → copie a **ping URL**.
 
-### 4. `/etc/pombo/backup.env` (no host de DATA)
+### 4. `/etc/pingo/backup.env` (no host de DATA)
 ```sh
-scp infra/backup/backup.env.example root@<DATA_HOST>:/etc/pombo/backup.env
-# edite: AGE_RECIPIENT · HC_PING_URL · RCLONE_* ; depois: chmod 600 /etc/pombo/backup.env
+scp infra/backup/backup.env.example root@<DATA_HOST>:/etc/pingo/backup.env
+# edite: AGE_RECIPIENT · HC_PING_URL · RCLONE_* ; depois: chmod 600 /etc/pingo/backup.env
 ```
 
 ## Ativar (do seu laptop — `DATA_HOST` em `infra/deploy.env`)
@@ -62,14 +62,14 @@ Roda **LOCAL** (nunca toca prod). Precisa `docker` + `rclone` (remote `r2`) + `a
 ```sh
 make restore-drill AGE_KEY=/caminho/backup-age.key
 # baixa o último dump, descriptografa e restaura num Postgres descartável;
-# valide:  docker exec pombo-db-test psql -U pombo -d pombo_restore -c '\dt'
+# valide:  docker exec pingo-db-test psql -U pingo -d pingo_restore -c '\dt'
 ```
 
 ## Restaurar em desastre (prod real)
-1. Postgres limpo (ou reset do `pombo-db`).
-2. `rclone copyto r2:pombo-backups/daily/<X>.dump.age /tmp/x.age`
+1. Postgres limpo (ou reset do `pingo-db`).
+2. `rclone copyto r2:pingo-backups/daily/<X>.dump.age /tmp/x.age`
 3. `age -d -i backup-age.key /tmp/x.age > /tmp/x.dump`  (chave privada, trazida do cofre)
-4. `cat /tmp/x.dump | docker exec -i pombo-db pg_restore -U pombo -d pombo --clean --if-exists --no-owner`
+4. `cat /tmp/x.dump | docker exec -i pingo-db pg_restore -U pingo -d pingo --clean --if-exists --no-owner`
 5. Suba a API e confira `curl -s https://<api-host>/api/health` + `yarn monitor-status` (bloco Banco: migrations).
 
 ## Fora do escopo (não esquecer)

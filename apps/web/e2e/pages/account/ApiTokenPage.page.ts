@@ -23,7 +23,7 @@ export class ApiTokenPage {
 
   // Summary card (token exists)
   readonly regenerateButton: Locator;
-  /** The prefix value is the only `pmb_…` text visible outside the reveal
+  /** The prefix value is the only `pgo_…` text visible outside the reveal
    *  modal — `InfoRow` renders no role/testid, so this is the smallest
    *  reliable static-text locator (rule 3 of the 5 selector rules). */
   readonly visiblePrefix: Locator;
@@ -52,7 +52,7 @@ export class ApiTokenPage {
     this.regenerateButton = page.getByRole("button", {
       name: /gerar novo token|generate new token/i,
     });
-    this.visiblePrefix = page.getByText(/^pmb_/);
+    this.visiblePrefix = page.getByText(/^pgo_/);
 
     this.revealModal = page.getByTestId("app-modal");
     this.revealTokenInput = this.revealModal.getByLabel(

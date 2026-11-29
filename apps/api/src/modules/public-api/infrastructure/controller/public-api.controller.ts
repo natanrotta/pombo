@@ -11,7 +11,7 @@ import { UnauthorizedError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
 /**
- * The public `/api/v1` surface consumed by external integrations with a `pmb_`
+ * The public `/api/v1` surface consumed by external integrations with a `pgo_`
  * API token. Thin: it REUSES the internal use cases (list devices, send text) —
  * no duplicated logic — scoping everything to the token's account
  * (`req.apiAuth.accountId`). All responses use the `{ ok, data }` envelope.

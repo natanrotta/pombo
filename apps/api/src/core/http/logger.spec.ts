@@ -46,7 +46,7 @@ describe("logger redact paths", () => {
         url: "/patients",
         headers: {
           authorization: "Bearer super-secret-jwt",
-          cookie: "pombo_rt=abc",
+          cookie: "pingo_rt=abc",
         },
         body: {
           summary: "patient PHI summary",

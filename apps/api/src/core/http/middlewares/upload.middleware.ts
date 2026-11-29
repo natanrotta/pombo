@@ -1,6 +1,6 @@
 import multer from "multer";
 import { RequestHandler } from "express";
-import { MAX_IMAGE_UPLOAD_BYTES } from "@pombo/shared-types";
+import { MAX_IMAGE_UPLOAD_BYTES } from "@pingo/shared-types";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { isAllowedImageMimeType } from "@shared/constant/image-upload";

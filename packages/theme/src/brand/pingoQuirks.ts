@@ -11,7 +11,7 @@ import { keyframes } from "@emotion/react";
  *   boing    a little hop, the tuft wobbling like a spring
  *   waddle   a penguin walk on the spot, feet lifting in turn
  *   glasses  the glasses slip down the beak and he tosses them back up
- *   sleepy   (after the mouse rests) eyelids close, the tuft droops, Zzz
+ *   sleepy   (after the mouse and keyboard rest) eyelids close, the tuft droops, Zzz
  */
 
 export type PingoQuirk = "wink" | "look" | "wave" | "boing" | "waddle" | "glasses";

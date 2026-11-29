@@ -5,10 +5,10 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ErrorCodes } from "@pombo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import { httpClient } from "./httpClient";
 
-const CSRF_COOKIE = "pombo_csrf";
+const CSRF_COOKIE = "pingo_csrf";
 
 function setCsrfCookie(value: string | null) {
   document.cookie = value

@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import type { ApiErrorResponse } from "@pombo/shared-types";
+import type { ApiErrorResponse } from "@pingo/shared-types";
 import { AppError, ErrorCodes } from "@shared/error";
 import { i18n } from "@shared/i18n";
 import { env } from "../../config";

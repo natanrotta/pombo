@@ -1,7 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { IApiTokenRepository } from "@modules/account/domain/repository/api-token-repository.interface";
-import type { ApiTokenMetadataDTO } from "@pombo/shared-types";
+import type { ApiTokenMetadataDTO } from "@pingo/shared-types";
 
 /**
  * Reads the account's active API-token metadata for the settings screen.

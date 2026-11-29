@@ -5,7 +5,7 @@
 #
 # Validar o túnel (do host de APP):
 #   wg show                                   # deve mostrar handshake
-#   psql postgresql://pombo@10.8.0.2:5432/pombo   # conecta pelo túnel
+#   psql postgresql://pingo@10.8.0.2:5432/pingo   # conecta pelo túnel
 # Da internet pública o banco deve estar FECHADO:
 #   nc -vz <DATA_PUBLIC_IP> 5432              # deve FALHAR
 #

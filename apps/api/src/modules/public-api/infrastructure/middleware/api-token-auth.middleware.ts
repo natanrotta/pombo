@@ -16,7 +16,7 @@ interface ApiAuth {
 
 /**
  * Auth guard for the public `/api/v1` surface. Resolves the `Authorization:
- * Bearer pmb_…` token to its owning account:
+ * Bearer pgo_…` token to its owning account:
  *
  *  - no Bearer header       → 401 API_TOKEN_MISSING
  *  - unknown OR revoked hash → 401 API_TOKEN_INVALID (indistinguishable)

@@ -7,7 +7,7 @@ function makeApiToken(
     id: "token-1",
     accountId: "account-a",
     tokenHash: "a".repeat(64),
-    tokenPrefix: "pmb_a1b2…9f3c",
+    tokenPrefix: "pgo_a1b2…9f3c",
     createdByUserId: "user-1",
     lastUsedAt: null,
     revokedAt: null,
@@ -23,7 +23,7 @@ describe("ApiToken", () => {
     }).toMetadata();
 
     expect(meta).toEqual({
-      prefix: "pmb_a1b2…9f3c",
+      prefix: "pgo_a1b2…9f3c",
       createdAt: "2026-01-01T00:00:00.000Z",
       lastUsedAt: "2026-02-01T10:00:00.000Z",
     });

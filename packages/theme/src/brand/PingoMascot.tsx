@@ -38,7 +38,7 @@ export interface PingoMascotProps {
   animated?: boolean;
   /**
    * What he does on his own while idle (`./pingoQuirks`). `auto` plays a random
-   * quirk every few seconds and dozes off once the mouse has rested; a quirk
+   * quirk every few seconds and dozes off once the mouse and keyboard rest; a quirk
    * name loops that one (the Style guide); `none` keeps only the float.
    */
   quirk?: PingoQuirk | "sleepy" | "auto" | "none";

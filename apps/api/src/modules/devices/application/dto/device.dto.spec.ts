@@ -2,7 +2,7 @@ import type { z } from "zod";
 import type {
   RegisterDeviceRequestDTO,
   UpdateDeviceWebhooksRequestDTO,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 import {
   RegisterDeviceDTOSchema,
   UpdateDeviceWebhooksDTOSchema,
@@ -65,7 +65,7 @@ describe("device DTOs", () => {
   });
 });
 
-describe("device request DTOs ↔ @pombo/shared-types", () => {
+describe("device request DTOs ↔ @pingo/shared-types", () => {
   it("accept exactly the body the shared contract declares", () => {
     // Type-level — enforced by `yarn type-check`: a schema that drifts from
     // the contract the web client sends breaks the build.

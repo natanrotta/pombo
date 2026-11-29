@@ -57,7 +57,7 @@ export async function startWhatsAppGateway(): Promise<() => Promise<void>> {
   }
   if (!lockAcquired) {
     logger.error(
-      "Another pombo instance holds the advisory lock — refusing to start the WhatsApp gateway (exactly one replica).",
+      "Another pingo instance holds the advisory lock — refusing to start the WhatsApp gateway (exactly one replica).",
     );
     process.exit(1);
   }

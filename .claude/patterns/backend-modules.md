@@ -15,7 +15,7 @@ apps/api/
   prisma/          schema.prisma, migrations/, seed.ts, check-local-database.ts
   src/
     main.ts        bootstrap only: error reporter → shutdown plan → gateway boot → listen
-    modules/       what Pombo does: one module per area, all at the same level
+    modules/       what Pingo does: one module per area, all at the same level
     core/          what makes the app run: the chassis, no business rule
     shared/        what everyone uses and nobody owns: the pure kernel
     test/          cross-module test kit: mocks/, factories/, setup-env.ts
@@ -29,7 +29,7 @@ Import aliases: `@modules/*`, `@core/*`, `@shared/*`, `@test/*`, `@generated/*`.
 Four questions decide where a file lives, in this order:
 
 1. Is it a rule or data of the product? → `modules/<owner>/`
-2. Does it talk to something that runs outside Pombo? → an adapter behind a port (§4)
+2. Does it talk to something that runs outside Pingo? → an adapter behind a port (§4)
 3. Is it what wires and boots the app (HTTP, DI, database, config, logging)? → `core/`
 4. Would it make sense pasted into any other system, unchanged? → `shared/`
 
@@ -108,10 +108,10 @@ architectural decision: add its row here in the same change.
 |---|---|
 | A call to an external service | an adapter behind a port (§4) |
 | A library that runs inside the process (hash, JWT, log, cron) | `core/` |
-| HTTP input or output shape | the Zod schema in `application/dto`; a wire shape the web reads also goes in `@pombo/shared-types` |
+| HTTP input or output shape | the Zod schema in `application/dto`; a wire shape the web reads also goes in `@pingo/shared-types` |
 | The shape of business data | inside the `.entity.ts` |
 | A port another layer implements | `domain/repository` or `domain/provider`; `shared/provider` when any module may use it |
-| A status or type union that goes on the wire | an `as const` array in `@pombo/shared-types`, re-exported by `domain/value-object` |
+| A status or type union that goes on the wire | an `as const` array in `@pingo/shared-types`, re-exported by `domain/value-object` |
 | A type used by one file | in that file |
 | A pure function with no business name | `shared/util` |
 | A pure function with a business name | the owning module's `util/`, or `domain/value-object` when it is a rule |
@@ -168,7 +168,7 @@ Files are kebab-case, and the suffix says what the file is (§2.5). `core/http` 
 API URLs are a public contract of the web and of the integrators on `/api/v1`: the
 folder or file name never changes the path it serves.
 
-## 4. What runs outside Pombo
+## 4. What runs outside Pingo
 
 There is no separate folder for external services. An adapter lives in one of two
 places, and the port always lives with whoever needs it:
@@ -198,7 +198,7 @@ the build or loads Baileys with the gateway off.
 
 **Not an external service:** a library that runs inside the process (bcrypt,
 jsonwebtoken, pino, node-cron). It belongs to the chassis. Prisma isn't one either: the
-database is Pombo's own, and the repository is the module's own infrastructure.
+database is Pingo's own, and the repository is the module's own infrastructure.
 
 ## 5. `core/`: the chassis
 
@@ -243,7 +243,7 @@ limiter) must be a singleton. Everything else a controller resolves stays per re
 shared/
   constant/    defaults, image-upload
   dto/         common.dto.ts (the uuid param every module shares)
-  error/       AppError hierarchy; error-codes re-exports the catalogue of @pombo/shared-types
+  error/       AppError hierarchy; error-codes re-exports the catalogue of @pingo/shared-types
   i18n/        index, zod-error-map, locales/{pt-BR,en,es}
   provider/    generic ports (cache, queue, storage, mail, hash, jwt, logger, event buses...)
   util/        domain-free helpers, named by purpose (with-cache, ssrf-guard, safe-s3-delete...)
@@ -264,7 +264,7 @@ module       ->  shared; from core only tokens (any layer) and, in infrastructur
                  Prisma client, the error mapper, HTTP middlewares and helpers, and config
 core         ->  shared; modules only from the composition roots (§5)
 shared       ->  nobody
-any layer    ->  @pombo/shared-types (type-only in domain/, except re-exporting its value arrays)
+any layer    ->  @pingo/shared-types (type-only in domain/, except re-exporting its value arrays)
 the module graph has no cycle
 ```
 
@@ -293,7 +293,7 @@ module, and its prompt next to the use case that calls it. The `openai` and
 
 ## 9. The modules
 
-Pombo is a multi-tenant WhatsApp gateway: an `account` connects WhatsApp numbers
+Pingo is a multi-tenant WhatsApp gateway: an `account` connects WhatsApp numbers
 (`device`) through Baileys, sends messages, and receives events through the REST API,
 the public token API and signed outbound webhooks.
 
@@ -305,7 +305,7 @@ the public token API and signed outbound webhooks.
 | `devices` | the WhatsApp number: register, QR pairing, connect / disconnect / delete, session events, webhook URLs, groups; the gateway port, the Baileys adapter and the Signal keys | `device`, `auth_key` |
 | `messaging` | the outbox: text and rich sends, delivery status, drain on reconnect, per-device rate limit and human pacing, pruning | `outbox_message` |
 | `webhooks` | outbound delivery to the customer's URLs: HMAC-SHA256 signature, bounded retries, disconnect debounce | none |
-| `public-api` | the `/api/v1/*` surface for integrators: `pmb_` token guard, per-token rate limit, public DTOs | none |
+| `public-api` | the `/api/v1/*` surface for integrators: `pgo_` token guard, per-token rate limit, public DTOs | none |
 
 A new model belongs to exactly one module, and goes in that module's block of
 `schema.prisma`.

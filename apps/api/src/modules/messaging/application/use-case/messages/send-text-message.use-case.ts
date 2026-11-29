@@ -3,7 +3,7 @@ import { DI_TOKENS } from "@core/container/tokens";
 import { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
 import { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
-import type { SendMessageResponseDTO } from "@pombo/shared-types";
+import type { SendMessageResponseDTO } from "@pingo/shared-types";
 import { AppConfig } from "@shared/provider/app-config.interface";
 import { ConflictError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";

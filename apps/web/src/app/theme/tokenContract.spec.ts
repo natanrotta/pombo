@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { defaultConfig } from "@chakra-ui/react";
-import * as pomboTheme from "@pombo/theme";
-import { colors, semanticTokens } from "@pombo/theme";
+import * as pingoTheme from "@pingo/theme";
+import { colors, semanticTokens } from "@pingo/theme";
 import { system } from "@/app/theme";
 
 /**
  * Guards the design system at the seam where a new design gets applied: the
- * foundation values in `@pombo/theme` can change freely, but these must hold, and nothing else in the toolchain checks them.
+ * foundation values in `@pingo/theme` can change freely, but these must hold, and nothing else in the toolchain checks them.
  *
  *  1. Every semantic token has a light AND a dark value — a token without
  *     `_dark` renders its light value on the dark canvas.
@@ -184,7 +184,7 @@ function knownTokens(category: "colors" | "shadows" | "textStyles"): Set<string>
 }
 
 /** Every recipe the package exports (a new one is covered by its name). */
-const RECIPES = Object.entries(pomboTheme).filter(([name]) =>
+const RECIPES = Object.entries(pingoTheme).filter(([name]) =>
   /Recipe$|^fieldBase$/.test(name),
 );
 

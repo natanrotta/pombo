@@ -1,4 +1,4 @@
-import type { ErrorCode } from "@pombo/shared-types";
+import type { ErrorCode } from "@pingo/shared-types";
 
 /**
  * Domain-shaped error class for the frontend. Wraps any backend or network

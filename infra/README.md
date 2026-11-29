@@ -6,7 +6,7 @@ Deploy guide: [`DEPLOY.md`](../DEPLOY.md). One-time activation: [`RUNBOOK.md`](.
 > **Golden rule:** the DATA host never exposes `5432`/`6379`/`9100` to the internet — APP↔DATA only through the
 > WireGuard tunnel. **A backup only "exists" after a tested restore-drill.**
 
-Both hosts keep a checkout of this repo at **`/opt/pombo/app`** (the paths below are relative to it).
+Both hosts keep a checkout of this repo at **`/opt/pingo/app`** (the paths below are relative to it).
 
 ```
 infra/
@@ -66,17 +66,17 @@ Cloudflare proxies the API hostname; the origin uses a **Cloudflare Origin Certi
 
 The API trusts **one** proxy hop for the client IP (rate limits): Caddy rewrites `X-Forwarded-For` to `CF-Connecting-IP`, which is only trustworthy while `80`/`443` accept Cloudflare's IP ranges alone — see the backlog.
 
-## Backup — `/etc/pombo/backup.env` (DATA host)
+## Backup — `/etc/pingo/backup.env` (DATA host)
 
 ```sh
 AGE_RECIPIENT=age1xxxxxxxx           # PUBLIC age key (the PRIVATE one stays offsite)
 RCLONE_REMOTE=r2
-RCLONE_BUCKET=pombo-backups
+RCLONE_BUCKET=pingo-backups
 HC_PING_URL=https://hc-ping.com/<uuid>
 # optional: PG_CONTAINER, PG_USER, PG_DB, DAILY_RETENTION_COUNT (default 5), TMP_DIR
 ```
 
-`make backup-setup` installs systemd timers: `pombo-backup.timer` (03:30 and 15:30) and `pombo-backup-promote@{weekly,monthly}.timer` (Sunday 04:00 · day 1 05:00). Details: [`backup/README.md`](./backup/README.md). ⚠️ **Enable and drill this before storing real customer data.**
+`make backup-setup` installs systemd timers: `pingo-backup.timer` (03:30 and 15:30) and `pingo-backup-promote@{weekly,monthly}.timer` (Sunday 04:00 · day 1 05:00). Details: [`backup/README.md`](./backup/README.md). ⚠️ **Enable and drill this before storing real customer data.**
 
 ## Monitoring
 
@@ -93,5 +93,5 @@ Uploaded files live in `AWS_S3_BUCKET`, **not** in the database backup. Enable *
 
 - **Production branch:** `main` — `yarn make-tag` / `yarn deploy` dispatch the workflows on it (`DEPLOY_REF` overrides).
 - **GitHub:** the repository **variable** `API_URL` (external verification). No secret beyond the automatic `GITHUB_TOKEN` (GHCR push in `build-api.yml`, pull in `deploy-api.yml` — logged out at the end of every job).
-- **Host secrets:** `infra/.env.prod` (APP), `infra/data/secrets/` + `infra/data/.env` (DATA), `/etc/pombo/backup.env` (DATA), `/etc/caddy/certs/` (APP). None of them is ever committed.
+- **Host secrets:** `infra/.env.prod` (APP), `infra/data/secrets/` + `infra/data/.env` (DATA), `/etc/pingo/backup.env` (DATA), `/etc/caddy/certs/` (APP). None of them is ever committed.
 - **PITR (tier 2):** deferred — enable when the data justifies it.

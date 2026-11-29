@@ -17,7 +17,7 @@ apps/web/src/
   main.tsx         boots the app (fonts, i18n, error reporter, stale-chunk listener), nothing else
   app/             what joins modules: App, provider tree, router and guards, theme composition
   components/ui/   the vendored Chakra v3 snippets, not product code
-  modules/         what Pombo does: one module per area, all at the same level
+  modules/         what Pingo does: one module per area, all at the same level
   core/            the chassis: http, query, di (composition root), error type
   shared/          what everyone uses: the design system, the app shell, generic hooks, i18n, helpers
   test/            render helper and Vitest setup
@@ -65,14 +65,14 @@ core/di/repositories      the registry: the only way to reach a repository
         │
 infrastructure/repositories   HTTP, implements the domain contract
         │
-domain/entities           types: aliases of the DTOs in @pombo/shared-types
+domain/entities           types: aliases of the DTOs in @pingo/shared-types
 domain/repositories       the repository contract
 ```
 
 Value imports only point down (an `import type` is erased and may go either way):
 
 - **`domain` is pure**: no React, no Chakra, no Axios, no other layer. It may use
-  `@pombo/shared-types`, Zod, and pure helpers of `shared` (`auth/domain/schemas.ts` reads
+  `@pingo/shared-types`, Zod, and pure helpers of `shared` (`auth/domain/schemas.ts` reads
   `shared/i18n` and `shared/utils`).
 - **`infrastructure`** sees `domain` (types only), `core/http`, `core/errors`, `shared/constants`
   and `shared/utils`.
@@ -82,7 +82,7 @@ Value imports only point down (an `import type` is erased and may go either way)
   state and not a TanStack query.
 - A page or component never imports `core/http/httpClient` (`F-C1`).
 
-Pombo has no `application/` layer: the hooks in `presentation/hooks` are the use cases. Do not add
+Pingo has no `application/` layer: the hooks in `presentation/hooks` are the use cases. Do not add
 the folder for one module.
 
 ### 2.2 The skeleton
@@ -132,7 +132,7 @@ quick login of the sign-in page. Three rules keep it out of production:
   off switch the e2e server uses).
 - It has its own composition point, `modules/development/di.ts`, and its own query keys: nothing of
   it goes into `core/di` or `core/query/queryKeys.ts`, because those ship.
-- The Vite plugin `pombo:dev-only-modules-excluded` fails a production build that bundles any of its
+- The Vite plugin `pingo:dev-only-modules-excluded` fails a production build that bundles any of its
   files. CI runs that build on every PR.
 
 ## 3. How modules meet

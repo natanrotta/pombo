@@ -1,7 +1,7 @@
 {
-  "name": "@pombo/api",
+  "name": "@pingo/api",
   "version": "2.0.0",
-  "description": "Pombo API - Clean Architecture REST API",
+  "description": "Pingo API - Clean Architecture REST API",
   "main": "dist/main.js",
   "author": "natanrotta",
   "license": "MIT",
@@ -41,7 +41,7 @@
     "@langchain/core": "^1.2.2",
     "@langchain/langgraph": "^1.4.7",
     "@langchain/openai": "^1.5.5",
-    "@pombo/shared-types": "*",
+    "@pingo/shared-types": "*",
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
     "@whiskeysockets/baileys": "6.7.23",

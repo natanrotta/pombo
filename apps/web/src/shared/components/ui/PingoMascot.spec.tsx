@@ -1,6 +1,6 @@
 import { act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PingoMascot } from "@pombo/theme/mascot";
+import { PingoMascot } from "@pingo/theme/mascot";
 import { renderWithProviders } from "@/test/render";
 
 /** The CSS emotion injected: jsdom's computed style does not show animations. */
@@ -264,6 +264,28 @@ describe("the idle quirks", () => {
     expect(quirk()).toBe("sleepy");
     move();
     expect(quirk()).not.toBe("sleepy");
+  });
+
+  it("stays awake while someone types, and stops listening once unmounted", () => {
+    const remove = vi.spyOn(window, "removeEventListener");
+    vi.useFakeTimers();
+    const { unmount } = renderWithProviders(<PingoMascot />);
+    const type = () =>
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+      });
+
+    act(() => vi.advanceTimersByTime(8000));
+    type();
+    act(() => vi.advanceTimersByTime(8000));
+    expect(quirk()).not.toBe("sleepy");
+    act(() => vi.advanceTimersByTime(4000));
+    expect(quirk()).toBe("sleepy");
+    type();
+    expect(quirk()).not.toBe("sleepy");
+
+    unmount();
+    expect(remove.mock.calls.filter(([event]) => event === "keydown")).toHaveLength(1);
   });
 
   it("plays nothing under reduced motion", () => {

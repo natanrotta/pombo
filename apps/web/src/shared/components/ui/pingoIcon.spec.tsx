@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { PingoMascot } from "@pombo/theme/mascot";
+import { PingoMascot } from "@pingo/theme/mascot";
 import { renderWithProviders } from "@/test/render";
 
 /**

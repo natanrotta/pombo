@@ -3,12 +3,12 @@ import { watchPointerActivity } from "./mascotGaze";
 
 /*
  * When an idle mascot does something on its own: a random quirk every few
- * seconds, and a nap once the mouse has rested `SLEEP_AFTER` seconds — any
- * move wakes it. The quirks themselves (their keyframes, which parts move)
- * belong to the character; this only decides which one plays now.
+ * seconds, and a nap once the mouse and keyboard have rested `SLEEP_AFTER`
+ * seconds — any move or key wakes it. The quirks themselves (their keyframes,
+ * which parts move) belong to the character; this only decides which one plays.
  */
 
-/** Seconds the mouse has to rest before the mascot dozes off. */
+/** Seconds without a mouse move or a key press before the mascot dozes off. */
 export const SLEEP_AFTER = 12;
 /** Quiet time between two quirks, in seconds: a random pick inside this range. */
 const QUIRK_GAP: [number, number] = [3.5, 7];
@@ -53,7 +53,7 @@ function useRandomQuirk<Q extends string>(enabled: boolean, quirks: Record<Q, nu
 /*
  * One nap clock for the whole page, however many mascots are mounted: every
  * mascot falls asleep — and wakes — together, off the gaze's single pointer
- * listener.
+ * listener and one `keydown`: typing a password is not resting.
  */
 const sleepers = new Set<(asleep: boolean) => void>();
 let napTimer = 0;
@@ -73,7 +73,12 @@ function restartNap() {
 
 function watchNap(notify: (asleep: boolean) => void) {
   if (sleepers.size === 0) {
-    unwatchActivity = watchPointerActivity(restartNap);
+    const unwatchPointer = watchPointerActivity(restartNap);
+    window.addEventListener("keydown", restartNap);
+    unwatchActivity = () => {
+      unwatchPointer();
+      window.removeEventListener("keydown", restartNap);
+    };
     restartNap();
   }
   sleepers.add(notify);
@@ -88,7 +93,7 @@ function watchNap(notify: (asleep: boolean) => void) {
   };
 }
 
-/** True once the mouse has rested for `SLEEP_AFTER` seconds; any move wakes it. */
+/** True after `SLEEP_AFTER` seconds without a move or a key; either one wakes it. */
 function useDozing(enabled: boolean): boolean {
   const [asleep, setAsleep] = useState(false);
   useEffect(() => {
@@ -104,7 +109,7 @@ function useDozing(enabled: boolean): boolean {
 
 /**
  * Which quirk plays now. `quirk` is `auto` (random while idle, asleep when the
- * mouse rests), a quirk name to loop it (the Style guide), or `none`.
+ * mouse and keyboard rest), a quirk name to loop it (the Style guide), or `none`.
  */
 export function useIdleQuirk<Q extends string>({
   enabled,

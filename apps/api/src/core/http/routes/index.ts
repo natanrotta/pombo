@@ -48,7 +48,7 @@ router.use(userRateLimit);
 // Account settings (API-token generation) — auth-guarded inside account.routes.
 router.use("/account", accountRoutes);
 
-// WhatsApp gateway (pombo) — devices + messaging. Every route is JWT-guarded
+// WhatsApp gateway (pingo) — devices + messaging. Every route is JWT-guarded
 // inside its own router. Device management under /devices; the send + status
 // routes (/devices/:id/messages, /messages/:id) mount at root.
 router.use("/devices", deviceRoutes);

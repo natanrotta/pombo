@@ -1,4 +1,4 @@
-# Pombo — how work happens in this repo
+# Pingo — how work happens in this repo
 
 Loaded into every Claude Code session. It applies to direct requests and to every specialist skill
 (`/backend`, `/frontend`, `/fullstack`, `/ai-backend`).
@@ -62,7 +62,7 @@ Task vs question: prescriptive verbs ("adiciona", "cria", "corrige", "refatora",
 Jira ID) are a task; "como", "por que", "onde", "o que", explain/investigate are a question.
 
 In a worktree, every file operation targets the worktree (absolute paths, or `cd <worktree> && …`).
-Never edit the main checkout (`/Users/natanrotta/Documents/repositories/pombo`) from a worktree task.
+Never edit the main checkout (the first entry of `git worktree list`) from a worktree task.
 
 **No finished task leaves a worktree behind.** `/finish-task` removes the task's worktree once the PR is
 open and the branch is pushed (the branch lives on in the remote; a follow-up on the PR reopens it with
@@ -123,7 +123,7 @@ the rules both cite. A skill never restates a pattern — it links the section.
 Classify the task yourself and announce the choice in one sentence before handing off. An explicit
 `/backend`, `/frontend`, `/fullstack` or `/ai-backend` from the user wins.
 
-1. AI / LLM / RAG / embeddings / prompts / assistant / tool-calling → `/ai-backend` (Pombo has no AI
+1. AI / LLM / RAG / embeddings / prompts / assistant / tool-calling → `/ai-backend` (Pingo has no AI
    infrastructure yet; this skill also builds the foundation)
 2. Only `apps/api/**` (endpoint, Prisma, migration, worker, queue, webhook, WhatsApp gateway, outbox, DI,
    DTO) → `/backend`

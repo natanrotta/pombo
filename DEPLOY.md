@@ -22,7 +22,7 @@ Nothing builds or ships the API on push — cutting and shipping a version is al
 
 ## How it works
 
-1. **`yarn make-tag`** — shows the live version and the newest tag, asks for the bump (**minor** `v1.4 → v1.5`, **major** `→ v2.0`, or an exact `vX.Y`), runs the backend unit tests locally, then dispatches `build-api.yml`: `[1/5]` validate the version · `[2/5]` type-check + unit tests · `[3/5]` build the image (not pushed) · `[4/5]` **boot-smoke** of that exact image (ephemeral Postgres/Redis + migrate + `/healthz`) · `[5/5]` push `ghcr.io/<owner>/pombo-api:vX.Y` + `:latest` and create the git tag. A failure before `[5/5]` leaves **no image and no tag**.
+1. **`yarn make-tag`** — shows the live version and the newest tag, asks for the bump (**minor** `v1.4 → v1.5`, **major** `→ v2.0`, or an exact `vX.Y`), runs the backend unit tests locally, then dispatches `build-api.yml`: `[1/5]` validate the version · `[2/5]` type-check + unit tests · `[3/5]` build the image (not pushed) · `[4/5]` **boot-smoke** of that exact image (ephemeral Postgres/Redis + migrate + `/healthz`) · `[5/5]` push `ghcr.io/<owner>/pingo-api:vX.Y` + `:latest` and create the git tag. A failure before `[5/5]` leaves **no image and no tag**.
 2. **`yarn deploy`** — shows the live version, **lists the 3 most recent `vX.Y` tags** (or `latest`, or type another), optionally re-runs the boot-smoke locally, asks for confirmation, and dispatches `deploy-api.yml` on the APP host's runner: `[1/4]` pre-flight (tag, `API_URL`, compose file, `.env.prod` readable) · `[2/4]` pull from GHCR · `[3/4]` cutover — `docker compose up -d --wait` until the container is **healthy** (the old one drains its queues on SIGTERM; the new one migrates on boot) · `[4/4]` verify the exact version **from outside** at `/api/health`. Verdict: ✅ confirmed · ❌ failed at `[1/4]`/`[2/4]` = **PRODUCTION UNTOUCHED** · ❌ failed at `[3/4]`/`[4/4]` = production was touched → the command suggests `yarn rollback` (it never reverts on its own).
 3. **`yarn rollback`** — lists the most recent tags **other than the live one** and re-ships the chosen image (already in GHCR, no rebuild), through the same workflow and verdict. Migrations are **not** reverted — keep them additive so the previous version still runs on the current schema.
 4. **`yarn monitor-status`** — queries the configured targets in parallel and prints a panel (below). Read-only.
@@ -41,7 +41,7 @@ Nothing builds or ships the API on push — cutting and shipping a version is al
 **Backend** and **Banco** are the critical services (exit `1` if either configured one is down; `0` otherwise). A target that is not configured is skipped.
 
 ```
-📊  Pombo — status de produção
+📊  Pingo — status de produção
 
   Backend   api.your-domain.tld/api/health
   ● ONLINE   HTTP 200 · 131ms
@@ -94,7 +94,7 @@ make ssh-app / ssh-data       # SSH into the hosts
 ## Special cases
 
 - **Migrations:** run on boot by the image entrypoint (`prisma migrate deploy`) — don't run them by hand; `yarn monitor-status` shows applied/pending. That is correct with the **single** production replica. A second replica needs `RUN_MIGRATIONS=false` **and** `WHATSAPP_ENABLED=false` (only one process may own the WhatsApp sockets — an advisory lock enforces it).
-- **`.env.prod`:** lives on the APP host (`/opt/pombo/app/infra/.env.prod`, template `infra/.env.prod.example`), outside the image. Edit it there, then `make deploy-direct TAG=<live version>` (or `docker compose up -d` on the host) so the container re-reads it. `APP_VERSION`/`GIT_COMMIT` stay commented (an `env_file` value would mask the stamped version). The runner must be able to **read** the file — the pre-flight aborts with "PRODUCTION UNTOUCHED" otherwise.
+- **`.env.prod`:** lives on the APP host (`/opt/pingo/app/infra/.env.prod`, template `infra/.env.prod.example`), outside the image. Edit it there, then `make deploy-direct TAG=<live version>` (or `docker compose up -d` on the host) so the container re-reads it. `APP_VERSION`/`GIT_COMMIT` stay commented (an `env_file` value would mask the stamped version). The runner must be able to **read** the file — the pre-flight aborts with "PRODUCTION UNTOUCHED" otherwise.
 - **Web:** automatic on push to `main` (static host). Its `VITE_*` variables are configured on the static host, not in `infra/`.
 
 ## Database backup

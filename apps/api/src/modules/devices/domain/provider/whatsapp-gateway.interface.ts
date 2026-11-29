@@ -5,7 +5,7 @@
  * `FakeWhatsAppGateway` (in `test/`) backs the specs. This is what makes 100%
  * of the use cases testable with no real socket.
  */
-import type { DeviceGroupDTO } from "@pombo/shared-types";
+import type { DeviceGroupDTO } from "@pingo/shared-types";
 
 export interface SendResult {
   waMessageId: string;

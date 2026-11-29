@@ -28,7 +28,7 @@ import { textStyles } from "./foundations/text-styles";
 import { fonts, fontSizes, fontWeights } from "./foundations/typography";
 
 /**
- * The Pombo design system, as a Chakra v3 config fragment.
+ * The Pingo design system, as a Chakra v3 config fragment.
  *
  * This package owns WHAT the brand looks like — palettes, semantic aliases,
  * type scale, radii, elevation, motion and the component recipes. The only
@@ -38,14 +38,14 @@ import { fonts, fontSizes, fontWeights } from "./foundations/typography";
  * composes its own system on top:
  *
  * ```ts
- * export const system = createSystem(defaultConfig, pomboThemeConfig, appConfig);
+ * export const system = createSystem(defaultConfig, pingoThemeConfig, appConfig);
  * ```
  *
  * `createSystem` deep-merges left to right, so the app config layers over these
  * foundations without forking them. The app's theme specs guard the result
  * (`apps/web/src/app/theme/*Contract.spec.ts`).
  */
-export const pomboThemeConfig = defineConfig({
+export const pingoThemeConfig = defineConfig({
   theme: {
     tokens: { colors, fonts, fontSizes, fontWeights, radii },
     semanticTokens,

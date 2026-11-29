@@ -26,7 +26,7 @@ export function ApiPage() {
 
   const handleDownloadCollection = useCallback(() => {
     const collection = buildPostmanCollection(resolvePublicApiBaseUrl());
-    downloadJson("pombo-api.postman_collection.json", collection);
+    downloadJson("pingo-api.postman_collection.json", collection);
     showSuccess(t("apiToken.collection.success"));
   }, [showSuccess, t]);
 

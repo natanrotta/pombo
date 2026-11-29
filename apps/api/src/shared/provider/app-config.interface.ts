@@ -13,7 +13,7 @@ export interface AppConfig {
   PASSWORD_RESET_TOKEN_TTL_MINUTES: number;
   EMAIL_VERIFICATION_PIN_TTL_MINUTES: number;
 
-  // ── WhatsApp Gateway (pombo) ──────────────────────────────────────────────
+  // ── WhatsApp Gateway (pingo) ──────────────────────────────────────────────
   WHATSAPP_ENABLED: boolean;
   DISCONNECT_DEBOUNCE_MS: number;
   RECONNECT_BASE_DELAY_MS: number;
