@@ -13,6 +13,10 @@ export interface AppConfig {
   PASSWORD_RESET_TOKEN_TTL_MINUTES: number;
   EMAIL_VERIFICATION_PIN_TTL_MINUTES: number;
 
+  /** Who gets the problem e-mails; empty turns them off. */
+  ALERT_EMAIL_TO?: string | undefined;
+  ALERT_DISCONNECTED_MINUTES: number;
+
   // ── WhatsApp ──────────────────────────────────────────────────────────────
   WHATSAPP_ENABLED: boolean;
   CONNECTOR_URL: string;

@@ -108,6 +108,11 @@ in `infra/backup/README.md`.
 **Where to look:** the device page in the dashboard shows the alert, what to do and the connection history.
 Then `make app-status` (is the connector healthy? how many restarts?) and `make logs-connector`.
 
+**E-mails:** with `ALERT_EMAIL_TO` and `RESEND_API_KEY` in `.env.prod`, the API e-mails about each problem below,
+about the connector and the database, and when a connection or service is back. A drop waits
+`ALERT_DISCONNECTED_MINUTES` (5). When you turn them on, the problems that already exist are told too, one e-mail
+each. A database outage is only kept in memory: if the API restarts during it, its end may not be told. If the **API** is down, it cannot e-mail: only an external monitor sees that.
+
 | What you see | What to do |
 |---|---|
 | "Connecting" again and again | Network or WhatsApp trouble. It backs off and keeps trying by itself. Do not restart it: that does not help. |

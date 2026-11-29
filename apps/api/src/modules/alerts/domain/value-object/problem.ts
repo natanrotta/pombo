@@ -1,0 +1,121 @@
+import { PHONE_SILENT_DAYS, type DeviceResponseDTO } from "@pingo/shared-types";
+
+/** What the operator is told about. */
+export const PROBLEM_KINDS = [
+  "banned",
+  "temp_banned",
+  "logged_out",
+  "replaced",
+  "client_outdated",
+  "needs_operator",
+  "unstable",
+  "disconnected",
+  "phone_silent",
+  "outreach_paused",
+  "connector_down",
+  "database_down",
+] as const;
+
+export type ProblemKind = (typeof PROBLEM_KINDS)[number];
+
+/**
+ * - `problem`: an urgent one will not pass by itself, or can get worse.
+ * - `ok`: connected.
+ * - `ignored`: nobody expects a connection (never paired, paused, unlinked).
+ * - `unchanged`: somebody is pairing it now, so wait for the result.
+ */
+export type ConnectionState =
+  | { state: "problem"; kind: ProblemKind; urgent: boolean }
+  | { state: "ok" | "ignored" | "unchanged" };
+
+/** Somebody did it, and is looking at the screen. The last two end a pairing
+ *  that did not finish: a session that should be up never stops with them. */
+const BY_A_PERSON = new Set([
+  "paused",
+  "unlinked",
+  "pairing_timeout",
+  "pairing_failed",
+  "passkey_required",
+  "network_unavailable",
+  "connector_restarted",
+]);
+
+/** A number can be banned at its first login, before we know which one it is. */
+const isBanned = (status: DeviceResponseDTO["status"]): boolean =>
+  status === "BANNED" || status === "TEMP_BANNED";
+
+const urgent = (kind: ProblemKind): ConnectionState => ({
+  state: "problem",
+  kind,
+  urgent: true,
+});
+const drop: ConnectionState = {
+  state: "problem",
+  kind: "disconnected",
+  urgent: false,
+};
+
+type DeviceState = Pick<
+  DeviceResponseDTO,
+  | "status"
+  | "statusReason"
+  | "identifier"
+  | "phoneLastSeenAt"
+  | "outreachPausedUntil"
+>;
+
+/** What the state of a device's connection means for who takes care of it. */
+export function connectionState(device: DeviceState): ConnectionState {
+  const { status, statusReason } = device;
+  if (device.identifier === null && !isBanned(status)) {
+    return { state: "ignored" };
+  }
+
+  switch (status) {
+    case "CONNECTED":
+      return { state: "ok" };
+    case "QR_PENDING":
+      return { state: "unchanged" };
+    case "CONNECTING":
+      if (statusReason === "pairing" || statusReason === "paired") {
+        return { state: "unchanged" };
+      }
+      return statusReason === "reconnect_storm" ? urgent("unstable") : drop;
+    case "DISCONNECTED":
+      return statusReason === null || BY_A_PERSON.has(statusReason)
+        ? { state: "ignored" }
+        : drop;
+    case "LOGGED_OUT":
+      // Without a reason, it comes from the migration to the connector.
+      return statusReason === null || BY_A_PERSON.has(statusReason)
+        ? { state: "ignored" }
+        : urgent("logged_out");
+    case "BANNED":
+      return urgent("banned");
+    case "TEMP_BANNED":
+      return urgent("temp_banned");
+    case "REPLACED":
+      return urgent("replaced");
+    case "CLIENT_OUTDATED":
+      return urgent("client_outdated");
+    case "NEEDS_OPERATOR":
+      return statusReason !== null && BY_A_PERSON.has(statusReason)
+        ? { state: "ignored" }
+        : urgent("needs_operator");
+  }
+}
+
+/** The phone stopped showing up, and WhatsApp unlinks a device without it. */
+export const isPhoneSilent = (
+  { phoneLastSeenAt }: DeviceState,
+  now: number,
+): boolean =>
+  phoneLastSeenAt !== null &&
+  now - Date.parse(phoneLastSeenAt) > PHONE_SILENT_DAYS * 24 * 60 * 60 * 1000;
+
+/** WhatsApp refused a first contact: the earliest sign of a ban. */
+export const isOutreachPaused = (
+  { outreachPausedUntil }: DeviceState,
+  now: number,
+): boolean =>
+  outreachPausedUntil !== null && Date.parse(outreachPausedUntil) > now;

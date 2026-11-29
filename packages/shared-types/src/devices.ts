@@ -19,6 +19,10 @@ export const DEVICE_STATUSES = [
 
 export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
 
+/** The main phone is worth a warning after this many days without a sign of
+ *  life: WhatsApp unlinks the device after about 14. */
+export const PHONE_SILENT_DAYS = 10;
+
 /**
  * Per-event webhook delivery URLs. One HMAC `webhookSecret` (per device) signs
  * every event; each URL is where that event type is POSTed. `null` means

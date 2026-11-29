@@ -2,6 +2,7 @@ import { container } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { env } from "@core/config";
 import { logger } from "@core/http/logger";
+import { runAlerts } from "@modules/alerts/infrastructure/job/alerts.job";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import type { IDeviceEventsRepository } from "@modules/events/domain/repository/device-events-repository.interface";
@@ -12,6 +13,7 @@ import { startRepeating } from "./start-repeating";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEBHOOK_INTERVAL_MS = 1000;
+const ALERTS_INTERVAL_MS = 30_000;
 const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
 /** Long enough to look back on a month of connection history. */
 const CONNECTION_LOG_DAYS = 90;
@@ -70,6 +72,7 @@ export async function purgeExpired(): Promise<void> {
 export function startBackgroundJobs(): () => Promise<void> {
   const jobs = [
     startRepeating("webhooks", WEBHOOK_INTERVAL_MS, runWebhooks, logger),
+    startRepeating("alerts", ALERTS_INTERVAL_MS, runAlerts, logger),
     startRepeating("retention", RETENTION_INTERVAL_MS, purgeExpired, logger),
   ];
   return async () => {

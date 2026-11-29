@@ -1,0 +1,336 @@
+import { CheckProblemsUseCase } from "./check-problems.use-case";
+import { mockAlertsRepository } from "@modules/alerts/test/mock-alerts.repository";
+import type { DueAlert } from "@modules/alerts/domain/repository/alerts-repository.interface";
+import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway";
+import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
+import {
+  mockAppConfig,
+  mockLoggerProvider,
+  mockMailProvider,
+} from "@test/mocks";
+
+const TO = "operator@example.com";
+const START = new Date("2026-01-20T12:00:00Z");
+
+describe("CheckProblemsUseCase", () => {
+  const setup = (config = {}) => {
+    const alerts = mockAlertsRepository();
+    const devices = new InMemoryDevicesRepository();
+    const gateway = new FakeWhatsAppGateway();
+    const mail = mockMailProvider();
+    const logger = mockLoggerProvider();
+    const sut = new CheckProblemsUseCase(
+      alerts,
+      devices,
+      gateway,
+      mail,
+      mockAppConfig({
+        ALERT_EMAIL_TO: TO,
+        WHATSAPP_ENABLED: true,
+        ALERT_DISCONNECTED_MINUTES: 5,
+        FRONTEND_URL: "https://app.example.com/",
+        ...config,
+      }),
+      logger,
+    );
+    const { id } = devices.seed({
+      name: "Atendimento",
+      identifier: "5511999991234",
+      status: "CONNECTED",
+      statusChangedAt: new Date(START.getTime() - 3_600_000),
+    });
+    return { sut, alerts, devices, gateway, mail, logger, id };
+  };
+  const minutes = (n: number) => vi.advanceTimersByTime(n * 60_000);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: START });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([{ ALERT_EMAIL_TO: undefined }, { WHATSAPP_ENABLED: false }])(
+    "does nothing with %j",
+    async (config) => {
+      const { sut, alerts, gateway } = setup(config);
+      gateway.health = "down";
+      await sut.execute();
+      expect(alerts.open).not.toHaveBeenCalled();
+      expect(alerts.claimDue).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a ban is told at once", async () => {
+    const { sut, alerts, devices, id } = setup();
+    devices.patch(id, { status: "BANNED", statusReason: "banned" });
+    await sut.execute();
+    expect(alerts.open).toHaveBeenCalledWith(
+      {
+        key: `connection:${id}`,
+        deviceId: id,
+        kind: "banned",
+        urgent: true,
+        notifyAt: START,
+      },
+      START,
+    );
+  });
+
+  it("a drop waits, because most of them pass", async () => {
+    const { sut, alerts, devices, id } = setup();
+    devices.patch(id, {
+      status: "CONNECTING",
+      statusReason: "connection_lost",
+    });
+    await sut.execute();
+    expect(alerts.open.mock.calls[0]![0]).toMatchObject({
+      kind: "disconnected",
+      urgent: false,
+      notifyAt: new Date(START.getTime() + 5 * 60_000),
+    });
+  });
+
+  it("only a stable connection ends a problem", async () => {
+    const { sut, alerts, devices, id } = setup();
+    devices.patch(id, { statusChangedAt: new Date(START.getTime() - 30_000) });
+    await sut.execute();
+    expect(alerts.resolve).not.toHaveBeenCalledWith(
+      `connection:${id}`,
+      expect.anything(),
+    );
+
+    minutes(1);
+    await sut.execute();
+    expect(alerts.resolve).toHaveBeenCalledWith(
+      `connection:${id}`,
+      expect.any(Date),
+    );
+  });
+
+  it("forgets the problems of a number somebody paused", async () => {
+    const { sut, alerts, devices, id } = setup();
+    devices.patch(id, { status: "DISCONNECTED", statusReason: "paused" });
+    await sut.execute();
+    expect(alerts.discard).toHaveBeenCalledWith([
+      `connection:${id}`,
+      `phone:${id}`,
+      `outreach:${id}`,
+    ]);
+    expect(alerts.open).not.toHaveBeenCalled();
+  });
+
+  it("tells the early signs of a connected number, and forgets them", async () => {
+    const { sut, alerts, devices, id } = setup();
+    devices.patch(id, {
+      phoneLastSeenAt: new Date("2026-01-01"),
+      outreachPausedUntil: new Date("2026-01-21"),
+    });
+    await sut.execute();
+    expect(alerts.open.mock.calls.map(([{ kind }]) => kind)).toEqual([
+      "phone_silent",
+      "outreach_paused",
+    ]);
+
+    devices.patch(id, { phoneLastSeenAt: START, outreachPausedUntil: null });
+    await sut.execute();
+    expect(alerts.discard).toHaveBeenCalledWith([`phone:${id}`]);
+    expect(alerts.discard).toHaveBeenCalledWith([`outreach:${id}`]);
+  });
+
+  it.each(["down", "unauthorized"] as const)(
+    "with the connector %s, the saved state of the devices does not count",
+    async (health) => {
+      const { sut, alerts, devices, gateway, id } = setup();
+      devices.patch(id, {
+        status: "DISCONNECTED",
+        statusReason: "connector_stopped",
+      });
+      gateway.health = health;
+      await sut.execute();
+      expect(alerts.open.mock.calls.map(([alert]) => alert)).toEqual([
+        {
+          key: "connector",
+          deviceId: null,
+          kind: "connector_down",
+          urgent: false,
+          notifyAt: new Date(START.getTime() + 2 * 60_000),
+        },
+      ]);
+    },
+  );
+
+  it("a connector that keeps crashing is not back after one good check", async () => {
+    const { sut, alerts, gateway } = setup();
+    const isResolved = () =>
+      alerts.resolve.mock.calls.some(([key]) => key === "connector");
+    await sut.execute();
+    gateway.health = "down";
+    minutes(1);
+    await sut.execute();
+    gateway.health = "up";
+    minutes(1);
+    await sut.execute();
+    expect(isResolved()).toBe(false);
+    minutes(1);
+    await sut.execute();
+    expect(isResolved()).toBe(true);
+  });
+
+  describe("the e-mail", () => {
+    const due = (overrides: Partial<DueAlert> = {}): DueAlert => ({
+      key: "k",
+      deviceId: null,
+      kind: "banned",
+      openedAt: START,
+      resolvedAt: null,
+      ...overrides,
+    });
+
+    it("goes to the operator, and is marked as told", async () => {
+      const { sut, alerts, mail, id } = setup();
+      const alert = due({ deviceId: id });
+      alerts.claimDue.mockResolvedValue([alert]);
+      await sut.execute();
+
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      const [message] = mail.send.mock.calls[0]!;
+      expect(message.to).toBe(TO);
+      expect(message.subject).toContain("Atendimento");
+      expect(message.text).toContain(`https://app.example.com/devices/${id}`);
+      expect(alerts.markTold).toHaveBeenCalledWith(alert, START);
+    });
+
+    it("that fails is not marked, does not stop the others, and is not logged", async () => {
+      const { sut, alerts, mail, logger, id } = setup();
+      const [first, second] = [due({ deviceId: id }), due({ key: "k2" })];
+      alerts.claimDue.mockResolvedValue([first, second]);
+      mail.send.mockRejectedValueOnce(new Error(`refused: ${TO}`));
+      await sut.execute();
+
+      expect(alerts.markTold.mock.calls.map(([alert]) => alert)).toEqual([
+        second,
+      ]);
+      expect(JSON.stringify(logger)).not.toContain(TO);
+      expect(
+        JSON.stringify([logger.error.mock.calls, logger.info.mock.calls]),
+      ).not.toContain(TO);
+    });
+
+    it("that hangs does not stop the next checks", async () => {
+      const { sut, alerts, mail } = setup();
+      alerts.claimDue.mockResolvedValue([due()]);
+      mail.send.mockReturnValue(new Promise(() => {}));
+      const run = sut.execute();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await run;
+      expect(alerts.markTold).not.toHaveBeenCalled();
+    });
+
+    it("about a drop is not sent when the number just came back", async () => {
+      const { sut, alerts, mail, id } = setup();
+      alerts.claimDue.mockResolvedValue([
+        due({ kind: "disconnected", deviceId: id }),
+      ]);
+      await sut.execute();
+      expect(mail.send).not.toHaveBeenCalled();
+      expect(alerts.markTold).not.toHaveBeenCalled();
+    });
+
+    it("about a drop is not sent when the connector is the cause", async () => {
+      const { sut, alerts, devices, gateway, mail, id } = setup();
+      devices.patch(id, {
+        status: "CONNECTING",
+        statusReason: "connection_lost",
+      });
+      gateway.health = "down";
+      alerts.claimDue.mockResolvedValue([
+        due({ kind: "disconnected", deviceId: id }),
+        due({ key: "connector", kind: "connector_down" }),
+        due({
+          key: "other",
+          kind: "disconnected",
+          deviceId: id,
+          resolvedAt: START,
+        }),
+      ]);
+      await sut.execute();
+      expect(mail.send.mock.calls.map(([{ subject }]) => subject)).toEqual([
+        expect.stringContaining("conector"),
+        expect.stringContaining("Resolvido"),
+      ]);
+    });
+
+    it("is not sent for a device that is gone", async () => {
+      const { sut, alerts, mail } = setup();
+      alerts.claimDue.mockResolvedValue([due({ deviceId: "gone" })]);
+      await sut.execute();
+      expect(mail.send).not.toHaveBeenCalled();
+      expect(alerts.discard).toHaveBeenCalledWith(["k"]);
+    });
+  });
+
+  describe("with the database down", () => {
+    const subjects = (mail: ReturnType<typeof mockMailProvider>) =>
+      mail.send.mock.calls.map(([{ subject }]) => subject);
+
+    it("tells it once after 2 minutes, and then its end", async () => {
+      const { sut, devices, alerts, mail } = setup();
+      const read = vi
+        .spyOn(devices, "listForAlertsInternal")
+        .mockRejectedValue(new Error("refused"));
+      await sut.execute();
+      minutes(1);
+      await sut.execute();
+      expect(mail.send).not.toHaveBeenCalled();
+      for (let i = 0; i < 5; i++) {
+        minutes(1);
+        await sut.execute();
+      }
+      expect(subjects(mail)).toEqual([
+        expect.stringContaining("banco de dados"),
+      ]);
+      expect(alerts.claimDue).not.toHaveBeenCalled();
+
+      read.mockRestore();
+      minutes(1);
+      await sut.execute();
+      await sut.execute();
+      expect(subjects(mail)).toHaveLength(2);
+      expect(subjects(mail)[1]).toMatch(/resolvido/i);
+    });
+
+    it("says nothing about a short failure", async () => {
+      const { sut, devices, mail } = setup();
+      vi.spyOn(devices, "listForAlertsInternal").mockRejectedValueOnce(
+        new Error("refused"),
+      );
+      await sut.execute();
+      minutes(5);
+      await sut.execute();
+      expect(mail.send).not.toHaveBeenCalled();
+    });
+
+    it("tries again when that e-mail fails", async () => {
+      const { sut, devices, mail } = setup();
+      vi.spyOn(devices, "listForAlertsInternal").mockRejectedValue(
+        new Error("refused"),
+      );
+      mail.send.mockRejectedValueOnce(new Error("offline"));
+      for (let i = 0; i <= 4; i++) {
+        await sut.execute();
+        minutes(1);
+      }
+      expect(mail.send).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not wait forever for an answer", async () => {
+      const { sut, devices, alerts } = setup();
+      vi.spyOn(devices, "listForAlertsInternal").mockReturnValue(
+        new Promise(() => {}),
+      );
+      const run = sut.execute();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await run;
+      expect(alerts.claimDue).not.toHaveBeenCalled();
+    });
+  });
+});

@@ -55,6 +55,13 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     return props ? new Device(props) : null;
   }
 
+  async listForAlertsInternal(): Promise<Device[]> {
+    return this.sorted().filter(
+      ({ identifier, status }) =>
+        identifier !== null || status === "BANNED" || status === "TEMP_BANNED",
+    );
+  }
+
   async countInternal(): Promise<{ total: number; connected: number }> {
     const all = this.sorted();
     return {

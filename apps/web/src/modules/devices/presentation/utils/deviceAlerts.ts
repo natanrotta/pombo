@@ -1,7 +1,6 @@
+import { PHONE_SILENT_DAYS } from "@pingo/shared-types";
 import type { Device } from "@/modules/devices/domain/entities/Device";
 
-/** WhatsApp unlinks a device after about 14 days without its main phone. */
-const PHONE_SILENT_DAYS = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface DeviceAlert {
