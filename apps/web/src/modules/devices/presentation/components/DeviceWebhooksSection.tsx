@@ -83,7 +83,7 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
   }, [device.webhooks, reset]);
 
   return (
-    <SectionCard>
+    <SectionCard data-cy="device-webhooks">
       <Text textStyle="title" color="text.primary" mb={1}>
         {t("webhooks.title")}
       </Text>

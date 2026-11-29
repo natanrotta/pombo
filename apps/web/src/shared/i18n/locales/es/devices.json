@@ -265,7 +265,7 @@
   "receiveSecret": {
     "title": "Secreto de quien recibe los mensajes",
     "description": "Opcional, para quien recibe \"Al recibir un mensaje\" y exige una firma Standard Webhooks, como una rutina de OpenBot. Pega el secreto creado allí. Una vez guardado, no se vuelve a mostrar.",
-    "configured": "Configurado. Pega otro para cambiarlo.",
+    "configured": "Secreto guardado. Para cambiarlo, quita este y pega el nuevo.",
     "invalid": "Pega el secreto completo, tal como se creó (empieza con whsec_).",
     "save": "Guardar secreto",
     "saved": "Secreto guardado.",

@@ -265,7 +265,7 @@
   "receiveSecret": {
     "title": "Secret of who receives the messages",
     "description": "Optional, for a receiver of \"When a message arrives\" that requires a Standard Webhooks signature, such as an OpenBot routine. Paste the secret created there. Once saved, it is never shown again.",
-    "configured": "Set. Paste another one to replace it.",
+    "configured": "Secret saved. To replace it, remove this one and paste the new one.",
     "invalid": "Paste the whole secret, as it was created (it starts with whsec_).",
     "save": "Save secret",
     "saved": "Secret saved.",

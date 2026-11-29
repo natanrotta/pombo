@@ -57,7 +57,7 @@ export class DeviceDetailPage {
     );
     this.qrRetryButton = page.getByRole("button", { name: /tentar de novo|try again/i });
 
-    this.saveButton = page.getByTestId("save-button");
+    this.saveButton = page.getByTestId("device-webhooks").getByTestId("save-button");
     this.webhooksSavedToast = page.getByText(/webhooks salvos|webhooks saved/i);
     this.webhookInvalidUrlError = page.getByText(
       /use uma url http\(s\) válida|use a valid http\(s\) url/i,

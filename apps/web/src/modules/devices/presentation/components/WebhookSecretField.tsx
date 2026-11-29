@@ -6,6 +6,9 @@ import { useNotify } from "@/shared/hooks/useNotify";
 import { useUpdateDeviceWebhooks } from "@/modules/devices/presentation/hooks/useDevices";
 import type { UpdateDeviceWebhooksInput } from "@/modules/devices/domain/entities/Device";
 
+/** Stands for a saved secret. The real one never reaches the browser. */
+const SAVED_SECRET_MASK = `whsec_${"•".repeat(24)}`;
+
 interface WebhookSecretFieldProps {
   deviceId: string;
   field: keyof Pick<
@@ -18,8 +21,9 @@ interface WebhookSecretFieldProps {
 }
 
 /** The secret of who receives a webhook (an OpenBot routine, for example).
- *  It can be saved, replaced and removed, but never seen again. Saved by a
- *  click, not by autosave: half a secret must not be stored. */
+ *  Once saved, it is never seen again and can only be removed (remove it
+ *  to save another). Saved by a click, not by autosave: half a secret must
+ *  not be stored. */
 export function WebhookSecretField({
   deviceId,
   field,
@@ -78,33 +82,51 @@ export function WebhookSecretField({
         align={{ base: "stretch", md: "flex-start" }}
         gap={2}
       >
-        <FormField
-          type="password"
-          autoComplete="off"
-          aria-label={title}
-          placeholder={isConfigured ? t("receiveSecret.configured") : "whsec_…"}
-          value={form.formData.secret}
-          onChange={(value) => form.setField("secret", value)}
-          error={form.errors.secret ? t("receiveSecret.invalid") : undefined}
-        />
-        <Button
-          variant="outline"
-          flexShrink={0}
-          disabled={!form.formData.secret}
-          loading={updateWebhooks.isPending}
-          onClick={handleSave}
-        >
-          {t("receiveSecret.save")}
-        </Button>
-        {isConfigured && (
-          <Button
-            variant={"dangerOutline" as "outline"}
-            flexShrink={0}
-            disabled={updateWebhooks.isPending}
-            onClick={() => save(null)}
-          >
-            {t("receiveSecret.remove")}
-          </Button>
+        {isConfigured ? (
+          <>
+            <FormField
+              key="saved"
+              disabled
+              aria-label={title}
+              value={SAVED_SECRET_MASK}
+              onChange={() => {}}
+              helperText={t("receiveSecret.configured")}
+            />
+            <Button
+              key="remove"
+              variant={"dangerOutline" as "outline"}
+              flexShrink={0}
+              loading={updateWebhooks.isPending}
+              onClick={() => save(null)}
+            >
+              {t("receiveSecret.remove")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <FormField
+              key="new"
+              type="password"
+              autoComplete="off"
+              aria-label={title}
+              placeholder="whsec_…"
+              value={form.formData.secret}
+              onChange={(value) => form.setField("secret", value)}
+              error={
+                form.errors.secret ? t("receiveSecret.invalid") : undefined
+              }
+            />
+            <Button
+              key="save"
+              variant="outline"
+              flexShrink={0}
+              disabled={!form.formData.secret}
+              loading={updateWebhooks.isPending}
+              onClick={handleSave}
+            >
+              {t("receiveSecret.save")}
+            </Button>
+          </>
         )}
       </Flex>
     </Flex>

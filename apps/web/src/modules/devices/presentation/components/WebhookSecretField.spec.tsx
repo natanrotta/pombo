@@ -55,12 +55,18 @@ describe("WebhookSecretField", () => {
     expect(devices.updateWebhooks).not.toHaveBeenCalled();
   });
 
-  it("can only be removed when there is one", async () => {
-    const { unmount } = render();
+  it("has nothing to remove before one is saved", () => {
+    render();
+    expect(field()).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Remover" })).toBeNull();
-    unmount();
+  });
 
+  it("shows a saved one as a locked mask that can only be removed", async () => {
     render(true);
+    expect(field()).toBeDisabled();
+    expect(field()).toHaveValue(`whsec_${"•".repeat(24)}`);
+    expect(screen.queryByRole("button", { name: "Salvar segredo" })).toBeNull();
+
     await click("Remover");
     expect(devices.updateWebhooks).toHaveBeenCalledWith("d1", {
       onWaitingSecret: null,

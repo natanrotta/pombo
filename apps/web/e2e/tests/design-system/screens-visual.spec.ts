@@ -210,7 +210,9 @@ for (const scheme of SCHEMES) {
 
       // No scrolling to reach the webhook fields or their save button. The page
       // scrolls inside its frame, so the document alone would not show it.
-      await expect(page.getByTestId("save-button")).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByTestId("device-webhooks").getByTestId("save-button"),
+      ).toBeInViewport({ ratio: 1 });
       const overflow = await page.evaluate(
         () => document.documentElement.scrollHeight - window.innerHeight,
       );

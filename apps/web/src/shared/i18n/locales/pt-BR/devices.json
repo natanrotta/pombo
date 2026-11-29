@@ -265,7 +265,7 @@
   "receiveSecret": {
     "title": "Segredo do destino das mensagens",
     "description": "Opcional, para quem recebe \"Ao receber mensagem\" e exige uma assinatura no padrão Standard Webhooks, como uma rotina do OpenBot. Cole o segredo criado lá. Depois de salvo, ele não aparece mais.",
-    "configured": "Configurado. Cole outro para trocar.",
+    "configured": "Segredo salvo. Para trocar, remova este e cole o novo.",
     "invalid": "Cole o segredo inteiro, como ele foi criado (começa com whsec_).",
     "save": "Salvar segredo",
     "saved": "Segredo salvo.",
