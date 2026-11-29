@@ -3,6 +3,7 @@ import BugsnagPluginExpress from "@bugsnag/plugin-express";
 import type { RequestHandler } from "express";
 import { env } from "../../config";
 import { logger } from "@core/http/logger";
+import { pathOnly } from "@core/http/path-only";
 
 /**
  * Vendor-neutral alias for the reporter event passed to `notify` callbacks.
@@ -97,8 +98,15 @@ export function initErrorReporter(): void {
       if (event.request.headers) {
         delete event.request.headers["authorization"];
         delete event.request.headers["cookie"];
+        delete event.request.headers["referer"];
       }
       delete event.request["body"];
+      // The Express plugin runs first. It captures the full URLs, which can
+      // carry personal data or a token, and copies the whole request to the
+      // metadata. The error handler adds its own clean `request` after this.
+      delete event.request.referer;
+      if (event.request.url) event.request.url = pathOnly(event.request.url);
+      event.clearMetadata("request");
 
       // Keep only the opaque user id. Dropping email prevents patient names
       // (a legitimate display name) from reaching Bugsnag.

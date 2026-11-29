@@ -1,7 +1,7 @@
 import pino from "pino";
 import pinoHttp from "pino-http";
 import crypto from "node:crypto";
-import { pathOnly as safePath } from "@shared/util/path-only";
+import { pathOnly as safePath } from "./path-only";
 import { env } from "../config";
 
 // PHI/secret redaction. Pino redacts each path to "[REDACTED]" before
