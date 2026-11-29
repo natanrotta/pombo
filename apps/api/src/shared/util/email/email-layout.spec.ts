@@ -41,7 +41,7 @@ describe("renderPomboEmailLayout", () => {
     previewText: "Prévia",
     brand: "Pombo",
     brandTagline: "Pombo · Seu gateway de mensagens",
-    logoUrl: "https://app.pombo.com/pombo-icon.svg",
+    logoUrl: "https://app.pombo.com/pingo-icon.svg",
     bodyHtml: "<p>corpo</p>",
     footerHtml: "<p>rodapé</p>",
   };
@@ -54,7 +54,7 @@ describe("renderPomboEmailLayout", () => {
 
   it("renders the Pombo logo with the absolute URL and brand alt", () => {
     const html = renderPomboEmailLayout(baseVars);
-    expect(html).toContain('src="https://app.pombo.com/pombo-icon.svg"');
+    expect(html).toContain('src="https://app.pombo.com/pingo-icon.svg"');
     expect(html).toContain('alt="Pombo"');
   });
 

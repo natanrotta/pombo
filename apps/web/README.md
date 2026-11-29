@@ -18,7 +18,7 @@ The rebuild plan for this app lives in [`docs/web-rebuild/roadmap.md`](../../doc
 apps/web
 ├── aliases.ts                  # the one path-alias map (vite + vitest)
 ├── assets/                     # bundled assets (imported via @assets)
-├── public/                     # static files served as-is — pombo-icon.svg is also
+├── public/                     # static files served as-is — pingo-icon.svg is also
 │                               #   linked by the API's transactional e-mails
 ├── e2e/                        # Playwright: global.setup, fixtures, page objects (pages/), specs + visual baselines (tests/)
 └── src

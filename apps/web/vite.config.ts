@@ -2,7 +2,7 @@ import { defineConfig, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import { execSync } from "node:child_process";
-import { aliases } from "./aliases";
+import { aliases, dedupe } from "./aliases";
 
 const enableHttps = process.env.VITE_HTTPS === "true";
 // `VITE_PORT` + `VITE_API_PROXY_TARGET` let the Playwright webServer (see
@@ -132,6 +132,7 @@ export default defineConfig(({ command }) => ({
   },
   resolve: {
     alias: aliases,
+    dedupe,
   },
   // `@pombo/shared-types` is aliased to its TypeScript source (see aliases.ts),
   // so it is compiled like app code: no CJS interop and no dep pre-bundle that

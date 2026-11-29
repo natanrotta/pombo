@@ -11,6 +11,7 @@ import {
   useDisclosure,
 } from "@chakra-ui/react";
 import { buttonRecipe, semanticTokens, textStyles } from "@pombo/theme";
+import { PingoMascot, type PingoSize, type PingoState } from "@pombo/theme/mascot";
 import {
   FiClock,
   FiEdit2,
@@ -71,6 +72,9 @@ const shadowTokens = tokenPaths(semanticTokens.shadows);
 const textStyleNames = Object.keys(textStyles);
 const buttonVariants = Object.keys(buttonRecipe.variants?.variant ?? {});
 const BUTTON_SIZES = ["xs", "sm", "md"] as const;
+const MASCOT_SIZES: PingoSize[] = ["md", "lg", "xl"];
+const MASCOT_STATES: PingoState[] = ["idle", "thinking", "speaking", "happy"];
+const MASCOT_QUIRKS = ["wink", "look", "wave", "boing", "waddle", "glasses", "sleepy"] as const;
 const STATUSES = ["success", "info", "warning", "error", "neutral"] as const;
 const STAT_TONES: StatTileTone[] = ["default", "success", "error", "info"];
 
@@ -113,6 +117,48 @@ function TypographySection() {
         ))}
       </Stack>
     </Section>
+  );
+}
+
+function MascotSection() {
+  return (
+    <Section id="mascot" title="Mascote">
+      <Stack gap={6}>
+        <Flex gap={6} align="end" wrap="wrap">
+          <Specimen label="face 28px">
+            <PingoMascot size="sm" crop="face" />
+          </Specimen>
+          {MASCOT_SIZES.map((size) => (
+            <Specimen key={size} label={size}>
+              <PingoMascot size={size} />
+            </Specimen>
+          ))}
+        </Flex>
+        <Flex gap={6} wrap="wrap">
+          {MASCOT_STATES.map((state) => (
+            <Specimen key={state} label={state}>
+              <PingoMascot state={state} quirk="none" />
+            </Specimen>
+          ))}
+        </Flex>
+        <Flex gap={6} wrap="wrap">
+          {MASCOT_QUIRKS.map((quirk) => (
+            <Specimen key={quirk} label={quirk}>
+              <PingoMascot quirk={quirk} />
+            </Specimen>
+          ))}
+        </Flex>
+      </Stack>
+    </Section>
+  );
+}
+
+function Specimen({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Stack gap={2} align="center">
+      {children}
+      <Label>{label}</Label>
+    </Stack>
   );
 }
 
@@ -389,6 +435,7 @@ export function StyleguidePage() {
   return (
     <Stack gap={6} pb={10}>
       <PageHeader icon={FiGrid} title="Styleguide" description="Primitivos do design system em todos os estados." />
+      <MascotSection />
       <TypographySection />
       <ColorSection />
       <ShadowSection />

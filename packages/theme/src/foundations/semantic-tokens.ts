@@ -220,14 +220,8 @@ export const semanticTokens = defineSemanticTokens({
           _dark: "0 1px 2px rgba(0, 0, 0, 0.30)",
         },
       },
-      // Pombo only: the logo tile, the auth card and the pulse of a connected
+      // Pombo only: the auth card and the pulse of a connected
       // device (its keyframes interpolate the last two).
-      brandMark: {
-        value: {
-          _light: "0 1px 2px rgba(20, 20, 18, 0.08), 0 12px 28px -12px rgba(20, 20, 18, 0.30)",
-          _dark: "0 1px 2px rgba(0, 0, 0, 0.40), 0 12px 28px -12px rgba(0, 0, 0, 0.70)",
-        },
-      },
       authCard: {
         value: {
           _light: "0 0 0 1px rgba(20, 20, 18, 0.04), 0 1px 2px rgba(20, 20, 18, 0.05)",

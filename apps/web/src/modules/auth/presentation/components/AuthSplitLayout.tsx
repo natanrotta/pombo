@@ -3,7 +3,6 @@ import {
   Box,
   Flex,
   Heading,
-  Image,
   SimpleGrid,
   Stack,
   Text,
@@ -11,7 +10,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { SkyBackdrop } from "@/shared/components/layout/SkyBackdrop";
 import { AuthControls } from "@/modules/auth/presentation/components/AuthControls";
-import pomboIcon from "@assets/pombo-icon.svg";
+import { PingoMascot } from "@pombo/theme/mascot";
 
 /**
  * Two-column frame for sign-in and register: the brand hero on the left
@@ -74,7 +73,7 @@ function AuthHero() {
       display={{ base: "none", lg: "flex" }}
     >
       <Stack gap={3} position="relative" maxW="520px" w="full">
-        <BrandTile />
+        <PingoMascot size="xl" />
         <BrandEyebrow />
 
         <Heading
@@ -101,26 +100,6 @@ function AuthHero() {
           <HeroPill label={t("hero.pills.webhooks")} />
         </Flex>
       </Stack>
-    </Flex>
-  );
-}
-
-/** The logo on a white tile. */
-function BrandTile() {
-  const { t } = useTranslation("common");
-
-  return (
-    <Flex
-      align="center"
-      justify="center"
-      boxSize={16}
-      borderRadius="2xl"
-      bg="bg.surface"
-      borderWidth="1px"
-      borderColor="border.subtle"
-      boxShadow="shadow.brandMark"
-    >
-      <Image src={pomboIcon} alt={t("platform.name")} boxSize={10} objectFit="contain" />
     </Flex>
   );
 }
@@ -165,7 +144,7 @@ function AuthMobileBrand() {
       display={{ base: "flex", lg: "none" }}
       position="relative"
     >
-      <BrandTile />
+      <PingoMascot size="lg" />
       <BrandEyebrow />
     </Stack>
   );

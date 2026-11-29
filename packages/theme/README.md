@@ -29,6 +29,7 @@ Import the font once, at the app's entry: `import "@pombo/theme/fonts";`
 | `src/foundations/radii.ts` · `animations.ts` | Radii · motion of floating layers and dialogs |
 | `src/foundations/recipes.ts` | `button`, `badge`, `heading`, `input`, `textarea` and the shared `fieldBase` |
 | `src/foundations/slot-recipes.ts` | `card`, `combobox`, `dialog`, `drawer`, `hoverCard`, `menu`, `popover`, `select`, `tabs`, `tooltip` |
+| `src/brand/` | `PingoMascot` (`@pombo/theme/mascot`) and its gaze and quirk engines. The consumer dedupes `react`, `react-dom`, `@chakra-ui/react` and `@emotion/react` |
 | `src/fonts.ts` | The self-hosted Geist Sans files (`@pombo/theme/fonts`) |
 | `src/index.ts` | `pomboThemeConfig` plus the individual foundations |
 

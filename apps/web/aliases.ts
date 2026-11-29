@@ -21,3 +21,9 @@ export const aliases = {
     new URL("../../packages/shared-types/src/index.ts", import.meta.url),
   ),
 };
+
+/**
+ * `@pombo/theme` is compiled from source and renders components (the mascot).
+ * A second copy of any of these would render them without the app's contexts.
+ */
+export const dedupe = ["react", "react-dom", "@chakra-ui/react", "@emotion/react"];

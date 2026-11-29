@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
-import { aliases } from "./aliases";
+import { aliases, dedupe } from "./aliases";
 
 /**
  * Vitest config for web unit/component tests. Kept separate from `vite.config.ts`
@@ -30,5 +30,6 @@ export default defineConfig({
   },
   resolve: {
     alias: aliases,
+    dedupe,
   },
 });

@@ -488,7 +488,7 @@ text: { link: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral
 
 **The typography contract:** `app/theme/typographyContract.spec.ts` checks the single family, the loaded weights, that no call site sets `fontFamily`, and that no `fontSize` is a loose px/rem value (`16px` is the one exception).
 
-**Static assets:** a file used by the app goes in `apps/web/assets/` and is imported through `@assets/...` (Vite fingerprints it; `index.html` uses the relative `./assets/...`). `apps/web/public/` is only for a URL that must not change: the API puts `${FRONTEND_URL}/pombo-icon.svg` in its e-mails. Before you move or rename a public file, search `apps/api` too, or the e-mails ship a broken image.
+**Static assets:** a file used by the app goes in `apps/web/assets/` and is imported through `@assets/...` (Vite fingerprints it; `index.html` uses the relative `./assets/...`). `apps/web/public/` is only for a URL that must not change: the API puts `${FRONTEND_URL}/pingo-icon.svg` in its e-mails. Before you move or rename a public file, search `apps/api` too, or the e-mails ship a broken image.
 
 ### Color Palettes
 
@@ -510,7 +510,7 @@ Surfaces are separated by a 1px border (`border.subtle`) and almost no shadow; e
 - **Scale:** `xs` to `2xl` (Chakra's own recipes read these too).
 - **Surfaces:** `shadow.card` / `shadow.cardHover`, `shadow.panel`, `shadow.lg`, `shadow.inner`, `shadow.control` (buttons, fields and icon tiles).
 - **Shell:** `glass` (the frame), `frame` (the content panel), `nav-active` (the active tile of the rail).
-- **Pombo only:** `shadow.brandMark` / `shadow.authCard` (auth screens), `shadow.liveLow` / `shadow.liveHigh` (the two ends of the live-device glow).
+- **Pombo only:** `shadow.authCard` (auth screens), `shadow.liveLow` / `shadow.liveHigh` (the two ends of the live-device glow).
 - **Focus:** `outline`, `input-focus`, `input-error`.
 
 Menus, popovers, dialogs, drawers, tooltips and selects get their surface, radius, elevation and motion from `packages/theme/src/foundations/slot-recipes.ts`: do not restyle them in a snippet or at a call site. An unknown shadow name renders nothing; `tokenContract.spec.ts` fails on it.
@@ -557,7 +557,7 @@ Hover, focus and state changes are short transitions on background, border, text
 - **Floating layers and modals:** `pombo-pop-*` and `pombo-dialog-*`, in `packages/theme/src/foundations/animations.ts`, through the slot recipes.
 - **Sidebar:** the rail is fixed, so nothing in it resizes; `SlidingHighlight` moves the active tile and respects `prefers-reduced-motion`.
 - **Route change:** `<PageTransition>`, a short cross-fade keyed by pathname.
-- **Loops:** only for a live or pending state: `livePulse` (a connected device) and `statusBlink` (pairing, sending), declared as `keyframes` in `app/theme/index.ts`. There is no decorative loop; do not add one.
+- **Loops:** only for a live or pending state: `livePulse` (a connected device) and `statusBlink` (pairing, sending), declared as `keyframes` in `app/theme/index.ts`. The only other motion is the mascot's; do not add a decorative loop.
 - **New transitions name their properties** (`transition="border-color 150ms ease"`), never `all`.
 - MotionBox pattern: `const MotionBox = motion.create(Box)`. When the component also takes Chakra style props, re-type it — framer's `transition`/`style` and Chakra's collide — and narrow the component's own props the same way, or a `...rest` spread widens them again (see `SectionCard`):
   ```ts
@@ -604,6 +604,10 @@ Hover, focus and state changes are short transitions on background, border, text
 **Styleguide:** the pieces above and the fields render in their main states (all but `DetailPageGuard`, `InlineSelect` and the two error boundaries) on the DEV-only route `/dev/styleguide` (`modules/development`, mounted only when `import.meta.env.DEV`; a production build that bundles it fails — `frontend-modules.md` § 2.4). A new or changed shared primitive gets a spot there, and the visual baselines in `e2e/tests/design-system/` get updated in the same change. A look that resembles an existing piece becomes a variant of it, not a copy (`F-H33`). Interactive primitives without a unique semantic selector carry a `data-cy` (the app's test-id attribute; the list is in `e2e.md`).
 
 **Custom button variants:** the recipe's `danger` and `dangerOutline` variants are not in Chakra's generated types, and every recipe variant paints explicit tokens regardless of `colorPalette` — on a `Button` it has no effect (`colorPalette="red"` renders black), so never use it to signal danger. A destructive primary action uses `variant={"danger" as "solid"}` (see `ConfirmDialog`, pinned by `AppModal.spec.tsx`); a destructive secondary action uses `variant={"dangerOutline" as "outline"}` (see `DeviceDetailPage`). The cast only bridges the missing typegen.
+
+### Mascot (`@pombo/theme/mascot`)
+
+`PingoMascot` draws the product's character everywhere: an animated SVG whose eyes follow the cursor, with states (`idle`, `thinking`, `speaking`, `happy`) and random quirks while idle. Below about 40px use `crop="face"`; use `animated={false}` where it repeats in a list. It stays still under `prefers-reduced-motion`. It is decorative (`aria-hidden`), so the text or link around it carries the name. Its orange beak, feet and eyes are part of the illustration, the one exception to the color rules: never reuse those colors in the interface. The favicon and the e-mail icon are generated from it by `pingoIcon.spec.tsx` (`yarn vitest run pingoIcon -u`).
 
 ### Skeletons (`shared/components/skeletons/`)
 
