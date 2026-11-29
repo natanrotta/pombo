@@ -3,6 +3,8 @@
   "description": "As mensagens dos seus números. Por padrão, ficam guardadas por 7 dias.",
   "searchPlaceholder": "Buscar conversa...",
   "device": "Dispositivo",
+  "filterDevice": "Filtrar por dispositivo",
+  "allDevices": "Todos",
   "group": "Grupo",
   "you": "Você",
   "day": {

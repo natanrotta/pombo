@@ -25,12 +25,11 @@ export function sendMedia(res: Response, media: DownloadedMedia): Response {
     .send(media.data);
 }
 
-/** The inbox of a device, for the dashboard. */
+/** The inbox, for the dashboard. */
 export class ConversationController {
   async listChats(req: Request, res: Response): Promise<Response> {
-    const { id } = req.params as { id: string };
     const useCase = container.resolve(ListChatPreviewsUseCase);
-    const data = await useCase.execute(req.auth.accountId, id, req.body);
+    const data = await useCase.execute(req.auth.accountId, req.body);
     return res.status(200).json({ ok: true, data });
   }
 

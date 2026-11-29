@@ -8,10 +8,12 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pingo/connector/internal/policy"
@@ -161,6 +163,47 @@ func TestOnlyRefusedDataIsPermanent(t *testing.T) {
 	}
 }
 
+func TestADeadlockIsTriedAgain(t *testing.T) {
+	d, deviceID := testDB(t)
+	for _, jid := range []string{"a@lid", "b@lid"} {
+		exec(t, d, `INSERT INTO chat (device_id, jid, updated_at) VALUES ($1, $2, now())`, deviceID, jid)
+	}
+	var runs atomic.Int32
+	var holding sync.WaitGroup // each one holds its first chat, then wants the other's
+	holding.Add(2)
+	update := func(first, second string) error {
+		retry := false
+		return d.inTx(t.Context(), func(tx pgx.Tx) error {
+			runs.Add(1)
+			rename := func(jid string) error {
+				_, err := tx.Exec(t.Context(), `UPDATE chat SET name = 'x' WHERE device_id = $1 AND jid = $2`, deviceID, jid)
+				return err
+			}
+			if err := rename(first); err != nil {
+				return err
+			}
+			if !retry {
+				retry = true
+				holding.Done()
+				holding.Wait()
+			}
+			return rename(second)
+		})
+	}
+
+	results := make(chan error, 2)
+	go func() { results <- update("a@lid", "b@lid") }()
+	go func() { results <- update("b@lid", "a@lid") }()
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	if n := runs.Load(); n != 3 {
+		t.Errorf("%d runs, want the two and one retry", n)
+	}
+}
+
 func TestARedeliveredMessageIsStoredOnceWithOneEvent(t *testing.T) {
 	d, deviceID := testDB(t)
 	for range 3 {
@@ -271,6 +314,53 @@ func TestAPhoneChatMergesIntoItsLID(t *testing.T) {
 	if jid := one[string](t, d, `SELECT to_jid FROM outbox_message WHERE id = $1`, pending); jid != "99@lid" {
 		t.Errorf("the queued send stayed at %s", jid)
 	}
+}
+
+// A trigger of the API's migrations keeps the copy. This pins what it must do
+// with each thing the connector writes.
+func TestTheChatKeepsACopyOfItsNewestMessage(t *testing.T) {
+	d, deviceID := testDB(t)
+	start := time.Now()
+	save := func(waID, jid, phone string, fromMe bool, after time.Duration) {
+		t.Helper()
+		message := inbound(waID, jid, phone)
+		message.FromMe, message.SentAt = fromMe, start.Add(after)
+		if err := d.SaveMessage(t.Context(), deviceID, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(jid, want string) {
+		t.Helper()
+		got := one[string](t, d, `
+			SELECT COALESCE(m.wa_message_id, '-') || ' ' || COALESCE(c.last_message_status::text, '-')
+			FROM chat c LEFT JOIN message m ON m.id = c.last_message_id
+				AND (m.type, m.from_me, m.content_encrypted, m.sent_at) =
+					(c.last_message_type, c.last_message_from_me, c.last_message_content_encrypted, c.last_message_sent_at)
+			WHERE c.device_id = $1 AND c.jid = $2`, deviceID, jid)
+		if got != want {
+			t.Errorf("%s keeps %q, want %q", jid, got, want)
+		}
+	}
+	receipt := func(waID, status string) {
+		t.Helper()
+		if err := d.ApplyReceipt(t.Context(), deviceID, []string{waID}, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	save("OURS", "5511@s.whatsapp.net", "5511", true, time.Second)
+	save("LATE", "5511@s.whatsapp.net", "5511", false, 0)
+	expect("5511@s.whatsapp.net", "OURS SERVER_ACK")
+	receipt("OURS", OutboxRead)
+	expect("5511@s.whatsapp.net", "OURS READ")
+
+	// The chat moves to its LID. The newest message may be on either side.
+	save("OLDER", "99@lid", "5511", false, -time.Minute)
+	expect("99@lid", "OURS READ")
+	save("NEWEST", "99@lid", "5511", false, time.Minute)
+	expect("99@lid", "NEWEST -")
+	receipt("OURS", OutboxRead) // not the newest any more
+	expect("99@lid", "NEWEST -")
 }
 
 func TestSeededChatsOnlyCountAsKnownWhenThePersonWrote(t *testing.T) {

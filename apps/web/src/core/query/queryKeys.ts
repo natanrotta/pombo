@@ -27,12 +27,23 @@ export const queryKeys = {
   },
   conversations: {
     all: ["conversations"] as const,
-    /** Every search of a device's conversations. */
-    deviceChats: (deviceId: string) =>
-      [...queryKeys.conversations.all, "chats", deviceId] as const,
+    /** Every list, whatever its filter. */
+    allChats: () => [...queryKeys.conversations.all, "chats"] as const,
+    /** `deviceId` is empty for the list of every device. */
     chats: (deviceId: string, search: string) =>
-      [...queryKeys.conversations.deviceChats(deviceId), search] as const,
+      [...queryKeys.conversations.allChats(), deviceId, search] as const,
+    /** The newest messages of a conversation, which are polled. */
     messages: (deviceId: string, chatJid: string) =>
       [...queryKeys.conversations.all, "messages", deviceId, chatJid] as const,
+    /** What is older than the position `before`. Never polled, so it is not
+     *  under `messages`. */
+    olderMessages: (deviceId: string, chatJid: string, before: string | null) =>
+      [
+        ...queryKeys.conversations.all,
+        "older-messages",
+        deviceId,
+        chatJid,
+        before,
+      ] as const,
   },
 } as const;

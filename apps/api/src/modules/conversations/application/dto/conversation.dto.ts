@@ -21,6 +21,11 @@ export const ListChatsDTOSchema = z
   })
   .strict();
 
+/** The dashboard's list: every device, or only one. */
+export const ListChatPreviewsDTOSchema = ListChatsDTOSchema.extend({
+  deviceId: z.string().uuid().optional(),
+}).strict();
+
 export const ListMessagesDTOSchema = z
   .object({
     chatJid: chatJidField,
@@ -43,5 +48,6 @@ export const MarkChatReadDTOSchema = z
   .strict();
 
 export type ListChatsDTO = z.infer<typeof ListChatsDTOSchema>;
+export type ListChatPreviewsDTO = z.infer<typeof ListChatPreviewsDTOSchema>;
 export type ListMessagesDTO = z.infer<typeof ListMessagesDTOSchema>;
 export type SearchMessagesDTO = z.infer<typeof SearchMessagesDTOSchema>;

@@ -14,7 +14,8 @@ vi.mock("@/core/query/useErrorHandler", () => ({
   useErrorHandler: () => ({ handleError: vi.fn() }),
 }));
 
-const { useChatMessages, useChats } = await import("./useConversations");
+const { useChatMessages, useChats, useRefreshChatMessages } =
+  await import("./useConversations");
 
 function wrapper() {
   const client = new QueryClient({
@@ -61,26 +62,56 @@ describe("useChats", () => {
     expect(result.current.data).toBeUndefined();
   });
 
-  it("asks nothing without a device", () => {
-    renderHook(() => useChats("", ""), { wrapper: wrapper() });
+  it("asks nothing while it is off", () => {
+    renderHook(() => useChats("", "", false), { wrapper: wrapper() });
     expect(conversations.listChats).not.toHaveBeenCalled();
   });
 });
 
 describe("useChatMessages", () => {
-  it("loads older pages from the position the API returned", async () => {
-    conversations.listMessages
-      .mockResolvedValueOnce({ messages: [{ id: "2" }], nextBefore: "pos" })
-      .mockResolvedValueOnce({ messages: [{ id: "1" }], nextBefore: null });
-    const { result } = renderHook(() => useChatMessages("d1", "ana"), {
-      wrapper: wrapper(),
-    });
-    await waitFor(() => expect(result.current.hasNextPage).toBe(true));
-    await act(() => result.current.fetchNextPage());
-    await waitFor(() => expect(result.current.hasNextPage).toBe(false));
+  const message = (id: string, minute: number) => ({
+    id,
+    sentAt: new Date(Date.UTC(2026, 0, 1, 12, minute)).toISOString(),
+  });
 
+  it("loads older pages once, and a poll asks only for the newest one", async () => {
+    conversations.listMessages
+      .mockResolvedValueOnce({
+        messages: [message("3", 3), message("2", 2)],
+        nextBefore: "pos2",
+      })
+      .mockResolvedValueOnce({
+        messages: [message("1", 1)],
+        nextBefore: null,
+      })
+      .mockResolvedValueOnce({
+        messages: [message("4", 4), message("3", 3)],
+        nextBefore: "pos3",
+      });
+    const { result } = renderHook(
+      () => ({
+        chat: useChatMessages("d1", "ana"),
+        refresh: useRefreshChatMessages("d1", "ana"),
+      }),
+      { wrapper: wrapper() },
+    );
+    await waitFor(() => expect(result.current.chat.hasOlder).toBe(true));
+    expect(conversations.listMessages).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.chat.loadOlder());
+    await waitFor(() => expect(result.current.chat.hasOlder).toBe(false));
+    await act(() => result.current.refresh());
+
+    await waitFor(() =>
+      expect(result.current.chat.messages.map(({ id }) => id)).toEqual([
+        "1",
+        "2",
+        "3",
+        "4",
+      ]),
+    );
     expect(
       conversations.listMessages.mock.calls.map((call) => call[2] as unknown),
-    ).toEqual([null, "pos"]);
+    ).toEqual([null, "pos2", null]);
   });
 });

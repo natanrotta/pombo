@@ -82,11 +82,16 @@ export interface ChatMessageDTO {
   sentAt: string;
 }
 
-/** The dashboard's `POST /devices/:id/chats/list` item. The token surfaces
- *  return `ChatDTO`. */
+/** The newest message of a chat, for its line in the list. Its text is cut. */
+export type LastMessageDTO = Omit<ChatMessageDTO, "chatJid" | "waMessageId">;
+
+/** The dashboard's `POST /chats/list` item, from every device or from one. The
+ *  token surfaces return `ChatDTO`. One person can talk to two devices: only
+ *  `deviceId` and `jid` together identify a chat. */
 export interface ChatPreviewDTO extends ChatDTO {
-  /** Its text is cut. `null` when no message of the chat is stored. */
-  lastMessage: ChatMessageDTO | null;
+  deviceId: string;
+  /** `null` when no message of the chat is stored. */
+  lastMessage: LastMessageDTO | null;
 }
 
 /** A page of messages. Pass `nextBefore` as `before` for the older page;

@@ -7,7 +7,7 @@ import {
   validateRequest,
 } from "@core/http/middlewares";
 import {
-  ListChatsDTOSchema,
+  ListChatPreviewsDTOSchema,
   ListMessagesDTOSchema,
   MarkChatReadDTOSchema,
 } from "@modules/conversations/application/dto/conversation.dto";
@@ -22,9 +22,9 @@ const controller = container.resolve(ConversationController);
 const guard = authMiddleware();
 
 conversationRoutes.post(
-  "/devices/:id/chats/list",
+  "/chats/list",
   guard,
-  validateRequest({ params: UuidParamSchema, body: ListChatsDTOSchema }),
+  validateRequest({ body: ListChatPreviewsDTOSchema }),
   asyncHandler(controller.listChats.bind(controller)),
 );
 

@@ -350,8 +350,23 @@ model chat {
   is_group        Boolean   @default(false)
   last_message_at DateTime?
   last_inbound_at DateTime?
-  created_at      DateTime  @default(now())
-  updated_at      DateTime  @updatedAt
+
+  /// A copy of the newest stored message, so the list of chats never reads
+  /// `message`. Only the trigger `message_sync_chat` writes it; null when no
+  /// message is stored. A migration that renames or drops one of these columns,
+  /// or the ones copied from `message`, must also replace its function.
+  /// `last_message_at` is not part of it: it also counts the history from before
+  /// the pairing.
+  last_message_id                String?
+  last_message_type              String?
+  last_message_from_me           Boolean?
+  last_message_sender_name       String?
+  last_message_status            message_status?
+  last_message_content_encrypted String?
+  last_message_sent_at           DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
 

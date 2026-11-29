@@ -61,6 +61,7 @@ const API_TOKENS = [
 
 const CHATS = [
   {
+    deviceId: DEVICES[0].id,
     jid: "beatriz@lid",
     phone: "5511988880000",
     name: "Beatriz Lima",
@@ -70,6 +71,7 @@ const CHATS = [
     lastMessage: null,
   },
   {
+    deviceId: DEVICES[0].id,
     jid: "120363000000000000@g.us",
     phone: null,
     name: "Família",
@@ -234,7 +236,9 @@ for (const scheme of SCHEMES) {
 
     test("the inbox matches its baseline", async ({ page }) => {
       const chats = `**/api/devices/${DEVICES[0].id}/chats`;
-      await page.route(`${chats}/list`, (route) => fulfillData(route, CHATS));
+      await page.route("**/api/chats/list", (route) =>
+        fulfillData(route, CHATS),
+      );
       await page.route(`${chats}/messages`, (route) =>
         fulfillData(route, { messages: MESSAGES, nextBefore: null }),
       );

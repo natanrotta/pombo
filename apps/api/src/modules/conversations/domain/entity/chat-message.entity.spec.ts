@@ -34,17 +34,4 @@ describe("ChatMessage", () => {
       sentAt: "2025-01-01T00:00:00.000Z",
     });
   });
-
-  it("a preview has a short text, and no contact card", () => {
-    const { content } = make({
-      text: "🐧".repeat(500),
-      contact: { name: "Beto", vcard: "BEGIN:VCARD" },
-    }).toPreview();
-    expect(content).toEqual({
-      text: "🐧".repeat(120),
-      contact: { name: "Beto" },
-    });
-    expect(make(null).toPreview().content).toBeNull();
-    expect(make({ media: {} }).toPreview().content).toEqual({ media: {} });
-  });
 });

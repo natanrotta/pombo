@@ -6,8 +6,10 @@ import {
   ChatMessage,
   type ChatMessageProps,
 } from "@modules/conversations/domain/entity/chat-message.entity";
+import { ChatPreview } from "@modules/conversations/domain/entity/chat-preview.entity";
 import type {
   IConversationsRepository,
+  ListChatsFilter,
   ListMessagesFilter,
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import { makeChatMessageProps } from "./chat.factory";
@@ -49,10 +51,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
     );
   }
 
-  async listChats(
-    deviceId: string,
-    options: { search?: string | undefined; limit: number },
-  ): Promise<Chat[]> {
+  async listChats(deviceId: string, options: ListChatsFilter): Promise<Chat[]> {
     const search = options.search?.toLowerCase() ?? "";
     return this.chats
       .filter(
@@ -66,16 +65,36 @@ export class InMemoryConversationsRepository implements IConversationsRepository
       .map((props) => new Chat(props));
   }
 
-  async findLastMessages(
-    deviceId: string,
-    chatJids: string[],
-  ): Promise<ChatMessage[]> {
-    const last = await Promise.all(
-      chatJids.map((chatJid) =>
-        this.listMessages(deviceId, { chatJid, limit: 1 }),
-      ),
+  async listChatPreviews(
+    deviceIds: string[],
+    { limit, ...filter }: ListChatsFilter,
+  ): Promise<ChatPreview[]> {
+    const chats = await Promise.all(
+      deviceIds.map((id) => this.listChats(id, { ...filter, limit })),
     );
-    return last.flat();
+    return Promise.all(
+      chats
+        .flat()
+        .slice(0, limit)
+        .map(async (chat) => {
+          const [last] = await this.listMessages(chat.deviceId, {
+            chatJid: chat.jid,
+            limit: 1,
+          });
+          if (!last) return new ChatPreview(chat, null);
+          const { id, senderName, fromMe, status, type, content } =
+            last.toJSON();
+          return new ChatPreview(chat, {
+            id,
+            senderName,
+            fromMe,
+            status,
+            type,
+            content,
+            sentAt: last.sentAt,
+          });
+        }),
+    );
   }
 
   async findMessage(deviceId: string, id: string): Promise<ChatMessage | null> {

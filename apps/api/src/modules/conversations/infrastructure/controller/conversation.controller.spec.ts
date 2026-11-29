@@ -30,16 +30,19 @@ describe("ConversationController", () => {
 
   beforeEach(() => vi.clearAllMocks());
 
-  it.each(["listChats", "listMessages"] as const)(
+  it.each([
+    ["listChats", []],
+    ["listMessages", ["d1"]],
+  ] as const)(
     "%s is scoped to the session's account",
-    async (action) => {
+    async (action, params) => {
       mockExecute.mockResolvedValue([]);
       const body = { limit: 10 };
       const { req, res, json } = mockReqRes({ body });
 
       await controller[action](req, res);
 
-      expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", body);
+      expect(mockExecute).toHaveBeenCalledWith("acc-1", ...params, body);
       expect(json).toHaveBeenCalledWith({ ok: true, data: [] });
     },
   );
