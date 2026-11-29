@@ -1,5 +1,6 @@
 import {
   chatJidField,
+  ListChatPreviewsDTOSchema,
   ListChatsDTOSchema,
   ListMessagesDTOSchema,
   MarkChatReadDTOSchema,
@@ -28,6 +29,18 @@ describe("conversation DTOs", () => {
     expect(ListChatsDTOSchema.parse({})).toEqual({ limit: 50 });
     for (const limit of [0, 101, 1.5, "10"]) {
       expect(ListChatsDTOSchema.safeParse({ limit }).success).toBe(false);
+    }
+  });
+
+  it("lists every device, or the one asked for", () => {
+    const deviceId = "7d1e3a52-64f2-4a2c-8d0e-0f7b6a1c2d3e";
+    expect(ListChatPreviewsDTOSchema.parse({})).toEqual({ limit: 50 });
+    expect(ListChatPreviewsDTOSchema.parse({ deviceId })).toEqual({
+      deviceId,
+      limit: 50,
+    });
+    for (const input of [{ deviceId: "x" }, { accountId: deviceId }]) {
+      expect(ListChatPreviewsDTOSchema.safeParse(input).success).toBe(false);
     }
   });
 

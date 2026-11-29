@@ -77,6 +77,14 @@ receipts, media). Something that must survive a restart goes in the database, no
 7. **Content is sealed before it is stored** (`internal/crypt`, bound to its device). The format is
    pinned with the API by `internal/crypt/testdata/vector.json`: change both sides together, and
    keep reading the old version.
+8. **The newest message of each chat is copied to `chat.last_message_*`**, for the list of chats.
+   Only the trigger `message_sync_chat` (in the API's migrations) writes that copy, in the
+   transaction that saves, updates, moves or deletes the message: never write it from Go or from
+   the API. It needs the chat to exist first, so save the chat before its message. A new way to
+   change `type`, `content_encrypted`, `sent_at` or another copied column goes in the trigger too.
+9. **A deadlock must not become a reconnection.** A failed save makes the session reconnect. The
+   trigger locks the chat after the message, and the saves do the opposite. So `db.inTx` retries a
+   deadlock (what runs inside it must be safe to repeat), and the API's purge never waits for a lock.
 
 ## 4. Security
 

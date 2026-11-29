@@ -6,7 +6,15 @@ import { dayLabel } from "@/modules/conversations/presentation/utils/chatDates";
 export function DaySeparator({ date }: { date: string }) {
   const { t } = useTranslation("conversations");
   return (
-    <Flex as="li" justify="center" py={1} data-cy="day-separator">
+    <Flex
+      as="li"
+      justify="center"
+      py={1}
+      data-cy="day-separator"
+      // It moves up with the older messages, so it cannot hold the scroll (see
+      // ChatThread).
+      css={{ overflowAnchor: "none" }}
+    >
       <Text
         textStyle="caption"
         color="text.secondary"

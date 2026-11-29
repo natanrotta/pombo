@@ -6,6 +6,8 @@ import type {
   MarkChatReadResult,
 } from "@/modules/conversations/domain/entities/Conversation";
 
+const MESSAGES_PAGE_SIZE = 20;
+
 // The reads are POSTs, so no number or searched text ends up in a URL.
 export class HttpConversationRepository implements ConversationRepository {
   listChats(
@@ -14,8 +16,8 @@ export class HttpConversationRepository implements ConversationRepository {
     signal?: AbortSignal,
   ): Promise<Chat[]> {
     return httpClient.post<never, Chat[]>(
-      `/devices/${deviceId}/chats/list`,
-      search ? { search } : {},
+      "/chats/list",
+      { ...(deviceId ? { deviceId } : {}), ...(search ? { search } : {}) },
       { signal },
     );
   }
@@ -28,7 +30,11 @@ export class HttpConversationRepository implements ConversationRepository {
   ): Promise<ChatMessagesPage> {
     return httpClient.post<never, ChatMessagesPage>(
       `/devices/${deviceId}/chats/messages`,
-      before ? { chatJid, before } : { chatJid },
+      {
+        chatJid,
+        limit: MESSAGES_PAGE_SIZE,
+        ...(before ? { before } : {}),
+      },
       { signal },
     );
   }

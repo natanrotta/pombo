@@ -14,6 +14,10 @@ export interface ChatProps {
 export class Chat {
   constructor(private readonly props: ChatProps) {}
 
+  get deviceId(): string {
+    return this.props.deviceId;
+  }
+
   get jid(): string {
     return this.props.jid;
   }

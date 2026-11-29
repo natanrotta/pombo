@@ -20,9 +20,6 @@ export interface ChatMessageProps {
   sentAt: Date;
 }
 
-/** Enough for one line of the chat list. */
-const PREVIEW_LENGTH = 120;
-
 /** A message of the short-lived inbox, already decrypted. */
 export class ChatMessage {
   constructor(private readonly props: ChatMessageProps) {}
@@ -50,26 +47,6 @@ export class ChatMessage {
     return [text, media?.fileName, location?.name, contact?.name].some(
       (value) => value?.toLowerCase().includes(term),
     );
-  }
-
-  /** For a list: the text is cut, and a contact card is only its name. */
-  public toPreview(): ChatMessageDTO {
-    const message = this.toJSON();
-    if (message.content === null) return message;
-    const { text, contact, ...content } = message.content;
-    return {
-      ...message,
-      content: {
-        ...content,
-        // By code point: cutting an emoji in half would produce invalid text.
-        ...(text === undefined
-          ? {}
-          : { text: [...text].slice(0, PREVIEW_LENGTH).join("") }),
-        ...(contact?.name === undefined
-          ? {}
-          : { contact: { name: contact.name } }),
-      },
-    };
   }
 
   public toJSON(): ChatMessageDTO {

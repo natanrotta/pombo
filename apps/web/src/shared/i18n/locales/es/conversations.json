@@ -3,6 +3,8 @@
   "description": "Los mensajes de tus números. De forma predeterminada, se guardan 7 días.",
   "searchPlaceholder": "Buscar conversación...",
   "device": "Dispositivo",
+  "filterDevice": "Filtrar por dispositivo",
+  "allDevices": "Todos",
   "group": "Grupo",
   "you": "Tú",
   "day": {

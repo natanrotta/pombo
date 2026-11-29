@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
 import { FiUser, FiUsers } from "@/shared/components/icons";
 import { MessageStatusIcon } from "@/modules/messaging";
+import { DeviceLabel } from "@/modules/conversations/presentation/components/DeviceLabel";
+import { chatKey } from "@/modules/conversations/presentation/utils/chatKey";
 import { listDate } from "@/modules/conversations/presentation/utils/chatDates";
 import { chatTitle } from "@/modules/conversations/presentation/utils/chatTitle";
 import { messageText } from "@/modules/conversations/presentation/utils/messageText";
@@ -11,18 +13,27 @@ import type { Chat } from "@/modules/conversations/domain/entities/Conversation"
 
 interface ChatListProps {
   chats: Chat[];
-  selectedJid: string | null;
+  /** By device id. */
+  deviceNames: ReadonlyMap<string, string>;
+  /** The `chatKey` of the open chat. */
+  selectedKey: string | null;
   onSelect: (chat: Chat) => void;
 }
 
-export function ChatList({ chats, selectedJid, onSelect }: ChatListProps) {
+export function ChatList({
+  chats,
+  deviceNames,
+  selectedKey,
+  onSelect,
+}: ChatListProps) {
   return (
     <Box as="ul" listStyleType="none" data-cy="chat-list">
       {chats.map((chat) => (
-        <Box as="li" key={chat.jid}>
+        <Box as="li" key={chatKey(chat)}>
           <ChatListItem
             chat={chat}
-            isSelected={chat.jid === selectedJid}
+            deviceName={deviceNames.get(chat.deviceId)}
+            isSelected={chatKey(chat) === selectedKey}
             onSelect={onSelect}
           />
         </Box>
@@ -58,12 +69,15 @@ function LastMessage({ chat }: { chat: Chat }) {
 
 interface ChatListItemProps {
   chat: Chat;
+  /** Missing only until the list of devices is up to date. */
+  deviceName: string | undefined;
   isSelected: boolean;
   onSelect: (chat: Chat) => void;
 }
 
 const ChatListItem = memo(function ChatListItem({
   chat,
+  deviceName,
   isSelected,
   onSelect,
 }: ChatListItemProps) {
@@ -137,6 +151,11 @@ const ChatListItem = memo(function ChatListItem({
         >
           <LastMessage chat={chat} />
         </Flex>
+        {deviceName && (
+          <Flex mt={1}>
+            <DeviceLabel name={deviceName} />
+          </Flex>
+        )}
       </Box>
     </chakra.button>
   );

@@ -1,11 +1,18 @@
 import { Chat } from "../entity/chat.entity";
 import { ChatMessage } from "../entity/chat-message.entity";
+import { ChatPreview } from "../entity/chat-preview.entity";
 
 /** A position in a chat, newest to oldest. The id breaks a tie between messages
  *  of the same second, so none is skipped or repeated. */
 export interface MessagePosition {
   sentAt: Date;
   id: string;
+}
+
+export interface ListChatsFilter {
+  /** Matches the name, or the phone by its digits. */
+  search?: string | undefined;
+  limit: number;
 }
 
 export interface ListMessagesFilter {
@@ -20,24 +27,22 @@ export interface ListMessagesFilter {
  * The inbox the connector writes. Nothing here creates or changes a message.
  *
  * The rows have no `account_id`: their tenant is the device. Every method but
- * the purge takes a `deviceId` that the CALLER has already resolved with
- * `IDevicesRepository.findById(accountId, deviceId)`. Never pass one that came
- * straight from a request.
+ * the purge takes one or more device ids that the CALLER has already resolved
+ * with `IDevicesRepository` (`findById` or `list`, by account). Never pass one
+ * that came straight from a request.
  */
 export interface IConversationsRepository {
   findChat(deviceId: string, jid: string): Promise<Chat | null>;
   /** `phone` is digits only. */
   findChatByPhone(deviceId: string, phone: string): Promise<Chat | null>;
-  /** Most recent first. `search` matches the name, or the phone by its digits. */
-  listChats(
-    deviceId: string,
-    options: { search?: string | undefined; limit: number },
-  ): Promise<Chat[]>;
-  /** The newest message of each chat that has one stored, in any order. */
-  findLastMessages(
-    deviceId: string,
-    chatJids: string[],
-  ): Promise<ChatMessage[]>;
+  /** Most recent first. */
+  listChats(deviceId: string, filter: ListChatsFilter): Promise<Chat[]>;
+  /** The same, from several devices together and with the newest message of
+   *  each chat. It never reads the messages: each chat has a copy. */
+  listChatPreviews(
+    deviceIds: string[],
+    filter: ListChatsFilter,
+  ): Promise<ChatPreview[]>;
   findMessage(deviceId: string, id: string): Promise<ChatMessage | null>;
   findMessages(deviceId: string, ids: string[]): Promise<ChatMessage[]>;
   /** Newest first. */
@@ -47,7 +52,9 @@ export interface IConversationsRepository {
   ): Promise<ChatMessage[]>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
-  /** Deletes old messages of every account. Chats stay: they are how the
+  /** Deletes old messages of every account, and so their copies in the chats
+   *  (by the trigger `message_sync_chat`). What the connector is using at that
+   *  moment stays for the next run. Chats stay: they are how the
    *  first-contact limit knows who has already written. */
   purgeMessages(before: Date): Promise<number>;
 }

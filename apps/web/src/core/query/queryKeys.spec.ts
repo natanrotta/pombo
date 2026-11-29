@@ -58,6 +58,16 @@ describe("queryKeys", () => {
         "1@lid",
       ]);
     });
+
+    it("refreshes every list together, and never the older messages", () => {
+      const { allChats, chats, messages, olderMessages } =
+        queryKeys.conversations;
+      expect(chats("d1", "ana").slice(0, 2)).toEqual(allChats());
+      // A refresh covers every key that starts with the one it is given.
+      expect(olderMessages("d1", "1@lid", "p1").slice(0, 4)).not.toEqual(
+        messages("d1", "1@lid"),
+      );
+    });
   });
 
   it("returns readonly tuples (compile-time guard)", () => {

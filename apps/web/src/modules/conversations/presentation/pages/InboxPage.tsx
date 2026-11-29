@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Box, Flex } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -15,48 +15,51 @@ import { useDevicesList } from "@/modules/devices";
 import { ChatList } from "@/modules/conversations/presentation/components/ChatList";
 import { ChatThread } from "@/modules/conversations/presentation/components/ChatThread";
 import { useChats } from "@/modules/conversations/presentation/hooks/useConversations";
+import { chatKey } from "@/modules/conversations/presentation/utils/chatKey";
 import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
 
-/** The conversations of one device at a time. What is open is not in the URL:
- *  a chat id can be a phone number. */
+const ALL_DEVICES = "";
+
+/** The conversations of every device, or of one. What is open is not in the
+ *  URL: a chat id can be a phone number. */
 export function InboxPage() {
   const { t } = useTranslation("conversations");
   const navigate = useNavigate();
   const { t: tc } = useTranslation("common");
   const { data: devices = [], isLoading, isError, refetch } = useDevicesList();
 
-  const [chosenDeviceId, setChosenDeviceId] = useState("");
+  const [chosenDeviceId, setChosenDeviceId] = useState(ALL_DEVICES);
   const [selected, setSelected] = useState<Chat | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search.trim(), 300);
 
-  const device =
-    devices.find(({ id }) => id === chosenDeviceId) ??
-    devices.find(({ status }) => status === "CONNECTED") ??
-    devices[0];
-  const deviceId = device?.id ?? "";
-
-  const chatsQuery = useChats(deviceId, debouncedSearch);
+  const deviceNames = useMemo(
+    () => new Map(devices.map(({ id, name }) => [id, name])),
+    [devices],
+  );
+  // A deleted device cannot stay as the filter.
+  const deviceId = deviceNames.has(chosenDeviceId)
+    ? chosenDeviceId
+    : ALL_DEVICES;
+  const chatsQuery = useChats(deviceId, debouncedSearch, devices.length > 0);
   const chats = chatsQuery.data ?? [];
-  // The list is polled, so it has the current name of the open chat. The chat
-  // belongs to the chosen device: it closes if that device was deleted.
+
+  // Always the device of the chat, never the one of the filter: a reply must go
+  // out from the number the person wrote to. It closes if that device is gone.
+  const openDevice = devices.find(({ id }) => id === selected?.deviceId);
+  // The list is polled, so it has the current name of the open chat.
   const openChat =
-    selected && deviceId === chosenDeviceId
-      ? (chats.find(({ jid }) => jid === selected.jid) ?? selected)
+    selected && openDevice
+      ? (chats.find((chat) => chatKey(chat) === chatKey(selected)) ?? selected)
       : null;
 
   const handleDeviceChange = useCallback((id: string) => {
     setChosenDeviceId(id);
-    setSelected(null);
+    // The open chat stays if the filter still includes it.
+    setSelected((current) =>
+      id === ALL_DEVICES || current?.deviceId === id ? current : null,
+    );
   }, []);
-  // Pins the device too: a status change must not swap it under an open chat.
-  const handleSelect = useCallback(
-    (chat: Chat) => {
-      setChosenDeviceId(deviceId);
-      setSelected(chat);
-    },
-    [deviceId],
-  );
   const handleBack = useCallback(() => setSelected(null), []);
 
   return (
@@ -69,7 +72,7 @@ export function InboxPage() {
 
       {isLoading ? (
         <ListPageSkeleton />
-      ) : isError && !device ? (
+      ) : isError && devices.length === 0 ? (
         // Not "you have no devices": only the list failed.
         <EmptyState
           icon={FiInbox}
@@ -78,7 +81,7 @@ export function InboxPage() {
           actionLabel={tc("actions.retry")}
           onAction={() => void refetch()}
         />
-      ) : !device ? (
+      ) : devices.length === 0 ? (
         <EmptyState
           icon={FiInbox}
           title={t("noDevice.title")}
@@ -112,17 +115,18 @@ export function InboxPage() {
                 onSearchChange={setSearch}
                 searchPlaceholder={t("searchPlaceholder")}
                 trailing={
-                  devices.length > 1 ? (
-                    <InlineSelect
-                      ariaLabel={t("device")}
-                      value={deviceId}
-                      onChange={handleDeviceChange}
-                      options={devices.map(({ id, name }) => ({
+                  <InlineSelect
+                    ariaLabel={t("filterDevice")}
+                    value={deviceId}
+                    onChange={handleDeviceChange}
+                    options={[
+                      { value: ALL_DEVICES, label: t("allDevices") },
+                      ...devices.map(({ id, name }) => ({
                         value: id,
                         label: name,
-                      }))}
-                    />
-                  ) : undefined
+                      })),
+                    ]}
+                  />
                 }
               />
             </Box>
@@ -152,8 +156,9 @@ export function InboxPage() {
               ) : (
                 <ChatList
                   chats={chats}
-                  selectedJid={openChat?.jid ?? null}
-                  onSelect={handleSelect}
+                  deviceNames={deviceNames}
+                  selectedKey={openChat ? chatKey(openChat) : null}
+                  onSelect={setSelected}
                 />
               )}
             </Box>
@@ -164,11 +169,12 @@ export function InboxPage() {
             flex="1"
             minW={0}
           >
-            {openChat ? (
+            {openChat && openDevice ? (
               <ChatThread
-                key={`${deviceId}:${openChat.jid}`}
-                deviceId={deviceId}
-                deviceStatus={device.status}
+                key={chatKey(openChat)}
+                deviceId={openDevice.id}
+                deviceName={openDevice.name}
+                deviceStatus={openDevice.status}
                 chat={openChat}
                 onBack={handleBack}
               />

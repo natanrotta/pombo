@@ -3,6 +3,8 @@
   "description": "Your numbers' messages. By default, they are kept for 7 days.",
   "searchPlaceholder": "Search conversations...",
   "device": "Device",
+  "filterDevice": "Filter by device",
+  "allDevices": "All",
   "group": "Group",
   "you": "You",
   "day": {

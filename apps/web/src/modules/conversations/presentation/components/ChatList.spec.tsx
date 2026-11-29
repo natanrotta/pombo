@@ -24,6 +24,7 @@ const render = (overrides: Partial<Chat>) =>
     <ChatList
       chats={[
         {
+          deviceId: "d1",
           jid: "ana@lid",
           phone: "5511999990000",
           name: "Ana",
@@ -34,7 +35,8 @@ const render = (overrides: Partial<Chat>) =>
           ...overrides,
         },
       ]}
-      selectedJid={null}
+      deviceNames={new Map([["d1", "Vendas"]])}
+      selectedKey={null}
       onSelect={vi.fn()}
     />,
   );
@@ -45,6 +47,37 @@ describe("ChatList", () => {
     render({ lastMessage: message({ fromMe: true, status: "READ" }) });
     expect(row()).toHaveTextContent("oi");
     expect(screen.getByRole("img", { name: "Lida" })).toBeInTheDocument();
+  });
+
+  it("says which device the chat belongs to", () => {
+    render({});
+    expect(row()).toHaveTextContent("Dispositivo: Vendas");
+  });
+
+  it("selects one chat only, even when a person talks to two devices", () => {
+    const chat = (deviceId: string): Chat => ({
+      deviceId,
+      jid: "ana@lid",
+      phone: null,
+      name: "Ana",
+      isGroup: false,
+      lastMessageAt: null,
+      lastInboundAt: null,
+      lastMessage: null,
+    });
+    renderWithProviders(
+      <ChatList
+        chats={[chat("d1"), chat("d2")]}
+        deviceNames={new Map()}
+        selectedKey="d2:ana@lid"
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(
+      screen
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-current")),
+    ).toEqual([null, "true"]);
   });
 
   it("shows no mark and no author on what a person wrote to us", () => {

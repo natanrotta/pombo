@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import type {
@@ -23,6 +23,7 @@ const { ChatThread } = await import("./ChatThread");
 const { conversations, messaging } = repositories;
 
 const chat: Chat = {
+  deviceId: "d1",
   jid: "ana@lid",
   phone: "5511999990000",
   name: "Ana",
@@ -51,6 +52,7 @@ const render = (deviceStatus: DeviceStatus = "CONNECTED") =>
   renderWithProviders(
     <ChatThread
       deviceId="d1"
+      deviceName="Vendas"
       deviceStatus={deviceStatus}
       chat={chat}
       onBack={() => undefined}
@@ -81,6 +83,90 @@ describe("ChatThread", () => {
       await screen.findByText("<img src=x onerror=a()>"),
     ).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("says which device the conversation belongs to", async () => {
+    render();
+    expect(await screen.findByText("Vendas")).toBeInTheDocument();
+  });
+
+  describe("older messages", () => {
+    let scrollToTop: () => void;
+
+    beforeEach(() => {
+      scrollToTop = () => undefined;
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          constructor(callback: (entries: unknown[]) => void) {
+            scrollToTop = () => act(() => callback([{ isIntersecting: true }]));
+          }
+          observe() {}
+          disconnect() {
+            scrollToTop = () => undefined;
+          }
+        },
+      );
+      conversations.listMessages.mockImplementation(
+        (_device: string, _chat: string, before: string | null) =>
+          Promise.resolve(
+            before === null
+              ? { messages: [message({})], nextBefore: "p1" }
+              : {
+                  messages: [
+                    message({
+                      id: before,
+                      content: { text: `antes de ${before}` },
+                      sentAt: "2025-12-31T12:00:00Z",
+                    }),
+                  ],
+                  nextBefore: before === "p1" ? "p2" : null,
+                },
+          ),
+      );
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const positions = () =>
+      conversations.listMessages.mock.calls.map((call) => call[2] as unknown);
+
+    it("opens with one page, and scrolling up adds one at a time until the end", async () => {
+      render();
+      await screen.findByText("oi");
+      expect(positions()).toEqual([null]);
+
+      scrollToTop();
+      await screen.findByText("antes de p1");
+      expect(positions()).toEqual([null, "p1"]);
+      expect(screen.getByText("oi")).toBeInTheDocument();
+
+      scrollToTop();
+      await screen.findByText("antes de p2");
+      expect(
+        screen.queryByRole("button", { name: "Carregar mensagens anteriores" }),
+      ).not.toBeInTheDocument();
+      scrollToTop();
+      expect(positions()).toEqual([null, "p1", "p2"]);
+    });
+
+    it("after an error it waits for the button", async () => {
+      render();
+      await screen.findByText("oi");
+      conversations.listMessages.mockRejectedValueOnce(new Error("offline"));
+      scrollToTop();
+      await waitFor(() => expect(positions()).toEqual([null, "p1"]));
+      const button = await screen.findByRole("button", {
+        name: "Carregar mensagens anteriores",
+      });
+      await waitFor(() => expect(button).toBeEnabled());
+      scrollToTop();
+      expect(positions()).toEqual([null, "p1"]);
+
+      await userEvent.click(button);
+      expect(await screen.findByText("antes de p1")).toBeInTheDocument();
+    });
   });
 
   it("says when a message cannot be read", async () => {

@@ -23,6 +23,8 @@ import (
 // KeySchema holds whatsmeow's own tables, apart from the API's.
 const KeySchema = "whatsmeow"
 
+const maxTxAttempts = 3
+
 type DB struct {
 	pool *pgxpool.Pool
 }
@@ -98,8 +100,21 @@ func DSN(databaseURL, schema string) (string, error) {
 	return parsed.String(), nil
 }
 
+// inTx tries again after a deadlock, so fn must be safe to run again. A deadlock
+// is only bad timing, and Postgres has undone the whole transaction. Reported as
+// a failed save, it would make the session reconnect for nothing.
 func (d *DB) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
-	return pgx.BeginFunc(ctx, d.pool, fn)
+	for attempt := 1; ; attempt++ {
+		err := pgx.BeginFunc(ctx, d.pool, fn)
+		if !isDeadlock(err) || attempt == maxTxAttempts {
+			return err
+		}
+	}
+}
+
+func isDeadlock(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "40P01"
 }
 
 // utc keeps a time out of the server's local zone: pgx writes the wall clock of

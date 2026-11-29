@@ -5,12 +5,14 @@ import type {
 } from "@/modules/conversations/domain/entities/Conversation";
 
 export interface ConversationRepository {
+  /** From every device when `deviceId` is empty. */
   listChats(
     deviceId: string,
     search: string,
     signal?: AbortSignal,
   ): Promise<Chat[]>;
-  /** Newest first. `before` is the previous page's `nextBefore`. */
+  /** 20 messages, newest first. `before` is the previous page's
+   *  `nextBefore`. */
   listMessages(
     deviceId: string,
     chatJid: string,

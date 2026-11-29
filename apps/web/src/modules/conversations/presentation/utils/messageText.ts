@@ -4,7 +4,7 @@ type Translate = (key: string, options?: Record<string, string>) => string;
 
 /** What a message says. `null` for a file with no caption. */
 export function messageText(
-  { content, type }: ChatMessage,
+  { content, type }: Pick<ChatMessage, "content" | "type">,
   t: Translate,
 ): string | null {
   if (content === null) return t("unreadable");

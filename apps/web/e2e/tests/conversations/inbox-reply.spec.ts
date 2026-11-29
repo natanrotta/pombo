@@ -12,6 +12,7 @@ import { InboxPage } from "../../pages/conversations/InboxPage.page";
  */
 const DEVICE_ID = "e2e-inbox-device";
 const CHAT = {
+  deviceId: DEVICE_ID,
   jid: "ana@lid",
   phone: "5511988880000",
   name: "Ana Souza",
@@ -21,20 +22,22 @@ const CHAT = {
   lastMessage: null,
 };
 /** Newest first, as the API answers. */
-const MESSAGES = Array.from({ length: 30 }, (_, index) => {
-  const number = 30 - index;
-  return {
-    id: `message-${number}`,
-    chatJid: CHAT.jid,
-    waMessageId: `WA${number}`,
-    senderName: CHAT.name,
-    fromMe: false,
-    status: null,
-    type: "text",
-    content: { text: `Mensagem número ${number}` },
-    sentAt: new Date(Date.UTC(2026, 2, 10, 12, number)).toISOString(),
-  };
-});
+const createMessages = (count: number) =>
+  Array.from({ length: count }, (_, index) => {
+    const number = count - index;
+    return {
+      id: `message-${number}`,
+      chatJid: CHAT.jid,
+      waMessageId: `WA${number}`,
+      senderName: CHAT.name,
+      fromMe: false,
+      status: null,
+      type: "text",
+      content: { text: `Mensagem número ${number}` },
+      sentAt: new Date(Date.UTC(2026, 2, 10, 12, number)).toISOString(),
+    };
+  });
+const MESSAGES = createMessages(30);
 
 async function mockInbox(page: Page, status: "CONNECTED" | "LOGGED_OUT") {
   const device = createMockDevice({
@@ -45,7 +48,7 @@ async function mockInbox(page: Page, status: "CONNECTED" | "LOGGED_OUT") {
   });
   const routes: [string, unknown][] = [
     ["**/api/devices", [device]],
-    [`**/api/devices/${DEVICE_ID}/chats/list`, [CHAT]],
+    ["**/api/chats/list", [CHAT]],
     [
       `**/api/devices/${DEVICE_ID}/chats/messages`,
       { messages: MESSAGES, nextBefore: null },
@@ -81,6 +84,80 @@ test.describe("Inbox Reply", () => {
     await expect(
       inboxPage.thread.getByText("Mensagem número 1", { exact: true }),
     ).not.toBeInViewport();
+  });
+
+  test("scrolling up loads the older messages, 20 at a time", async ({
+    page,
+  }) => {
+    await mockInbox(page, "CONNECTED");
+    const messages = createMessages(50);
+    await page.route(
+      `**/api/devices/${DEVICE_ID}/chats/messages`,
+      (route) => {
+        const { before, limit } = route.request().postDataJSON() as {
+          before?: string;
+          limit: number;
+        };
+        const start = Number(before ?? 0);
+        const end = start + limit;
+        return route.fulfill({
+          json: {
+            ok: true,
+            data: {
+              messages: messages.slice(start, end),
+              nextBefore: end < messages.length ? String(end) : null,
+            },
+          },
+        });
+      },
+    );
+    await inboxPage.goto();
+    await inboxPage.openChat(CHAT.name);
+
+    const items = inboxPage.thread.getByTestId("chat-message");
+    await expect(items).toHaveCount(20);
+    for (const { loaded, oldest } of [
+      { loaded: 40, oldest: 31 },
+      { loaded: 50, oldest: 11 },
+    ]) {
+      await inboxPage.scrollToOldest();
+      await expect(items).toHaveCount(loaded);
+      // What was on screen stays there. A scroll stuck at the top would show
+      // the new page, and load every other one in a row.
+      await expect(
+        inboxPage.thread.getByText(`Mensagem número ${oldest}`, {
+          exact: true,
+        }),
+      ).toBeInViewport();
+      await expect(items.first()).not.toBeInViewport();
+    }
+  });
+
+  test("shows the device of each chat, and filters by one", async ({
+    page,
+  }) => {
+    const devices = ["Vendas", "Suporte"].map((name) =>
+      createMockDevice({ id: `e2e-${name}`, name, status: "CONNECTED" }),
+    );
+    await page.route("**/api/devices", (route) =>
+      route.fulfill({ json: { ok: true, data: devices } }),
+    );
+    await page.route("**/api/chats/list", (route) => {
+      const { deviceId } = route.request().postDataJSON() as {
+        deviceId?: string;
+      };
+      const data = devices
+        .filter(({ id }) => !deviceId || id === deviceId)
+        .map(({ id }) => ({ ...CHAT, deviceId: id }));
+      return route.fulfill({ json: { ok: true, data } });
+    });
+    await inboxPage.goto();
+
+    await expect(inboxPage.chatOf("Vendas")).toBeVisible();
+    await expect(inboxPage.chatOf("Suporte")).toBeVisible();
+    await inboxPage.deviceFilter.selectOption({ label: "Suporte" });
+    await expect(inboxPage.chatOf("Vendas")).toBeHidden();
+    await expect(inboxPage.chatOf("Suporte")).toBeVisible();
   });
 
   // ── Negative path ──────────────────────────────────────────────────────
