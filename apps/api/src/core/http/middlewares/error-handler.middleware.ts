@@ -1,4 +1,4 @@
-import { pathOnly } from "@shared/util/path-only";
+import { pathOnly } from "../path-only";
 import { Request, Response, NextFunction } from "express";
 import type { ApiErrorResponse } from "@pingo/shared-types";
 import { AppError, ErrorCodes } from "@shared/error";
