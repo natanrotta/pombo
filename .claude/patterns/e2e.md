@@ -130,7 +130,7 @@ apps/web/
       __screenshots__/                    # versioned baselines, `<name>-<platform>.png`
 ```
 
-**Reference today:** one Page Object per screen under `e2e/pages/{auth,shell,devices,messaging,account,settings}/`, and specs under `e2e/tests/{auth,shell,devices,messaging,account,settings}/` plus the older flat `auth.spec.ts` (UI sign-in). `devices/` is the canonical reference (API-seeded data, best-effort cleanup, a negative path per flow). The index route redirects to `/devices` (there is no `/dashboard`).
+**Reference today:** one Page Object per screen under `e2e/pages/{auth,shell,devices,conversations,messaging,account,settings}/`, and specs under `e2e/tests/{auth,shell,devices,conversations,messaging,account,settings}/` plus the older flat `auth.spec.ts` (UI sign-in). `devices/` is the canonical reference (API-seeded data, best-effort cleanup, a negative path per flow). The index route redirects to `/devices` (there is no `/dashboard`).
 
 **Hard rules:**
 - Never create a parallel `e2e/__tests__/`, `apps/web/__e2e__/`, or `cypress/` folder.
@@ -158,7 +158,7 @@ The single `webServer` entry spawns a **dedicated E2E Vite on `:3001`** (`VITE_P
 2. **`getByLabel(...)` for form fields.** The `Field` snippet (Chakra v3) links its label to the input. It also matches a bare `aria-label`, such as the read-only token field of `ApiTokenRevealModal`. Anchor the regex when another control contains the same word: `/^(senha|password)$/i`, because "Mostrar senha" also matches. The label text in the regex must match pt-BR **and** en (see "Bilingual assertions").
 3. **`getByText(...)` for static content / empty states / toasts.** Prefer over text-on-element + locator chains.
 4. **`getByPlaceholder(...)` only when the input has no label** (search bars, inline filters).
-5. **`getByTestId(...)` as last resort.** If you reach for this, first try: parent role + `.filter({ hasText: ... })`, or `getByRole(role).getByText(name)`. The test-id attribute in this app is **`data-cy`** (`testIdAttribute: "data-cy"` in `playwright.config.ts`) — never `data-testid`. Shared primitives already carry one where no semantic selector is unique (`app-modal`, `app-modal-primary`, `app-modal-cancel`, `confirm-dialog`, `confirm-dialog-confirm`, `confirm-dialog-cancel`, `entity-card`, `page-header-primary-action`, `filter-bar-search`, `save-button`, `empty-state-action`, `toast`, `language-option-<code>`, `user-menu-trigger`, `user-menu-sign-out`); the screens add `devices-add`, `sandbox-queue`, `sandbox-queue-item` and `google-signin`, and the gallery `styleguide-<section>`. `post-edit-e2e.sh` warns (`E-M4`) on any id outside this list: a new one joins both. `entity-card` and `toast` repeat once per rendered item — scope them (`getByTestId("entity-card").filter({ hasText: name })`) before acting. Add a new id to the source component only when no semantic option exists and document the reason in the POM.
+5. **`getByTestId(...)` as last resort.** If you reach for this, first try: parent role + `.filter({ hasText: ... })`, or `getByRole(role).getByText(name)`. The test-id attribute in this app is **`data-cy`** (`testIdAttribute: "data-cy"` in `playwright.config.ts`) — never `data-testid`. Shared primitives already carry one where no semantic selector is unique (`app-modal`, `app-modal-primary`, `app-modal-cancel`, `confirm-dialog`, `confirm-dialog-confirm`, `confirm-dialog-cancel`, `entity-card`, `page-header-primary-action`, `filter-bar-search`, `save-button`, `empty-state-action`, `toast`, `language-option-<code>`, `user-menu-trigger`, `user-menu-sign-out`); the screens add `devices-add`, `sandbox-queue`, `sandbox-queue-item`, `api-token`, `review-message` and `google-signin`, and the gallery `styleguide-<section>`. `post-edit-e2e.sh` warns (`E-M4`) on any id outside this list: a new one joins both. `entity-card` and `toast` repeat once per rendered item — scope them (`getByTestId("entity-card").filter({ hasText: name })`) before acting. Add a new id to the source component only when no semantic option exists and document the reason in the POM.
 
 **Forbidden:**
 - CSS class selectors (`.chakra-button`, `.css-xyz`, `[class*="..."]`) → `E-C1` / `F-H17`.
@@ -278,14 +278,14 @@ test("public route does not require auth", async ({ browser }) => {
 ### Test data — `fixtures/test-data.ts`
 
 - `uniqueName(prefix)` — the prefix plus a timestamp and a suffix, for any unique label.
-- `createUnique<Entity>()` — returns a full object with a unique name/email and a stable shape (`createUniqueDevice()` today).
+- `createUnique<Entity>()` — returns a full object with a unique name/email and a stable shape (`createUniqueDevice()` today); `createMockDevice()` builds the device of a mocked answer.
 - `TEST_<ENTITY>` — frozen reference data when uniqueness doesn't matter (none today — prefer unique).
 
 Add new factories here when a new module ships; never inline test data in the spec when more than one test needs it. → `E-M1`
 
 ### API client — `fixtures/api-client.ts`
 
-Authenticated REST client over `fetch`. Signs in once with the seed user (`demo@example.com`), caches the session for the suite, sends both halves of the CSRF check on unsafe calls, and exposes `apiClient.{get,post,put,patch,delete}` plus per-module helpers (`deviceApi.{create,list,delete}`). Add a new helper block when a module ships its first spec that needs API-side setup.
+Authenticated REST client over `fetch`. Signs in once with the seed user (`demo@example.com`), caches the session for the suite, sends both halves of the CSRF check on unsafe calls, and exposes `apiClient.{get,post,put,patch,delete}` plus per-module helpers (`deviceApi`, `apiTokenApi`, `messageApi`), plus `publicApi` for a call made with a `pgo_` token, as an agent does. Add a new helper block when a module ships its first spec that needs API-side setup.
 
 **Use it when:**
 - A spec needs an existing entity to assert against (search results, list with ≥N items, edit/delete tests) and creating one through the UI would just slow the suite down.
@@ -319,7 +319,7 @@ Mocks (`page.route(...)`) follow the rule in § File layout: only for a state th
 e2e/tests/<module>/<entity>-<flow>.spec.ts
 ```
 
-- `<module>`: matches `apps/web/src/modules/<module>/` (`auth`, `devices`, `messaging`, `account`, `settings`). For a module with multiple entities, still split by entity.
+- `<module>`: matches `apps/web/src/modules/<module>/` (`auth`, `devices`, `conversations`, `messaging`, `account`, `settings`). For a module with multiple entities, still split by entity.
 - `<entity>`: singular (`device`, `sandbox`, `api-token`, `profile`, ...). Drop it when the module has only one (`shell/navigation.spec.ts`).
 - `<flow>`: one of `create`, `list`, `search`, `edit`, `delete`, `detail`, etc. **One flow per file** — never bundle `create + edit + delete` into one spec. → `E-H4`
 
@@ -474,7 +474,8 @@ await expect(page.getByRole("button", { name: /salvar|save/i })).toBeEnabled();
 
 - **The main menu exists twice.** `SidebarNavItems` and `MobileBottomNav` both render `<nav aria-label="Navegação principal">`, and CSS hides one of them. `.filter({ visible: true })` picks the one on screen, so the same locator serves the desktop and the mobile specs (`AppShell.page.ts`).
 - **The connected states cannot be reached.** With `WHATSAPP_ENABLED=false` no device becomes `CONNECTED`, so the Sandbox composer, its queue and the group picker need `page.route` mocks. `messaging/sandbox-send.spec.ts` is the reference: small mock helpers at the top of the file, registered before `goto()`.
-- **A card that loads and then shows one of two buttons** (the API token card: generate or regenerate) shows neither at first. Wait with `await expect(a.or(b)).toBeVisible()` before `isVisible()`; otherwise the check races the request and always takes the empty path (`ApiTokenPage.page.ts`).
+- **Only the connector writes conversations**, and the e2e stack runs without it, so the inbox needs mocks (`conversations/inbox-reply.spec.ts`). The approvals do not: a send made with a token waits for a person in the real backend (`messaging/approval-review.spec.ts`).
+- **Chakra draws its own checkbox over the native one.** Assert on `getByRole("checkbox")`, and change it with the keyboard (focus + Space): a click on the hidden input is intercepted (`ApiTokenPage.page.ts`).
 - **A modal can change its content in place.** `CreateDeviceModal` swaps the form for the one-time secret inside the same `AppModal`, so one `app-modal` locator covers both steps.
 - **Two buttons of one modal can share a name.** When the primary action is "Fechar"/"Close", so is the header's X. Use `app-modal-primary`.
 - **A select's loading, error or offline text is a hidden placeholder `<option>`.** `expect(select).toContainText(...)` still reads it (the group picker).

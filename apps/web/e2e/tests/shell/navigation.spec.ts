@@ -12,9 +12,19 @@ test.describe("Shell Navigation", () => {
 
   test("navigates through every rail item and marks the active one", async ({ page }) => {
     const targets = [
+      {
+        name: /^conversas$|^inbox$/i,
+        url: /\/inbox$/,
+        heading: /^conversas$|^inbox$/i,
+      },
+      {
+        name: /^aprovações$|^approvals$/i,
+        url: /\/approvals$/,
+        heading: /^aprovações$|^approvals$/i,
+      },
       { name: /^sandbox$/i, url: /\/sandbox$/, heading: /^sandbox$/i },
       { name: /^perfil$|^profile$/i, url: /\/perfil$/, heading: /^perfil$|^profile$/i },
-      { name: /^api$/i, url: /\/api$/, heading: /^api$/i },
+      { name: /^api$/i, url: /\/api$/, heading: /^api e mcp$|^api and mcp$/i },
       { name: /dispositivos|devices/i, url: /\/devices$/, heading: /dispositivos|devices/i },
     ];
 

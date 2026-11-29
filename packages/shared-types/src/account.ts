@@ -17,7 +17,7 @@ export interface ApiTokenDTO {
   /** Phones (digits) or chat JIDs it may SEND to. Empty = anyone. It does not
    *  limit what it may read. */
   allowedRecipients: string[];
-  /** An MCP send may carry a file from a URL. Off by default: whoever tricks the
+  /** Its sends may carry a file from a URL. Off by default: whoever tricks the
    *  agent could leak data in the URL that is fetched. */
   allowMediaUrls: boolean;
   /** Display-safe fragment (`pgo_abcd…wxyz`) — never the secret. */
