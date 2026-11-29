@@ -21,7 +21,8 @@
 #   2. baixa a última versão do actions/runner em /opt/pingo/gh-runner
 #   3. registra no repo com o label `pingo-app` (runs-on: [self-hosted, pingo-app])
 #   4. instala como serviço systemd (sobe sozinho no boot do host)
-#   5. garante que o ghrunner consegue LER o .env.prod (env_file do compose)
+#   5. garante que o ghrunner consegue LER o .env.prod e o .env.connector
+#      (os env_file do compose)
 #
 # Conferir depois: https://github.com/OWNER/REPO/settings/actions/runners
 set -euo pipefail
@@ -31,6 +32,7 @@ REPO_URL="${2:?uso: setup-github-runner.sh <registration-token> <repo-url> (ex.:
 RUNNER_DIR="/opt/pingo/gh-runner"
 RUNNER_USER="ghrunner"
 ENV_PROD="${ENV_PROD:-/opt/pingo/app/infra/.env.prod}"
+ENV_CONNECTOR="${ENV_CONNECTOR:-/opt/pingo/app/infra/.env.connector}"
 
 echo "→ Usuário de serviço ${RUNNER_USER} (grupo docker)…"
 id -u "$RUNNER_USER" >/dev/null 2>&1 \
@@ -66,18 +68,20 @@ cd "$RUNNER_DIR"
 ./svc.sh start 2>/dev/null || true                    # já rodando → segue
 ./svc.sh status | head -8 || true
 
-# ── .env.prod legível pelo runner ────────────────────────────────────────────
+# ── Envs legíveis pelo runner ────────────────────────────────────────────────
 # O cutover (deploy-api.yml) roda como ${RUNNER_USER}; `docker compose` precisa
-# LER ../.env.prod (env_file) p/ passar as vars ao container. Sem este grant o
-# container sobe SEM env e o boot falha. Idempotente. ⚠️ O grant se PERDE se o
-# .env.prod for recriado (novo arquivo herda root:root 600) → re-rode
-# `make runner-setup`; o pré-flight do deploy detecta e avisa antes de tocar prod.
-echo "→ Grant de leitura do .env.prod ao ${RUNNER_USER}…"
-if [ -f "$ENV_PROD" ]; then
-  chgrp "$RUNNER_USER" "$ENV_PROD" && chmod 640 "$ENV_PROD"
-  echo "   $ENV_PROD → grupo ${RUNNER_USER}, modo 640 (root rw · ${RUNNER_USER} r)."
-else
-  echo "   ! $ENV_PROD ainda não existe — crie-o e re-rode este setup (ou: chgrp ${RUNNER_USER} + chmod 640) antes do 1º deploy."
-fi
+# LER os env_file p/ passar as vars aos containers, inclusive o do conector
+# quando só a API muda. Idempotente. ⚠️ O grant se PERDE se o arquivo for
+# recriado (novo arquivo herda root:root 600) → re-rode `make runner-setup`; o
+# pré-flight do deploy detecta e avisa antes de tocar prod.
+for ENV_FILE in "$ENV_PROD" "$ENV_CONNECTOR"; do
+  echo "→ Grant de leitura de ${ENV_FILE} ao ${RUNNER_USER}…"
+  if [ -f "$ENV_FILE" ]; then
+    chgrp "$RUNNER_USER" "$ENV_FILE" && chmod 640 "$ENV_FILE"
+    echo "   $ENV_FILE → grupo ${RUNNER_USER}, modo 640 (root rw · ${RUNNER_USER} r)."
+  else
+    echo "   ! $ENV_FILE ainda não existe — crie-o e re-rode este setup (ou: chgrp ${RUNNER_USER} + chmod 640) antes do 1º deploy."
+  fi
+done
 
 echo "✅ Runner pronto. Confira 'Idle' em: ${REPO_URL}/settings/actions/runners"

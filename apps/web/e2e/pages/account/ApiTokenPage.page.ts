@@ -5,66 +5,81 @@ import {
   expect,
 } from "@playwright/test";
 
-/**
- * Page Object for `/api` (Account module) — the public API token screen
- * (`ApiTokenTab` + `ApiUsageCard`).
- *
- * The account has at most ONE active token at a time: generating replaces it.
- * There is no delete endpoint, so this POM has no `deleteFromList`-style
- * cleanup — a token created by a spec run simply becomes the new baseline for
- * the next run (documented in `tests/account/api-token.spec.ts`).
- */
+/** Page Object for `/api` (Account module): the API tokens (create, reveal
+ *  once, revoke), the connection guide and the Postman collection. */
 export class ApiTokenPage {
   readonly page: Page;
   readonly pageTitle: Locator;
+  /** The header button or, with no token yet, the empty state's. */
+  readonly newTokenButton: Locator;
+  /** A card has no role of its own: each one carries `data-cy="api-token"`. */
+  readonly tokenCards: Locator;
 
-  // Empty state (no token yet)
-  readonly generateButton: Locator;
-
-  // Summary card (token exists)
-  readonly regenerateButton: Locator;
-  /** The prefix value is the only `pgo_…` text visible outside the reveal
-   *  modal — `InfoRow` renders no role/testid, so this is the smallest
-   *  reliable static-text locator (rule 3 of the 5 selector rules). */
-  readonly visiblePrefix: Locator;
-
-  // Reveal modal (shown right after generate/regenerate)
+  // Create, then reveal
+  readonly modal: Locator;
+  readonly nameInput: Locator;
+  readonly readScope: Locator;
+  readonly sendScope: Locator;
+  readonly recipientsInput: Locator;
+  readonly mediaUrlsOption: Locator;
+  readonly submitButton: Locator;
+  readonly nameError: Locator;
+  readonly scopeError: Locator;
+  readonly recipientsError: Locator;
+  /** For a moment, the create modal is still fading out next to this one. */
   readonly revealModal: Locator;
   readonly revealTokenInput: Locator;
   readonly revealCopyButton: Locator;
   readonly revealCloseButton: Locator;
 
-  // Regenerate confirmation
+  // Revoke confirmation
   readonly confirmDialog: Locator;
   readonly confirmConfirmButton: Locator;
   readonly confirmCancelButton: Locator;
 
-  // Usage card
   readonly downloadCollectionButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.pageTitle = page.getByRole("heading", { level: 1, name: /^api$/i });
-
-    this.generateButton = page.getByRole("button", {
-      name: /^gerar token$|^generate token$/i,
+    this.pageTitle = page.getByRole("heading", {
+      level: 1,
+      name: /^api e mcp$|^api and mcp$/i,
     });
-    this.regenerateButton = page.getByRole("button", {
-      name: /gerar novo token|generate new token/i,
+    this.newTokenButton = page.getByRole("button", {
+      name: /^novo token$|^new token$/i,
     });
-    this.visiblePrefix = page.getByText(/^pgo_/);
+    this.tokenCards = page.getByTestId("api-token");
 
-    this.revealModal = page.getByTestId("app-modal");
-    this.revealTokenInput = this.revealModal.getByLabel(
-      /token de api|api token/i,
+    this.modal = page.getByTestId("app-modal");
+    this.nameInput = this.modal.getByLabel(/^nome$|^name$/i);
+    this.readScope = this.modal.getByRole("checkbox", { name: /^ler|^read/i });
+    this.sendScope = this.modal.getByRole("checkbox", {
+      name: /^enviar ?enviar mensagens|^send ?send messages/i,
+    });
+    this.recipientsInput = this.modal.getByLabel(
+      /para quem ele pode enviar|who it can message/i,
     );
+    this.mediaUrlsOption = this.modal.getByRole("checkbox", {
+      name: /qualquer link|from any link/i,
+    });
+    this.submitButton = this.modal.getByRole("button", {
+      name: /^criar token$|^create token$|^new token$/i,
+    });
+    this.nameError = this.modal.getByText(/informe um nome|enter a name/i);
+    this.scopeError = this.modal.getByText(
+      /escolha pelo menos uma permissão|choose at least one permission/i,
+    );
+    this.recipientsError = this.modal.getByText(
+      /use números com código do país|use numbers with their country code/i,
+    );
+    this.revealTokenInput = page.getByLabel(/^token de api$|^api token$/i);
+    this.revealModal = this.modal.filter({ has: this.revealTokenInput });
     this.revealCopyButton = this.revealModal.getByRole("button", {
       name: /copiar token|copy token/i,
     });
-    // `app-modal-primary` is a pre-approved shared testid (see patterns/e2e.md
-    // cheat sheet) — needed here because the header's X close trigger shares
-    // the exact same accessible name ("Fechar"/"Close") as this footer button.
-    this.revealCloseButton = page.getByTestId("app-modal-primary");
+    // `app-modal-primary`: the header's X has the same accessible name
+    // ("Fechar"/"Close") as this footer button.
+    this.revealCloseButton = this.revealModal.getByTestId("app-modal-primary");
 
     this.confirmDialog = page.getByRole("alertdialog");
     this.confirmConfirmButton = page.getByTestId("confirm-dialog-confirm");
@@ -79,52 +94,36 @@ export class ApiTokenPage {
     await this.page.goto("/api");
   }
 
-  /** Clicks whichever CTA is currently on screen — "Gerar token" when the
-   *  account has none yet, "Gerar novo token" (via the confirm dialog) when
-   *  one already exists. Leaves the reveal modal open. */
-  async generateOrRegenerateToken() {
-    // The card shows a loading skeleton first — wait for either CTA to
-    // settle before branching, or the empty-state check below races the
-    // fetch and always (wrongly) picks the "generate" path.
-    await expect(this.generateButton.or(this.regenerateButton)).toBeVisible({
-      timeout: 10000,
-    });
-    const hasToken = await this.regenerateButton.isVisible().catch(() => false);
-    if (hasToken) {
-      await this.regenerateButton.click();
-      await expect(this.confirmDialog).toBeVisible();
-      await this.confirmConfirmButton.click();
-    } else {
-      await this.generateButton.click();
-    }
-    await expect(this.revealModal).toBeVisible();
+  cardByName(name: string): Locator {
+    return this.tokenCards.filter({ hasText: name });
   }
 
-  /** Convenience for tests that only need a token to exist (edit/other flows
-   *  don't care about its clear value). */
-  async ensureTokenExists() {
-    await this.generateOrRegenerateToken();
-    await this.closeReveal();
+  async openCreate() {
+    await this.newTokenButton.click();
+    await expect(this.nameInput).toBeVisible();
   }
 
-  async getRevealedToken(): Promise<string> {
-    return this.revealTokenInput.inputValue();
+  /** Chakra hides the native checkbox under its own box, so the click goes
+   *  through the keyboard, as a screen reader user would do. */
+  async toggle(option: Locator) {
+    await option.focus();
+    await this.page.keyboard.press("Space");
+  }
+
+  async submitCreate() {
+    await this.submitButton.click();
   }
 
   async closeReveal() {
     await this.revealCloseButton.click();
-    await expect(this.revealModal).not.toBeVisible();
+    await expect(this.revealTokenInput).not.toBeVisible();
   }
 
-  async getVisiblePrefix(): Promise<string> {
-    return (await this.visiblePrefix.textContent()) ?? "";
-  }
-
-  async cancelRegenerateConfirm() {
-    await this.regenerateButton.click();
+  async clickRevoke(name: string) {
+    await this.cardByName(name)
+      .getByRole("button", { name: /^revogar$|^revoke$/i })
+      .click();
     await expect(this.confirmDialog).toBeVisible();
-    await this.confirmCancelButton.click();
-    await expect(this.confirmDialog).not.toBeVisible();
   }
 
   async downloadCollection(): Promise<Download> {

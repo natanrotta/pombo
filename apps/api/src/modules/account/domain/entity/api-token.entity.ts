@@ -1,65 +1,67 @@
-import type { ApiTokenMetadataDTO } from "@pingo/shared-types";
+import type { ApiTokenDTO, ApiTokenScope } from "@pingo/shared-types";
 
 export interface ApiTokenProps {
   id: string;
   accountId: string;
-  /** SHA-256 hash of the raw token. The clear `pgo_…` value is never stored. */
-  tokenHash: string;
+  name: string;
+  scopes: ApiTokenScope[];
+  /** Empty = every device. */
+  deviceIds: string[];
+  /** Empty = anyone. */
+  allowedRecipients: string[];
+  /** An MCP send may carry a file from a URL. */
+  allowMediaUrls: boolean;
   /** Display-safe fragment (`pgo_…` + last chars) — never the secret. */
   tokenPrefix: string;
-  createdByUserId: string;
   lastUsedAt: Date | null;
-  revokedAt: Date | null;
   createdAt: Date;
 }
 
-/**
- * A public-API credential owned by an account. Only ever exposed through
- * `toMetadata()` — the raw token and its hash never leave the server after
- * generation (BASELINE R22).
- */
+/** A credential of `/api/v1` and `/api/mcp`. Neither the token nor its hash is
+ *  ever loaded back (R22). */
 export class ApiToken {
-  private readonly props: ApiTokenProps;
-
-  constructor(props: ApiTokenProps) {
-    this.props = props;
-  }
+  constructor(private readonly props: ApiTokenProps) {}
 
   get id(): string {
     return this.props.id;
   }
 
-  get accountId(): string {
-    return this.props.accountId;
-  }
-
-  get tokenPrefix(): string {
-    return this.props.tokenPrefix;
-  }
-
-  get lastUsedAt(): Date | null {
-    return this.props.lastUsedAt;
-  }
-
-  get revokedAt(): Date | null {
-    return this.props.revokedAt;
-  }
-
-  get createdAt(): Date {
-    return this.props.createdAt;
-  }
-
-  /**
-   * Display projection for the settings screen. Carries only the non-secret
-   * fragment plus timestamps — never the hash.
-   */
-  public toMetadata(): ApiTokenMetadataDTO {
+  /** What a request made with this token may do. */
+  get access(): ApiAccess {
     return {
+      tokenId: this.id,
+      accountId: this.props.accountId,
+      scopes: this.props.scopes,
+      deviceIds: this.props.deviceIds,
+      allowedRecipients: this.props.allowedRecipients,
+      allowMediaUrls: this.props.allowMediaUrls,
+    };
+  }
+
+  public toJSON(): ApiTokenDTO {
+    return {
+      id: this.id,
+      name: this.props.name,
+      scopes: this.props.scopes,
+      deviceIds: this.props.deviceIds,
+      allowedRecipients: this.props.allowedRecipients,
+      allowMediaUrls: this.props.allowMediaUrls,
       prefix: this.props.tokenPrefix,
       createdAt: this.props.createdAt.toISOString(),
-      lastUsedAt: this.props.lastUsedAt
-        ? this.props.lastUsedAt.toISOString()
-        : null,
+      lastUsedAt: this.props.lastUsedAt?.toISOString() ?? null,
     };
   }
 }
+
+/** The authenticated context of a token request. */
+export interface ApiAccess {
+  tokenId: string;
+  accountId: string;
+  scopes: ApiTokenScope[];
+  deviceIds: string[];
+  allowedRecipients: string[];
+  allowMediaUrls: boolean;
+}
+
+export const canUseDevice = (access: ApiAccess, deviceId: string): boolean =>
+  access.deviceIds.length === 0 || access.deviceIds.includes(deviceId);

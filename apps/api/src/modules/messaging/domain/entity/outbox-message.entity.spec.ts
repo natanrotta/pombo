@@ -1,67 +1,50 @@
-import { OutboxMessage } from "./outbox-message.entity";
+import { MESSAGE_STATUSES } from "@pingo/shared-types";
+import { makeOutboxMessage } from "@modules/messaging/test/outbox-message.factory";
+import { REJECTED_REASON } from "./outbox-message.entity";
 
-const makeOutbox = () =>
-  new OutboxMessage({
-    id: "m-1",
-    deviceId: "d-1",
-    idempotencyKey: "k-1",
-    toJid: "5599@s.whatsapp.net",
-    type: "text",
-    text: "oi",
-    payload: null,
-    waMessageId: "wa-1",
-    status: "SERVER_ACK",
-    failureReason: null,
-    expiresAt: new Date("2025-01-02T00:00:00.000Z"),
-    createdAt: new Date("2025-01-01T00:00:00.000Z"),
-    updatedAt: new Date("2025-01-01T00:00:00.000Z"),
-  });
-
-describe("OutboxMessage entity", () => {
-  it("exposes props via getters", () => {
-    const message = makeOutbox();
-    expect(message.id).toBe("m-1");
-    expect(message.deviceId).toBe("d-1");
-    expect(message.status).toBe("SERVER_ACK");
-    expect(message.type).toBe("text");
-    expect(message.text).toBe("oi");
-    expect(message.payload).toBeNull();
-  });
-
-  it("carries a rich type + payload with a null text", () => {
-    const message = new OutboxMessage({
-      id: "m-2",
-      deviceId: "d-1",
-      idempotencyKey: "k-2",
-      toJid: "5599@s.whatsapp.net",
-      type: "image",
-      text: null,
-      payload: { image: "https://ex.com/a.png", caption: "hi" },
-      waMessageId: null,
-      status: "PENDING",
-      failureReason: null,
-      expiresAt: new Date("2025-01-02T00:00:00.000Z"),
-      createdAt: new Date("2025-01-01T00:00:00.000Z"),
-      updatedAt: new Date("2025-01-01T00:00:00.000Z"),
-    });
-    expect(message.type).toBe("image");
-    expect(message.text).toBeNull();
-    expect(message.payload).toEqual({
-      image: "https://ex.com/a.png",
-      caption: "hi",
-    });
-  });
-
-  it("toJSON exposes only the status projection (no text/jid)", () => {
-    const json = makeOutbox().toJSON();
+describe("OutboxMessage", () => {
+  it("toJSON never carries the recipient or the content", () => {
+    const json = makeOutboxMessage({
+      id: "m",
+      toJid: "5511@s.whatsapp.net",
+      content: { text: "segredo" },
+      status: "FAILED",
+      failureReason: "expired",
+    }).toJSON();
     expect(json).toEqual({
-      messageId: "m-1",
-      status: "SERVER_ACK",
-      failureReason: null,
+      messageId: "m",
+      status: "FAILED",
+      failureReason: "expired",
       createdAt: "2025-01-01T00:00:00.000Z",
       updatedAt: "2025-01-01T00:00:00.000Z",
     });
-    expect(json).not.toHaveProperty("text");
-    expect(json).not.toHaveProperty("toJid");
+  });
+
+  it("can be sent again only when it failed or is uncertain", () => {
+    const resendable = MESSAGE_STATUSES.filter(
+      (status) => makeOutboxMessage({ status }).canResend,
+    );
+    expect(resendable).toEqual(["UNCERTAIN", "FAILED"]);
+  });
+
+  it("what a person rejected cannot be sent again", () => {
+    expect(
+      makeOutboxMessage({ status: "FAILED", failureReason: REJECTED_REASON })
+        .canResend,
+    ).toBe(false);
+  });
+
+  it("toReview shows the text, the caption or the reaction", () => {
+    const recipient = { jid: "9@lid", phone: null, name: "Ana" };
+    const text = (content: object | null): string | null =>
+      makeOutboxMessage({ content }).toReview(recipient).text;
+
+    expect(text({ text: "oi" })).toBe("oi");
+    expect(text({ emoji: "👍" })).toBe("👍");
+    expect(text({ media: "https://e.com/a.png" })).toBeNull();
+    expect(text(null)).toBeNull();
+    expect(
+      makeOutboxMessage({ isFirstContact: true }).toReview(recipient),
+    ).toMatchObject({ recipient, isFirstContact: true, source: "mcp" });
   });
 });

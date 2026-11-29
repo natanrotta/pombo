@@ -26,3 +26,34 @@ export interface UniqueDeviceInput {
 export function createUniqueDevice(): UniqueDeviceInput {
   return { name: uniqueName("E2E Device") };
 }
+
+/** A `GET /devices` item, for the specs that need a state the e2e backend
+ *  cannot reach (it never connects to WhatsApp). */
+export function createMockDevice<T extends { id: string; name: string }>(
+  overrides: T,
+) {
+  return {
+    identifier: null,
+    status: "DISCONNECTED",
+    statusReason: null,
+    statusCode: null,
+    statusChangedAt: null,
+    resumeAt: null,
+    phoneLastSeenAt: null,
+    outreachPausedUntil: null,
+    requireApproval: false,
+    hasReceiveSecret: false,
+    webhooks: {
+      onConnect: null,
+      onDisconnect: null,
+      onReceive: null,
+      onMessageStatus: null,
+      onSend: null,
+      onAlert: null,
+    },
+    lastConnectedAt: null,
+    createdAt: "2026-02-01T12:00:00.000Z",
+    updatedAt: "2026-02-01T12:00:00.000Z",
+    ...overrides,
+  };
+}

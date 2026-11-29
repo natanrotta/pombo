@@ -20,7 +20,15 @@ const TOKEN_PREFIX = "pgo_";
  */
 export function generateApiToken(): GeneratedApiToken {
   const token = `${TOKEN_PREFIX}${randomBytes(20).toString("hex")}`;
-  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const tokenHash = hashApiToken(token);
   const tokenPrefix = `${token.slice(0, 8)}…${token.slice(-4)}`;
   return { token, tokenHash, tokenPrefix };
 }
+
+/** The only form in which a token is stored, cached or compared (R22). */
+export const hashApiToken = (token: string): string =>
+  createHash("sha256").update(token).digest("hex");
+
+/** Where the authenticated access of a token is cached. */
+export const apiTokenCacheKey = (tokenHash: string): string =>
+  `apitoken:v2:${tokenHash}`;

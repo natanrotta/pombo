@@ -104,7 +104,7 @@ Optional, each only when its trigger happens:
 |---|---|---|
 | `domain/schemas.ts` | the module validates a form with Zod | `auth` |
 | `presentation/context/` | a provider shares session or UI state; the definition and the provider live together (`F-H27`) | `auth` |
-| `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `messaging` |
+| `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `conversations`, `devices`, `messaging` |
 
 A module may have **only `presentation/`** when it owns no data and has no repository: `settings`
 (the profile screen, over the session that `auth` owns). If it starts to own data, it gets `domain/`
@@ -117,8 +117,8 @@ specs live in `apps/web/e2e/` (`e2e.md`).
 ### 2.3 Names
 
 A module takes the name of the API module when it is the same area: `auth`, `account`, `devices`,
-`messaging`. `settings` and `development` exist only in the web. The URL does not follow the module
-name (`/sandbox` is `messaging`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
+`conversations`, `messaging`. `settings` and `development` exist only in the web. The URL does not follow the module
+name (`/sandbox` and `/approvals` are `messaging`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
 authority.
 
 ### 2.4 `modules/development` (never ships)

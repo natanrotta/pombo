@@ -14,12 +14,11 @@
 apps/api/
   prisma/          schema.prisma, migrations/, seed.ts, check-local-database.ts
   src/
-    main.ts        bootstrap only: error reporter → shutdown plan → gateway boot → listen
+    main.ts        bootstrap only: error reporter → shutdown plan → background jobs → listen
     modules/       what Pingo does: one module per area, all at the same level
     core/          what makes the app run: the chassis, no business rule
     shared/        what everyone uses and nobody owns: the pure kernel
     test/          cross-module test kit: mocks/, factories/, setup-env.ts
-    types/         ambient shims for untyped packages (vendor.d.ts)
     generated/     Prisma client (build artifact, gitignored)
 ```
 
@@ -52,14 +51,15 @@ HTTP
  │  domain/repository, provider  the ports: what the operation needs from outside
  ▼
  │  infrastructure/repository    database (Prisma)
- │  infrastructure/provider      the module's own adapters (Baileys, webhook HTTP)
+ │  infrastructure/provider      the module's own adapters (connector, webhook HTTP)
  │  core/provider                the generic adapters (Redis, S3, mail...)
 ```
 
 Arrows only point down. A use case never sees an adapter: it depends on a port, and
-the implementation is injected by token. A socket event enters the same path through
-`application/listener` (a subscriber of the domain event bus), in place of
-route + controller; a timer enters through `infrastructure/job`.
+the implementation is injected by token. A timer enters the same path through
+`infrastructure/job`, in place of route + controller. WhatsApp events do not enter here:
+the connector (`apps/connector`, see `connector.md`) writes them to Postgres, and the API
+reads them.
 
 ### 2.2 Core: the folders of the flow
 
@@ -90,7 +90,6 @@ reuses the use cases of `messaging` and `devices`). The reference module is `dev
 | `domain/value-object/` | there is a vocabulary or a pure rule with no identity (`device-status`, `wa-jid`) |
 | `domain/provider/` | the module owns a port that is not a repository (the WhatsApp gateway, the webhook sender) |
 | `application/service/` | logic shared by use cases, or a builder/template they call (flat) |
-| `application/listener/` | the module reacts to the domain event bus |
 | `infrastructure/provider/` | the module implements one of its own ports |
 | `infrastructure/middleware/` | the module owns an HTTP guard no other module uses (`public-api`, and `auth` for the local-only routes) |
 | `infrastructure/job/` | the module has periodic work: a timer today, a BullMQ processor when one appears |
@@ -127,14 +126,13 @@ architectural decision: add its row here in the same change.
 | `domain/value-object` | named by purpose | union, constant or pure rule; no DI, no I/O |
 | `domain/repository` | `-repository.interface.ts` | only `interface` and `type`; no Prisma import |
 | `domain/provider` | `.interface.ts` | only `interface` and `type` |
-| `application/use-case/<feature>` | `.use-case.ts` + `index.ts` | one class with `execute()` per file; a helper two use cases share may sit next to them (`outbox-send-dispatch.ts`) |
+| `application/use-case/<feature>` | `.use-case.ts` + `index.ts` | one class with `execute()` per file; a helper two use cases share may sit next to them |
 | `application/service` | `.builder.ts`, `.generator.ts`, `.template.ts`, `.service.ts` | |
 | `application/dto` | `.dto.ts` | |
-| `application/listener` | `register-<x>-listeners.ts` | subscribes; the work is in a use case |
 | `infrastructure/route` | `.routes.ts` | |
 | `infrastructure/controller` | `.controller.ts` | thin: resolves the use case, returns the envelope |
 | `infrastructure/repository` | `prisma-<x>.repository.ts`, `cached-<x>.repository.ts`, `.transaction.ts` | one repository per aggregate (`auth` and `user` still use the older `-repository.ts` ending) |
-| `infrastructure/provider` | named by what it adapts (`baileys-whatsapp.gateway.ts`) | implements a port of this module |
+| `infrastructure/provider` | named by what it adapts (`connector-whatsapp.gateway.ts`) | implements a port of this module |
 | `infrastructure/middleware` | `.middleware.ts` | |
 | `infrastructure/job` | `.job.ts` | |
 | `infrastructure/health` | `-health.ts` | |
@@ -180,7 +178,9 @@ places, and the port always lives with whoever needs it:
 
 | Service | Adapter | Port owned by |
 |---|---|---|
-| WhatsApp (Baileys) | `modules/devices/infrastructure/provider/` | `devices` |
+| WhatsApp, through the connector's internal HTTP API | `modules/devices/infrastructure/provider/` | `devices` |
+| MCP (`@modelcontextprotocol/server`), which serves agents | `modules/public-api/infrastructure/provider/` | no port: it is an entry point, like Express |
+| The cipher of the stored messages (`node:crypto`) | `core/provider/cipher/` | `shared` |
 | The customer's webhook URLs (HTTP) | `modules/webhooks/infrastructure/provider/` | `webhooks` |
 | Redis: cache and pub/sub | `core/provider/cache/`, `core/provider/event-bus/` | `shared` |
 | BullMQ: queues and flows | `core/provider/queue/` | `shared` |
@@ -191,10 +191,9 @@ places, and the port always lives with whoever needs it:
 | Bugsnag | `core/service/error-reporter/` (a facade, not a port) | `core` |
 
 **An SDK is imported only in its adapter.** The existing exceptions are in §11.
-**Baileys is ESM-only and the API compiles to CommonJS.** Only `session-manager.ts`,
-`socket-config.ts`, `reconnect-policy.ts` and `prisma-auth-state.ts` import it, and they
-are reached by a dynamic import on first use. A static import from any other file breaks
-the build or loads Baileys with the gateway off.
+**The API never talks to WhatsApp.** Only `apps/connector` does. The API calls it through
+`IWhatsAppGateway` for what needs the live connection (pair, pause, unlink, resolve a
+number, download a file). Everything else is a row in Postgres (`connector.md`).
 
 **Not an external service:** a library that runs inside the process (bcrypt,
 jsonwebtoken, pino, node-cron). It belongs to the chassis. Prisma isn't one either: the
@@ -211,14 +210,14 @@ core/
                  guard used by the seed and by `db:prepare`
   http/          app.ts, logger.ts, routes/ (aggregator), middlewares/, helpers/, types/
   provider/      implementations of the generic ports (cache, queue, storage, mail, jwt,
-                 hash, logger, event buses, ci, metrics)
+                 hash, cipher, logger, event bus, ci, metrics)
   service/       process-level glue: error-reporter/, lifecycle/ (graceful shutdown),
-                 scheduler/ (node-cron), whatsapp/ (advisory lock + gateway boot)
+                 scheduler/ (node-cron), background/ (the timers of the modules)
 ```
 
 **Composition roots** — the only files allowed to import modules freely:
 `core/container/index.ts`, `core/http/routes/index.ts`, `core/http/app.ts`,
-`core/service/whatsapp/gateway-boot.ts` and each module's `<module>.module.ts`.
+`core/service/background/background-jobs.ts` and each module's `<module>.module.ts`.
 
 **DI: always register with an explicit token.** The dev runtime (`tsx`/esbuild) does
 not emit `design:paramtypes`, so a constructor parameter typed only by its class,
@@ -233,9 +232,8 @@ in use is a cache decorator injecting the Prisma repository it wraps
 
 **Registration order.** The container registers the modules first and the generic
 providers after. A factory that needs one of those providers must resolve it lazily
-(`instanceCachingFactory`, as in `messaging.module.ts`), never at registration time.
-A class that holds in-memory state per device (`DrainOutboxUseCase`, the send rate
-limiter) must be a singleton. Everything else a controller resolves stays per request.
+(`instanceCachingFactory`), never at registration time. A class that keeps state in
+memory must be a singleton. Everything else a controller resolves stays per request.
 
 ## 6. `shared/`: the pure kernel
 
@@ -245,15 +243,13 @@ shared/
   dto/         common.dto.ts (the uuid param every module shares)
   error/       AppError hierarchy; error-codes re-exports the catalogue of @pingo/shared-types
   i18n/        index, zod-error-map, locales/{pt-BR,en,es}
-  provider/    generic ports (cache, queue, storage, mail, hash, jwt, logger, event buses...)
+  provider/    generic ports (cache, queue, storage, mail, hash, jwt, logger, cipher, event bus...)
   util/        domain-free helpers, named by purpose (with-cache, ssrf-guard, safe-s3-delete...)
 ```
 
 No product state and no module import. Membership test: would the file make sense pasted
 into an e-commerce app? If its name mentions a product concept (`device`, `outbox`,
-`webhook`, `api-token`), it belongs to the owning module. One file is the exception on
-purpose: `domain-event-bus.interface.ts` carries the session and message vocabulary,
-because it is where modules that never import each other meet.
+`webhook`, `api-token`), it belongs to the owning module.
 
 ## 7. The dependency law
 
@@ -268,18 +264,15 @@ any layer    ->  @pingo/shared-types (type-only in domain/, except re-exporting 
 the module graph has no cycle
 ```
 
-Today's graph is `auth → user`, `messaging → devices`, `webhooks → devices`, and
-`public-api → account, devices, messaging`. Keep it acyclic. When the arrow would have
-to point back:
+Today's graph is `auth → user`, `conversations → devices`, `events → conversations,
+devices`, `messaging → conversations, devices`, `webhooks → conversations, devices,
+events`, and `public-api → account, conversations, devices, events, messaging`. Keep it
+acyclic. When the arrow would have to point back:
 
-- **To react to something another module does**, use the domain event bus
-  (`IDomainEventBus`). `devices` and `messaging` publish, `webhooks` subscribes in its
-  listener, and nobody imports `webhooks`. The listeners are wired in `gateway-boot.ts`.
+- **To react to something that happened on WhatsApp**, read the device's event log
+  (`IDeviceEventsRepository`) and keep your own cursor, as `webhooks` does. It survives a
+  restart, which an in-process event would not.
 - **To read something another module owns**, inject a function through a token.
-  `ResolveOutboxText` lets the Baileys `getMessage` read an outbox row without `devices`
-  importing `messaging`.
-- **A process-level primitive that two modules depend on** (the single-replica advisory
-  lock) lives in `core/service/`. This is a last resort, not a default.
 
 The day a `shared/` file needs to import a module, that's proof it was never shared.
 
@@ -294,18 +287,20 @@ module, and its prompt next to the use case that calls it. The `openai` and
 ## 9. The modules
 
 Pingo is a multi-tenant WhatsApp gateway: an `account` connects WhatsApp numbers
-(`device`) through Baileys, sends messages, and receives events through the REST API,
-the public token API and signed outbound webhooks.
+(`device`) through the connector and gives agents and integrations access to them: the
+dashboard, the public token API, MCP and signed outbound webhooks.
 
 | Module | Owns | Prisma models |
 |---|---|---|
-| `account` | the tenant's public-API credential: generate it, read its metadata, hashed at rest | `account`, `api_token` |
+| `account` | the tenant's API tokens: named, hashed at rest, each with its scopes, devices and allowed recipients | `account`, `api_token` |
 | `auth` | sign-in / sign-up / Google / refresh / sign-out, password reset, e-mail verification PIN, profile and avatar, account deletion, JWT scopes, the local-only quick login (`dev.routes.ts` + `localOnlyMiddleware` + `IDevUserRepository`) | `password_reset_token`, `email_verification_pin` |
 | `user` | the user entity and port, the cached repository, the sign-up transaction (which creates `account` + `user` together) | `user` |
-| `devices` | the WhatsApp number: register, QR pairing, connect / disconnect / delete, session events, webhook URLs, groups; the gateway port, the Baileys adapter and the Signal keys | `device`, `auth_key` |
-| `messaging` | the outbox: text and rich sends, delivery status, drain on reconnect, per-device rate limit and human pacing, pruning | `outbox_message` |
-| `webhooks` | outbound delivery to the customer's URLs: HMAC-SHA256 signature, bounded retries, disconnect debounce | none |
-| `public-api` | the `/api/v1/*` surface for integrators: `pgo_` token guard, per-token rate limit, public DTOs | none |
+| `devices` | the WhatsApp number: register, pairing (QR or code), connect, disconnect (pauses), unlink, settings, webhook URLs, groups, connection history; the gateway port and its connector adapter | `device`, `device_connection_log` |
+| `conversations` | the short-lived inbox: chats, messages (encrypted), search, read receipts and media on demand. The connector writes it | `chat`, `message` |
+| `events` | the read side of the per-device event log: cursor, gaps and long poll. The connector writes it, and `messaging` appends its review decisions (`core/database/append-device-event.ts`) | `device_event_stream`, `device_event` |
+| `messaging` | admission to the outbox: one send use case for every surface (idempotency, recipient, first-contact limit, approval), status and review. The connector sends and sets the pace | `outbox_message` |
+| `webhooks` | outbound delivery to the customer's URLs: fan-out from the event log, HMAC-SHA256 signature, durable retries in Postgres, dead letters and resend | `webhook_delivery` |
+| `public-api` | the token surfaces: REST (`/api/v1/*`) and MCP (`/api/mcp`), with one `pgo_` guard, per-token rate limit and public DTOs | none |
 
 A new model belongs to exactly one module, and goes in that module's block of
 `schema.prisma`.
@@ -315,7 +310,7 @@ the baseline (`20260718005559_first`). `prisma migrate deploy` runs on every loc
 (`yarn db:prepare`) and on every production boot, and it never re-runs a file it has
 already applied. An edited one would leave existing databases silently out of date. Every
 schema change is a new migration (`yarn db:migrate --name <name>`). A rule Prisma cannot
-express, such as a CHECK (`outbox_message_text_xor_payload_chk`) or a partial unique
+express, such as a CHECK (`api_token_scopes_chk`) or a partial unique
 index, is written by hand in a migration created with `--create-only`. A `///` note in
 `schema.prisma` records it, because no later diff will recreate it.
 
@@ -344,7 +339,6 @@ The standard has no implicit exception. These exist today. Don't copy them:
 | `google-sign-in.use-case.ts` imports `google-auth-library` | the Google token check was never put behind a port | the sign-in is next changed: move it to an adapter |
 | `core/http/middlewares/rate-limit-store.ts` imports `ioredis` | `express-rate-limit` needs its own Redis client, outside the cache port | permanent |
 | `core/http/middlewares/auth.middleware.ts` imports the `user` port and the JWT scopes of `auth` | the session guard is chassis, but it needs the user row and the scope names | a port in `shared/provider` covers both |
-| `devices/infrastructure/provider/prisma-auth-state.ts` uses the Prisma client | Baileys needs each batch of Signal keys written in one transaction | permanent |
 | `core/database/prisma/repositories/index.ts` re-exports a module's repository | a leftover from the layer-first tree; nothing imports it | it is deleted |
 | `webhooks/domain/entity/webhook-event.ts` has no `.entity.ts` suffix | it holds payload types, not an entity class | it becomes a class |
 

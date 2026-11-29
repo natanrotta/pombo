@@ -1,5 +1,7 @@
 import {
+  FiCheckSquare,
   FiCode,
+  FiInbox,
   FiSend,
   FiSliders,
   FiSmartphone,
@@ -27,6 +29,12 @@ export const navigationSections: NavigationSection[] = [
     id: "main",
     items: [
       { labelKey: "nav.devices", to: ROUTE_PATHS.devices, icon: FiSmartphone },
+      { labelKey: "nav.inbox", to: ROUTE_PATHS.inbox, icon: FiInbox },
+      {
+        labelKey: "nav.approvals",
+        to: ROUTE_PATHS.approvals,
+        icon: FiCheckSquare,
+      },
       { labelKey: "nav.sandbox", to: ROUTE_PATHS.sandbox, icon: FiSend },
       { labelKey: "nav.api", to: ROUTE_PATHS.api, icon: FiCode },
     ],

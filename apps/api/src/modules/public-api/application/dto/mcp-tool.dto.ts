@@ -1,0 +1,86 @@
+import { z } from "zod";
+import {
+  ListChatsDTOSchema,
+  ListMessagesDTOSchema,
+  MarkChatReadDTOSchema,
+  SearchMessagesDTOSchema,
+  chatJidField,
+} from "@modules/conversations/application/dto/conversation.dto";
+import { GetUpdatesQuerySchema } from "@modules/events/application/dto/device-updates.dto";
+import { textField } from "@modules/messaging/application/dto/message.dto";
+import { MESSAGE_TYPES } from "@modules/messaging/domain/value-object/message-type";
+import { toDigits } from "@modules/messaging/domain/value-object/wa-jid";
+
+// Optional: a token that reaches a single device does not need to name it.
+const deviceId = z.string().uuid().optional();
+
+export const StatusArgsSchema = z.object({ deviceId }).strict();
+export const ListChatsArgsSchema = ListChatsDTOSchema.omit({ search: true })
+  .extend({ deviceId })
+  .strict();
+export const FindContactArgsSchema = z
+  .object({ deviceId, query: z.string().trim().min(1).max(100) })
+  .strict();
+export const GetMessagesArgsSchema = ListMessagesDTOSchema.extend({
+  deviceId,
+}).strict();
+export const SearchMessagesArgsSchema = SearchMessagesDTOSchema.extend({
+  deviceId,
+}).strict();
+export const GetUpdatesArgsSchema = GetUpdatesQuerySchema.extend({
+  deviceId,
+}).strict();
+export const DownloadMediaArgsSchema = z
+  .object({ deviceId, messageId: z.string().uuid() })
+  .strict();
+export const MarkReadArgsSchema = MarkChatReadDTOSchema.extend({
+  deviceId,
+}).strict();
+
+export const SendArgsSchema = z
+  .object({
+    deviceId,
+    to: z.union([
+      chatJidField,
+      z
+        .string()
+        .refine((value) => !value.includes("@"))
+        .transform(toDigits)
+        .pipe(z.string().min(8).max(15)),
+    ]),
+    type: z.enum(MESSAGE_TYPES).default("text"),
+    text: textField.optional(),
+    mediaUrl: z
+      .string()
+      .url()
+      .regex(/^https?:\/\//i)
+      .optional(),
+    fileName: z.string().trim().min(1).max(255).optional(),
+    replyToMessageId: z.string().uuid().optional(),
+    emoji: z.string().max(16).optional(),
+    reactToMessageId: z.string().uuid().optional(),
+    idempotencyKey: z.string().trim().min(8).max(200),
+  })
+  .strict()
+  .superRefine((args, ctx) => {
+    const require = (field: keyof typeof args): void => {
+      if (args[field] === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: `${field} is required when type is "${args.type}"`,
+        });
+      }
+    };
+    if (args.type === "text") {
+      require("text");
+    } else if (args.type === "reaction") {
+      // An empty emoji removes the reaction, so it must be explicit.
+      require("emoji");
+      require("reactToMessageId");
+    } else {
+      require("mediaUrl");
+    }
+  });
+
+export type SendArgs = z.infer<typeof SendArgsSchema>;

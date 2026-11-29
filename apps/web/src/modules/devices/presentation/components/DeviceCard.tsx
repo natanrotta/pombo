@@ -1,6 +1,6 @@
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { FiClock, FiLogOut, FiTrash2 } from "@/shared/components/icons";
+import { FiClock, FiPause, FiTrash2 } from "@/shared/components/icons";
 import type { ActionMenuItem } from "@/shared/components/ui/ActionMenu";
 import { EntityCard } from "@/shared/components/ui/EntityCard";
 import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
@@ -46,7 +46,7 @@ export const DeviceCard = memo(function DeviceCard({
       ? [
           {
             label: t("list.disconnect"),
-            icon: FiLogOut,
+            icon: FiPause,
             onClick: handleDisconnect,
           },
         ]

@@ -41,6 +41,26 @@ describe("buildPostmanCollection", () => {
     }
   });
 
+  it("covers the conversations, the updates and the message status", () => {
+    const requests = collection.item
+      .flatMap((folder) => folder.item ?? [])
+      .map(
+        ({ request }) => `${request?.method} ${request?.url.path.join("/")}`,
+      );
+    expect(requests).toEqual(
+      expect.arrayContaining([
+        "GET devices/{{deviceId}}/updates",
+        "POST devices/{{deviceId}}/chats/list",
+        "POST devices/{{deviceId}}/chats/messages",
+        "POST devices/{{deviceId}}/chats/search",
+        "POST devices/{{deviceId}}/chats/read",
+        "GET devices/{{deviceId}}/chats/media/{{messageId}}",
+        "POST devices/{{deviceId}}/send-chat",
+        "GET messages/{{messageId}}",
+      ]),
+    );
+  });
+
   it("uses the {{phone}} variable in send bodies", () => {
     const sendText = collection.item
       .flatMap((f) => f.item ?? [])

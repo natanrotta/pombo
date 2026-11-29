@@ -19,7 +19,7 @@ You are a Senior Software Architect with 15+ years in messaging platforms and hi
 
 ## Tech Stack
 
-- **Backend (`apps/api`):** Node 26.13, Express 4, Prisma 7.8 (`@prisma/adapter-pg`, PostgreSQL), TSyringe (DI), BullMQ + Redis (queues), Zod (validation), Pino (logging), Bugsnag behind a vendor-neutral error reporter (errors), i18next (pt-BR, en, es), Baileys (WhatsApp gateway). Module-first layout: `modules/`, `core/`, `shared/` (`.claude/patterns/backend-modules.md`)
+- **Backend (`apps/api`):** Node 26.13, Express 4, Prisma 7.8 (`@prisma/adapter-pg`, PostgreSQL), TSyringe (DI), BullMQ + Redis (queues), Zod (validation), Pino (logging), Bugsnag behind a vendor-neutral error reporter (errors), i18next (pt-BR, en, es), MCP (`@modelcontextprotocol/server`). WhatsApp lives in `apps/connector` (Go, whatsmeow; `.claude/patterns/connector.md`). Module-first layout: `modules/`, `core/`, `shared/` (`.claude/patterns/backend-modules.md`)
 - **Frontend (`apps/web`):** React 19, Chakra UI v3 (+ next-themes), TanStack Query v5, react-router-dom 6, react-hook-form, i18next, Framer Motion 12, Vite 5
 - **AI/ML:** none in production yet — the LangChain/OpenAI packages are declared but unused; `/ai-backend` owns the foundation when the first LLM feature lands
 - **Tests:** Vitest (unit tests in both apps), Playwright (web e2e, `apps/web/e2e`)
@@ -87,7 +87,7 @@ Before asking anything, present a tight findings block. This is the user's chanc
 
 ### What already exists
 
-- [3–6 bullets — concrete: "`device.auth_keys` is one-to-many, cascade on delete (`apps/api/prisma/schema.prisma:234`)"]
+- [3–6 bullets — concrete: "`device.connection_logs` is one-to-many, cascade on delete (`apps/api/prisma/schema.prisma:234`)"]
 
 ### What is missing
 

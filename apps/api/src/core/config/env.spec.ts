@@ -5,10 +5,11 @@ import { envSchema } from "./schema";
 const VALID_ENV = {
   DATABASE_URL: "postgresql://localhost:5432/test",
   JWT_SECRET: "0123456789abcdef0123456789abcdef",
+  MESSAGE_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
 };
 
 describe("envSchema", () => {
-  it("passes with the two required fields and fills every default", () => {
+  it("passes with the required fields and fills every default", () => {
     const result = envSchema.safeParse(VALID_ENV);
     expect(result.success).toBe(true);
     expect(result.data).toMatchObject({
@@ -20,7 +21,8 @@ describe("envSchema", () => {
       RATE_LIMIT_API_MAX: 120,
       CACHE_API_TOKEN_TTL_SECONDS: 60,
       WHATSAPP_ENABLED: false,
-      HUMAN_PACING_ENABLED: false,
+      MESSAGE_RETENTION_DAYS: 7,
+      FIRST_CONTACTS_PER_DAY: 5,
     });
   });
 
@@ -32,6 +34,24 @@ describe("envSchema", () => {
       );
     },
   );
+
+  it.each([
+    ["MESSAGE_ENCRYPTION_KEY", `${"A".repeat(43)}=`],
+    ["CONNECTOR_TOKEN", "replace-with-a-token-of-at-least-32-characters"],
+    ["CONNECTOR_TOKEN", "<CONNECTOR_TOKEN_AT_LEAST_32_CHARS>"],
+  ])("accepts the template's %s only locally", (name, value) => {
+    const parse = (NODE_ENV: string) =>
+      envSchema.safeParse({ ...VALID_ENV, NODE_ENV, [name]: value });
+    expect(parse("local").success).toBe(true);
+    expect(parse("production").error?.issues[0]?.path).toEqual([name]);
+  });
+
+  it("refuses an unpadded key, which the connector could not read", () => {
+    const MESSAGE_ENCRYPTION_KEY = "b".repeat(43);
+    expect(
+      envSchema.safeParse({ ...VALID_ENV, MESSAGE_ENCRYPTION_KEY }).success,
+    ).toBe(false);
+  });
 
   it.each(["development", "staging", "production"])(
     "refuses to boot with the passwordless login on and NODE_ENV=%s",
@@ -69,13 +89,13 @@ describe("envSchema", () => {
     ).toBe(false);
   });
 
-  it("requires DATABASE_URL and a JWT_SECRET of at least 32 characters", () => {
+  it.each(Object.keys(VALID_ENV))("requires %s", (name) => {
     expect(
-      envSchema.safeParse({ JWT_SECRET: VALID_ENV.JWT_SECRET }).success,
+      envSchema.safeParse({ ...VALID_ENV, [name]: undefined }).success,
     ).toBe(false);
-    expect(
-      envSchema.safeParse({ DATABASE_URL: VALID_ENV.DATABASE_URL }).success,
-    ).toBe(false);
+  });
+
+  it("requires a JWT_SECRET of at least 32 characters", () => {
     expect(
       envSchema.safeParse({ ...VALID_ENV, JWT_SECRET: "too-short" }).success,
     ).toBe(false);
@@ -87,6 +107,7 @@ describe("envSchema", () => {
       API_PORT: "4000",
       REDIS_PORT: "6389",
       WHATSAPP_ENABLED: "true",
+      CONNECTOR_TOKEN: "t".repeat(32),
     });
     expect(result.success).toBe(true);
     expect(result.data?.API_PORT).toBe(4000);
@@ -126,20 +147,34 @@ describe("envSchema", () => {
     ).toBe(true);
   });
 
-  it("rejects an inverted pacer [min, max] pair and names the offending field", () => {
+  it("refuses to turn WhatsApp on without the connector token", () => {
     const result = envSchema.safeParse({
       ...VALID_ENV,
-      TYPING_MIN_MS: "5000",
-      TYPING_MAX_MS: "1000",
+      WHATSAPP_ENABLED: "true",
     });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues).toEqual([
-        expect.objectContaining({
-          path: ["TYPING_MIN_MS"],
-          message: "TYPING_MIN_MS must be <= TYPING_MAX_MS",
-        }),
-      ]);
-    }
+    expect(result.error?.issues[0]?.path).toEqual(["CONNECTOR_TOKEN"]);
+    expect(
+      envSchema.safeParse({ ...VALID_ENV, CONNECTOR_TOKEN: "short" }).success,
+    ).toBe(false);
+  });
+
+  it.each(["", "short", "!".repeat(44), Buffer.alloc(16).toString("base64")])(
+    "refuses the encryption key %j",
+    (MESSAGE_ENCRYPTION_KEY) => {
+      expect(
+        envSchema.safeParse({ ...VALID_ENV, MESSAGE_ENCRYPTION_KEY }).success,
+      ).toBe(false);
+    },
+  );
+
+  it("never keeps messages for less than 3 days, and allows reply-only numbers", () => {
+    expect(
+      envSchema.safeParse({ ...VALID_ENV, MESSAGE_RETENTION_DAYS: "2" })
+        .success,
+    ).toBe(false);
+    expect(
+      envSchema.parse({ ...VALID_ENV, FIRST_CONTACTS_PER_DAY: "0" })
+        .FIRST_CONTACTS_PER_DAY,
+    ).toBe(0);
   });
 });

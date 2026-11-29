@@ -25,6 +25,8 @@ jobs:
       # open a connection — these only have to satisfy the schema.
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
       JWT_SECRET: ci-only-jwt-secret-not-a-real-secret-32c
+      # 32 zero bytes, in base64.
+      MESSAGE_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     steps:
       - uses: actions/checkout@v4
 
@@ -56,6 +58,70 @@ jobs:
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
 
+  connector:
+    name: connector and database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: pingo_ci
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pingo_ci"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://postgres:ci@localhost:5432/pingo_ci?schema=public
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/connector/go.mod
+          cache-dependency-path: apps/connector/go.sum
+
+      - name: Format, vet and go.mod
+        working-directory: apps/connector
+        run: |
+          set -euo pipefail
+          UNFORMATTED="$(gofmt -l .)"
+          if [ -n "$UNFORMATTED" ]; then
+            echo "::error::run gofmt -w on: $UNFORMATTED"; exit 1
+          fi
+          go mod tidy -diff
+          go vet ./...
+
+      # The tables belong to Prisma, so the tests run on the real migrations.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - name: Apply the migrations
+        run: |
+          yarn install --frozen-lockfile
+          yarn workspace @pingo/api prisma migrate deploy
+
+      # The API's SQL: locks, order and races that only a database can show.
+      - name: API database tests
+        env:
+          API_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: |
+          yarn shared:build
+          yarn workspace @pingo/api vitest run .db.spec.ts
+
+      # -p 1: the packages share this database and its one connector lock.
+      - name: Tests
+        working-directory: apps/connector
+        env:
+          CONNECTOR_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: go test -race -count=1 -p 1 ./...
+
   e2e-web:
     name: web e2e (Playwright)
     runs-on: ubuntu-latest
@@ -84,7 +150,7 @@ jobs:
 
       # One command owns the whole cycle: docker compose (Postgres 15 + Redis 7
       # from docker-compose.e2e.yml), migrations, seed, the API on :3334 with
-      # apps/api/.env.e2e (WhatsApp gateway disabled), Vite on :3001 and
+      # apps/api/.env.e2e.example (WhatsApp gateway disabled), Vite on :3001 and
       # Playwright. Visual baselines are macOS-only for now, so the screenshot
       # assertions are skipped here (playwright.config.ts `ignoreSnapshots`).
       - name: E2E

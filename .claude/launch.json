@@ -21,6 +21,16 @@
         "backend:up"
       ],
       "port": 4444
+    },
+    {
+      "name": "connector",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/with-node.mjs",
+        "yarn",
+        "connector:up"
+      ],
+      "port": 4455
     }
   ]
 }

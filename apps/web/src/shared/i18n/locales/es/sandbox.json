@@ -52,7 +52,10 @@
     "SERVER_ACK": "Enviada",
     "DELIVERY_ACK": "Entregada",
     "READ": "Leída",
-    "FAILED": "Fallida"
+    "FAILED": "Fallida",
+    "HELD": "Esperando aprobación",
+    "SENDING": "Enviando",
+    "UNCERTAIN": "Sin confirmación"
   },
   "errors": {
     "deviceRequired": "Selecciona un dispositivo.",
@@ -70,7 +73,7 @@
   "queue": {
     "title": "Cola en tiempo real",
     "item": "Mensaje {{index}}/{{total}}",
-    "pacingPending": "Esperando el ritmo humanizado: se envía después de los mensajes anteriores y las pausas.",
+    "pacingPending": "En la cola: Pingo deja un intervalo entre envíos para proteger el número.",
     "empty": {
       "title": "Aún no hay envíos",
       "description": "Envía uno o más mensajes de prueba para seguir la cola vaciarse aquí en tiempo real."
@@ -79,5 +82,33 @@
   },
   "success": "{{total}} mensaje(s) en la cola de envío.",
   "ready_one": "{{count}} device listo",
-  "ready_other": "{{count}} devices listos"
+  "ready_other": "{{count}} devices listos",
+  "failure": {
+    "rejected": "Rechazada en el panel",
+    "expired": "Se acabó el plazo para enviarla",
+    "no_confirmation": "WhatsApp no la confirmó. Es posible que se haya enviado.",
+    "not_recorded": "Se perdió el resultado. Es posible que se haya enviado.",
+    "interrupted": "El conector se detuvo durante el envío. Es posible que se haya enviado.",
+    "connection_lost": "La conexión se perdió antes del envío",
+    "preparation_failed": "No se pudo preparar el mensaje",
+    "lookup_failed": "No se pudo consultar el destinatario",
+    "lookup_rejected": "WhatsApp rechazó la consulta del destinatario",
+    "server_busy": "WhatsApp está ocupado",
+    "rejected_by_whatsapp": "WhatsApp rechazó el mensaje",
+    "reachout_timelock": "WhatsApp restringió los mensajes a contactos nuevos",
+    "new_contact_limit": "WhatsApp limitó los contactos nuevos",
+    "invalid_content": "Contenido no válido",
+    "invalid_recipient": "Destinatario no válido",
+    "invalid_media": "Archivo no válido",
+    "unsupported_media": "Formato de archivo no admitido",
+    "media_too_large": "El archivo es demasiado grande",
+    "media_url_blocked": "La dirección del archivo no está permitida",
+    "media_unavailable": "No se pudo descargar el archivo",
+    "message_not_found": "El mensaje citado ya no existe",
+    "restored_backup": "Copia de seguridad restaurada: es posible que ya se haya enviado.",
+    "not_on_whatsapp": "Este número no tiene WhatsApp",
+    "not_allowed_in_group": "Este número no puede enviar en este grupo",
+    "not_in_group": "Este número no está en el grupo",
+    "group_not_found": "No se encontró el grupo"
+  }
 }

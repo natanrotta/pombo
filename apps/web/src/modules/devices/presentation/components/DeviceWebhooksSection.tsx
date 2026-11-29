@@ -6,11 +6,11 @@ import { SaveButton } from "@/shared/components/ui/SaveButton";
 import { FormField } from "@/shared/components/forms/FormField";
 import { useDetailPageController } from "@/shared/hooks/useDetailPageController";
 import { useUnsavedChangesGuard } from "@/shared/hooks/useUnsavedChangesGuard";
+import { ReceiveSecretField } from "@/modules/devices/presentation/components/ReceiveSecretField";
 import { useUpdateDeviceWebhooks } from "@/modules/devices/presentation/hooks/useDevices";
 import type {
   Device,
   DeviceWebhooks,
-  UpdateDeviceWebhooksInput,
 } from "@/modules/devices/domain/entities/Device";
 
 type WebhooksForm = Record<keyof DeviceWebhooks, string>;
@@ -18,20 +18,20 @@ type WebhooksForm = Record<keyof DeviceWebhooks, string>;
 const FIELDS: (keyof DeviceWebhooks)[] = [
   "onConnect",
   "onDisconnect",
-  "onMessageStatus",
-  "onSend",
   "onReceive",
+  "onSend",
+  "onMessageStatus",
+  "onAlert",
 ];
 
-function seed(webhooks: DeviceWebhooks): WebhooksForm {
-  return {
-    onConnect: webhooks.onConnect ?? "",
-    onDisconnect: webhooks.onDisconnect ?? "",
-    onReceive: webhooks.onReceive ?? "",
-    onMessageStatus: webhooks.onMessageStatus ?? "",
-    onSend: webhooks.onSend ?? "",
-  };
-}
+/** Builds one value per hook. */
+const mapFields = <T,>(
+  value: (field: keyof DeviceWebhooks) => T,
+): Record<keyof DeviceWebhooks, T> =>
+  Object.fromEntries(FIELDS.map((field) => [field, value(field)])) as Record<
+    keyof DeviceWebhooks,
+    T
+  >;
 
 const isHttpUrl = (value: string): boolean =>
   /^https?:\/\//i.test(value.trim());
@@ -44,25 +44,21 @@ interface DeviceWebhooksSectionProps {
   device: Device;
 }
 
-/**
- * Per-event webhook URLs with autosave (1500ms debounce). `onReceive` is
- * persisted but dormant in this version (no inbound event fires it) — its
- * helper text says so.
- */
+const validationSchema = mapFields(
+  () => (value: string) =>
+    value === "" || isHttpUrl(value) ? null : "invalid_url",
+);
+
+/** Per-event webhook URLs with autosave (1500ms debounce). */
 export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
   const { t } = useTranslation("devices");
   const updateWebhooks = useUpdateDeviceWebhooks(device.id);
 
   const handleSave = useCallback(
     async (data: WebhooksForm) => {
-      const payload: UpdateDeviceWebhooksInput = {
-        onConnect: toPayloadValue(data.onConnect),
-        onDisconnect: toPayloadValue(data.onDisconnect),
-        onReceive: toPayloadValue(data.onReceive),
-        onMessageStatus: toPayloadValue(data.onMessageStatus),
-        onSend: toPayloadValue(data.onSend),
-      };
-      await updateWebhooks.mutateAsync(payload);
+      await updateWebhooks.mutateAsync(
+        mapFields((field) => toPayloadValue(data[field])),
+      );
     },
     [updateWebhooks],
   );
@@ -80,13 +76,7 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
     delay: 1500,
     flushOnUnmount: true,
     autoSaveMessage: t("webhooks.saved"),
-    validationSchema: {
-      onConnect: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-      onDisconnect: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-      onReceive: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-      onMessageStatus: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-      onSend: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-    },
+    validationSchema,
   });
   useUnsavedChangesGuard(isDirty);
 
@@ -94,7 +84,7 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
   const seededRef = useRef(false);
   useEffect(() => {
     if (seededRef.current) return;
-    reset(seed(device.webhooks));
+    reset(mapFields((field) => device.webhooks[field] ?? ""));
     seededRef.current = true;
   }, [device.webhooks, reset]);
 
@@ -107,8 +97,6 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
         {t("webhooks.description")}
       </Text>
 
-      {/* Two columns from md up: the five hooks (plus the status card above)
-          then fit one screen without scrolling. */}
       <SimpleGrid columns={{ base: 1, md: 2 }} columnGap={4} rowGap={3}>
         {FIELDS.map((field) => (
           <FormField
@@ -118,9 +106,6 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
             value={localData[field] ?? ""}
             onChange={(value) => handleFieldChange(field, value)}
             error={errors[field] ? t("webhooks.errors.invalid_url") : undefined}
-            helperText={
-              field === "onReceive" ? t("webhooks.onReceiveDormant") : undefined
-            }
           />
         ))}
       </SimpleGrid>
@@ -132,6 +117,8 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
           onClick={handleManualSave}
         />
       </Flex>
+
+      <ReceiveSecretField device={device} />
     </SectionCard>
   );
 }

@@ -29,10 +29,21 @@ echo; echo "## Imagem da API"
 IMG=$(docker inspect --format '{{.Config.Image}}' pingo-api 2>/dev/null)
 [ -n "$IMG" ] && c_ok "imagem: $IMG" || c_no "container pingo-api não encontrado"
 
+echo; echo "## Conector do WhatsApp"
+CIMG=$(docker inspect --format '{{.Config.Image}}' pingo-connector 2>/dev/null)
+CSTATE=$(docker inspect --format '{{.State.Status}} · {{if .State.Health}}{{.State.Health.Status}}{{end}} · reinícios: {{.RestartCount}}' pingo-connector 2>/dev/null)
+if [ -z "$CIMG" ]; then
+  c_no "container pingo-connector não encontrado: nenhum número está conectado"
+elif printf '%s' "$CSTATE" | grep -q '^running · healthy'; then
+  c_ok "$CIMG — $CSTATE"
+else
+  c_no "$CIMG — $CSTATE (veja: make logs-connector)"
+fi
+
 echo; echo "## API (local — $API_LOCAL)"
 HZ=$(curl -fsS --max-time 5 "$API_LOCAL/healthz" 2>/dev/null | tr -d '\r\n')
 [ "$HZ" = "ok" ] && c_ok "/healthz: ok" || c_no "/healthz não respondeu (resposta: ${HZ:-vazio})"
-# /api/health = { ok, version, uptimeSeconds, gateway?: { devices: { total, connected } } }
+# /api/health = { ok, version, uptimeSeconds, gateway?: { connector, devices: { total, connected } } }
 HEALTH=$(curl -fsS --max-time 5 "$API_LOCAL/api/health" 2>/dev/null)
 if [ -n "$HEALTH" ]; then
   VER=$(printf '%s' "$HEALTH" | jget version)
@@ -42,7 +53,12 @@ if [ -n "$HEALTH" ]; then
   if printf '%s' "$HEALTH" | grep -q '"gateway"'; then
     TOTAL=$(printf '%s' "$HEALTH" | jnum total)
     CONN=$(printf '%s' "$HEALTH" | jnum connected)
-    c_ok "gateway WhatsApp: ${CONN:-?}/${TOTAL:-?} dispositivos conectados"
+    case "$(printf '%s' "$HEALTH" | jget connector)" in
+      up) c_ok "a API alcança o conector" ;;
+      unauthorized) c_no "o conector recusou a API: CONNECTOR_TOKEN diferente no .env.prod e no .env.connector" ;;
+      *) c_no "a API não alcança o conector (CONNECTOR_URL? veja: make logs-connector)" ;;
+    esac
+    c_ok "últimos dados gravados: ${CONN:-?}/${TOTAL:-?} dispositivos conectados"
   else
     c_wn "gateway WhatsApp DESLIGADO (WHATSAPP_ENABLED=false no .env.prod)"
   fi

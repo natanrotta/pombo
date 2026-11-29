@@ -246,7 +246,7 @@ Frontend mutation
 
 ### New message variant (the outbox)
 
-- **Backend:** extend the shared flow (`send-rich-message.use-case.ts` + `outbox-send-dispatch.ts`), never add a parallel one: `.claude/patterns/backend.md` § "Use Case". Keep the outbox `CHECK` (text XOR payload) true: Prisma does not model it
+- **Backend:** extend the one send use case (`OutgoingMessage` + `toContent`) and the connector (`apps/connector/internal/outbox/build.go`) together, never add a parallel flow: `.claude/patterns/backend.md` § "Use Case" and `connector.md`
 - **Frontend:** `MESSAGE_TYPES` and the per-type request DTOs come from `@pingo/shared-types`; the sandbox composer (`modules/messaging`) is the reference
 
 ### Bulk Operations

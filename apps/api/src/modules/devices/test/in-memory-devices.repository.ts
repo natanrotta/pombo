@@ -1,49 +1,72 @@
-import { randomUUID } from "node:crypto";
-import { Device } from "@modules/devices/domain/entity/device.entity";
+import type { ConnectionLogEntryDTO } from "@pingo/shared-types";
+import {
+  Device,
+  type DeviceProps,
+} from "@modules/devices/domain/entity/device.entity";
 import {
   IDevicesRepository,
   CreateDeviceData,
+  UpdateDeviceSettingsData,
   UpdateDeviceWebhooksData,
 } from "@modules/devices/domain/repository/devices-repository.interface";
-import { type DeviceStatus } from "@modules/devices/domain/value-object/device-status";
 import { ConflictError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
+import { makeDevice } from "./device.factory";
 
 /**
- * In-memory `IDevicesRepository` for specs — mocks at the repository boundary
- * (R25), never at Prisma. Enforces the same invariants the DB does: names are
- * unique per account, tenant-scoped reads/writes hide other accounts' devices,
- * and updateStatus/delete raise not-found.
+ * In-memory `IDevicesRepository` for specs. It enforces what the database does:
+ * names unique per account, and other accounts' devices invisible. `patch` plays
+ * the connector, the only writer of the session columns.
  */
 export class InMemoryDevicesRepository implements IDevicesRepository {
-  private readonly devices = new Map<string, Device>();
+  private readonly devices = new Map<string, DeviceProps>();
+  readonly connectionLog: (ConnectionLogEntryDTO & { deviceId: string })[] = [];
+
+  /** Adds a device with any state, and returns it. */
+  seed(overrides: Partial<DeviceProps> = {}): Device {
+    const device = makeDevice(overrides);
+    const props: DeviceProps = {
+      ...(device as unknown as { props: DeviceProps }).props,
+    };
+    this.devices.set(props.id, props);
+    return new Device(props);
+  }
+
+  patch(id: string, changes: Partial<DeviceProps>): void {
+    this.devices.set(id, { ...this.devices.get(id)!, ...changes });
+  }
 
   async findById(accountId: string, id: string): Promise<Device | null> {
-    const device = this.devices.get(id);
-    return device && device.accountId === accountId ? device : null;
+    const props = this.devices.get(id);
+    return props?.accountId === accountId ? new Device(props) : null;
   }
 
   async findByName(accountId: string, name: string): Promise<Device | null> {
-    for (const device of this.devices.values()) {
-      if (device.accountId === accountId && device.name === name) return device;
-    }
-    return null;
+    const devices = await this.list(accountId);
+    return devices.find((device) => device.name === name) ?? null;
   }
 
   async list(accountId: string): Promise<Device[]> {
-    return [...this.devices.values()]
-      .filter((device) => device.accountId === accountId)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return this.sorted().filter((device) => device.accountId === accountId);
   }
 
   async findByIdInternal(id: string): Promise<Device | null> {
-    return this.devices.get(id) ?? null;
+    const props = this.devices.get(id);
+    return props ? new Device(props) : null;
   }
 
-  async listAll(): Promise<Device[]> {
-    return [...this.devices.values()].sort(
-      (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
-    );
+  async countInternal(): Promise<{ total: number; connected: number }> {
+    const all = this.sorted();
+    return {
+      total: all.length,
+      connected: all.filter((device) => device.isConnected).length,
+    };
+  }
+
+  private sorted(): Device[] {
+    return [...this.devices.values()]
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .map((props) => new Device(props));
   }
 
   async create(data: CreateDeviceData): Promise<Device> {
@@ -54,27 +77,7 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
         ErrorCodes.DEVICE_NAME_TAKEN,
       );
     }
-    const now = new Date();
-    const device = new Device({
-      id: randomUUID(),
-      accountId: data.accountId,
-      name: data.name,
-      identifier: null,
-      status: "DISCONNECTED",
-      webhookSecret: data.webhookSecret,
-      webhooks: {
-        onConnect: null,
-        onDisconnect: null,
-        onReceive: null,
-        onMessageStatus: null,
-        onSend: null,
-      },
-      lastConnectedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    });
-    this.devices.set(device.id, device);
-    return device;
+    return this.seed({ ...data, createdAt: new Date() });
   }
 
   async updateWebhooks(
@@ -82,91 +85,57 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     id: string,
     webhooks: UpdateDeviceWebhooksData,
   ): Promise<Device> {
-    const existing = this.devices.get(id);
-    if (!existing || existing.accountId !== accountId) {
-      throw new NotFoundError(
-        "Device not found",
-        undefined,
-        ErrorCodes.DEVICE_NOT_FOUND,
-      );
-    }
-    const updated = new Device({
-      id: existing.id,
-      accountId: existing.accountId,
-      name: existing.name,
-      identifier: existing.identifier,
-      status: existing.status,
-      webhookSecret: existing.webhookSecret,
-      webhooks: {
-        // undefined = leave unchanged; null = clear the URL.
-        onConnect:
-          webhooks.onConnect !== undefined
-            ? webhooks.onConnect
-            : existing.webhooks.onConnect,
-        onDisconnect:
-          webhooks.onDisconnect !== undefined
-            ? webhooks.onDisconnect
-            : existing.webhooks.onDisconnect,
-        onReceive:
-          webhooks.onReceive !== undefined
-            ? webhooks.onReceive
-            : existing.webhooks.onReceive,
-        onMessageStatus:
-          webhooks.onMessageStatus !== undefined
-            ? webhooks.onMessageStatus
-            : existing.webhooks.onMessageStatus,
-        onSend:
-          webhooks.onSend !== undefined
-            ? webhooks.onSend
-            : existing.webhooks.onSend,
-      },
-      lastConnectedAt: existing.lastConnectedAt,
-      createdAt: existing.createdAt,
-      updatedAt: new Date(),
+    const props = this.owned(accountId, id);
+    const { sealedReceiveSecret, ...urls } = webhooks;
+    const provided = Object.fromEntries(
+      Object.entries(urls).filter(([, url]) => url !== undefined),
+    );
+    this.patch(id, {
+      webhooks: { ...props.webhooks, ...provided },
+      ...(sealedReceiveSecret !== undefined && { sealedReceiveSecret }),
     });
-    this.devices.set(id, updated);
-    return updated;
+    return new Device(this.devices.get(id)!);
   }
 
-  async updateStatus(
+  async updateSettings(
+    accountId: string,
     id: string,
-    status: DeviceStatus,
-    identifier?: string | null,
+    settings: UpdateDeviceSettingsData,
   ): Promise<Device> {
-    const existing = this.devices.get(id);
-    if (!existing) {
-      throw new NotFoundError(
-        "Device not found",
-        undefined,
-        ErrorCodes.DEVICE_NOT_FOUND,
-      );
-    }
-    const updated = new Device({
-      id: existing.id,
-      accountId: existing.accountId,
-      name: existing.name,
-      identifier: identifier === undefined ? existing.identifier : identifier,
-      status,
-      webhookSecret: existing.webhookSecret,
-      webhooks: existing.webhooks,
-      lastConnectedAt:
-        status === "CONNECTED" ? new Date() : existing.lastConnectedAt,
-      createdAt: existing.createdAt,
-      updatedAt: new Date(),
-    });
-    this.devices.set(id, updated);
-    return updated;
+    this.owned(accountId, id);
+    this.patch(id, settings);
+    return new Device(this.devices.get(id)!);
   }
 
   async delete(accountId: string, id: string): Promise<void> {
-    const existing = this.devices.get(id);
-    if (!existing || existing.accountId !== accountId) {
+    this.owned(accountId, id);
+    this.devices.delete(id);
+  }
+
+  async listConnectionLog(
+    accountId: string,
+    id: string,
+    limit: number,
+  ): Promise<ConnectionLogEntryDTO[]> {
+    if (this.devices.get(id)?.accountId !== accountId) return [];
+    return this.connectionLog
+      .filter((entry) => entry.deviceId === id)
+      .slice(0, limit);
+  }
+
+  async purgeConnectionLog(): Promise<number> {
+    return 0;
+  }
+
+  private owned(accountId: string, id: string): DeviceProps {
+    const props = this.devices.get(id);
+    if (props?.accountId !== accountId) {
       throw new NotFoundError(
         "Device not found",
         undefined,
         ErrorCodes.DEVICE_NOT_FOUND,
       );
     }
-    this.devices.delete(id);
+    return props;
   }
 }

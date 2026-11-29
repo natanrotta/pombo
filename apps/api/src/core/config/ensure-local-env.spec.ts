@@ -29,7 +29,11 @@ describe("ensureLocalEnv", () => {
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   it("creates a private .env that boots the API and passes the database guard", () => {
-    expect(ensureLocalEnv(root, {})).toBe(true);
+    expect(ensureLocalEnv(root, {})).toEqual([
+      "JWT_SECRET",
+      "MESSAGE_ENCRYPTION_KEY",
+      "CONNECTOR_TOKEN",
+    ]);
 
     const created = parse(readFileSync(target));
     expect(statSync(target).mode & 0o777).toBe(0o600);
@@ -38,23 +42,42 @@ describe("ensureLocalEnv", () => {
     expect(created["DEV_QUICK_LOGIN_ENABLED"]).toBe("true");
   });
 
-  it("generates a new secret each time, never the one in the template", () => {
-    ensureLocalEnv(root, {});
-    const first = parse(readFileSync(target))["JWT_SECRET"];
-    rmSync(target);
-    ensureLocalEnv(root, {});
-    const second = parse(readFileSync(target))["JWT_SECRET"];
+  it.each(["JWT_SECRET", "MESSAGE_ENCRYPTION_KEY", "CONNECTOR_TOKEN"])(
+    "generates a new %s each time, never the one in the template",
+    (name) => {
+      ensureLocalEnv(root, {});
+      const first = parse(readFileSync(target))[name];
+      rmSync(target);
+      ensureLocalEnv(root, {});
+      const second = parse(readFileSync(target))[name];
 
-    expect(first).not.toBe(second);
-    expect([first, second]).not.toContain(
-      parse(readFileSync(EXAMPLE))["JWT_SECRET"],
-    );
+      expect(first).not.toBe(second);
+      expect([first, second]).not.toContain(parse(readFileSync(EXAMPLE))[name]);
+    },
+  );
+
+  it("appends only the newer secrets to an older local .env, once", () => {
+    const older = "NODE_ENV=local\nJWT_SECRET=mine # keep";
+    writeFileSync(target, older);
+
+    expect(ensureLocalEnv(root, {})).toEqual([
+      "MESSAGE_ENCRYPTION_KEY",
+      "CONNECTOR_TOKEN",
+    ]);
+    const updated = readFileSync(target, "utf8");
+    expect(updated.startsWith(`${older}\n`)).toBe(true);
+    expect(
+      Buffer.from(parse(updated)["MESSAGE_ENCRYPTION_KEY"]!, "base64"),
+    ).toHaveLength(32);
+
+    expect(ensureLocalEnv(root, {})).toEqual([]);
+    expect(readFileSync(target, "utf8")).toBe(updated);
   });
 
-  it("never changes an existing .env", () => {
+  it("never touches a .env that is not local", () => {
     writeFileSync(target, "NODE_ENV=production\n");
 
-    expect(ensureLocalEnv(root, {})).toBe(false);
+    expect(ensureLocalEnv(root, {})).toEqual([]);
     expect(readFileSync(target, "utf8")).toBe("NODE_ENV=production\n");
   });
 
@@ -62,7 +85,7 @@ describe("ensureLocalEnv", () => {
     { NODE_ENV: "production" },
     { DATABASE_URL: "postgresql://u:p@10.8.0.2:5432/pingo" },
   ])("creates nothing when the environment already sets %j", (env) => {
-    expect(ensureLocalEnv(root, env)).toBe(false);
+    expect(ensureLocalEnv(root, env)).toEqual([]);
     expect(existsSync(target)).toBe(false);
   });
 });

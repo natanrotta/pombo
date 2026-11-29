@@ -5,69 +5,59 @@ const mockExecute = vi.fn();
 
 vi.mock("tsyringe", async (importOriginal) => ({
   ...((await importOriginal()) as object),
-  container: {
-    resolve: vi.fn(() => ({ execute: mockExecute })),
-  },
+  container: { resolve: vi.fn(() => ({ execute: mockExecute })) },
 }));
 
 function mockReqRes(overrides: Partial<Request> = {}) {
   const req = {
     body: {},
-    params: {},
-    headers: {},
+    params: { id: "d1" },
     auth: { userId: "u-1", accountId: "acc-1", language: "pt-BR" },
     ...overrides,
   } as unknown as Request;
   const json = vi.fn();
-  const status = vi.fn().mockReturnValue({ json });
-  const res = { status, json } as unknown as Response;
-  return { req, res, status, json };
+  const send = vi.fn();
+  const status = vi.fn().mockReturnValue({ json, send });
+  const res = { status, json, send } as unknown as Response;
+  return { req, res, status, json, send };
 }
 
 describe("AccountController", () => {
-  let controller: AccountController;
+  const controller = new AccountController();
 
-  beforeEach(() => {
-    controller = new AccountController();
-    vi.clearAllMocks();
-  });
+  beforeEach(() => vi.clearAllMocks());
 
-  it("getApiToken → 200 with the metadata (or null) for the account", async () => {
-    mockExecute.mockResolvedValue({
-      prefix: "pgo_a1b2…9f3c",
-      createdAt: "2026-01-01T00:00:00.000Z",
-      lastUsedAt: null,
-    });
-    const { req, res, status, json } = mockReqRes();
-
-    await controller.getApiToken(req, res);
-
+  it("listApiTokens → 200", async () => {
+    mockExecute.mockResolvedValue([]);
+    const { req, res, json } = mockReqRes();
+    await controller.listApiTokens(req, res);
     expect(mockExecute).toHaveBeenCalledWith("acc-1");
-    expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith({
-      ok: true,
-      data: {
-        prefix: "pgo_a1b2…9f3c",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        lastUsedAt: null,
-      },
-    });
+    expect(json).toHaveBeenCalledWith({ ok: true, data: [] });
   });
 
-  it("generateApiToken → 201 with the clear token", async () => {
-    mockExecute.mockResolvedValue({ token: "pgo_deadbeef" });
-    const { req, res, status, json } = mockReqRes();
-
-    await controller.generateApiToken(req, res);
-
+  it("createApiToken → 201, always for the session's account", async () => {
+    mockExecute.mockResolvedValue({ token: "pgo_x" });
+    const { req, res, status } = mockReqRes({
+      body: { name: "t", accountId: "someone-else", userId: "x" },
+    });
+    await controller.createApiToken(req, res);
     expect(mockExecute).toHaveBeenCalledWith({
+      name: "t",
       accountId: "acc-1",
       userId: "u-1",
     });
     expect(status).toHaveBeenCalledWith(201);
-    expect(json).toHaveBeenCalledWith({
-      ok: true,
-      data: { token: "pgo_deadbeef" },
+  });
+
+  it("revokeApiToken → 204", async () => {
+    mockExecute.mockResolvedValue(undefined);
+    const { req, res, status } = mockReqRes({ params: { id: "t1" } });
+    await controller.revokeApiToken(req, res);
+    expect(mockExecute).toHaveBeenCalledWith({
+      accountId: "acc-1",
+      userId: "u-1",
+      tokenId: "t1",
     });
+    expect(status).toHaveBeenCalledWith(204);
   });
 });

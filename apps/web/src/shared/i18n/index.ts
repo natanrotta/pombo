@@ -7,9 +7,19 @@ import commonPtBR from "./locales/pt-BR/common.json";
 import authPtBR from "./locales/pt-BR/auth.json";
 import settingsPtBR from "./locales/pt-BR/settings.json";
 import devicesPtBR from "./locales/pt-BR/devices.json";
+import conversationsPtBR from "./locales/pt-BR/conversations.json";
+import approvalsPtBR from "./locales/pt-BR/approvals.json";
 import sandboxPtBR from "./locales/pt-BR/sandbox.json";
 
-const NAMESPACES = ["common", "auth", "settings", "devices", "sandbox"] as const;
+const NAMESPACES = [
+  "common",
+  "auth",
+  "settings",
+  "devices",
+  "conversations",
+  "approvals",
+  "sandbox",
+] as const;
 
 i18n
   .use(LanguageDetector)
@@ -24,6 +34,8 @@ i18n
         auth: authPtBR,
         settings: settingsPtBR,
         devices: devicesPtBR,
+        conversations: conversationsPtBR,
+        approvals: approvalsPtBR,
         sandbox: sandboxPtBR,
       },
     },

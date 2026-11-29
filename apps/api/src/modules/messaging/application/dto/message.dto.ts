@@ -1,43 +1,44 @@
 import { z } from "zod";
-import { type RichMessageType } from "@modules/messaging/domain/value-object/message-type";
+import { chatJidField } from "@modules/conversations/application/dto/conversation.dto";
+import type { MediaMessageType } from "@modules/messaging/domain/value-object/message-type";
+import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
 
-export const SendMessageDTOSchema = z.object({
-  phone: z.string().trim().min(5),
-  text: z.string().trim().min(1),
+/** WhatsApp accepts much more, but an agent writing a page is a mistake. */
+export const MAX_TEXT_LENGTH = 4096;
+
+export const textField = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
+const phone = z.string().trim().min(5).max(32);
+const nonEmpty = z.string().trim().min(1);
+const caption = textField.optional();
+
+export const SendMessageDTOSchema = z.object({ phone, text: textField });
+
+export const SendChatMessageDTOSchema = z.object({
+  chatJid: chatJidField,
+  text: textField,
+  quotedMessageId: z.string().uuid().optional(),
 });
 
-// A group JID is `<groupId>@g.us`. Validated by the `@g.us` suffix + a non-empty
-// local part rather than a strict digit shape: the group id must accept exactly
-// what `GET /devices/:id/groups` returns (numeric, legacy `<creator>-<ts>`, or
-// any future server-issued form) so the list never surfaces a JID the send
-// rejects. The suffix still excludes a user JID (`@s.whatsapp.net`) and a bare
-// number.
+// Accepts exactly what `GET /devices/:id/groups` returns: the part before `@`
+// can be numeric, a legacy `<creator>-<timestamp>`, or a future form.
 export const SendGroupMessageDTOSchema = z.object({
   groupJid: z
     .string()
     .trim()
-    .regex(/^[^@\s]+@g\.us$/, "groupJid must be a WhatsApp group JID (…@g.us)"),
-  text: z.string().trim().min(1),
+    .max(128)
+    .regex(/^[^@\s]+@g\.us$/),
+  text: textField,
 });
 
-export type SendMessageDTO = z.infer<typeof SendMessageDTOSchema>;
-export type SendGroupMessageDTO = z.infer<typeof SendGroupMessageDTOSchema>;
-
-// ── Rich send DTOs (image / audio / video / document) ────────────────────────
-// Media fields are strings — a URL or base64 (the gateway resolves either), so
-// they are validated as non-empty, not as URLs. Shared payload shapes below are
-// reused by the public API DTOs (only the phone rule differs there).
-
-const phone = z.string().trim().min(5);
-const nonEmpty = z.string().trim().min(1);
-
-export const imageBody = { image: nonEmpty, caption: nonEmpty.optional() };
+// A URL or base64: the connector tells them apart and downloads URLs only from
+// public addresses. The public API reuses these shapes.
+export const imageBody = { image: nonEmpty, caption };
 export const audioBody = { audio: nonEmpty };
-export const videoBody = { video: nonEmpty, caption: nonEmpty.optional() };
+export const videoBody = { video: nonEmpty, caption };
 export const documentBody = {
   document: nonEmpty,
-  fileName: nonEmpty.optional(),
-  caption: nonEmpty.optional(),
+  fileName: nonEmpty.max(255).optional(),
+  caption,
 };
 
 export const SendImageDTOSchema = z.object({ phone, ...imageBody });
@@ -45,34 +46,19 @@ export const SendAudioDTOSchema = z.object({ phone, ...audioBody });
 export const SendVideoDTOSchema = z.object({ phone, ...videoBody });
 export const SendDocumentDTOSchema = z.object({ phone, ...documentBody });
 
-/** Fields every text send carries, regardless of recipient kind. `accountId`
- *  (tenant scope) + device id + idempotency key are added by the controller from
- *  `req.auth`, the route and the header. */
-interface SendTextBase {
-  accountId: string;
-  deviceId: string;
-  text: string;
-  idempotencyKey: string;
-}
+export type MediaBody = Partial<Record<MediaMessageType, string>> & {
+  caption?: string;
+  fileName?: string;
+};
 
-/** Input carried into the send use case. A **discriminated union** so exactly one
- *  recipient is set at the type level: `phone` for an individual send (the JID is
- *  resolved/validated via `onWhatsApp`), or `groupJid` for a group send (already
- *  canonical `<id>@g.us`, so `resolveJid` is skipped). `?: never` makes passing
- *  both — or neither — a compile error, not a runtime `undefined` JID. */
-export type SendTextInput =
-  | (SendTextBase & { phone: string; groupJid?: never })
-  | (SendTextBase & { groupJid: string; phone?: never });
-
-/** Input carried into `SendRichMessageUseCase`. `payload` is the validated body
- *  minus `phone` — the per-type shape (`SendImagePayload`, …) is enforced by the
- *  route's Zod schema and re-applied by `dispatchOutboxSend`; the use case stores
- *  it opaquely and never inspects it, so it is typed `unknown` here. */
-export interface SendRichInput {
-  accountId: string;
-  deviceId: string;
-  phone: string;
-  idempotencyKey: string;
-  type: RichMessageType;
-  payload: unknown;
-}
+/** Turns a validated media body into the message. The file is in the field
+ *  named after its type. */
+export const toMediaMessage = (
+  type: MediaMessageType,
+  body: MediaBody,
+): OutgoingMessage => ({
+  type,
+  media: body[type] ?? "",
+  caption: body.caption,
+  fileName: body.fileName,
+});

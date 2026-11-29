@@ -1,6 +1,7 @@
-# infra/app/docker-compose.prod.yml — API (host de APP, em /opt/pingo/app/infra/app)
+# infra/app/docker-compose.prod.yml — API + conector do WhatsApp
+# (host de APP, em /opt/pingo/app/infra/app)
 #
-# Roda a imagem da API publicada no GHCR pelo build-api.yml (`yarn make-tag`).
+# Roda as imagens publicadas no GHCR pelo build-api.yml (`yarn make-tag`).
 # Quem faz o cutover é o deploy-api.yml (`yarn deploy` / `yarn rollback`), no
 # runner self-hosted deste host; plano B: `make deploy-direct`. Ver DEPLOY.md e
 # .claude/skills/devops/reference.md.
@@ -9,13 +10,20 @@
 # internet é o Caddy (docker-compose.caddy.yml), atrás do Cloudflare.
 #
 # Pré-requisitos no host: docker, túnel WireGuard ativo (DATABASE_URL/REDIS_HOST
-# apontam 10.8.0.2) e o env real ../.env.prod (modelo: infra/.env.prod.example;
-# chmod 640, grupo do runner — `make runner-setup`).
+# apontam 10.8.0.2) e os envs reais ../.env.prod e ../.env.connector (modelos:
+# infra/.env.prod.example e infra/.env.connector.example; chmod 640, grupo do
+# runner — `make runner-setup`).
 #
-# UMA réplica: ela é a dona dos sockets do WhatsApp (WHATSAPP_ENABLED=true +
-# advisory lock no Postgres) e roda `prisma migrate deploy` no boot
+# SEMPRE diga o serviço no comando: `up -d api` ou `up -d connector`. Um `up -d`
+# solto recria os dois, e recriar o conector derruba as conexões do WhatsApp por
+# alguns segundos. O deploy da API não mexe no conector; ele só é trocado quando
+# alguém pede (`yarn deploy` pergunta).
+#
+# API: UMA réplica, porque ela roda `prisma migrate deploy` no boot
 # (apps/api/docker-entrypoint.sh). Uma réplica extra precisa de
-# WHATSAPP_ENABLED=false e RUN_MIGRATIONS=false.
+# RUN_MIGRATIONS=false.
+# Conector: UMA réplica, sempre. Ele é o dono das conexões do WhatsApp e guarda
+# um advisory lock no Postgres: uma segunda cópia se recusa a subir.
 
 name: pingo-app
 
@@ -31,9 +39,9 @@ services:
     ports:
       - "127.0.0.1:3333:3333"   # só localhost; o Caddy expõe publicamente
     # Respeita o graceful shutdown (core/service/lifecycle: SIGTERM drena o HTTP,
-    # fecha os sockets do WhatsApp sem logout, filas BullMQ + eventBus +
-    # flowProducer). O app tem seu próprio teto (SHUTDOWN_TIMEOUT_MS, 30 s) —
-    # este valor precisa ficar ACIMA dele. Sem isso, deploy perde jobs em voo.
+    # os jobs de fundo e as filas BullMQ). O app tem seu próprio teto
+    # (SHUTDOWN_TIMEOUT_MS, 30 s) — este valor precisa ficar ACIMA dele. Sem
+    # isso, o deploy perde jobs em voo.
     stop_grace_period: 60s
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/healthz"]
@@ -41,6 +49,43 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  connector:
+    # ghcr.io/<owner>/pingo-connector:<vX.Y|latest> — exportado só quando o
+    # conector vai ser trocado. O padrão existe para os comandos da API
+    # funcionarem sem ele: nunca é baixado.
+    image: ${CONNECTOR_IMAGE:-pingo-connector:not-set}
+    container_name: pingo-connector
+    restart: unless-stopped
+    env_file:
+      - ../.env.connector
+    # Sem `ports`: só a API fala com ele, pela rede interna do compose
+    # (CONNECTOR_URL=http://connector:4455). NUNCA publique esta porta: com ela e
+    # o token, dá para controlar todos os números.
+    #
+    # O Compose para o antigo e só depois cria o novo, como o lock exige. O
+    # desligamento espera o envio em andamento e fecha os sockets sem logout (até
+    # 25 s): este valor precisa ficar ACIMA disso.
+    stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4455/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    # Um problema de memória aqui não pode derrubar o resto do host. O Go começa
+    # a liberar memória antes do limite do container.
+    mem_limit: 1g
+    environment:
+      GOMEMLIMIT: 800MiB
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     logging:
       driver: json-file
       options:

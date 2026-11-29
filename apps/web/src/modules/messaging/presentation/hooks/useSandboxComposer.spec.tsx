@@ -54,12 +54,21 @@ const makeDevice = (id: string, overrides: Partial<Device> = {}): Device => ({
   name: `Aparelho ${id}`,
   identifier: null,
   status: "CONNECTED",
+  statusReason: null,
+  statusCode: null,
+  statusChangedAt: null,
+  resumeAt: null,
+  phoneLastSeenAt: null,
+  outreachPausedUntil: null,
+  requireApproval: false,
+  hasReceiveSecret: false,
   webhooks: {
     onConnect: null,
     onDisconnect: null,
     onReceive: null,
     onMessageStatus: null,
     onSend: null,
+    onAlert: null,
   },
   lastConnectedAt: null,
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -74,6 +83,7 @@ const deviceC = makeDevice("dev-c");
 const row = (n: number): SendMessageResult => ({
   messageId: `msg-${n}`,
   status: "PENDING",
+  recipient: { jid: "1@lid", phone: null, name: null },
 });
 
 const PHONE = "(11) 99999-8888";
@@ -168,7 +178,10 @@ describe("useSandboxComposer", () => {
         name: "Comercial",
         identifier: "5511999998888",
       });
-      const { result } = renderComposer([paired, makeDevice("dev-u", { name: "Novo" })]);
+      const { result } = renderComposer([
+        paired,
+        makeDevice("dev-u", { name: "Novo" }),
+      ]);
 
       expect(result.current.deviceOptions).toEqual([
         { value: "dev-p", label: "Comercial · +55 (11) 99999-8888" },

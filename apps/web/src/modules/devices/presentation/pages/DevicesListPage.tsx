@@ -69,7 +69,7 @@ export function DevicesListPage() {
   const navigate = useNavigate();
   const { showSuccess } = useNotify();
 
-  const { data: devices = [], isLoading, isFetching } = useDevicesList();
+  const { data: devices = [], isLoading } = useDevicesList();
   const { data: queue } = useQueuedMessages();
   const deleteDevice = useDeleteDevice();
   const disconnectDevice = useDisconnectDevice();
@@ -151,8 +151,7 @@ export function DevicesListPage() {
         title={t("list.title")}
         description={t("list.description")}
         actions={
-          <Button onClick={createModal.onOpen} data-cy="devices-add"
-          >
+          <Button onClick={createModal.onOpen} data-cy="devices-add">
             <Icon boxSize={3.5}>
               <FiPlus />
             </Icon>
@@ -240,7 +239,7 @@ export function DevicesListPage() {
               size="sm"
             />
           ) : (
-            <Box opacity={isFetching ? 0.6 : 1} transition="opacity 150ms ease">
+            <Box>
               {view === "grid" ? (
                 <Box
                   display="grid"
@@ -346,6 +345,7 @@ export function DevicesListPage() {
         title={t("list.disconnectConfirm.title")}
         description={t("list.disconnectConfirm.description")}
         confirmLabel={t("list.disconnect")}
+        isDanger={false}
         isLoading={disconnectDevice.isPending}
       />
     </>

@@ -17,7 +17,7 @@ A arquitetura de referência: **frontends estáticos atrás de um CDN + API e da
 
 - **Esqueleto de infra completo e coerente com o app** (`infra/`: Caddy, WireGuard, compose do app e do banco, backup 3-2-1, runner). A produção **ainda não está no ar** — quando subir, registre provedor/hosts/domínios em `reference.md` › "Live environment".
 - **CI/CD:** `yarn make-tag` → `build-api.yml` publica `ghcr.io/<owner>/pingo-api:vX.Y` (só por dispatch, nunca no push) → `yarn deploy` / `yarn rollback` → `deploy-api.yml` no runner self-hosted do host de APP, com verificação da versão em `/api/health` → `yarn monitor-status`.
-- **O app que você opera:** API module-first multi-tenant + gateway WhatsApp em **UMA réplica** (`WHATSAPP_ENABLED=true` + advisory lock no Postgres, migrate-on-boot), Node 26 (`node:26-alpine`); web estático (React 19 + Chakra v3).
+- **O app que você opera:** API module-first multi-tenant (migrate-on-boot) + **conector do WhatsApp** em Go (`apps/connector`), em **UMA réplica** (advisory lock no Postgres) e com deploy separado: trocar a API nunca derruba as conexões, Node 26 (`node:26-alpine`); web estático (React 19 + Chakra v3).
 - **Ambiente:** **greenfield** — 1 migration baseline. Endurecer o banco é progressivo.
 - **Saúde:** `yarn monitor-status`. Depois que a produção subir, o estado do backup e dos hosts sai de `make backup-status` / `make db-status` / `make app-status` — não presuma, consulte.
 

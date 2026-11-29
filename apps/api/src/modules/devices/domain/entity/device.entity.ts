@@ -12,13 +12,27 @@ export interface DeviceProps {
   /** null until pairing — WhatsApp is the source of truth for it. */
   identifier: string | null;
   status: DeviceStatus;
+  statusReason: string | null;
+  statusCode: number | null;
+  statusChangedAt: Date | null;
+  resumeAt: Date | null;
+  phoneLastSeenAt: Date | null;
+  outreachPausedUntil: Date | null;
+  requireApproval: boolean;
   /** Generated at registration, returned exactly once; never re-exposed. */
   webhookSecret: string | null;
   webhooks: DeviceWebhooks;
+  /** Created by the receiver of `onReceive`, and sealed; never exposed. */
+  sealedReceiveSecret: string | null;
   lastConnectedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** What the receiver's secret is sealed for: it opens nowhere else, not even in
+ *  place of one of the device's messages. */
+export const receiveSecretContext = (deviceId: string): string =>
+  `${deviceId}:receive-secret`;
 
 export class Device {
   private readonly props: DeviceProps;
@@ -47,9 +61,19 @@ export class Device {
     return this.props.status;
   }
 
-  /** The socket is live — the only status that can send (ADR-005). */
+  /** The only status that can send. */
   get isConnected(): boolean {
     return this.props.status === "CONNECTED";
+  }
+
+  get requireApproval(): boolean {
+    return this.props.requireApproval;
+  }
+
+  /** WhatsApp restricted messages to people who never wrote to this number. */
+  isOutreachPaused(now: Date): boolean {
+    const until = this.props.outreachPausedUntil;
+    return until !== null && until > now;
   }
 
   get webhookSecret(): string | null {
@@ -58,6 +82,10 @@ export class Device {
 
   get webhooks(): DeviceWebhooks {
     return this.props.webhooks;
+  }
+
+  get sealedReceiveSecret(): string | null {
+    return this.props.sealedReceiveSecret;
   }
 
   get lastConnectedAt(): Date | null {
@@ -74,19 +102,27 @@ export class Device {
 
   /**
    * Public wire projection returned by GET endpoints. NEVER leaks
-   * `webhookSecret` (shown exactly once, at registration). The per-event
+   * `webhookSecret` (shown exactly once, at registration) or the receiver's secret. The per-event
    * webhook URLs ARE exposed so the settings screen can populate the form.
    */
   public toJSON(): DeviceResponseDTO {
+    const iso = (date: Date | null): string | null =>
+      date ? date.toISOString() : null;
     return {
       id: this.id,
       name: this.name,
       identifier: this.identifier,
       status: this.status,
+      statusReason: this.props.statusReason,
+      statusCode: this.props.statusCode,
+      statusChangedAt: iso(this.props.statusChangedAt),
+      resumeAt: iso(this.props.resumeAt),
+      phoneLastSeenAt: iso(this.props.phoneLastSeenAt),
+      outreachPausedUntil: iso(this.props.outreachPausedUntil),
+      requireApproval: this.requireApproval,
       webhooks: this.webhooks,
-      lastConnectedAt: this.lastConnectedAt
-        ? this.lastConnectedAt.toISOString()
-        : null,
+      hasReceiveSecret: this.sealedReceiveSecret !== null,
+      lastConnectedAt: iso(this.lastConnectedAt),
       createdAt: this.createdAt.toISOString(),
       updatedAt: this.updatedAt.toISOString(),
     };

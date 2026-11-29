@@ -20,7 +20,7 @@ Every backend skill (`/backend`, `/fullstack`, `/ai-backend`, `/architect`, `/co
 - **DI:** tsyringe, always with explicit `DI_TOKENS`
 - **Validation:** Zod 3
 - **Queue:** BullMQ 5 + Redis (the port and the adapter exist; no queue is registered yet)
-- **WhatsApp:** Baileys 6 behind `IWhatsAppGateway`, off unless `WHATSAPP_ENABLED=true`
+- **WhatsApp:** the Go connector (`apps/connector`, `connector.md`) behind `IWhatsAppGateway`, off unless `WHATSAPP_ENABLED=true`
 - **Logger:** Pino through `ILoggerProvider` — never `console.*`
 - **Errors:** `AppError` hierarchy; reporting through the error-reporter facade (Bugsnag behind it, see `bugsnag.md`)
 - **i18n:** i18next (pt-BR primary, en, es)
@@ -98,12 +98,11 @@ export interface IDevicesRepository {
 
   // ── System-triggered (no tenant scope; keyed by PK) — documented, never reachable from a user request
   findByIdInternal(id: string): Promise<Device | null>;
-  listAll(): Promise<Device[]>;
-  updateStatus(id: string, status: DeviceStatus, identifier?: string | null): Promise<Device>;
+  countInternal(): Promise<{ total: number; connected: number }>;
 }
 ```
 
-**Rules:** every **request-driven** method takes `accountId` first (multi-tenancy — R1) and returns `null` on a miss (the use case turns it into `NotFoundError`, R3); **system-triggered** methods (socket events, the `/health` aggregate, cron) are suffixed `*Internal` / named `listAll` / `updateStatus`, documented in the interface, and never reachable from a user request; `Create*` has required fields; `Update*` is all-optional with `| null` for clearable fields; a paginated list returns `{ data, total }`.
+**Rules:** every **request-driven** method takes `accountId` first (multi-tenancy — R1) and returns `null` on a miss (the use case turns it into `NotFoundError`, R3); **system-triggered** methods (socket events, the `/health` aggregate, cron) are suffixed `*Internal`, documented in the interface, and never reachable from a user request; `Create*` has required fields; `Update*` is all-optional with `| null` for clearable fields; a paginated list returns `{ data, total }`.
 
 ### Prisma Repository (`modules/<m>/infrastructure/repository/prisma-<x>.repository.ts`)
 
@@ -166,9 +165,9 @@ export class GetDeviceUseCase {
 **Rules:** one operation per use case, in this order: preconditions (typed errors with `ErrorCodes`) → mutation through the repository → side effects (event, queue, cache eviction, file cleanup) → response DTO, never the raw entity; `@injectable()` + `@inject(DI_TOKENS.X)` for **all** deps — including concrete classes (the dev runtime `tsx` does not emit `design:paramtypes`, see `backend-modules.md` §5); receives validated DTOs, returns response DTOs; **never** touches `Request`/`Response`; throws `AppError` subclass with `ErrorCodes`; queues background jobs **after** successful mutations — except a job the mutation must never lose: queue it first with a deterministic `jobId`, abort the mutation if the queue is down, and make the job retry until the mutation it depends on is visible; evicts caches immediately after writes; the write-before-send contract for anything that leaves the process (persist the outbox row, **then** call the gateway/webhook — the id in the 202 must already be committed); use CAS for state transitions with concurrent access; use `safeS3Delete()` for file cleanup (idempotent).
 
 - **Mutually exclusive inputs are a discriminated union**, with `?: never` on the side that must be absent. Two optional fields plus a `!` let a caller pass neither.
-- **Many variants of one flow share one use case.** The rich sends store a `type` and a JSON `payload`, and one exhaustive `switch` (`dispatchOutboxSend`) maps the type to the gateway call. The live send and the drain both use it, so a queued image is replayed as an image. A CHECK constraint guards the column pair.
-- **A live path and its replay publish the same event.** When you change how the live send builds an event payload, change the drain too, and add a drain spec that asserts the same shape.
-- **Compare a stored JSON payload without depending on key order.** Postgres `jsonb` does not keep it, so use `stableStringify` (`send-rich-message.use-case.ts`). Array order still counts.
+- **Many variants of one flow share one use case.** Every surface (dashboard, REST, MCP) sends through `SendMessageUseCase`, so a rule written there holds for all of them. A variant is one more member of `OutgoingMessage`; `toContent` maps it to the fields the connector reads.
+- **A rule checked by concurrent requests is enforced by the database.** A read followed by a write lets two requests pass together. The first-contact limit counts and inserts under a lock on the device; a status change is a compare-and-set that returns whether it won.
+- **A replay is compared by a hash of what was asked** (`request_hash`), never of what was resolved from it: the same request stays the same even if WhatsApp now answers differently.
 
 ### DTO — Zod (`modules/<m>/application/dto/<x>.dto.ts`)
 
@@ -262,9 +261,9 @@ export function registerAccountModule(container: DependencyContainer): void {
 
 Every request-driven read **and** write filters by `account_id`. In this repo the scoping lives in the **repository signature** — `findById(accountId, id)`, `updateWebhooks(accountId, id, …)`, `delete(accountId, id)` — so a use case cannot forget it: a row of another tenant resolves to `null` and the use case throws `NotFoundError` (never `ForbiddenError` — don't reveal that the resource exists in another tenant). Never write `if (!entity || entity.accountId !== callerAccountId)` after an unscoped read (`B-H11`); if a genuinely post-read check is ever needed, add a `shared/util/ensure-same-account.ts` helper rather than an inline `if`.
 
-`outbox_message` has no `account_id`: its tenant is the device. A request that reads a message loads the device with `findById(accountId, message.deviceId)` before it answers, and a device of another account means `MESSAGE_NOT_FOUND` (`GetMessageStatusUseCase`). A new outbox read on a request path needs the same check.
+`outbox_message`, `chat`, `message`, `device_event` and `webhook_delivery` have no `account_id`: their tenant is the device. A request path either loads the device with `findById(accountId, deviceId)` first, or uses a method whose query joins the device by account (`IOutboxRepository.findById(accountId, id)`). A miss is the resource's own not-found error.
 
-**System-triggered paths** (Baileys session events, the `/health` aggregate, cron) have no requesting account: their repository methods are suffixed `*Internal` / named `listAll` / `updateStatus`, keyed by the primary key, documented in the interface, and never reachable from a user request. A `Device` returned by such a path carries its real `accountId`, but that value was **not** validated against a caller — never forward it into a tenant-scoped method as a stand-in for `req.auth.accountId` (confused deputy). See `IDevicesRepository` for the canonical wording.
+**System-triggered paths** (the background jobs, the `/health` aggregate) have no requesting account: their repository methods are suffixed `*Internal`, keyed by the primary key, documented in the interface, and never reachable from a user request. A `Device` returned by such a path carries its real `accountId`, but that value was **not** validated against a caller — never forward it into a tenant-scoped method as a stand-in for `req.auth.accountId` (confused deputy). See `IDevicesRepository` for the canonical wording.
 
 **One dev-only exception:** `IDevUserRepository` lists users across accounts for the local quick login. It is a separate port because `IUserRepository` has no list method on purpose, and only the routes in `dev.routes.ts`, behind `localOnlyMiddleware`, may use it (`security.md` §2).
 
@@ -330,11 +329,13 @@ When adding a new `ErrorCode`: (1) add it to `packages/shared-types/src/error-co
 
 ### Pagination
 
-No list endpoint paginates yet (device lists are per-account and small). The first one that needs it creates `PaginationQuerySchema` (`page`, `limit`, `search`, `sortBy`, `sortOrder`) in `shared/dto/common.dto.ts` and `buildPaginationMeta(total, limit, page)` in `shared/util/pagination.ts`. Default `limit=20`, max `limit=100`. Offset-based: `skip: (page-1)*limit, take: limit`. Use `Promise.all([findMany, count])` for parallel data + count.
+Every list is bounded: the device list is per-account and small, and the rest have a `limit` with a maximum. A list that grows while it is read uses a **cursor**, not an offset: an opaque position for messages (`nextBefore`, the time plus the id, because messages share a timestamp) and the `seq` of the event log. The first list that needs page numbers creates `PaginationQuerySchema` (`page`, `limit`, `search`, `sortBy`, `sortOrder`) in `shared/dto/common.dto.ts` and `buildPaginationMeta(total, limit, page)` in `shared/util/pagination.ts`, with `limit=20` by default and 100 at most.
+
+**A read that takes a phone, a chat id or a search is a `POST`** with the filter in the body: URLs end up in logs, proxies and browser history.
 
 ### Queues / Jobs (BullMQ)
 
-**No queue is registered today.** `IQueueProvider` and `IFlowProducer` are wired to BullMQ, but the periodic work runs on timers: the outbox prune (`modules/messaging/infrastructure/job/prune-outbox.job.ts`, started by `core/service/whatsapp/gateway-boot.ts`). `core/service/scheduler/cron.service.ts` is ready for the first cron job. The first queue follows this shape: the processor lives in `modules/<m>/infrastructure/job/`, and a module function registers it and is called from `main.ts`:
+**No queue is registered today.** `IQueueProvider` and `IFlowProducer` are wired to BullMQ, but the periodic work (webhook relay and delivery, retention) runs on timers: `startRepeating` in `core/service/background/`, which never overlaps two runs and finishes the current one on shutdown. The webhook queue is a Postgres table on purpose: its fan-out commits together with the event cursor, so no event is lost or repeated between two systems. `core/service/scheduler/cron.service.ts` is ready for the first cron job. The first queue follows this shape: the processor lives in `modules/<m>/infrastructure/job/`, and a module function registers it and is called from `main.ts`:
 
 ```typescript
 export function startWebhookQueue(): void {
@@ -410,12 +411,10 @@ Before creating anything new, check this table.
 | `LoggerProvider` | `ILoggerProvider` | `core/provider/logger` (Pino) | Structured logging; every line is also a Bugsnag breadcrumb |
 | `MailProvider` | `IMailProvider` | `core/provider/mail` (Resend, or the console without `RESEND_API_KEY`) | Transactional e-mail |
 | `EventBus` | `IEventBus` | `core/provider/event-bus` (Redis pub/sub) | Cross-process events (nothing publishes yet) |
-| `DomainEventBus` | `IDomainEventBus` | `core/provider/domain-event-bus` (in-process) | Session and message-status events between modules |
+| `ContentCipher` | `IContentCipher` | `core/provider/cipher` (AES-256-GCM) | Opens and seals stored message content, bound to its device. The Go connector uses the same format, and one test vector pins both |
 | `DatabaseStatusProvider` / `NodeExporterMetricsProvider` / `CiProvider` | `I*Provider` | Postgres probe / node_exporter / GitHub Actions | Status data (registered, no route serves them yet) |
-| `WhatsAppGateway` | `IWhatsAppGateway` (`modules/devices/domain/provider`) | `BaileysWhatsAppGateway` or `DisabledWhatsAppGateway` (by `WHATSAPP_ENABLED`) | The WhatsApp port |
-| `ResolveOutboxText` | a function | `core/container/index.ts` | Lets `devices` read an outbox row's text without importing `messaging` |
-| `WebhookSender` / `DisconnectDebouncer` | ports in `modules/webhooks/domain/provider` | `HttpWebhookSender` / `HttpDisconnectDebouncer` | Signed delivery (HMAC-SHA256, bounded retries) / collapses socket flaps |
-| `SendRateLimiter` / `SendPacer` | ports in `modules/messaging/domain/provider` | token bucket / human pacer | Anti-ban throttle + typing/jitter rhythm |
+| `WhatsAppGateway` | `IWhatsAppGateway` (`modules/devices/domain/provider`) | `ConnectorWhatsAppGateway` or `DisabledWhatsAppGateway` (by `WHATSAPP_ENABLED`) | What needs the live connection |
+| `WebhookSender` | port in `modules/webhooks/domain/provider` | `HttpWebhookSender` | One signed attempt (HMAC-SHA256). Retries belong to the queue in Postgres |
 | `AppConfig` | `AppConfig` (`shared/provider/app-config.interface.ts`) | the parsed env | Config for application code |
 
 > Where a new port and its adapter go: `backend-modules.md` §4.
@@ -425,7 +424,7 @@ Before creating anything new, check this table.
 | Token | Class | Purpose |
 |-------|-------|---------|
 | `AuthProfileBuilder` | `modules/auth/application/service/auth-profile.builder.ts` (registered in `auth.module.ts`) | Builds the `/auth/me` profile |
-| — (called from `main.ts`) | `core/service/error-reporter/` · `core/service/scheduler/cron.service.ts` (no job registered yet) · `core/service/whatsapp/{advisory-lock,gateway-boot}.ts` · `core/service/lifecycle/` (SIGTERM/SIGINT + uncaught error → staged teardown → exit) | Bugsnag facade · node-cron · single-replica gateway lock + boot |
+| — (called from `main.ts`) | `core/service/error-reporter/` · `core/service/scheduler/cron.service.ts` (no job registered yet) · `core/service/background/{background-jobs,start-repeating}.ts` · `core/service/lifecycle/` (SIGTERM/SIGINT + uncaught error → staged teardown → exit) | Bugsnag facade · node-cron · the timers of the modules |
 
 ### Shared Utilities
 

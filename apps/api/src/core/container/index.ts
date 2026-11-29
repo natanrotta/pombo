@@ -7,6 +7,8 @@ import { registerUserModule } from "@modules/user/user.module";
 import { registerAuthModule } from "@modules/auth/auth.module";
 import { registerAccountModule } from "@modules/account/account.module";
 import { registerDevicesModule } from "@modules/devices/devices.module";
+import { registerConversationsModule } from "@modules/conversations/conversations.module";
+import { registerEventsModule } from "@modules/events/events.module";
 import { registerMessagingModule } from "@modules/messaging/messaging.module";
 import { registerWebhooksModule } from "@modules/webhooks/webhooks.module";
 import { IMailProvider } from "@shared/provider/mail-provider.interface";
@@ -22,17 +24,16 @@ import {
   IStorageProvider,
   IQueueProvider,
   IEventBus,
-  IDomainEventBus,
+  IContentCipher,
   IFlowProducer,
   IDatabaseStatusProvider,
   INodeExporterMetricsProvider,
   ICiProvider,
 } from "@shared/provider";
-import { InMemoryDomainEventBus } from "@core/provider/domain-event-bus/in-memory-domain-event-bus";
+import { AesGcmContentCipher } from "@core/provider/cipher/aes-gcm-content-cipher";
 import { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
 import { DisabledWhatsAppGateway } from "@modules/devices/infrastructure/provider/disabled-whatsapp.gateway";
-import { BaileysWhatsAppGateway } from "@modules/devices/infrastructure/provider/baileys-whatsapp.gateway";
-import { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
+import { ConnectorWhatsAppGateway } from "@modules/devices/infrastructure/provider/connector-whatsapp.gateway";
 
 import {
   BcryptHashProvider,
@@ -53,6 +54,8 @@ registerUserModule(container);
 registerAuthModule(container);
 registerAccountModule(container);
 registerDevicesModule(container);
+registerConversationsModule(container);
+registerEventsModule(container);
 registerMessagingModule(container);
 registerWebhooksModule(container);
 
@@ -99,45 +102,13 @@ container.registerSingleton<ILoggerProvider>(
   PinoLoggerProvider,
 );
 
-// ── WhatsApp Gateway (pingo) providers ──
-// The typed in-process domain event bus (session + message-status vocabulary).
-// Distinct from the Redis `EventBus` used for SSE.
-container.registerSingleton<IDomainEventBus>(
-  DI_TOKENS.DomainEventBus,
-  InMemoryDomainEventBus,
-);
-
-// The WhatsApp gateway is gated by WHATSAPP_ENABLED. When disabled (default),
-// bind the no-op gateway — it never imports Baileys and never opens a socket, so
-// the app boots and every HTTP endpoint responds; `connect` returns a clean
-// WA_GATEWAY_DISABLED. When enabled, bind the Baileys impl (which dynamically
-// imports Baileys only on first use).
-if (env.WHATSAPP_ENABLED) {
-  container.registerSingleton<IWhatsAppGateway>(
-    DI_TOKENS.WhatsAppGateway,
-    BaileysWhatsAppGateway,
-  );
-} else {
-  container.registerSingleton<IWhatsAppGateway>(
-    DI_TOKENS.WhatsAppGateway,
-    DisabledWhatsAppGateway,
-  );
-}
-
-// getMessage (a resend) resolves an outbox row's original text from a
-// waMessageId — injected as a plain function so `devices` never imports
-// `messaging` (no circular dependency). Resolved lazily from the container.
-container.register<(waMessageId: string) => Promise<string | null>>(
-  DI_TOKENS.ResolveOutboxText,
-  {
-    useValue: async (waMessageId: string): Promise<string | null> => {
-      const outbox = container.resolve<IOutboxRepository>(
-        DI_TOKENS.OutboxRepository,
-      );
-      const message = await outbox.findByWaMessageId(waMessageId);
-      return message?.text ?? null;
-    },
-  },
+// ── WhatsApp ──
+container.register<IContentCipher>(DI_TOKENS.ContentCipher, {
+  useValue: new AesGcmContentCipher(env.MESSAGE_ENCRYPTION_KEY),
+});
+container.registerSingleton<IWhatsAppGateway>(
+  DI_TOKENS.WhatsAppGateway,
+  env.WHATSAPP_ENABLED ? ConnectorWhatsAppGateway : DisabledWhatsAppGateway,
 );
 
 // Use Resend when an API key is configured; fall back to the console provider

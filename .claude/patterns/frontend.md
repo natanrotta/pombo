@@ -35,7 +35,7 @@ The authority is `frontend-modules.md`. In one screen:
 app/            App, providers/ (AppProviders), router/ (AppRouter, RoutePaths, lazyWithRetry, guards/),
                 theme/ (the Chakra system + tokenContract.spec.ts)
 components/ui/  Chakra v3 snippets: provider, color-mode, toaster, dialog, drawer, menu, popover, field,
-                native-select, number-input, pin-input, tooltip, avatar, close-button
+                native-select, number-input, pin-input, checkbox, tooltip, avatar, close-button
 core/           di/ (repository registry — the composition root), errors/ (AppError),
                 http/ (httpClient), query/ (client, queryKeys, staleTimes, useErrorHandler)
 modules/<module>/
@@ -144,7 +144,7 @@ import type { DeviceRepository } from "@/modules/devices/domain/repositories/Dev
 
 export const repositories = {
   devices: new HttpDeviceRepository() as DeviceRepository,
-  // auth, account, messaging
+  // auth, account, conversations, messaging
 } as const;
 ```
 
@@ -160,7 +160,7 @@ devices: {
   qr: (id: string) => [...queryKeys.devices.all, "qr", id] as const,
   groups: (id: string) => [...queryKeys.devices.all, "groups", id] as const,
 },
-// the other namespaces: account (apiToken()) · messaging (messageStatus(id), queueSummary())
+// the other namespaces: account (apiTokens()) · messaging (messageStatus(id), queueSummary(), review()) · conversations (chats(deviceId, search), messages(deviceId, chatJid))
 ```
 
 **Rules:** factory pattern (functions for parameterized keys); hierarchical (`all` is the root, narrow keys nest under it); **never** invalidate a broader key than necessary; **never** `queryClient.invalidateQueries()` without a `queryKey`.
@@ -310,7 +310,7 @@ const form = useFormState<{ name: string }>(
 // form.formData · form.setField("name", value) · form.errors.name · form.validate() · form.reset()
 ```
 
-**Form primitives (`shared/components/forms/`):** Always reuse `FormField`, `SelectField`, `TextAreaField`, `NumberField`, `PasswordField` (with `PasswordStrengthIndicator`) — **do not** wrap raw Chakra `<Input>` in feature code. Each one composes the `Field` snippet (`components/ui/field`), so label/error/invalid wiring is identical everywhere. The sanctioned exception is an input the controlled fields cannot host, which composes `<Field>` + `<Input>` directly with an `F-H6 exception` comment: an RHF `register()` input (it needs the ref-spread: `SignInPage`, `RegisterPage`) and an input that anchors a popover (`RecipientNumberField`). A password inside RHF uses `Controller` + `PasswordField`.
+**Form primitives (`shared/components/forms/`):** Always reuse `FormField`, `SelectField`, `TextAreaField`, `NumberField`, `CheckboxField`, `PasswordField` (with `PasswordStrengthIndicator`) — **do not** wrap raw Chakra `<Input>` in feature code. Each one composes the `Field` snippet (`components/ui/field`), so label/error/invalid wiring is identical everywhere. The sanctioned exception is an input the controlled fields cannot host, which composes `<Field>` + `<Input>` directly with an `F-H6 exception` comment: an RHF `register()` input (it needs the ref-spread: `SignInPage`, `RegisterPage`) and an input that anchors a popover (`RecipientNumberField`). A password inside RHF uses `Controller` + `PasswordField`.
 
 ### Modals
 
@@ -345,7 +345,7 @@ const form = useFormState<{ name: string }>(
 | **update** (`useUpdateDeviceWebhooks`) | `setQueryData(detail(id), updated)` | `list()` |
 | **state change** (`useDisconnectDevice`) | — | `detail(id)` + `list()` |
 | **delete** (`useDeleteDevice`) | optimistic remove from `list()`, put back on error; `removeQueries` (inactive only) for `detail`/`qr`/`groups` | `list()` once the last overlapping delete settles |
-| **replace a singleton** (`useGenerateApiToken`) | — | `apiToken()` |
+| **one-time secret** (`useCreateApiToken`) | — (`gcTime: 0`, so the secret leaves the mutation cache) | `apiTokens()` |
 | **fire and report** (`useSendMessage`) | — | — |
 
 **Rules:**
@@ -408,7 +408,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 
 7. **`useInfiniteQuery` com filtros: `placeholderData: keepPreviousData`.** Hooks que constroem `useInfiniteQuery` DEVEM declarar `placeholderData: keepPreviousData` quando o `queryKey` inclui filtros/search — caso contrário o grid colapsa pra skeleton em cada keystroke. Todo hook que monta `useInfiniteQuery` precisa declarar isso explicitamente. Anti-pattern `F-H22`.
 
-8. **Hooks de ações focados (mutations-only) para callers que não precisam da query.** Precedentes: `useCreateDevice`, `useDeleteDevice`, `useGenerateApiToken`. Quando um caller só precisa de mutations (delete em ListPage, create em modal), exporte um `useXActions()` / `useCreateX()` do próprio módulo em vez de chamar `useX({ enabled: false })`. **Elimina observers fantasmas** (`entity.list` Fresh sem fetch, `entity.detail,null`) que poluíam o devtools com o pattern transicional `{ enabled: false }`. Não existe backbone compartilhado em `shared/hooks/` para isso — cada módulo escreve o seu (ver § Hooks — Decision Tree). `F-M15`.
+8. **Hooks de ações focados (mutations-only) para callers que não precisam da query.** Precedentes: `useCreateDevice`, `useDeleteDevice`, `useCreateApiToken`. Quando um caller só precisa de mutations (delete em ListPage, create em modal), exporte um `useXActions()` / `useCreateX()` do próprio módulo em vez de chamar `useX({ enabled: false })`. **Elimina observers fantasmas** (`entity.list` Fresh sem fetch, `entity.detail,null`) que poluíam o devtools com o pattern transicional `{ enabled: false }`. Não existe backbone compartilhado em `shared/hooks/` para isso — cada módulo escreve o seu (ver § Hooks — Decision Tree). `F-M15`.
 
 9. **`queryKey` factory com params na assinatura.** Quando uma query depende de filtros/paginação, os params DEVEM fazer parte da assinatura do factory em `queryKeys.ts` (ver `messaging.messageStatus(id)`, `devices.qr(id)`). NUNCA estender o key inline via spread `[...queryKeys.X.Y(), params]` — quebra contrato. Anti-pattern `F-H21`.
 
@@ -438,7 +438,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 
 ### i18n
 
-- Namespaces: `common`, `auth`, `settings`, `devices`, `sandbox` (`NAMESPACES` in `shared/i18n/index.ts`). A new one is registered there (with its pt-BR resource) **and** in `locales/{en,es}/index.ts`
+- Namespaces: `common`, `auth`, `settings`, `devices`, `conversations`, `approvals`, `sandbox` (`NAMESPACES` in `shared/i18n/index.ts`). A new one is registered there (with its pt-BR resource) **and** in `locales/{en,es}/index.ts`
 - File per namespace per language: `shared/i18n/locales/{pt-BR,en,es}/{namespace}.json`
 - Keys use **dot notation**: `"list.title"`, `"actions.save"`, `"register.nameRequired"`
 - Interpolation: `t("profile.security.resetEmailSent", { email: user.email })`
@@ -586,6 +586,7 @@ Hover, focus and state changes are short transitions on background, border, text
 | `InlineSelect` | Borderless select that sits inside another control's chrome (the `FilterBar`'s status picker) |
 | `StatusBadge` | Colored status badge |
 | `InfoRow` | Label/value row inside a section |
+| `Notice` | Tinted box for something the user must know where they are (`warning` / `error` / `info`, optional title) |
 | `EmptyState` | Plain empty state: icon, title, description, CTA |
 | `segmented.ts` | `segmentedTrack` and `segmentedItem(isActive)`: the look of every segmented control (`ViewToggle`, `ColorModeToggle`, `LanguageSelector`) |
 | `ActionMenu` | Dropdown 3-dot menu |

@@ -41,11 +41,15 @@ GH_REPO   := $(strip $(GH_REPO))
 GH_OWNER  := $(shell printf '%s' '$(firstword $(subst /, ,$(GH_REPO)))' | tr '[:upper:]' '[:lower:]')
 # Mesma imagem que o build-api.yml publica: ghcr.io/<owner>/pingo-api.
 IMAGE     := $(or $(strip $(IMAGE)),$(if $(GH_OWNER),ghcr.io/$(GH_OWNER)/pingo-api))
+CONNECTOR_IMAGE ?= $(patsubst %/pingo-api,%/pingo-connector,$(IMAGE))
 # Usuário do `docker login` = o owner do caminho da imagem.
 IMAGE_OWNER := $(word 2,$(subst /, ,$(IMAGE)))
 
 # Aborta o alvo (antes de qualquer ssh) quando uma variável obrigatória está vazia.
 require = $(if $(strip $($(1))),,$(error $(1) não definido (ou inválido) — preencha $(DEPLOY_ENV) (modelo: infra/deploy.env.example) ou passe $(1)=…))
+# A imagem do conector nunca é a da API: com um IMAGE fora do padrão, ela não dá
+# para deduzir.
+require_connector = $(if $(filter-out $(IMAGE),$(strip $(CONNECTOR_IMAGE))),,$(error CONNECTOR_IMAGE não definido (ou igual ao IMAGE) — passe CONNECTOR_IMAGE=ghcr.io/…/pingo-connector))
 
 .DEFAULT_GOAL := help
 
@@ -70,13 +74,26 @@ deploy-direct: ## Plano B sem Actions: cutover DIRETO via SSH (TAG=vX.Y|latest) 
 	$(call require,APP_HOST)
 	$(call require,IMAGE)
 	$(call require,API_URL)
+	$(call require_connector)
 	@echo "🚚 Cutover direto de $(IMAGE):$(TAG) no host de APP ($(APP_HOST)) — sem GitHub Actions…"
-	@printf '%s' "$${GHCR_TOKEN:-$$(gh auth token)}" | ssh $(SSH_USER)@$(APP_HOST) 'set -e; docker login ghcr.io -u $(IMAGE_OWNER) --password-stdin >/dev/null; trap "docker logout ghcr.io >/dev/null 2>&1" EXIT; cd $(APP_DIR); export API_IMAGE=$(IMAGE):$(TAG); docker compose -f docker-compose.prod.yml pull api; docker compose -f docker-compose.prod.yml up -d --wait --wait-timeout 300 api; docker image prune -f >/dev/null'
+	@printf '%s' "$${GHCR_TOKEN:-$$(gh auth token)}" | ssh $(SSH_USER)@$(APP_HOST) 'set -e; docker login ghcr.io -u $(IMAGE_OWNER) --password-stdin >/dev/null; trap "docker logout ghcr.io >/dev/null 2>&1" EXIT; cd $(APP_DIR); export API_IMAGE=$(IMAGE):$(TAG); docker manifest inspect $(CONNECTOR_IMAGE):$(TAG) >/dev/null || { echo "❌ $(CONNECTOR_IMAGE):$(TAG) não existe: uma versão anterior ao conector não roda neste banco (PRODUÇÃO INTACTA)"; exit 1; }; docker compose -f docker-compose.prod.yml pull api; docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 300 api; docker image prune -f >/dev/null'
 	@echo "→ Verificando de fora ($(API_URL)/api/health)…"; sleep 3; \
 	BODY=$$(curl -fsS --max-time 8 $(API_URL)/api/health || true); echo "  $$BODY"; \
 	if [ "$(TAG)" = "latest" ]; then echo "$$BODY" | grep -q '"ok":true'; else echo "$$BODY" | grep -q '"version":"$(TAG)"'; fi \
 	  && echo "✅ Deploy direto confirmado." \
 	  || { echo "❌ /api/health não confirmou ($(TAG)) — veja: make logs"; exit 1; }
+
+# Separado de propósito: o deploy da API nunca troca o conector. Rode DEPOIS do
+# deploy-direct da mesma versão, que aplica as migrations. O API_IMAGE só existe
+# para o compose aceitar o arquivo: a API não muda.
+.PHONY: deploy-direct-connector
+deploy-direct-connector: ## Plano B: troca SÓ o conector do WhatsApp via SSH (TAG=…); as conexões caem por segundos.
+	$(call require,APP_HOST)
+	$(call require,IMAGE)
+	$(call require_connector)
+	@echo "🚚 Trocando o conector por $(CONNECTOR_IMAGE):$(TAG) no host de APP ($(APP_HOST))…"
+	@printf '%s' "$${GHCR_TOKEN:-$$(gh auth token)}" | ssh $(SSH_USER)@$(APP_HOST) 'set -e; docker login ghcr.io -u $(IMAGE_OWNER) --password-stdin >/dev/null; trap "docker logout ghcr.io >/dev/null 2>&1" EXIT; cd $(APP_DIR); export API_IMAGE=unused CONNECTOR_IMAGE=$(CONNECTOR_IMAGE):$(TAG); docker compose -f docker-compose.prod.yml pull connector; docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 180 connector; docker image prune -f >/dev/null'
+	@echo "✅ Conector no ar. Confira os números em: make app-status"
 
 .PHONY: runner-setup
 runner-setup: ## Instala/registra o runner self-hosted do deploy no host de APP (1x; token via gh).
@@ -103,6 +120,12 @@ db-status: ## Status do host de DATA: Postgres + Redis + túnel + disco + backup
 logs: ## Tail dos logs da API (host de APP).
 	$(call require,APP_HOST)
 	ssh -t $(SSH_USER)@$(APP_HOST) 'cd $(APP_DIR) && docker compose -f docker-compose.prod.yml logs -f --tail=100 api'
+
+# `docker logs`, e não o compose, que exigiria o API_IMAGE.
+.PHONY: logs-connector
+logs-connector: ## Tail dos logs do conector do WhatsApp (host de APP).
+	$(call require,APP_HOST)
+	ssh -t $(SSH_USER)@$(APP_HOST) 'docker logs -f --tail=100 pingo-connector'
 
 .PHONY: logs-caddy
 logs-caddy: ## Tail dos logs do Caddy (host de APP).

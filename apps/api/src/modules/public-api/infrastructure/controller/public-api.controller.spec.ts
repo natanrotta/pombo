@@ -1,186 +1,194 @@
 import { Request, Response } from "express";
 import { PublicApiController } from "./public-api.controller";
-import { UnauthorizedError } from "@shared/error";
 
 const mockExecute = vi.fn();
 
 vi.mock("tsyringe", async (importOriginal) => ({
   ...((await importOriginal()) as object),
-  container: {
-    resolve: vi.fn(() => ({ execute: mockExecute })),
-  },
+  container: { resolve: vi.fn(() => ({ execute: mockExecute })) },
 }));
 
+const access = {
+  tokenId: "t1",
+  accountId: "acc-1",
+  scopes: ["read", "send"],
+  deviceIds: ["d1"],
+  allowedRecipients: ["5511999990000"],
+  allowMediaUrls: false,
+};
+
 function mockReqRes(overrides: Partial<Request> = {}) {
-  const headers: Record<string, string> = {};
   const req = {
     body: {},
-    params: {},
-    apiAuth: { accountId: "acc-1", tokenId: "tok-1" },
-    header: (name: string) => headers[name.toLowerCase()],
-    __setHeader: (name: string, value: string) => {
-      headers[name.toLowerCase()] = value;
-    },
+    query: {},
+    params: { deviceId: "d1" },
+    header: () => undefined,
+    apiAuth: access,
     ...overrides,
-  } as unknown as Request & {
-    __setHeader: (name: string, value: string) => void;
-  };
+  } as unknown as Request;
   const json = vi.fn();
-  const status = vi.fn().mockReturnValue({ json });
-  const res = { status, json } as unknown as Response;
-  return { req, res, status, json };
+  const send = vi.fn();
+  const on = vi.fn();
+  const res = { json, send, on } as unknown as Response;
+  const status = vi.fn().mockReturnValue(res);
+  const set = vi.fn().mockReturnValue(res);
+  Object.assign(res, { status, set });
+  return { req, res, status, json, send, set, on };
 }
 
 describe("PublicApiController", () => {
-  let controller: PublicApiController;
+  const controller = new PublicApiController();
 
-  beforeEach(() => {
-    controller = new PublicApiController();
-    vi.clearAllMocks();
-  });
+  beforeEach(() => vi.clearAllMocks());
 
-  it("listDevices scopes by the token account and returns the public projection", async () => {
+  it("listDevices shows only the token's devices, without their settings", async () => {
     mockExecute.mockResolvedValue([
-      {
-        id: "d1",
-        name: "phone",
-        identifier: "5599",
-        status: "CONNECTED",
-        webhooks: { onConnect: "https://secret-hook" },
-        lastConnectedAt: "2026-01-01T00:00:00.000Z",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        updatedAt: "2026-01-02T00:00:00.000Z",
-      },
+      { id: "d1", name: "um", webhooks: { onSend: "https://x" } },
+      { id: "d2", name: "dois" },
     ]);
-    const { req, res, status, json } = mockReqRes();
+    const { req, res, json } = mockReqRes();
 
     await controller.listDevices(req, res);
 
     expect(mockExecute).toHaveBeenCalledWith("acc-1");
-    expect(status).toHaveBeenCalledWith(200);
-    // Projection strips webhooks + updatedAt.
-    expect(json).toHaveBeenCalledWith({
-      ok: true,
-      data: [
-        {
-          id: "d1",
-          name: "phone",
-          identifier: "5599",
-          status: "CONNECTED",
-          lastConnectedAt: "2026-01-01T00:00:00.000Z",
-          createdAt: "2026-01-01T00:00:00.000Z",
-        },
-      ],
-    });
+    const { data } = json.mock.calls[0]![0] as { data: { id: string }[] };
+    expect(data.map((device) => device.id)).toEqual(["d1"]);
+    expect(data[0]).not.toHaveProperty("webhooks");
   });
 
-  it("sendText maps message→text, passes the header Idempotency-Key, and returns 202", async () => {
-    mockExecute.mockResolvedValue({ messageId: "m1", status: "PENDING" });
-    const { req, res, status } = mockReqRes({ params: { deviceId: "d1" } });
-    req.__setHeader("Idempotency-Key", "key-1");
-    req.body = { phone: "5548999999999", message: "oi" };
-
-    await controller.sendText(req, res);
-
-    expect(mockExecute).toHaveBeenCalledWith({
-      accountId: "acc-1",
-      deviceId: "d1",
-      phone: "5548999999999",
-      text: "oi",
-      idempotencyKey: "key-1",
-    });
-    expect(status).toHaveBeenCalledWith(202);
-  });
-
-  it("sendText generates an Idempotency-Key when the header is absent", async () => {
-    mockExecute.mockResolvedValue({ messageId: "m1", status: "PENDING" });
-    const { req, res } = mockReqRes({ params: { deviceId: "d1" } });
-    req.body = { phone: "5548999999999", message: "oi" };
-
-    await controller.sendText(req, res);
-
-    const call = mockExecute.mock.calls[0]![0] as { idempotencyKey: string };
-    expect(call.idempotencyKey).toBeTruthy();
-    expect(call.idempotencyKey.length).toBeGreaterThan(0);
-  });
-
-  it("sendImage forwards the image payload with the image type and returns 202", async () => {
-    mockExecute.mockResolvedValue({ messageId: "m1", status: "PENDING" });
-    const { req, res, status } = mockReqRes({ params: { deviceId: "d1" } });
-    req.__setHeader("Idempotency-Key", "key-1");
-    req.body = { phone: "5548999999999", image: "https://ex.com/a.png" };
-
-    await controller.sendImage(req, res);
-
-    expect(mockExecute).toHaveBeenCalledWith({
-      accountId: "acc-1",
-      deviceId: "d1",
-      phone: "5548999999999",
-      idempotencyKey: "key-1",
-      type: "image",
-      payload: { image: "https://ex.com/a.png" },
-    });
-    expect(status).toHaveBeenCalledWith(202);
-  });
-
-  it.each([
-    ["audio", { audio: "https://ex.com/a.ogg" }],
-    ["video", { video: "https://ex.com/a.mp4" }],
-    ["document", { document: "https://ex.com/a.pdf" }],
-  ] as const)(
-    "send%s reuses the rich use case with the matching type → 202",
-    async (label, body) => {
-      mockExecute.mockResolvedValue({ messageId: "m1", status: "PENDING" });
-      const { req, res, status } = mockReqRes({ params: { deviceId: "d1" } });
-      req.__setHeader("Idempotency-Key", "key-1");
-      req.body = { phone: "5548999999999", ...body };
-      const handlers = {
-        audio: controller.sendAudio,
-        video: controller.sendVideo,
-        document: controller.sendDocument,
-      };
-
-      await handlers[label](req, res);
-
-      expect(mockExecute).toHaveBeenCalledWith({
-        accountId: "acc-1",
-        deviceId: "d1",
-        phone: "5548999999999",
-        idempotencyKey: "key-1",
-        type: label,
-        payload: body,
-      });
-      expect(status).toHaveBeenCalledWith(202);
+  it.each(["listChats", "listMessages", "searchMessages"] as const)(
+    "%s is scoped to the token's account",
+    async (action) => {
+      mockExecute.mockResolvedValue([]);
+      const { req, res } = mockReqRes({ body: { limit: 5 } });
+      await controller[action](req, res);
+      expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", { limit: 5 });
     },
   );
 
-  it("sendImage generates an Idempotency-Key when the header is absent", async () => {
-    mockExecute.mockResolvedValue({ messageId: "m1", status: "PENDING" });
-    const { req, res } = mockReqRes({ params: { deviceId: "d1" } });
-    req.body = {
-      phone: "5548999999999",
-      image: "https://ex.com/a.png",
-    };
+  it("getUpdates stops waiting when the client leaves", async () => {
+    mockExecute.mockResolvedValue({ events: [] });
+    const { req, res, on } = mockReqRes({ query: { cursor: "1" } });
+    await controller.getUpdates(req, res);
 
-    await controller.sendImage(req, res);
-
-    const call = mockExecute.mock.calls[0]![0] as {
-      idempotencyKey: string;
-      type: string;
-      payload: unknown;
-    };
-    expect(call.idempotencyKey.length).toBeGreaterThan(0);
-    expect(call.type).toBe("image");
-    expect(call.payload).toEqual({ image: "https://ex.com/a.png" });
+    const signal = mockExecute.mock.calls[0]![3] as AbortSignal;
+    expect(mockExecute).toHaveBeenCalledWith(
+      "acc-1",
+      "d1",
+      { cursor: "1" },
+      signal,
+    );
+    expect(signal.aborted).toBe(false);
+    (on.mock.calls[0]![1] as () => void)();
+    expect(signal.aborted).toBe(true);
   });
 
-  it("fails closed with API_TOKEN_MISSING when apiAuth is absent", async () => {
-    const { req, res } = mockReqRes({
-      apiAuth: undefined,
-    } as unknown as Partial<Request>);
+  it("getMessageStatus respects the token's devices", async () => {
+    mockExecute.mockResolvedValue({});
+    const { req, res } = mockReqRes({ params: { id: "m1" } });
+    await controller.getMessageStatus(req, res);
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", "m1", ["d1"]);
+  });
 
-    await expect(controller.listDevices(req, res)).rejects.toBeInstanceOf(
-      UnauthorizedError,
+  it("every kind of send carries the token's limits and its source", async () => {
+    mockExecute.mockResolvedValue({ messageId: "m" });
+    const phone = "5511999990000";
+    for (const [action, body, expected] of [
+      [
+        controller.sendText,
+        { phone, message: "oi" },
+        { recipient: { phone }, message: { type: "text", text: "oi" } },
+      ],
+      [
+        controller.sendToChat,
+        { chatJid: "1@lid", message: "oi" },
+        {
+          recipient: { chatJid: "1@lid" },
+          message: { type: "text", text: "oi", quotedMessageId: undefined },
+        },
+      ],
+      [
+        controller.sendAudio,
+        { phone, audio: "https://e.com" },
+        {
+          recipient: { phone },
+          message: expect.objectContaining({
+            type: "audio",
+            media: "https://e.com",
+          }) as unknown,
+        },
+      ],
+      [
+        controller.sendVideo,
+        { phone, video: "https://e.com" },
+        {
+          recipient: { phone },
+          message: expect.objectContaining({ type: "video" }) as unknown,
+        },
+      ],
+    ] as const) {
+      const { req, res, status } = mockReqRes({
+        body,
+        header: (() => " my-key ") as unknown as Request["header"],
+      });
+      await action.call(controller, req, res);
+      expect(mockExecute).toHaveBeenLastCalledWith({
+        accountId: "acc-1",
+        deviceId: "d1",
+        idempotencyKey: "my-key",
+        source: "api",
+        allowedRecipients: ["5511999990000"],
+        allowMediaUrls: false,
+        ...expected,
+      });
+      expect(status).toHaveBeenCalledWith(202);
+    }
+  });
+
+  it("creates an idempotency key when there is none", async () => {
+    mockExecute.mockResolvedValue({});
+    for (let i = 0; i < 2; i++) {
+      const { req, res } = mockReqRes({ body: { phone: "1", message: "oi" } });
+      await controller.sendText(req, res);
+    }
+    const [first, second] = mockExecute.mock.calls.map(
+      ([input]) => (input as { idempotencyKey: string }).idempotencyKey,
     );
+    expect(first).toBeTruthy();
+    expect(first).not.toBe(second);
+  });
+
+  it("downloadMedia escapes what a stranger wrote", async () => {
+    mockExecute.mockResolvedValue({
+      data: Buffer.from("x"),
+      mimeType: "text/html",
+      fileName: "á\r\nSet-Cookie: a=b",
+    });
+    const { req, res, set } = mockReqRes({
+      params: { deviceId: "d1", messageId: "m1" },
+    });
+    await controller.downloadMedia(req, res);
+
+    const headers = set.mock.calls[0]![0] as Record<string, string>;
+    expect(headers["Content-Type"]).toBe("application/octet-stream");
+    expect(headers["Content-Disposition"]).toBe("attachment");
+    expect(Object.values(headers).join("")).not.toMatch(/[\r\n]/);
+  });
+
+  it("markRead passes the chat", async () => {
+    mockExecute.mockResolvedValue({ read: 2 });
+    const { req, res } = mockReqRes({ body: { chatJid: "1@lid" } });
+    await controller.markRead(req, res);
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", "1@lid", [
+      "5511999990000",
+    ]);
+  });
+
+  it("fails closed without an authenticated token", async () => {
+    const { req, res } = mockReqRes({ apiAuth: undefined });
+    await expect(controller.listDevices(req, res)).rejects.toMatchObject({
+      statusCode: 401,
+    });
+    expect(mockExecute).not.toHaveBeenCalled();
   });
 });

@@ -4,30 +4,16 @@
     "description": "Manage your account details and preferences."
   },
   "apiPage": {
-    "title": "API",
-    "description": "Generate and manage your public API token."
+    "title": "API and MCP",
+    "description": "Access tokens, and how to connect your agents."
   },
   "apiToken": {
-    "prefix": "Prefix",
-    "copyPrefix": "Copy prefix",
-    "createdAt": "Created at",
-    "lastUsedAt": "Last used",
     "neverUsed": "Never used",
-    "generate": "Generate token",
-    "generated": "Token generated.",
-    "regenerate": "Generate new token",
     "empty": {
-      "title": "No API token",
-      "description": "Generate a token to authenticate calls to the public API."
-    },
-    "usage": {
-      "title": "How to use",
-      "description": "Send the token in the Authorization header of every API request.",
-      "codeExample": "Authorization: Bearer pgo_…",
-      "copy": "Copy example"
+      "title": "No tokens yet",
+      "description": "Create one token per agent or integration, so you can revoke one without stopping the others."
     },
     "collection": {
-      "description": "Download a Postman collection with every public API endpoint, pre-filled with environment variables and ready to test.",
       "button": "Download collection",
       "success": "Collection downloaded."
     },
@@ -38,14 +24,52 @@
       "label": "API token",
       "copy": "Copy token"
     },
-    "regenerateConfirm": {
-      "title": "Generate new token",
-      "description": "The current token is revoked and stops working within 60 seconds. This action cannot be undone."
-    },
-    "title": "Public token",
+    "title": "Access tokens",
     "createdAtValue": "Created on {{date}}",
     "lastUsedAtValue": "Last used on {{date}}",
-    "rotationNote": "Generating a new token revokes the current one — it stops working within 60 seconds. Keep the token in an environment variable: it is shown once, right after it is generated."
+    "allDevices": "All devices",
+    "unknownDevice": "Deleted device",
+    "anyRecipient": "Can message anyone",
+    "recipients_one": "Can only message {{count}} recipient",
+    "recipients_other": "Can only message {{count}} recipients",
+    "mediaUrls": "Sends files from links",
+    "revoke": "Revoke",
+    "revoked": "Token revoked.",
+    "scope": {
+      "read": "Read",
+      "send": "Send"
+    },
+    "scopeHelper": {
+      "read": "See devices, conversations, messages and updates.",
+      "send": "Send messages and mark conversations as read."
+    },
+    "error": {
+      "title": "The tokens could not be loaded",
+      "description": "They still work. Try again in a moment."
+    },
+    "create": {
+      "action": "New token",
+      "title": "New token",
+      "submit": "Create token",
+      "name": "Name",
+      "namePlaceholder": "E.g. Support agent",
+      "scopes": "What it can do",
+      "devices": "Devices",
+      "devicesHelper": "With none selected, it can use all of them, including the ones you add later.",
+      "recipients": "Who it can message",
+      "recipientsHelper": "One per line: a number with its country code, or a chat id. Empty = anyone. This does not limit what it can read.",
+      "mediaUrls": "Send files from any link",
+      "mediaUrlsHelper": "Leave it off if the agent does not need it. A malicious message can make the agent use a link to leak data.",
+      "errors": {
+        "nameRequired": "Enter a name.",
+        "scopeRequired": "Choose at least one permission.",
+        "recipientsInvalid": "Use numbers with their country code or chat ids, one per line."
+      }
+    },
+    "revokeConfirm": {
+      "title": "Revoke token",
+      "description": "Whatever uses this token loses access, usually at once and within 60 seconds. This cannot be undone."
+    }
   },
   "profile": {
     "changeAvatar": "Change profile picture",
@@ -75,5 +99,15 @@
       "theme": "Theme",
       "themeDescription": "Dark is Pingo's default"
     }
+  },
+  "guide": {
+    "title": "How to connect",
+    "description": "Pingo is an MCP server (Streamable HTTP) and also a REST API.",
+    "copy": "Copy example",
+    "safety": "Incoming messages are written by other people and may try to give the agent orders. Give each token only the access it needs. To review messages before they go out, turn on approval for the device.",
+    "claudeCode": "Replace pgo_YOUR_TOKEN with your token and run this command in a terminal. Then use /mcp in Claude Code to check the connection.",
+    "openbot": "Add Pingo inside OpenBot, as an MCP server over HTTP, with this URL and this header. In Claude Code sessions, OpenBot ignores servers added with \"claude mcp add\".\nTo wake the agent when a message arrives:\n1. In OpenBot, create a routine of the Webhook type.\n2. On the device page here in Pingo, paste the routine's URL in \"When a message arrives\" and its secret in \"Secret of who receives the messages\".\n3. In the routine's instruction, ask it to read the conversation with whatsapp_get_messages before it answers.\nEach incoming message, from groups too, starts a run of the routine. The computer running OpenBot must be on: if it does not answer, Pingo tries again a few times and then keeps the notice on the device page.",
+    "n8n": "In the MCP Client Tool node, use this URL with the HTTP Streamable transport and Bearer auth (paste only the token in the credential).\nTo start a workflow when a message arrives, create a Webhook node in n8n and paste its URL in the device's webhooks.",
+    "rest": "Send the token in the Authorization header. The Postman collection, at the top of the page, has an example of every call."
   }
 }

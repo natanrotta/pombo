@@ -22,35 +22,61 @@ enum user_status {
 
 // ── WhatsApp Gateway (pingo) enums ──────────────────────────────────────────
 
-/// Lifecycle of a WhatsApp device socket. A device is only "live" when
-/// CONNECTED; every other status means /health reports degraded.
+/// Lifecycle of a WhatsApp session, written by the connector. Only CONNECTED
+/// can send. LOGGED_OUT, REPLACED, BANNED, CLIENT_OUTDATED and NEEDS_OPERATOR
+/// never reconnect by themselves; TEMP_BANNED waits for `resume_at`.
 enum device_status {
   DISCONNECTED
   CONNECTING
   QR_PENDING
   CONNECTED
   LOGGED_OUT
+  REPLACED
+  TEMP_BANNED
+  BANNED
+  CLIENT_OUTDATED
+  NEEDS_OPERATOR
 }
 
-/// Delivery status of an outbox message. Monotonic:
-/// PENDING → SERVER_ACK → DELIVERY_ACK → READ; FAILED from anything except READ.
+/// Lifecycle of an outbox message:
+/// HELD → PENDING → SENDING → SERVER_ACK → DELIVERY_ACK → READ.
+/// UNCERTAIN: the send was interrupted and may have left, so it is never sent
+/// again without a person; a later receipt settles it. FAILED is final.
 enum message_status {
+  HELD
   PENDING
+  SENDING
+  UNCERTAIN
   SERVER_ACK
   DELIVERY_ACK
   READ
   FAILED
 }
 
-/// The content kind of an outbox message. `text` uses the `text` column; every
-/// other kind stores its structured body in `payload` (JSON). Default `text` so
-/// pre-existing rows and the text send path stay valid without a backfill.
+/// The content kind of an outbox message.
 enum outbox_message_type {
   text
   image
   audio
   video
   document
+  reaction
+}
+
+/// Which surface accepted a send. Only `dashboard` is a person, so only the
+/// others can be held for approval.
+enum outbox_source {
+  dashboard
+  api
+  mcp
+}
+
+/// Delivery of one event to one customer URL. DEAD = out of attempts or
+/// rejected; it stays until resent by hand or purged.
+enum webhook_delivery_status {
+  PENDING
+  DELIVERED
+  DEAD
 }
 
 // ============================================================
@@ -79,15 +105,25 @@ model account {
 // API TOKEN (public API credential — pingo)
 // ============================================================
 
-/// A long-lived credential for the public `/api/v1` surface, distinct from the
+/// A long-lived credential for `/api/v1` and `/api/mcp`, distinct from the
 /// login JWT. Only the SHA-256 `token_hash` is stored — the raw `pgo_…` token
-/// is shown exactly once at generation. Invariant: at most one active
-/// (`revoked_at IS NULL`) token per account; generating a new one revokes the
-/// previous in the same transaction. `token_prefix` is the display-safe
+/// is shown exactly once at generation. `token_prefix` is the display-safe
 /// fragment (`pgo_…` + last chars), never the secret.
+///
+/// `scopes` is a subset of `read` / `send`. An empty `device_ids` or
+/// `allowed_recipients` means "no restriction"; an allowed recipient is a phone
+/// (digits) or a chat JID. The CHECK `api_token_scopes_chk` (not modeled by
+/// Prisma) guards `scopes`. Do not drop it.
 model api_token {
   id                 String    @id @default(uuid())
   account_id         String
+  name               String    @default("API")
+  scopes             String[]
+  device_ids         String[]  @default([])
+  allowed_recipients String[]  @default([])
+  /// An MCP send may carry a file from a URL. Off by default: whoever tricks the
+  /// agent could leak data in the URL that is fetched.
+  allow_media_urls   Boolean   @default(false)
   token_hash         String    @unique
   token_prefix       String
   created_by_user_id String
@@ -184,15 +220,34 @@ model email_verification_pin {
 // ============================================================
 
 /// A registered WhatsApp device, scoped to its owning `account` (BASELINE R1).
-/// `identifier` (the paired WhatsApp number) is null until pairing — WhatsApp
-/// is the source of truth for it. The `webhook_secret` is generated at
-/// registration and returned exactly once.
+/// The API owns registration and settings; the connector owns the session
+/// columns (`status` … `outreach_paused_until`). Neither writes the other's.
 model device {
   id                            String        @id @default(uuid())
   account_id                    String
   name                          String
+  /// The paired phone number (digits); null until pairing.
   identifier                    String?
   status                        device_status @default(DISCONNECTED)
+  status_reason                 String?
+  /// WhatsApp's own code for the last change, when it sent one.
+  status_code                   Int?
+  status_changed_at             DateTime?
+  /// End of a temporary ban; the connector resumes the session after it.
+  resume_at                     DateTime?
+  /// The companion JID of the key store (schema `whatsmeow`). Written before
+  /// the keys are saved, so a crash while pairing never orphans a session.
+  wa_jid                        String?       @unique
+  /// The session should be up: the connector resumes it at boot.
+  auto_connect                  Boolean       @default(false)
+  last_connected_at             DateTime?
+  /// Last sign of life of the main phone. WhatsApp unlinks companions after
+  /// about 14 days without it.
+  phone_last_seen_at            DateTime?
+  /// While in the future, messages to people who never wrote are not sent.
+  outreach_paused_until         DateTime?
+  /// Sends from the API or MCP wait for a person.
+  require_approval              Boolean       @default(false)
   /// One HMAC secret signs every webhook event; generated at registration,
   /// returned exactly once. The per-event delivery URLs below are configured
   /// separately via PATCH /devices/:id/webhooks.
@@ -200,15 +255,23 @@ model device {
   webhook_on_connect_url        String?
   webhook_on_disconnect_url     String?
   webhook_on_receive_url        String?
+  /// Created by the receiver of `on_receive`, to also sign it as Standard
+  /// Webhooks (`whsec_<base64>`). Sealed, and never returned by the API.
+  webhook_on_receive_secret     String?
   webhook_on_message_status_url String?
   webhook_on_send_url           String?
-  last_connected_at             DateTime?
+  webhook_on_alert_url          String?
   created_at                    DateTime      @default(now())
   updated_at                    DateTime      @updatedAt
 
-  account         account          @relation(fields: [account_id], references: [id], onDelete: Cascade)
-  auth_keys       auth_key[]
-  outbox_messages outbox_message[]
+  account            account                 @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  connection_logs    device_connection_log[]
+  outbox_messages    outbox_message[]
+  chats              chat[]
+  messages           message[]
+  event_stream       device_event_stream?
+  events             device_event[]
+  webhook_deliveries webhook_delivery[]
 
   // Device names are unique per account, not globally (multi-tenancy).
   @@unique([account_id, name])
@@ -217,63 +280,185 @@ model device {
   @@map("device")
 }
 
-// ============================================================
-// AUTH KEY (Baileys authState — Signal Protocol crypto state)
-// ============================================================
-
-/// The Baileys authState (ADR-003). NOT a token — Signal Protocol crypto state
-/// that mutates every message. Serialized with BufferJSON (preserves Buffer /
-/// Uint8Array). Composite PK (device_id, key); cascades when the device is
-/// deleted. No timestamps: this is write-through protocol state, not a business
-/// entity — the composite PK is upserted in place.
-model auth_key {
-  device_id String
-  key       String
-  value     Json
+/// Every status change of a session, with its cause. Append-only, written by
+/// the connector, kept for 90 days.
+model device_connection_log {
+  id         String        @id @default(uuid())
+  device_id  String
+  status     device_status
+  reason     String?
+  code       Int?
+  created_at DateTime      @default(now())
 
   device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
 
-  @@id([device_id, key])
-  @@map("auth_key")
+  @@index([device_id, created_at])
+  @@index([created_at])
+  @@map("device_connection_log")
 }
 
 // ============================================================
-// OUTBOX MESSAGE (protocol, not history — ADR-006)
+// EVENTS (per-device log, read by cursor)
 // ============================================================
 
-/// The outbox is PROTOCOL, not history. It exists for two reasons:
-/// (1) getMessage — when the recipient fails to decrypt, WhatsApp asks for a
-/// resend and Baileys needs the original text. (2) idempotency — the DB unique
-/// (device_id, idempotency_key) is the real guard against a consumer-side
-/// timeout sending twice. Pruned by TTL (`expires_at`).
-///
-/// NOTE: the `type` XOR (`text`/`payload`) invariant — a `text` row carries
-/// `text` and no `payload`; every rich type carries `payload` and no `text` — is
-/// enforced by the CHECK constraint `outbox_message_text_xor_payload_chk` in the
-/// migration (Prisma does not model CHECK constraints). Do not drop it.
-model outbox_message {
-  id              String              @id @default(uuid())
+/// The counters of a device's event log. Every append increments `last_seq` in
+/// its own transaction, so the row lock makes events commit in `seq` order: a
+/// reader that saw `seq` N can never later find a smaller one. `relayed_seq` is
+/// how far the webhook fan-out got.
+model device_event_stream {
+  device_id   String   @id
+  last_seq    Int      @default(0)
+  relayed_seq Int      @default(0)
+  /// When the webhooks last moved on, so that the streams take turns.
+  relayed_at  DateTime @default(now())
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@map("device_event_stream")
+}
+
+/// Append-only, written only by the connector. `payload` has ids and statuses,
+/// never message content.
+model device_event {
+  device_id  String
+  seq        Int
+  type       String
+  payload    Json
+  created_at DateTime @default(now())
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@id([device_id, seq])
+  @@index([created_at])
+  @@map("device_event")
+}
+
+// ============================================================
+// CONVERSATIONS (short-lived, encrypted message store)
+// ============================================================
+
+/// A conversation. `jid` is the canonical id (LID for a person when known,
+/// `@g.us` for a group). Survives the message purge: `last_inbound_at` is how
+/// the first-contact limit knows that a person has already written.
+model chat {
   device_id       String
-  idempotency_key String
-  to_jid          String
-  type            outbox_message_type @default(text)
-  /// Nullable: only `text` messages populate this. Rich types (image, audio,
-  /// video, document) store their body in `payload` instead.
-  text            String?
-  /// Structured body for non-text messages (the validated send payload). Null
-  /// for `text`. The drain reads it back to replay the original send.
-  payload         Json?
-  wa_message_id   String?             @unique
-  status          message_status      @default(PENDING)
-  failure_reason  String?
-  expires_at      DateTime
-  created_at      DateTime            @default(now())
-  updated_at      DateTime            @updatedAt
+  jid             String
+  /// The person's phone (digits), when WhatsApp revealed it.
+  phone           String?
+  name            String?
+  is_group        Boolean   @default(false)
+  last_message_at DateTime?
+  last_inbound_at DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@id([device_id, jid])
+  @@index([device_id, phone])
+  @@index([device_id, last_message_at])
+  @@map("chat")
+}
+
+/// A message of either direction, purged after MESSAGE_RETENTION_DAYS.
+/// `content_encrypted` is the normalized content; `raw_encrypted` is the
+/// WhatsApp protobuf, needed to quote, to answer a retry and to fetch media.
+model message {
+  id                String    @id @default(uuid())
+  device_id         String
+  chat_jid          String
+  wa_message_id     String
+  sender_jid        String
+  sender_name       String?
+  from_me           Boolean
+  type              String
+  has_media         Boolean   @default(false)
+  content_encrypted String
+  raw_encrypted     String
+  sent_at           DateTime
+  read_at           DateTime?
+  created_at        DateTime  @default(now())
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  // The dedupe key: WhatsApp redelivers whatever was not acknowledged.
+  @@unique([device_id, chat_jid, wa_message_id])
+  @@index([device_id, chat_jid, sent_at])
+  @@index([device_id, wa_message_id])
+  @@index([created_at])
+  @@map("message")
+}
+
+// ============================================================
+// OUTBOX (the send queue)
+// ============================================================
+
+/// The send queue: the API writes it, the connector claims it. The unique
+/// (device_id, idempotency_key) is the guard against a double send by the
+/// caller; `request_hash` tells a replay from a reused key.
+///
+/// `wa_message_id` is set when the row is claimed, BEFORE the send: a receipt
+/// can then settle a send whose outcome was lost.
+model outbox_message {
+  id                String              @id @default(uuid())
+  device_id         String
+  idempotency_key   String
+  request_hash      String
+  source            outbox_source       @default(dashboard)
+  to_jid            String
+  type              outbox_message_type
+  content_encrypted String
+  /// The recipient had never written to this number when this was accepted.
+  is_first_contact  Boolean             @default(false)
+  status            message_status      @default(PENDING)
+  failure_reason    String?
+  attempts          Int                 @default(0)
+  send_after        DateTime            @default(now())
+  wa_message_id     String?             @unique
+  /// Not sent by then → FAILED. A stale answer is worse than none.
+  expires_at        DateTime
+  created_at        DateTime            @default(now())
+  updated_at        DateTime            @updatedAt
 
   device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
 
   @@unique([device_id, idempotency_key])
-  @@index([device_id])
+  @@index([device_id, status, send_after])
+  @@index([device_id, to_jid, created_at])
   @@index([expires_at])
+  @@index([created_at])
   @@map("outbox_message")
+}
+
+// ============================================================
+// WEBHOOK DELIVERY
+// ============================================================
+
+/// One event owed to one URL. Created in the same transaction that advances
+/// `device_event_stream.relayed_seq`, so an event is fanned out exactly once.
+/// The URL and the secret are read from the device at delivery time.
+model webhook_delivery {
+  id                String                  @id @default(uuid())
+  device_id         String
+  event_seq         Int
+  event_type        String
+  /// Which URL column of the device it goes to (`onReceive`, …).
+  hook              String
+  /// The signed event, sealed: it can quote a message.
+  payload_encrypted String
+  status            webhook_delivery_status @default(PENDING)
+  attempts          Int                     @default(0)
+  next_attempt_at   DateTime                @default(now())
+  last_status_code  Int?
+  last_error        String?
+  created_at        DateTime                @default(now())
+  updated_at        DateTime                @updatedAt
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@unique([device_id, event_seq, hook])
+  @@index([status, next_attempt_at])
+  @@index([device_id, status, created_at])
+  @@index([created_at])
+  @@map("webhook_delivery")
 }

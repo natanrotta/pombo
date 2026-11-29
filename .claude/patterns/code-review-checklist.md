@@ -25,7 +25,7 @@ For full architectural context, see `.claude/patterns/backend.md` and `.claude/p
 
 | # | Anti-pattern | Why it's critical |
 |---|--------------|-------------------|
-| B-C1 | **Missing `account_id` filter** on a request-driven Prisma query (read OR write) | Cross-tenant data leak. (The documented `*Internal` / `listAll` / `updateStatus` system-triggered methods and the local-only `IDevUserRepository` are the only exceptions — see `patterns/backend.md` § Multi-tenancy) |
+| B-C1 | **Missing `account_id` filter** on a request-driven Prisma query (read OR write) | Cross-tenant data leak. (The documented `*Internal` system-triggered methods and the local-only `IDevUserRepository` are the only exceptions — see `patterns/backend.md` § Multi-tenancy) |
 | B-C2 | **Missing `deleted_at: null` filter** on a read | Returns soft-deleted data |
 | B-C3 | **Cross-account access not enforced** — an entity reached without an `accountId`-scoped repository read (or, after an unscoped read, without an explicit same-account policy check) | Data leak |
 | B-C4 | **`throw new Error(...)`** in domain or application | Becomes 500 with no code; violates `AppError` contract |

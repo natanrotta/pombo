@@ -1,0 +1,68 @@
+{
+  "title": "Inbox",
+  "description": "Your numbers' messages. By default, they are kept for 7 days.",
+  "searchPlaceholder": "Search conversations...",
+  "device": "Device",
+  "group": "Group",
+  "noMessages": "No messages",
+  "thread": "Messages with {{name}}",
+  "loadOlder": "Load older messages",
+  "unreadable": "This message could not be read.",
+  "noDevice": {
+    "title": "No devices yet",
+    "description": "Connect a number to see its conversations here.",
+    "action": "Go to devices"
+  },
+  "empty": {
+    "title": "No conversations yet",
+    "description": "Conversations show up here when new messages arrive."
+  },
+  "noResults": {
+    "title": "No results",
+    "description": "No conversation matches the search."
+  },
+  "nothingOpen": {
+    "title": "Choose a conversation",
+    "description": "Its messages show up here and update by themselves."
+  },
+  "emptyThread": {
+    "title": "No stored messages",
+    "description": "Old messages are deleted automatically."
+  },
+  "error": {
+    "title": "It could not be loaded",
+    "description": "We will try again in a moment."
+  },
+  "markRead": {
+    "action": "Mark as read",
+    "done_one": "{{count}} message marked as read.",
+    "done_other": "{{count}} messages marked as read."
+  },
+  "media": {
+    "open": "Open",
+    "download": "Download file"
+  },
+  "reaction": {
+    "added": "Reacted with {{emoji}}",
+    "removed": "Removed a reaction"
+  },
+  "reply": {
+    "label": "Reply",
+    "placeholder": "Write a message...",
+    "send": "Send message",
+    "queued": "This number is offline. The message waits in the queue and goes out when it is back, unless it expires first.",
+    "blocked": "This number cannot send now. See why, and what to do, on the device page."
+  },
+  "type": {
+    "text": "Text",
+    "image": "Image",
+    "audio": "Audio",
+    "video": "Video",
+    "document": "Document",
+    "sticker": "Sticker",
+    "reaction": "Reaction",
+    "location": "Location",
+    "contact": "Contact",
+    "unsupported": "This kind of message is not supported yet. Open it on the phone."
+  }
+}

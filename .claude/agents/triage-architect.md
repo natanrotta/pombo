@@ -52,8 +52,8 @@ Identify which areas of the codebase the task touches. Use `Glob` and `Grep` agg
 | Mentions an entity (`device`, `outbox message`, `api token`, ...) | `apps/api/prisma/schema.prisma` (the model + relations + indexes), `apps/api/src/modules/<domain>/domain/entity/{entity}.entity.ts`, `apps/api/src/modules/<domain>/application/use-case/{feature}/` |
 | Mentions an endpoint or "API" | `apps/api/src/modules/<domain>/infrastructure/route/` (the feature route file) + `apps/api/src/core/http/routes/index.ts` (the aggregator) |
 | Mentions a UI page / button / filter | `apps/web/src/modules/{feature}/presentation/` (find the page, hook, component) |
-| Mentions a worker / queue / job | `apps/api/src/modules/<domain>/infrastructure/job/` (today: `prune-outbox.job.ts`, started by `core/service/whatsapp/gateway-boot.ts`) + `apps/api/src/core/provider/queue/` (BullMQ; no module uses it yet) + `apps/api/src/core/service/scheduler/` (cron) |
-| Mentions the WhatsApp socket / session / QR / reconnect | `apps/api/src/modules/devices/infrastructure/provider/` (Baileys adapter, session manager, reconnect policy) + `core/service/whatsapp/` |
+| Mentions a worker / queue / job | `apps/api/src/modules/<domain>/infrastructure/job/` (today: `webhook.job.ts`) + `core/service/background/background-jobs.ts`, which starts every timer, + `apps/api/src/core/provider/queue/` (BullMQ; no module uses it yet) + `apps/api/src/core/service/scheduler/` (cron) |
+| Mentions the WhatsApp socket / session / QR / reconnect | `apps/connector/internal/{session,policy}` (`.claude/patterns/connector.md`). On the API side there is only the client: `modules/devices/infrastructure/provider/connector-whatsapp.gateway.ts` |
 | Mentions LLM / AI / RAG | `apps/api/src/modules/ai/` (does not exist yet — the task builds the foundation; route to `/ai-backend`) |
 
 If the task is cross-layer (FE + BE), look at both. If the user gave a Jira ID with no other detail, look at the most recently changed module via `git log --oneline -10 -- apps/api apps/web`.
@@ -68,7 +68,7 @@ For the surface you identified, answer these questions in your head before writi
 - **Contract impact.** Does this change a response shape, an `ErrorCode`, an env var, a route path? If yes, both layers + i18n + config must move in lockstep (R20, R21).
 - **Migration impact.** Does this require a Prisma migration? (Always a new directory; the baseline is frozen — `backend-modules.md` §9.) Is the affected table multi-tenant? Is the table already large in production?
 - **Multi-tenancy + soft delete.** Are the affected reads/writes obviously scoped? (R1, R2)
-- **Gateway surface.** Does this touch the Baileys session, the outbox/drain, the send limiter/pacer, or webhook signing? If yes, name the invariant at risk (write-before-send, single-replica lock, no double-drain).
+- **Gateway surface.** Does this touch the connector (session, reconnection, sending), the outbox, the event log, or the webhooks? If yes, name the invariant at risk from `connector.md` (one owner, save before the ack, gapless events, never re-send an uncertain message).
 - **AI infra.** Does this touch an LLM, RAG, embeddings? If yes, route the implementer to `/ai-backend` (B-C13/R23).
 - **Risk class.** Low (CRUD on existing entity), Medium (cross-module + new table), High (auth / API tokens / session keys / webhook signing / migration on busy table / new public endpoint / new backend module, folder outside the closed list, or outside service).
 

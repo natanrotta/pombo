@@ -4,7 +4,12 @@
     "CONNECTING": "Conectando",
     "QR_PENDING": "Esperando QR",
     "DISCONNECTED": "Desconectado",
-    "LOGGED_OUT": "Sesión de WhatsApp cerrada"
+    "LOGGED_OUT": "Desvinculado",
+    "REPLACED": "Abierto en otro lugar",
+    "TEMP_BANNED": "Bloqueo temporal",
+    "BANNED": "Bloqueado",
+    "CLIENT_OUTDATED": "Necesita actualización",
+    "NEEDS_OPERATOR": "Requiere atención"
   },
   "list": {
     "title": "Dispositivos",
@@ -47,7 +52,7 @@
     },
     "disconnectConfirm": {
       "title": "Desconectar dispositivo",
-      "description": "La sesión de WhatsApp se cerrará. Para reconectar, escanea el código QR de nuevo."
+      "description": "La sesión se pausa y el emparejamiento se mantiene. Para volver, haz clic en Conectar: no hace falta el código QR."
     },
     "view": {
       "grid": "Ver en cuadrícula",
@@ -101,7 +106,11 @@
     "gatewayDisabled": {
       "title": "Conexión no disponible en este entorno",
       "description": "El gateway de WhatsApp está desactivado en este servidor, así que no se puede vincular ningún dispositivo aquí."
-    }
+    },
+    "reconnecting": "Reconectando con el emparejamiento guardado...",
+    "stopped": "La conexión se detuvo antes de terminar. Cierra para ver el motivo en el historial o inténtalo de nuevo.",
+    "useCode": "Conectar con un código",
+    "useQr": "Usar el código QR"
   },
   "webhooks": {
     "title": "Webhooks",
@@ -109,16 +118,16 @@
     "saved": "Webhooks guardados.",
     "onConnect": "Al conectar",
     "onDisconnect": "Al desconectar",
-    "onReceive": "Al recibir",
+    "onReceive": "Al recibir un mensaje",
     "onMessageStatus": "Estado del mensaje",
-    "onSend": "Al enviar",
-    "onReceiveDormant": "Almacenada, pero aún no se dispara en esta versión.",
+    "onSend": "Al enviar un mensaje",
     "errors": {
       "invalid_url": "Usa una URL http(s) válida."
-    }
+    },
+    "onAlert": "Alertas"
   },
   "detail": {
-    "description": "Estado, conexión y webhooks del dispositivo.",
+    "description": "Conexión, alertas y webhooks del dispositivo.",
     "statusLabel": "Estado",
     "identifier": "Número",
     "lastConnected": "Última conexión",
@@ -133,7 +142,133 @@
     },
     "disconnectConfirm": {
       "title": "Desconectar dispositivo",
-      "description": "La sesión de WhatsApp se cerrará. Para reconectar, escanea el código QR de nuevo."
+      "description": "La sesión se pausa y el emparejamiento se mantiene. Para volver, haz clic en Conectar: no hace falta el código QR."
+    },
+    "unlink": "Desvincular",
+    "unlinked": "Dispositivo desvinculado.",
+    "unlinkConfirm": {
+      "title": "Desvincular el número",
+      "description": "El emparejamiento se borra y Pingo sale de los dispositivos vinculados. Para volver a usar este número habrá que emparejarlo otra vez. Si solo quieres una pausa, usa Desconectar."
     }
+  },
+  "reason": {
+    "connecting": "Conectando",
+    "connection_lost": "Se perdió la conexión",
+    "keepalive_timeout": "WhatsApp dejó de responder",
+    "silent": "Sin actividad, reabierta por precaución",
+    "save_failed": "No se pudo guardar un mensaje: reconexión para recibirlo de nuevo",
+    "login_timeout": "El inicio de sesión tardó demasiado",
+    "network_unavailable": "Sin acceso a WhatsApp",
+    "start_failed": "No se pudo abrir la sesión",
+    "reconnect_storm": "Demasiadas caídas seguidas: pausa antes de reintentar",
+    "connector_restarted": "El conector se reinició",
+    "connector_stopped": "El conector se detuvo",
+    "paused": "Desconectado por ti",
+    "unlinked": "Desvinculado por ti",
+    "pairing": "Emparejamiento en curso",
+    "paired": "Emparejamiento completado",
+    "pairing_timeout": "El código de emparejamiento venció",
+    "pairing_failed": "El emparejamiento falló",
+    "passkey_required": "WhatsApp pidió una llave de acceso",
+    "keys_missing": "No se encontraron las claves de la sesión",
+    "logged_out": "Desvinculado por el teléfono o por WhatsApp",
+    "account_locked": "WhatsApp bloqueó la cuenta",
+    "replaced": "La sesión se abrió en otro lugar",
+    "temporary_ban": "Bloqueo temporal de WhatsApp",
+    "banned": "Número bloqueado por WhatsApp",
+    "client_outdated": "WhatsApp rechazó esta versión",
+    "connect_failure": "WhatsApp rechazó la conexión",
+    "stream_error": "WhatsApp cerró la conexión con un error"
+  },
+  "alerts": {
+    "LOGGED_OUT": {
+      "title": "El número fue desvinculado",
+      "description": "El emparejamiento ya no es válido. Haz clic en Conectar para emparejar de nuevo."
+    },
+    "REPLACED": {
+      "title": "La sesión se abrió en otro lugar",
+      "description": "Pingo se detuvo para no disputar la conexión. Cierra la otra sesión y solo entonces haz clic en Conectar."
+    },
+    "TEMP_BANNED": {
+      "title": "Bloqueo temporal de WhatsApp",
+      "description": "Termina el {{date}} y Pingo vuelve solo después. No intentes conectar antes: insistir puede alargar el bloqueo."
+    },
+    "BANNED": {
+      "title": "WhatsApp bloqueó este número",
+      "description": "Reconectar no sirve. Abre WhatsApp en el teléfono para pedir una revisión y haz clic en Conectar solo cuando liberen el número."
+    },
+    "CLIENT_OUTDATED": {
+      "title": "El conector necesita una actualización",
+      "description": "WhatsApp rechazó la versión actual. El emparejamiento se mantuvo: actualiza el conector y luego haz clic en Conectar."
+    },
+    "NEEDS_OPERATOR": {
+      "title": "Pingo dejó de reconectar",
+      "description": "WhatsApp repitió un error desconocido. Revisa el historial de conexión abajo antes de hacer clic en Conectar."
+    },
+    "passkey": {
+      "title": "WhatsApp pidió una llave de acceso",
+      "description": "Pingo no puede responder a esta solicitud, así que el emparejamiento no se completó."
+    },
+    "outreachPaused": {
+      "title": "Contactos nuevos en pausa hasta {{date}}",
+      "description": "WhatsApp rechazó un mensaje a alguien que nunca escribió. Las respuestas siguen funcionando y los mensajes a contactos nuevos vuelven el {{date}}."
+    },
+    "phoneSilent": {
+      "title": "El teléfono no da señales",
+      "description": "Última señal el {{date}}. Abre WhatsApp en el teléfono de este número: después de unos 14 días sin él, WhatsApp desvincula a Pingo."
+    }
+  },
+  "pairingCode": {
+    "phone": "Número de WhatsApp",
+    "phoneHelper": "Con el código del país, como 55 para Brasil.",
+    "phoneInvalid": "Escribe el número con el código del país.",
+    "request": "Generar código",
+    "requestAgain": "Generar otro código",
+    "copy": "Copiar el código",
+    "instructions": "En el teléfono, abre WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono y escribe este código."
+  },
+  "settings": {
+    "title": "Agentes",
+    "requireApproval": "Aprobar antes de enviar",
+    "requireApprovalHelper": "Los envíos por la API y MCP esperan en Aprobaciones. Lo que envías desde el panel sale directo."
+  },
+  "failedWebhooks": {
+    "title": "Webhooks no entregados",
+    "description": "Se agotaron los intentos. Corrige el destino y reenvía.",
+    "summary": "{{date}} · {{attempts}} intento(s) ·",
+    "resend": "Reenviar",
+    "resent": "El webhook volvió a la cola.",
+    "errors": {
+      "timeout": "El destino tardó demasiado",
+      "network_error": "No se pudo acceder al destino",
+      "blocked_url": "Dirección no permitida",
+      "no_url": "La URL fue eliminada",
+      "http_error": "El destino lo rechazó",
+      "unreadable": "No se pudo abrir el contenido o la clave"
+    }
+  },
+  "log": {
+    "title": "Historial de conexión",
+    "description": "Cada cambio de los últimos 90 días y su motivo.",
+    "showAll": "Ver todos ({{count}})",
+    "showLess": "Ver menos",
+    "empty": {
+      "title": "Nada por aquí todavía",
+      "description": "El historial comienza con la primera conexión."
+    },
+    "error": {
+      "title": "No se pudo cargar el historial",
+      "description": "Lo intentaremos de nuevo en un momento."
+    }
+  },
+  "receiveSecret": {
+    "title": "Secreto de quien recibe los mensajes",
+    "description": "Opcional, para quien recibe \"Al recibir un mensaje\" y exige una firma Standard Webhooks, como una rutina de OpenBot. Pega el secreto creado allí. Una vez guardado, no se vuelve a mostrar.",
+    "configured": "Configurado. Pega otro para cambiarlo.",
+    "invalid": "Pega el secreto completo, tal como se creó (empieza con whsec_).",
+    "save": "Guardar secreto",
+    "saved": "Secreto guardado.",
+    "remove": "Quitar",
+    "removed": "Secreto eliminado."
   }
 }

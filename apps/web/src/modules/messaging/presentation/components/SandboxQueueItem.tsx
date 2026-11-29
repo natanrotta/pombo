@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { Box, Flex, Spinner, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { StatusBadge } from "@/shared/components/ui/StatusBadge";
+import { MessageStatusBadge } from "@/modules/messaging/presentation/components/MessageStatusBadge";
 import { useMessageStatus } from "@/modules/messaging/presentation/hooks/useSendMessage";
 import type {
   MessageStatus,
@@ -13,17 +13,6 @@ export type SandboxQueueEntry = SendMessageResult;
 
 /** How long a row may sit PENDING before we explain the pacer's queue. */
 const LONG_PENDING_MS = 15_000;
-
-const STATUS_TONE: Record<
-  MessageStatus,
-  "neutral" | "info" | "success" | "error"
-> = {
-  PENDING: "neutral",
-  SERVER_ACK: "info",
-  DELIVERY_ACK: "info",
-  READ: "success",
-  FAILED: "error",
-};
 
 interface SandboxQueueItemProps {
   messageId: string;
@@ -78,7 +67,12 @@ export const SandboxQueueItem = memo(function SandboxQueueItem({
       </Text>
 
       <Flex direction="column" gap={0.5} minW={0}>
-        <Text textStyle="numeric" fontSize="xs" color="text.primary" lineClamp={1}>
+        <Text
+          textStyle="numeric"
+          fontSize="xs"
+          color="text.primary"
+          lineClamp={1}
+        >
           {messageId}
         </Text>
         {/* Only what the badge does NOT already say. */}
@@ -88,18 +82,16 @@ export const SandboxQueueItem = memo(function SandboxQueueItem({
             color={failureReason ? "status.error.fg" : "text.muted"}
             lineClamp={2}
           >
-            {failureReason ?? t("queue.pacingPending")}
+            {failureReason
+              ? t(`failure.${failureReason}`, { defaultValue: failureReason })
+              : t("queue.pacingPending")}
           </Text>
         )}
       </Flex>
 
       <Flex align="center" gap={2} flexShrink={0}>
         {isPolling && <Spinner size="xs" color="text.muted" />}
-        <StatusBadge
-          status={STATUS_TONE[status]}
-          label={t(`status.${status}`)}
-          isPending={isPolling}
-        />
+        <MessageStatusBadge status={status} isPending={isPolling} />
       </Flex>
     </Box>
   );

@@ -28,6 +28,16 @@ describe("logger redact paths", () => {
       "request.body.password",
       "req.body.access_token",
       "request.body.access_token",
+      // Who a message goes to, its content, and the arguments of an MCP call.
+      "request.body.phone",
+      "request.body.chatJid",
+      "request.body.text",
+      "request.body.image",
+      "request.body.query",
+      "request.body.params",
+      "request.body.onReceiveSecret",
+      "request.body.onReceive",
+      "request.body.onAlert",
     ]) {
       expect(redactPaths).toContain(path);
     }

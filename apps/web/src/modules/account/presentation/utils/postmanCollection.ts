@@ -57,13 +57,24 @@ function url(...segments: string[]): PostmanUrl {
   };
 }
 
+function get(
+  name: string,
+  segments: string[],
+  description: string,
+): PostmanItem {
+  return {
+    name,
+    request: { method: "GET", header: [], url: url(...segments), description },
+  };
+}
+
 function post(name: string, path: string, body: unknown): PostmanItem {
   return {
     name,
     request: {
       method: "POST",
       header: jsonHeader,
-      url: url("devices", "{{deviceId}}", path),
+      url: url("devices", "{{deviceId}}", ...path.split("/")),
       body: {
         mode: "raw",
         raw: JSON.stringify(body, null, 2),
@@ -84,7 +95,7 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
       schema:
         "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
       description:
-        "Public Pingo API (/api/v1). Set the `token` variable to your `pgo_` API token, `deviceId` to a connected device id, and `phone` to the recipient (E.164, e.g. 5548999999999).",
+        'Public Pingo API (/api/v1). Set the `token` variable to your `pgo_` API token, `deviceId` to a device id, `phone` to the recipient (E.164, e.g. 5548999999999) and `chatJid` to a chat id from "List chats". To repeat a send safely, add an `Idempotency-Key` header: the same key never sends twice.',
     },
     auth: {
       type: "bearer",
@@ -95,20 +106,37 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
       { key: "token", value: "", type: "string" },
       { key: "deviceId", value: "", type: "string" },
       { key: "phone", value: "", type: "string" },
+      { key: "chatJid", value: "", type: "string" },
+      { key: "messageId", value: "", type: "string" },
     ],
     item: [
       {
         name: "Devices",
         item: [
-          {
-            name: "List devices",
-            request: {
-              method: "GET",
-              header: [],
-              url: url("devices"),
-              description: "Lists the account's devices and their status.",
-            },
-          },
+          get(
+            "List devices",
+            ["devices"],
+            "Lists the devices the token can use, and their status.",
+          ),
+          get(
+            "Get updates",
+            ["devices", "{{deviceId}}", "updates"],
+            "What happened since `?cursor=`: keep the returned `cursor` for the next call. `?waitSeconds=` (up to 20) waits for something new.",
+          ),
+        ],
+      },
+      {
+        name: "Conversations",
+        item: [
+          post("List chats", "chats/list", { limit: 50 }),
+          post("List messages", "chats/messages", { chatJid: "{{chatJid}}" }),
+          post("Search messages", "chats/search", { query: "invoice" }),
+          post("Mark as read", "chats/read", { chatJid: "{{chatJid}}" }),
+          get(
+            "Download media",
+            ["devices", "{{deviceId}}", "chats", "media", "{{messageId}}"],
+            "The file of a stored message, by its `id`.",
+          ),
         ],
       },
       {
@@ -116,6 +144,10 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
         item: [
           post("Send text", "send-text", {
             phone: "{{phone}}",
+            message: "Hello from Pingo",
+          }),
+          post("Send to a chat", "send-chat", {
+            chatJid: "{{chatJid}}",
             message: "Hello from Pingo",
           }),
           post("Send image", "send-image", {
@@ -138,6 +170,11 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
             fileName: "document.pdf",
             caption: "Optional caption",
           }),
+          get(
+            "Get message status",
+            ["messages", "{{messageId}}"],
+            "The delivery status of a send, by the `messageId` it returned.",
+          ),
         ],
       },
     ],

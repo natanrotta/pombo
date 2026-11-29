@@ -13,28 +13,17 @@ export interface AppConfig {
   PASSWORD_RESET_TOKEN_TTL_MINUTES: number;
   EMAIL_VERIFICATION_PIN_TTL_MINUTES: number;
 
-  // ── WhatsApp Gateway (pingo) ──────────────────────────────────────────────
+  // ── WhatsApp ──────────────────────────────────────────────────────────────
   WHATSAPP_ENABLED: boolean;
-  DISCONNECT_DEBOUNCE_MS: number;
-  RECONNECT_BASE_DELAY_MS: number;
-  RECONNECT_MAX_DELAY_MS: number;
+  CONNECTOR_URL: string;
+  CONNECTOR_TOKEN?: string | undefined;
+  MESSAGE_RETENTION_DAYS: number;
   OUTBOX_TTL_HOURS: number;
-  OUTBOX_PRUNE_INTERVAL_MS: number;
-  SEND_RATE_MAX: number;
-  SEND_RATE_WINDOW_MS: number;
-  // Human send pacer (rhythm under the SEND_RATE ceiling — not a second throttle).
-  HUMAN_PACING_ENABLED: boolean;
-  TYPING_MS_PER_CHAR: number;
-  TYPING_MIN_MS: number;
-  TYPING_MAX_MS: number;
-  SEND_JITTER_PCT: number;
-  LONG_PAUSE_PROBABILITY: number;
-  LONG_PAUSE_MIN_MS: number;
-  LONG_PAUSE_MAX_MS: number;
+  FIRST_CONTACTS_PER_DAY: number;
+  DISCONNECT_DEBOUNCE_MS: number;
   WEBHOOK_TIMEOUT_MS: number;
   WEBHOOK_MAX_ATTEMPTS: number;
   WEBHOOK_RETRY_BASE_DELAY_MS: number;
-  ADVISORY_LOCK_HEARTBEAT_MS: number;
 
   // ── Redis read-aside caches ───────────────────────────────────────────────
   CACHE_ENTITY_TTL_SECONDS: number;

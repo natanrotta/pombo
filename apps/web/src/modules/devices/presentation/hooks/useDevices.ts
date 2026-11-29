@@ -1,5 +1,10 @@
 import { useCallback } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { repositories } from "@/core/di/repositories";
 import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
@@ -7,17 +12,27 @@ import { useErrorHandler } from "@/core/query/useErrorHandler";
 import type {
   CreateDeviceInput,
   Device,
+  UpdateDeviceSettingsInput,
   UpdateDeviceWebhooksInput,
 } from "@/modules/devices/domain/entities/Device";
 
 /** WhatsApp rotates the pairing QR roughly every few seconds; poll to match. */
 const QR_POLL_INTERVAL_MS = 3_000;
 
+/** The connector changes a device by itself (a drop, a reconnection, a ban). */
+const DEVICE_POLL_INTERVAL_MS = STALE_TIMES.volatile;
+
+const DELETE_DEVICE_MUTATION_KEY = ["devices", "delete"] as const;
+
 /** The device list (GET /devices). Small, non-paginated per account. */
 export function useDevicesList() {
+  // A poll during a delete would bring back the device that just left the list.
+  const isDeleting =
+    useIsMutating({ mutationKey: DELETE_DEVICE_MUTATION_KEY }) > 0;
   return useQuery({
     queryKey: queryKeys.devices.list(),
     queryFn: ({ signal }) => repositories.devices.list(signal),
+    refetchInterval: isDeleting ? false : DEVICE_POLL_INTERVAL_MS,
   });
 }
 
@@ -27,6 +42,7 @@ export function useDeviceDetail(id: string) {
     queryKey: queryKeys.devices.detail(id),
     queryFn: ({ signal }) => repositories.devices.getById(id, signal),
     enabled: Boolean(id),
+    refetchInterval: DEVICE_POLL_INTERVAL_MS,
   });
 }
 
@@ -36,6 +52,8 @@ export function useCreateDevice() {
   return useMutation({
     mutationFn: (input: CreateDeviceInput) =>
       repositories.devices.create(input),
+    // The result carries the webhook secret: do not keep it in the cache.
+    gcTime: 0,
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),
     onError: (error) => handleError(error),
@@ -93,8 +111,6 @@ function restoreDevice(
   ];
 }
 
-const DELETE_DEVICE_MUTATION_KEY = ["devices", "delete"] as const;
-
 /** Optimistic: the device leaves the list at once and comes back on failure. */
 export function useDeleteDevice() {
   const queryClient = useQueryClient();
@@ -117,8 +133,10 @@ export function useDeleteDevice() {
       // also resurrect a device another in-flight delete already removed.
       const previous = context?.previous;
       if (previous) {
-        queryClient.setQueryData<Device[]>(queryKeys.devices.list(), (current) =>
-          current ? restoreDevice(current, previous, id) : previous,
+        queryClient.setQueryData<Device[]>(
+          queryKeys.devices.list(),
+          (current) =>
+            current ? restoreDevice(current, previous, id) : previous,
         );
       }
       handleError(error);
@@ -130,6 +148,8 @@ export function useDeleteDevice() {
         queryKeys.devices.detail(id),
         queryKeys.devices.qr(id),
         queryKeys.devices.groups(id),
+        queryKeys.devices.connectionLog(id),
+        queryKeys.devices.webhookDeliveries(id),
       ]) {
         queryClient.removeQueries({ queryKey, type: "inactive" });
       }
@@ -157,17 +177,69 @@ export function useConnectDevice() {
   });
 }
 
+/** Pauses the session: the pairing is kept. */
 export function useDisconnectDevice() {
-  const queryClient = useQueryClient();
+  const refreshDevice = useRefreshDevice();
   const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (id: string) => repositories.devices.disconnect(id),
-    onSuccess: (result) => {
+    onSuccess: (result) => refreshDevice(result.id),
+    onError: (error) => handleError(error),
+  });
+}
+
+/** Erases the pairing: the number must be paired again. */
+export function useUnlinkDevice() {
+  const refreshDevice = useRefreshDevice();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (id: string) => repositories.devices.unlink(id),
+    onSuccess: (result) => refreshDevice(result.id),
+    onError: (error) => handleError(error),
+  });
+}
+
+/** The code typed on the phone, for who cannot scan the QR. */
+export function useRequestPairingCode(id: string) {
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (phone: string) =>
+      repositories.devices.requestPairingCode(id, phone),
+    onError: (error) => handleError(error),
+  });
+}
+
+/** Every change of the connection in the last 90 days, newest first. */
+export function useConnectionLog(id: string) {
+  return useQuery({
+    queryKey: queryKeys.devices.connectionLog(id),
+    queryFn: ({ signal }) => repositories.devices.listConnectionLog(id, signal),
+    staleTime: STALE_TIMES.volatile,
+    refetchInterval: DEVICE_POLL_INTERVAL_MS,
+  });
+}
+
+/** The webhooks that ran out of attempts. */
+export function useWebhookDeliveries(id: string) {
+  return useQuery({
+    queryKey: queryKeys.devices.webhookDeliveries(id),
+    queryFn: ({ signal }) =>
+      repositories.devices.listWebhookDeliveries(id, signal),
+    staleTime: STALE_TIMES.volatile,
+  });
+}
+
+export function useResendWebhookDelivery(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (deliveryId: string) =>
+      repositories.devices.resendWebhookDelivery(id, deliveryId),
+    // Also on an error: somebody may have resent it already.
+    onSettled: () =>
       queryClient.invalidateQueries({
-        queryKey: queryKeys.devices.detail(result.id),
-      });
-      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });
-    },
+        queryKey: queryKeys.devices.webhookDeliveries(id),
+      }),
     onError: (error) => handleError(error),
   });
 }
@@ -175,11 +247,12 @@ export function useDisconnectDevice() {
 /**
  * Polls the pairing QR (GET /devices/:id/qr) while `enabled` (the connect modal
  * is open). The response carries the live `status`, so the modal reacts to
- * CONNECTED without a separate query.
+ * CONNECTED without a separate query. A new `attempt` starts with no data: the
+ * last status of the one before (an old CONNECTED) is not about this one.
  */
-export function useDeviceQr(id: string, enabled: boolean) {
+export function useDeviceQr(id: string, enabled: boolean, attempt = 0) {
   return useQuery({
-    queryKey: queryKeys.devices.qr(id),
+    queryKey: queryKeys.devices.qr(id, attempt),
     queryFn: ({ signal }) => repositories.devices.getQr(id, signal),
     enabled: enabled && Boolean(id),
     refetchInterval: enabled ? QR_POLL_INTERVAL_MS : false,
@@ -214,6 +287,22 @@ export function useUpdateDeviceWebhooks(id: string) {
   return useMutation({
     mutationFn: (input: UpdateDeviceWebhooksInput) =>
       repositories.devices.updateWebhooks(id, input),
+    // The input can carry a secret: do not keep it in the mutation cache.
+    gcTime: 0,
+    onSuccess: (device) => {
+      queryClient.setQueryData(queryKeys.devices.detail(id), device);
+      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });
+    },
+    onError: (error) => handleError(error),
+  });
+}
+
+export function useUpdateDeviceSettings(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (input: UpdateDeviceSettingsInput) =>
+      repositories.devices.updateSettings(id, input),
     onSuccess: (device) => {
       queryClient.setQueryData(queryKeys.devices.detail(id), device);
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });

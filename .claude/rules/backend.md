@@ -7,7 +7,7 @@ paths:
 
 - Where a file lives and what it may import: `.claude/patterns/backend-modules.md`. How it is written:
   `.claude/patterns/backend.md`. Non-negotiables: `.claude/patterns/BASELINE.md`.
-- `src/` has `main.ts`, `modules/`, `core/`, `shared/`, `test/` and `types/` (`generated/` is the Prisma client).
+- `src/` has `main.ts`, `modules/`, `core/`, `shared/`, and `test/` (`generated/` is the Prisma client).
   Every area is a top-level module with the `devices` skeleton. A module reaches another one only through its
   `domain/` or `application/`, with no cycle. An external SDK is imported only in its adapter (`core/provider/`,
   or the owning module's `infrastructure/provider/`).

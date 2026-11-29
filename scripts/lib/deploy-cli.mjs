@@ -542,6 +542,27 @@ export async function followRun(runId) {
 }
 
 /**
+ * A deploy never touches the WhatsApp connections by itself: the connector is
+ * replaced only on an explicit choice, and the default keeps the running one.
+ */
+export async function askConnector() {
+  return (
+    (await choose("E o conector do WhatsApp?", [
+      {
+        value: "keep",
+        label: "Manter o atual — as conexões do WhatsApp continuam no ar",
+        hint: "(padrão)",
+      },
+      {
+        value: "replace",
+        label: "Trocar também — as conexões caem por alguns segundos e voltam sozinhas",
+        hint: "(necessário na primeira instalação ou quando a versão muda o conector)",
+      },
+    ])) === "replace"
+  );
+}
+
+/**
  * Dispatch a workflow on `DEPLOY_REF` (default `main`) and follow it LIVE to
  * completion.
  * - `inputs`: array of `key=value` strings passed as `-f key=value`.

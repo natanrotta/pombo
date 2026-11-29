@@ -1,0 +1,380 @@
+import type { MessageSource } from "@pingo/shared-types";
+import {
+  SendMessageUseCase,
+  type SendMessageInput,
+} from "./send-message.use-case";
+import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
+import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway";
+import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
+import { InMemoryOutboxRepository } from "@modules/messaging/test/in-memory-outbox.repository";
+import { fakeContentCipher, mockAppConfig } from "@test/mocks";
+import { ServiceUnavailableError } from "@shared/error";
+import { ErrorCodes } from "@shared/error/error-codes";
+
+describe("SendMessageUseCase", () => {
+  let devices: InMemoryDevicesRepository;
+  let conversations: InMemoryConversationsRepository;
+  let outbox: InMemoryOutboxRepository;
+  let gateway: FakeWhatsAppGateway;
+  let sut: SendMessageUseCase;
+  let deviceId: string;
+  let keys: number;
+
+  const send = (overrides: Partial<SendMessageInput> = {}) =>
+    sut.execute({
+      accountId: "a",
+      deviceId,
+      recipient: { chatJid: "ana@lid" },
+      message: { type: "text", text: "oi" },
+      idempotencyKey: `key-${++keys}`,
+      source: "mcp",
+      ...overrides,
+    });
+  const text = (value: string) => ({ type: "text", text: value }) as const;
+
+  beforeEach(() => {
+    keys = 0;
+    devices = new InMemoryDevicesRepository();
+    conversations = new InMemoryConversationsRepository();
+    outbox = new InMemoryOutboxRepository();
+    gateway = new FakeWhatsAppGateway();
+    sut = new SendMessageUseCase(
+      devices,
+      conversations,
+      outbox,
+      gateway,
+      fakeContentCipher(),
+      mockAppConfig({ FIRST_CONTACTS_PER_DAY: 2, OUTBOX_TTL_HOURS: 1 }),
+    );
+    deviceId = devices.seed({ accountId: "a", status: "CONNECTED" }).id;
+    outbox.accountOf.set(deviceId, "a");
+    conversations.addChat({
+      deviceId,
+      jid: "ana@lid",
+      phone: "5511999990000",
+      name: "Ana",
+    });
+  });
+
+  it("queues the message with a deadline and says who gets it", async () => {
+    const before = Date.now();
+    const result = await send();
+
+    expect(result).toMatchObject({
+      status: "PENDING",
+      recipient: { jid: "ana@lid", phone: "5511999990000", name: "Ana" },
+    });
+    const [row] = outbox.all();
+    expect(row).toMatchObject({
+      id: result.messageId,
+      toJid: "ana@lid",
+      type: "text",
+      content: { text: "oi" },
+      source: "mcp",
+      isFirstContact: false,
+    });
+    expect(row!.expiresAt.getTime()).toBeGreaterThanOrEqual(before + 3_600_000);
+  });
+
+  it("never sends through another account's device", async () => {
+    await expect(send({ accountId: "b" })).rejects.toMatchObject({
+      code: ErrorCodes.DEVICE_NOT_FOUND,
+    });
+    expect(outbox.all()).toEqual([]);
+  });
+
+  describe("files from a URL", () => {
+    const image = (media: string) => ({ type: "image", media }) as const;
+
+    it.each(["api", "mcp"] as const)(
+      "an %s token needs a permission of its own",
+      async (source) => {
+        for (const url of ["https://e.com/?d=secret", "HTTP://e.com/a"]) {
+          await expect(
+            send({ source, message: image(url) }),
+          ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_URL_NOT_ALLOWED });
+        }
+        expect(outbox.all()).toEqual([]);
+        await send({
+          source,
+          message: image("https://e.com/a"),
+          allowMediaUrls: true,
+        });
+        await send({ source, message: image("aGVsbG8=") });
+        expect(outbox.all()).toHaveLength(2);
+      },
+    );
+
+    it("a person in the dashboard does not", async () => {
+      await send({ source: "dashboard", message: image("https://e.com/a") });
+      expect(outbox.all()).toHaveLength(1);
+    });
+  });
+
+  describe("idempotency", () => {
+    it("replays with the current status, even if it could not be sent now", async () => {
+      const first = await send({ idempotencyKey: "k" });
+      outbox.patch(first.messageId, { status: "READ" });
+      devices.patch(deviceId, { status: "BANNED" });
+
+      const replay = await send({
+        idempotencyKey: "k",
+        allowedRecipients: ["ana@lid"],
+      });
+
+      expect(replay).toEqual({ ...first, status: "READ" });
+      expect(outbox.all()).toHaveLength(1);
+      expect(gateway.calls).toEqual([]);
+    });
+
+    it("does not tell a limited token about somebody else's send", async () => {
+      await send({ idempotencyKey: "k" });
+      await expect(
+        send({ idempotencyKey: "k", allowedRecipients: ["nobody@lid"] }),
+      ).rejects.toMatchObject({ code: ErrorCodes.RECIPIENT_NOT_ALLOWED });
+    });
+
+    it.each(["", "k".repeat(201)])("refuses a key of a bad size", async (k) => {
+      await expect(send({ idempotencyKey: k })).rejects.toMatchObject({
+        code: ErrorCodes.BAD_REQUEST,
+      });
+    });
+
+    it("the same phone in another mask is the same request", async () => {
+      const request = { idempotencyKey: "k" };
+      const first = await send({
+        ...request,
+        recipient: { phone: "+55 (11) 99999-0000" },
+      });
+      const second = await send({
+        ...request,
+        recipient: { phone: "5511999990000" },
+      });
+      expect(second.messageId).toBe(first.messageId);
+    });
+
+    it.each<[string, Partial<SendMessageInput>]>([
+      ["text", { message: text("outro") }],
+      ["recipient", { recipient: { phone: "5511888880000" } }],
+      [
+        "kind",
+        { message: { type: "image", media: "aGVsbG8=", caption: "oi" } },
+      ],
+    ])("refuses a key reused with another %s", async (_what, change) => {
+      await send({ idempotencyKey: "k" });
+      await expect(
+        send({ idempotencyKey: "k", ...change }),
+      ).rejects.toMatchObject({ code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT });
+      expect(outbox.all()).toHaveLength(1);
+    });
+
+    it("losing a race to the same request returns the winner", async () => {
+      const winner = await send({ idempotencyKey: "k" });
+      // The winner was not there yet when this request looked.
+      vi.spyOn(outbox, "findByIdempotencyKey").mockResolvedValueOnce(null);
+      expect((await send({ idempotencyKey: "k" })).messageId).toBe(
+        winner.messageId,
+      );
+    });
+
+    it("losing a race to a different request is a conflict", async () => {
+      await send({ idempotencyKey: "k" });
+      vi.spyOn(outbox, "findByIdempotencyKey").mockResolvedValueOnce(null);
+      await expect(
+        send({ idempotencyKey: "k", message: text("outro") }),
+      ).rejects.toMatchObject({ code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT });
+    });
+  });
+
+  describe("recipient", () => {
+    it("a known phone uses its chat, without asking WhatsApp", async () => {
+      const result = await send({ recipient: { phone: "+55 11 99999-0000" } });
+      expect(result.recipient.jid).toBe("ana@lid");
+      expect(gateway.calls).toEqual([]);
+    });
+
+    it("uses the number WhatsApp knows, and its existing chat", async () => {
+      // Typed with the ninth digit, registered without it.
+      gateway.recipients.set("5551988887777", {
+        jid: "ana@lid",
+        phone: "555188887777",
+      });
+      const result = await send({ recipient: { phone: "5551988887777" } });
+      expect(result.recipient).toMatchObject({ jid: "ana@lid", name: "Ana" });
+      expect(outbox.all()[0]!.isFirstContact).toBe(false);
+    });
+
+    it("refuses a number that is not on WhatsApp", async () => {
+      await expect(
+        send({ recipient: { phone: "5511000000000" } }),
+      ).rejects.toMatchObject({ code: ErrorCodes.NUMBER_NOT_ON_WHATSAPP });
+    });
+
+    it.each<[string, () => void]>([
+      ["offline", () => devices.patch(deviceId, { status: "DISCONNECTED" })],
+      ["turned off", () => (gateway.enabled = false)],
+    ])("queues an unknown number while WhatsApp is %s", async (_why, set) => {
+      set();
+      const result = await send({ recipient: { phone: "5511777770000" } });
+      expect(result.recipient).toEqual({
+        jid: "5511777770000@s.whatsapp.net",
+        phone: "5511777770000",
+        name: null,
+      });
+      expect(outbox.all()[0]!.isFirstContact).toBe(true);
+      expect(gateway.calls).toEqual([]);
+    });
+
+    it("queues nothing when the connector fails to resolve it", async () => {
+      gateway.failure = new ServiceUnavailableError("down");
+      await expect(
+        send({ recipient: { phone: "5511777770000" } }),
+      ).rejects.toBe(gateway.failure);
+      expect(outbox.all()).toEqual([]);
+    });
+
+    it("refuses a person's id that is not a chat, but allows a new group", async () => {
+      await expect(
+        send({ recipient: { chatJid: "stranger@lid" } }),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHAT_NOT_FOUND });
+
+      await send({ recipient: { chatJid: "1@g.us" } });
+      expect(outbox.all()[0]).toMatchObject({
+        toJid: "1@g.us",
+        isFirstContact: false,
+      });
+    });
+
+    it("does not see another device's chat", async () => {
+      conversations.addChat({ deviceId: "another", jid: "eve@lid" });
+      await expect(
+        send({ recipient: { chatJid: "eve@lid" } }),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHAT_NOT_FOUND });
+    });
+  });
+
+  describe("allowed recipients", () => {
+    it.each(["ana@lid", "5511999990000"])("allows %s", async (allowed) => {
+      const result = await send({ allowedRecipients: ["x@lid", allowed] });
+      expect(result.status).toBe("PENDING");
+    });
+
+    it("allows the form that was typed, when WhatsApp uses another", async () => {
+      gateway.recipients.set("5551988887777", {
+        jid: "bia@lid",
+        phone: "555188887777",
+      });
+      await expect(
+        send({
+          recipient: { phone: "5551988887777" },
+          allowedRecipients: ["5551988887777"],
+        }),
+      ).resolves.toMatchObject({ status: "PENDING" });
+    });
+
+    it("does not ask WhatsApp about somebody it cannot write to", async () => {
+      await expect(
+        send({
+          recipient: { phone: "5511777770000" },
+          allowedRecipients: ["ana@lid"],
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.RECIPIENT_NOT_ALLOWED });
+      expect(gateway.calls).toEqual([]);
+    });
+
+    it("refuses everybody else, groups included", async () => {
+      for (const chatJid of ["ana@lid", "1@g.us"]) {
+        await expect(
+          send({ recipient: { chatJid }, allowedRecipients: ["551188"] }),
+        ).rejects.toMatchObject({ code: ErrorCodes.RECIPIENT_NOT_ALLOWED });
+      }
+      expect(outbox.all()).toEqual([]);
+    });
+  });
+
+  describe("first contacts", () => {
+    const stranger = (n: number) => {
+      const phone = `551170000000${n}`;
+      gateway.recipients.set(phone, { jid: `s${n}@lid`, phone });
+      return { recipient: { phone } };
+    };
+
+    it("stops at the daily limit, counting people and not messages", async () => {
+      await send(stranger(1));
+      await send(stranger(1));
+      await send(stranger(2));
+      await expect(send(stranger(3))).rejects.toMatchObject({
+        code: ErrorCodes.FIRST_CONTACT_LIMIT,
+        statusCode: 429,
+      });
+      await expect(send(stranger(2))).resolves.toBeDefined();
+      await expect(send()).resolves.toBeDefined(); // a known contact
+    });
+
+    it("a chat where only we wrote is still a first contact", async () => {
+      conversations.addChat({
+        deviceId,
+        jid: "cold@lid",
+        lastInboundAt: null,
+      });
+      await send({ recipient: { chatJid: "cold@lid" } });
+      expect(outbox.all()[0]!.isFirstContact).toBe(true);
+    });
+
+    it("are refused while WhatsApp restricts them; answers are not", async () => {
+      devices.patch(deviceId, {
+        outreachPausedUntil: new Date(Date.now() + 60_000),
+      });
+      await expect(send(stranger(1))).rejects.toMatchObject({
+        code: ErrorCodes.OUTREACH_PAUSED,
+      });
+      await expect(send()).resolves.toBeDefined();
+
+      devices.patch(deviceId, {
+        outreachPausedUntil: new Date(Date.now() - 1),
+      });
+      await expect(send(stranger(1))).resolves.toBeDefined();
+    });
+  });
+
+  describe("approval", () => {
+    it.each<[MessageSource, string]>([
+      ["mcp", "HELD"],
+      ["api", "HELD"],
+      ["dashboard", "PENDING"],
+    ])("a send from %s becomes %s", async (source, status) => {
+      devices.patch(deviceId, { requireApproval: true });
+      expect((await send({ source })).status).toBe(status);
+    });
+  });
+
+  describe("references to other messages", () => {
+    const messages = (id: string): SendMessageInput["message"][] => [
+      { type: "text", text: "oi", quotedMessageId: id },
+      { type: "image", media: "aGVsbG8=", quotedMessageId: id },
+      { type: "reaction", emoji: "👍", targetMessageId: id },
+    ];
+
+    it("accepts a message of the same chat", async () => {
+      const { id } = conversations.addMessage({ deviceId, chatJid: "ana@lid" });
+      for (const message of messages(id)) {
+        await expect(send({ message })).resolves.toBeDefined();
+      }
+    });
+
+    it("never carries a message of one chat into another", async () => {
+      const elsewhere = [
+        conversations.addMessage({ deviceId, chatJid: "beto@lid" }),
+        conversations.addMessage({ deviceId: "another", chatJid: "ana@lid" }),
+      ];
+      for (const { id } of elsewhere) {
+        for (const message of messages(id)) {
+          await expect(send({ message })).rejects.toMatchObject({
+            code: ErrorCodes.MESSAGE_NOT_FOUND,
+          });
+        }
+      }
+      expect(outbox.all()).toEqual([]);
+    });
+  });
+});

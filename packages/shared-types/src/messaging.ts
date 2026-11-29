@@ -5,15 +5,30 @@
 
 /** Content kind of a sent message. Mirrors the Prisma `outbox_message_type`
  *  enum. A group send is a `text` message to a `@g.us` JID. */
-export const MESSAGE_TYPES = ["text", "image", "audio", "video", "document"] as const;
+export const MESSAGE_TYPES = [
+  "text",
+  "image",
+  "audio",
+  "video",
+  "document",
+  "reaction",
+] as const;
 
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 
-/** Delivery lifecycle. Mirrors the Prisma `message_status` enum. Rises
- *  monotonically (`PENDING → SERVER_ACK → DELIVERY_ACK → READ`); `FAILED` is
- *  reachable from anything except `READ`. */
+/**
+ * Delivery lifecycle. Mirrors the Prisma `message_status` enum:
+ * `HELD → PENDING → SENDING → SERVER_ACK → DELIVERY_ACK → READ`.
+ *
+ * `HELD` waits for a person. `UNCERTAIN` was interrupted and may have left: it
+ * is never sent again without a person, and a later receipt settles it.
+ * `FAILED` was not sent.
+ */
 export const MESSAGE_STATUSES = [
+  "HELD",
   "PENDING",
+  "SENDING",
+  "UNCERTAIN",
   "SERVER_ACK",
   "DELIVERY_ACK",
   "READ",
@@ -22,13 +37,26 @@ export const MESSAGE_STATUSES = [
 
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 
-// Media fields accept a URL or base64, but the API caps JSON bodies at 10 KB —
-// in practice they are URLs.
+/** Which surface accepted a send. Mirrors the Prisma `outbox_source` enum. */
+export const MESSAGE_SOURCES = ["dashboard", "api", "mcp"] as const;
+
+export type MessageSource = (typeof MESSAGE_SOURCES)[number];
+
+// Media fields accept a URL or base64, but the API caps JSON bodies — in
+// practice they are URLs.
 
 /** `POST /devices/:id/messages` body. */
 export interface SendTextMessageRequestDTO {
   phone: string;
   text: string;
+}
+
+/** `POST /devices/:id/messages/chat` body: a message to a conversation of the
+ *  inbox, optionally quoting one of its messages. */
+export interface SendChatMessageRequestDTO {
+  chatJid: string;
+  text: string;
+  quotedMessageId?: string;
 }
 
 /** `POST /devices/:id/messages/group` body. `groupJid` comes from
@@ -66,18 +94,28 @@ export interface SendDocumentMessageRequestDTO {
   caption?: string;
 }
 
-/** Every send's 202 body. `status` is the acceptance status (`PENDING`, or
- *  the stored status on an idempotent replay) — poll `GET /messages/:id`. */
+/** Who a message really goes to, after WhatsApp resolved the number. */
+export interface MessageRecipientDTO {
+  jid: string;
+  /** Digits, when known. */
+  phone: string | null;
+  name: string | null;
+}
+
+/** Every send's 202 body. `status` is the stored status (also on an idempotent
+ *  replay) — poll `GET /messages/:id`. */
 export interface SendMessageResponseDTO {
   messageId: string;
   status: MessageStatus;
+  recipient: MessageRecipientDTO;
 }
 
-/** `GET /messages/queue` — the account's send backlog, for the device-list
- *  counter. */
+/** `GET /messages/queue` — the account's send backlog, for the counters. */
 export interface QueueSummaryResponseDTO {
-  /** Messages accepted but not yet handed to WhatsApp. */
+  /** Accepted but not yet handed to WhatsApp. */
   pending: number;
+  /** Waiting for a person to approve. */
+  held: number;
 }
 
 /** `GET /messages/:id` — the authoritative, pollable status. Never carries the
@@ -88,4 +126,22 @@ export interface MessageStatusResponseDTO {
   failureReason: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** `GET /messages/review` item: a send that needs a person. `HELD` can be
+ *  approved or rejected, `UNCERTAIN` and `FAILED` can be sent again. */
+export interface ReviewMessageDTO {
+  id: string;
+  deviceId: string;
+  recipient: MessageRecipientDTO;
+  type: MessageType;
+  source: MessageSource;
+  status: MessageStatus;
+  failureReason: string | null;
+  /** The recipient had never written to this number. */
+  isFirstContact: boolean;
+  /** The text, the caption or the reaction; `null` when there is none. */
+  text: string | null;
+  createdAt: string;
+  expiresAt: string;
 }

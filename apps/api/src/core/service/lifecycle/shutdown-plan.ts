@@ -13,12 +13,8 @@ import type { ShutdownPlan } from "./graceful-shutdown";
 export interface ShutdownPlanDeps {
   readonly container: Pick<DependencyContainer, "resolve">;
   readonly server: Pick<Server, "close">;
-  /**
-   * Closes the WhatsApp sockets (close(), NEVER logout() — that would unpair
-   * the number) and releases the advisory lock. No-op when the gateway is
-   * disabled or not up yet.
-   */
-  readonly stopWhatsAppGateway: () => Promise<void>;
+  /** Stops the background jobs and waits for the run in progress. */
+  readonly stopBackgroundJobs: () => Promise<void>;
 }
 
 const closeServer = (server: Pick<Server, "close">): Promise<void> =>
@@ -43,14 +39,14 @@ const closeServer = (server: Pick<Server, "close">): Promise<void> =>
 export function buildShutdownPlan({
   container,
   server,
-  stopWhatsAppGateway,
+  stopBackgroundJobs,
 }: ShutdownPlanDeps): ShutdownPlan {
   return [
     // 1. Stop accepting connections and drain in-flight requests FIRST, so no
     //    request below finds its queue/cache yanked away mid-flight.
     [{ name: "http-server", run: () => closeServer(server) }],
-    // 2. WhatsApp sockets + the single-replica advisory lock.
-    [{ name: "whatsapp-gateway", run: stopWhatsAppGateway }],
+    // 2. Webhook delivery and retention.
+    [{ name: "background-jobs", run: stopBackgroundJobs }],
     // 3. Everything that still produces or consumes on Redis.
     [
       {

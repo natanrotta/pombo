@@ -12,7 +12,8 @@ Both hosts keep a checkout of this repo at **`/opt/pingo/app`** (the paths below
 infra/
   deploy.env.example               YOUR machine: deploy targets for yarn + make (copy to deploy.env — gitignored)
   .env.prod.example                APP host: the API production env (copy to .env.prod — gitignored; drift-gated by a spec)
-  app/docker-compose.prod.yml      APP host: API container (single replica, 127.0.0.1:3333) + node-exporter (10.8.0.1:9100)
+  .env.connector.example           APP host: the connector env (copy to .env.connector — gitignored)
+  app/docker-compose.prod.yml      APP host: API (127.0.0.1:3333) + WhatsApp connector (no published port) + node-exporter
   app/docker-compose.caddy.yml     APP host: Caddy (80/443, host network) — needs API_DOMAIN
   app/Caddyfile                    <API_DOMAIN> → localhost:3333 (origin cert · body untouched · no buffering)
   app/setup-github-runner.sh       APP host: self-hosted deploy runner (`make runner-setup`)
@@ -36,9 +37,10 @@ yarn monitor-status    # Backend · Banco · App · Site on one screen
 
 make app-status        # APP host deep status
 make db-status         # DATA host deep status
-make logs              # tail the API logs
+make logs              # tail the API logs (make logs-connector: the WhatsApp connector)
 make ssh-app / ssh-data
-make deploy-direct TAG=vX.Y   # fallback: cutover via SSH (no Actions/runner)
+make deploy-direct TAG=vX.Y             # fallback: API cutover via SSH (no Actions/runner)
+make deploy-direct-connector TAG=vX.Y   # ...then the connector, only if it changes
 ```
 
 Quick check without tooling: `curl -s https://<api-host>/healthz` (→ `ok`) ·
@@ -49,16 +51,17 @@ Quick check without tooling: `curl -s https://<api-host>/healthz` (→ `ok`) ·
 | What | Where | Port |
 |---|---|---|
 | API container | APP host | `127.0.0.1:3333` (`API_PORT`) — only Caddy reaches it |
+| Connector | APP host | `4455`, **never published**: only the API reaches it, inside the compose network |
 | Caddy | APP host | `80`/`443` (behind the Cloudflare proxy) |
 | Postgres / Redis | DATA host | `10.8.0.2:5432` / `10.8.0.2:6379` (tunnel only) |
 | node-exporter | both | `10.8.0.1:9100` / `10.8.0.2:9100` (tunnel only) |
 | WireGuard | both | `51820/udp` |
 
-The API is **one process** (HTTP + BullMQ workers + cron + the WhatsApp gateway). It runs as a **single replica**: it owns the WhatsApp sockets (`WHATSAPP_ENABLED=true`, guarded by a Postgres advisory lock) and migrates on boot. Local dev uses `:4444` instead (`apps/api/.env`).
+The **API** (HTTP, MCP and background jobs) runs as a single replica because it migrates on boot. The **connector** owns the WhatsApp sockets and is always a single replica (guarded by a Postgres advisory lock). They are deployed separately, so a new API never drops a connection. Local dev uses `:4444` instead (`apps/api/.env`).
 
 ## Provision from scratch
 
-Order — database first: **A)** DATA host (tunnel, `data/` compose, backup on day one) → **B)** APP host (tunnel, `.env.prod`, Caddy, runner, first `yarn deploy`) → **C)** static web → **D)** validation (`yarn monitor-status`, restore drill). Condensed steps in `.claude/skills/devops/reference.md` › "Provision from scratch"; secret/registration setup in [`RUNBOOK.md`](./RUNBOOK.md).
+Order — database first: **A)** DATA host (tunnel, `data/` compose, backup on day one) → **B)** APP host (tunnel, `.env.prod`, `.env.connector`, Caddy, runner, first `yarn deploy`) → **C)** static web → **D)** validation (`yarn monitor-status`, restore drill). Condensed steps in `.claude/skills/devops/reference.md` › "Provision from scratch"; secret/registration setup in [`RUNBOOK.md`](./RUNBOOK.md).
 
 ## TLS + edge
 

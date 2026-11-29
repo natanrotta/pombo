@@ -76,7 +76,7 @@ Despacha o subagente **`bugsnag-analyst`** (via `Agent`, `subagent_type: bugsnag
 Responda ancorado em `bugsnag.md` + código/conta reais. Cite `BS-*` e `file:line`. Dúvida de PII/segredo → traga a regra e aponte `/security`; dúvida de injeção de env no servidor → traga o runbook abaixo e aponte `/devops`.
 
 ### 3. Auditar um diff/módulo contra `BS-*`
-Mesmo subagente `bugsnag-analyst` em modo diff. Mapa change-type → código: reporter/init → `BS-C1`/`BS-H1`/`BS-H2`; novo call site de `notify` (rota, worker, listener Baileys) → `BS-H3`/`BS-H5`/`BS-L1`; payload/campo novo reportado ou logado (texto de mensagem, JID, nome de contato, segredo) → `BS-C2`/`BS-C3`; key/env/deploy → `BS-C1`/`BS-C4`/`BS-H4`. Depois do relatório, ofereça **uma** `AskUserQuestion` só se houver Critical/High: "Quais eu corrijo agora?".
+Mesmo subagente `bugsnag-analyst` em modo diff. Mapa change-type → código: reporter/init → `BS-C1`/`BS-H1`/`BS-H2`; novo call site de `notify` (rota, job) → `BS-H3`/`BS-H5`/`BS-L1`; payload/campo novo reportado ou logado (texto de mensagem, JID, nome de contato, segredo) → `BS-C2`/`BS-C3`; key/env/deploy → `BS-C1`/`BS-C4`/`BS-H4`. Depois do relatório, ofereça **uma** `AskUserQuestion` só se houver Critical/High: "Quais eu corrijo agora?".
 
 ### 4. Implementar (correção ou config)
 Pela trilha de dev padrão (SDD):

@@ -4,74 +4,73 @@ import { envFlag } from "./primitives";
 const positiveInt = (defaultValue: number) =>
   z.coerce.number().int().positive().default(defaultValue);
 
+/** 32 bytes in padded base64, the only form the connector also accepts. */
+const ENCRYPTION_KEY = /^[A-Za-z0-9+/]{43}=$/;
+
+/** The values of the `.env` templates, which are public. */
+const isTemplateKey = (key: string): boolean => /^A+=$/.test(key);
+const isTemplateToken = (token: string): boolean =>
+  /^replace-with|[<>]/.test(token);
+
 export const whatsAppSchema = z.object({
-  // Master flag. When false (default), the app boots with NO Baileys import,
-  // NO advisory lock, NO socket, NO rehydration, NO outbox prune — every HTTP
-  // endpoint still responds and `connect` returns a clean WA_GATEWAY_DISABLED.
+  // When false (default) the API never calls the connector: every endpoint
+  // answers, and session operations return WA_GATEWAY_DISABLED.
   WHATSAPP_ENABLED: envFlag(),
-  // How long a socket flap is debounced before a `device.disconnected` webhook.
-  DISCONNECT_DEBOUNCE_MS: z.coerce.number().int().nonnegative().default(30000),
-  RECONNECT_BASE_DELAY_MS: positiveInt(3000),
-  RECONNECT_MAX_DELAY_MS: positiveInt(300000),
-  // The outbox is protocol, not history: rows past this TTL are pruned.
+  // The private API of apps/connector. Never a public address.
+  CONNECTOR_URL: z.string().url().default("http://127.0.0.1:4455"),
+  CONNECTOR_TOKEN: z.string().min(32).optional(),
+  // Seals every message body, here and in the connector: the two MUST share the
+  // same value. Changing it makes the stored messages unreadable.
+  MESSAGE_ENCRYPTION_KEY: z
+    .string()
+    .regex(ENCRYPTION_KEY, "MESSAGE_ENCRYPTION_KEY must be 32 bytes in base64"),
+  // Messages, events and deliveries older than this are purged. Below 3 days,
+  // WhatsApp's own resend requests could no longer be answered.
+  MESSAGE_RETENTION_DAYS: z.coerce.number().int().min(3).default(7),
+  // A message not sent within this time fails instead of arriving late.
   OUTBOX_TTL_HOURS: positiveInt(24),
-  OUTBOX_PRUNE_INTERVAL_MS: positiveInt(3600000),
-  // Per-device outbound send throttle (anti-ban): at most SEND_RATE_MAX sends
-  // per SEND_RATE_WINDOW_MS. Applies to BOTH the live send and the reconnect
-  // drain (shared budget); the excess is queued and drained as the budget frees.
-  // Default 20/min per device is a conservative starting point — tune to the
-  // number's reputation.
-  SEND_RATE_MAX: positiveInt(20),
-  SEND_RATE_WINDOW_MS: positiveInt(60000),
-  // Human send pacer (anti-detection): the RHYTHM under the SEND_RATE ceiling,
-  // NOT a second throttle. HUMAN_PACING_ENABLED is the master switch (off by
-  // default — the pacer ships dark; flip per env after validating on a real
-  // number). Tuning: typing scales with message length (TYPING_MS_PER_CHAR) ±
-  // SEND_JITTER_PCT, clamped to [TYPING_MIN_MS, TYPING_MAX_MS]; a rare long pause
-  // (LONG_PAUSE_PROBABILITY × [MIN,MAX]) breaks metronomic regularity.
-  HUMAN_PACING_ENABLED: envFlag(),
-  TYPING_MS_PER_CHAR: positiveInt(50),
-  TYPING_MIN_MS: positiveInt(1500),
-  TYPING_MAX_MS: positiveInt(20000),
-  SEND_JITTER_PCT: z.coerce.number().min(0).max(1).default(0.3),
-  LONG_PAUSE_PROBABILITY: z.coerce.number().min(0).max(1).default(0.15),
-  LONG_PAUSE_MIN_MS: positiveInt(30000),
-  LONG_PAUSE_MAX_MS: positiveInt(120000),
-  // Webhook delivery (HMAC-signed, bounded retries).
+  // How many people who never wrote to a number it may message per day. It is
+  // the main protection against a ban; 0 allows replies only.
+  FIRST_CONTACTS_PER_DAY: z.coerce.number().int().nonnegative().default(5),
+  // How long a drop is held back before it becomes a webhook.
+  DISCONNECT_DEBOUNCE_MS: z.coerce.number().int().nonnegative().default(30000),
+  // Webhook delivery: signed, retried with exponential backoff (capped at 1 h),
+  // then kept as dead until resent by hand.
   WEBHOOK_TIMEOUT_MS: positiveInt(5000),
-  WEBHOOK_MAX_ATTEMPTS: positiveInt(4),
-  WEBHOOK_RETRY_BASE_DELAY_MS: positiveInt(1000),
-  // How often the advisory-lock connection heartbeats (single-replica guard).
-  ADVISORY_LOCK_HEARTBEAT_MS: positiveInt(30000),
+  WEBHOOK_MAX_ATTEMPTS: positiveInt(8),
+  WEBHOOK_RETRY_BASE_DELAY_MS: positiveInt(10000),
 });
 
-type PacerBounds = Pick<
-  z.infer<typeof whatsAppSchema>,
-  "TYPING_MIN_MS" | "TYPING_MAX_MS" | "LONG_PAUSE_MIN_MS" | "LONG_PAUSE_MAX_MS"
->;
-
 /**
- * Cross-field ordering for the pacer's [min, max] pairs. Each field validates
- * in isolation (.positive()), but an inverted pair (min > max) would silently
- * degrade the pacer — every long pause would collapse to the min. Surface it
- * loudly at startup instead. (The pacer also clamps defensively at runtime.)
+ * The connector's token guards every paired number, so it has no default. And a
+ * deployed API must not boot with the public values of the templates: the stored
+ * messages would be readable by anyone.
  */
-export const refineWhatsAppPacing = (
-  cfg: PacerBounds,
+export const refineWhatsApp = (
+  cfg: Pick<
+    z.infer<typeof whatsAppSchema>,
+    "WHATSAPP_ENABLED" | "CONNECTOR_TOKEN" | "MESSAGE_ENCRYPTION_KEY"
+  > & { NODE_ENV: string },
   ctx: z.RefinementCtx,
 ): void => {
-  if (cfg.TYPING_MIN_MS > cfg.TYPING_MAX_MS) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["TYPING_MIN_MS"],
-      message: "TYPING_MIN_MS must be <= TYPING_MAX_MS",
-    });
+  if (!["local", "test"].includes(cfg.NODE_ENV)) {
+    for (const [path, isTemplate] of [
+      ["MESSAGE_ENCRYPTION_KEY", isTemplateKey(cfg.MESSAGE_ENCRYPTION_KEY)],
+      ["CONNECTOR_TOKEN", isTemplateToken(cfg.CONNECTOR_TOKEN ?? "")],
+    ] as const) {
+      if (!isTemplate) continue;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [path],
+        message: `${path} still has the value of the template`,
+      });
+    }
   }
-  if (cfg.LONG_PAUSE_MIN_MS > cfg.LONG_PAUSE_MAX_MS) {
+  if (cfg.WHATSAPP_ENABLED && !cfg.CONNECTOR_TOKEN) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ["LONG_PAUSE_MIN_MS"],
-      message: "LONG_PAUSE_MIN_MS must be <= LONG_PAUSE_MAX_MS",
+      path: ["CONNECTOR_TOKEN"],
+      message: "CONNECTOR_TOKEN is required when WHATSAPP_ENABLED=true",
     });
   }
 };

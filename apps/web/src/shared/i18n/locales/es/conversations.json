@@ -1,0 +1,68 @@
+{
+  "title": "Conversaciones",
+  "description": "Los mensajes de tus números. De forma predeterminada, se guardan 7 días.",
+  "searchPlaceholder": "Buscar conversación...",
+  "device": "Dispositivo",
+  "group": "Grupo",
+  "noMessages": "Sin mensajes",
+  "thread": "Mensajes con {{name}}",
+  "loadOlder": "Cargar mensajes anteriores",
+  "unreadable": "No se pudo leer este mensaje.",
+  "noDevice": {
+    "title": "Aún no hay dispositivos",
+    "description": "Conecta un número para ver aquí sus conversaciones.",
+    "action": "Ir a dispositivos"
+  },
+  "empty": {
+    "title": "Aún no hay conversaciones",
+    "description": "Las conversaciones aparecen aquí cuando llegan mensajes nuevos."
+  },
+  "noResults": {
+    "title": "Sin resultados",
+    "description": "Ninguna conversación coincide con la búsqueda."
+  },
+  "nothingOpen": {
+    "title": "Elige una conversación",
+    "description": "Los mensajes aparecen aquí y se actualizan solos."
+  },
+  "emptyThread": {
+    "title": "No hay mensajes guardados",
+    "description": "Los mensajes antiguos se eliminan automáticamente."
+  },
+  "error": {
+    "title": "No se pudo cargar",
+    "description": "Lo intentaremos de nuevo en un momento."
+  },
+  "markRead": {
+    "action": "Marcar como leída",
+    "done_one": "{{count}} mensaje marcado como leído.",
+    "done_other": "{{count}} mensajes marcados como leídos."
+  },
+  "media": {
+    "open": "Abrir",
+    "download": "Descargar archivo"
+  },
+  "reaction": {
+    "added": "Reaccionó con {{emoji}}",
+    "removed": "Quitó la reacción"
+  },
+  "reply": {
+    "label": "Responder",
+    "placeholder": "Escribe un mensaje...",
+    "send": "Enviar mensaje",
+    "queued": "El número no tiene conexión. El mensaje espera en la cola y sale cuando vuelva, si no vence antes.",
+    "blocked": "Este número no puede enviar ahora. Consulta el motivo y qué hacer en la página del dispositivo."
+  },
+  "type": {
+    "text": "Texto",
+    "image": "Imagen",
+    "audio": "Audio",
+    "video": "Video",
+    "document": "Documento",
+    "sticker": "Sticker",
+    "reaction": "Reacción",
+    "location": "Ubicación",
+    "contact": "Contacto",
+    "unsupported": "Este tipo de mensaje aún no es compatible. Ábrelo en el teléfono."
+  }
+}

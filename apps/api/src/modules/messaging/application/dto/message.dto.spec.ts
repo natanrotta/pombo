@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type {
   SendAudioMessageRequestDTO,
+  SendChatMessageRequestDTO,
   SendDocumentMessageRequestDTO,
   SendGroupMessageRequestDTO,
   SendImageMessageRequestDTO,
@@ -8,7 +9,10 @@ import type {
   SendVideoMessageRequestDTO,
 } from "@pingo/shared-types";
 import {
+  MAX_TEXT_LENGTH,
+  SendChatMessageDTOSchema,
   SendMessageDTOSchema,
+  toMediaMessage,
   SendGroupMessageDTOSchema,
   SendImageDTOSchema,
   SendAudioDTOSchema,
@@ -149,12 +153,49 @@ describe("message DTOs", () => {
   });
 });
 
+describe("SendChatMessageDTOSchema", () => {
+  it("accepts a chat and an optional message to quote", () => {
+    expect(
+      SendChatMessageDTOSchema.parse({ chatJid: "99@lid", text: " oi " }),
+    ).toEqual({ chatJid: "99@lid", text: "oi" });
+  });
+
+  it.each([
+    { chatJid: "5511", text: "oi" },
+    { chatJid: "99@lid", text: "x".repeat(MAX_TEXT_LENGTH + 1) },
+    { chatJid: "99@lid", text: "oi", quotedMessageId: "not-a-uuid" },
+  ])("refuses a bad chat, a huge text or a bad quote", (body) => {
+    expect(SendChatMessageDTOSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("toMediaMessage", () => {
+  it("reads the file from the field named after the type", () => {
+    expect(
+      toMediaMessage("document", {
+        document: "https://e.com/a.pdf",
+        image: "https://e.com/other.png",
+        caption: "veja",
+        fileName: "a.pdf",
+      }),
+    ).toEqual({
+      type: "document",
+      media: "https://e.com/a.pdf",
+      caption: "veja",
+      fileName: "a.pdf",
+    });
+  });
+});
+
 describe("message request DTOs ↔ @pingo/shared-types", () => {
   it("accept exactly the bodies the shared contract declares", () => {
     // Type-level — enforced by `yarn type-check`.
     expectTypeOf<
       z.input<typeof SendMessageDTOSchema>
     >().toEqualTypeOf<SendTextMessageRequestDTO>();
+    expectTypeOf<
+      z.input<typeof SendChatMessageDTOSchema>
+    >().toEqualTypeOf<SendChatMessageRequestDTO>();
     expectTypeOf<
       z.input<typeof SendGroupMessageDTOSchema>
     >().toEqualTypeOf<SendGroupMessageRequestDTO>();

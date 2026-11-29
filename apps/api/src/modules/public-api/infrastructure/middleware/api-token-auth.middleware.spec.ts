@@ -1,142 +1,166 @@
-import { createHash } from "node:crypto";
 import { Request, Response } from "express";
-import { apiTokenAuthMiddleware } from "./api-token-auth.middleware";
+import { container } from "tsyringe";
+import type { ApiTokenScope } from "@pingo/shared-types";
+import { DI_TOKENS } from "@core/container/tokens";
+import { hashApiToken } from "@modules/account/application/service/api-token.generator";
+import { makeApiTokenData } from "@modules/account/test/api-token.factory";
 import { InMemoryApiTokenRepository } from "@modules/account/test/in-memory-api-token.repository";
+import { mockAppConfig, mockLoggerProvider } from "@test/mocks";
 import { InMemoryCacheProvider } from "@test/mocks/in-memory-cache.provider";
-import { mockAppConfig } from "@test/mocks";
-import { generateApiToken } from "@modules/account/application/service/api-token.generator";
-import { UnauthorizedError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
+import {
+  apiTokenAuthMiddleware,
+  requireAccess,
+  requireApiScope,
+} from "./api-token-auth.middleware";
 
-// The middleware resolves the api-token repo, the cache, the config and the
-// logger from the container.
-const { holder } = vi.hoisted(() => ({
-  holder: {
-    repo: null as unknown as InMemoryApiTokenRepository,
-    cache: null as unknown as InMemoryCacheProvider,
-    config: null as unknown as ReturnType<typeof mockAppConfig>,
-  },
-}));
-
-vi.mock("tsyringe", async (importOriginal) => ({
-  ...((await importOriginal()) as object),
-  container: {
-    resolve: vi.fn((token: string) => {
-      if (token === "ApiTokenRepository") return holder.repo;
-      if (token === "CacheProvider") return holder.cache;
-      if (token === "AppConfig") return holder.config;
-      // LoggerProvider
-      return { warn: vi.fn(), error: vi.fn(), info: vi.fn() };
-    }),
-  },
-}));
-
-function mockReq(authorization?: string): Request {
-  return {
-    headers: authorization ? { authorization } : {},
-  } as unknown as Request;
-}
-
-const run = async (authorization?: string) => {
-  const req = mockReq(authorization);
-  const next = vi.fn();
-  await apiTokenAuthMiddleware()(req, {} as Response, next);
-  return { req, next };
-};
-
-/** Seed the repo with an active token and return its clear value. */
-const seedToken = async (accountId = "acc-1") => {
-  const { token, tokenHash, tokenPrefix } = generateApiToken();
-  const created = await holder.repo.rotate({
-    accountId,
-    tokenHash,
-    tokenPrefix,
-    createdByUserId: "u1",
-  });
-  return { token, tokenId: created.id };
-};
+const TOKEN = "pgo_secret";
 
 describe("apiTokenAuthMiddleware", () => {
-  beforeEach(() => {
-    holder.repo = new InMemoryApiTokenRepository();
-    holder.cache = new InMemoryCacheProvider();
-    holder.config = mockAppConfig({ CACHE_API_TOKEN_TTL_SECONDS: 60 });
-    vi.clearAllMocks();
+  let tokens: InMemoryApiTokenRepository;
+  let cache: InMemoryCacheProvider;
+  let tokenId: string;
+
+  const run = async (authorization?: string) => {
+    const req = { headers: { authorization } } as Request;
+    const next = vi.fn();
+    await apiTokenAuthMiddleware()(req, {} as Response, next);
+    return { req, error: next.mock.calls[0]?.[0] as unknown, next };
+  };
+
+  beforeEach(async () => {
+    tokens = new InMemoryApiTokenRepository();
+    cache = new InMemoryCacheProvider();
+    container.registerInstance(DI_TOKENS.CacheProvider, cache);
+    container.registerInstance(DI_TOKENS.ApiTokenRepository, tokens);
+    container.registerInstance(DI_TOKENS.AppConfig, mockAppConfig());
+    container.registerInstance(DI_TOKENS.LoggerProvider, mockLoggerProvider());
+    ({ id: tokenId } = await tokens.create(
+      makeApiTokenData({
+        deviceIds: ["d1"],
+        allowedRecipients: ["5511"],
+        tokenHash: hashApiToken(TOKEN),
+      }),
+    ));
+  });
+  afterEach(() => container.clearInstances());
+
+  it.each([undefined, "", "Bearer", "Bearer ", "Basic abc", `${TOKEN}`])(
+    "401 API_TOKEN_MISSING for %j",
+    async (header) => {
+      const { req, error } = await run(header);
+      expect(error).toMatchObject({ code: ErrorCodes.API_TOKEN_MISSING });
+      expect(req.apiAuth).toBeUndefined();
+    },
+  );
+
+  it("an unknown and a revoked token look the same", async () => {
+    const unknown = await run("Bearer pgo_unknown");
+    await tokens.revoke("a", tokenId);
+    const revoked = await run(`Bearer ${TOKEN}`);
+    for (const { req, error } of [unknown, revoked]) {
+      expect(error).toMatchObject({
+        code: ErrorCodes.API_TOKEN_INVALID,
+        statusCode: 401,
+      });
+      expect(req.apiAuth).toBeUndefined();
+    }
   });
 
-  it("rejects a request with no Authorization header (API_TOKEN_MISSING)", async () => {
-    const { next } = await run(undefined);
-    const error = next.mock.calls[0]![0] as UnauthorizedError;
-    expect(error).toBeInstanceOf(UnauthorizedError);
-    expect(error.code).toBe(ErrorCodes.API_TOKEN_MISSING);
+  it("gives the request every limit, from the database and from the cache", async () => {
+    const find = vi.spyOn(tokens, "findActiveByHash");
+    const expected = {
+      tokenId,
+      accountId: "a",
+      scopes: ["read"],
+      deviceIds: ["d1"],
+      allowedRecipients: ["5511"],
+      allowMediaUrls: false,
+    };
+    expect((await run(`Bearer ${TOKEN}`)).req.apiAuth).toEqual(expected);
+    expect((await run(`Bearer ${TOKEN}`)).req.apiAuth).toEqual(expected);
+    expect(find).toHaveBeenCalledTimes(2); // both by the first request
+    expect(tokens.touched).toEqual([tokenId]);
   });
 
-  it("rejects a non-Bearer Authorization header (API_TOKEN_MISSING)", async () => {
-    const { next } = await run("Basic abc");
-    expect((next.mock.calls[0]![0] as UnauthorizedError).code).toBe(
-      ErrorCodes.API_TOKEN_MISSING,
-    );
+  it("works with the cache down, and when the last-used stamp fails", async () => {
+    vi.spyOn(cache, "get").mockRejectedValue(new Error("redis down"));
+    vi.spyOn(cache, "set").mockRejectedValue(new Error("redis down"));
+    vi.spyOn(tokens, "touchLastUsed").mockRejectedValue(new Error("db busy"));
+    const { req, error } = await run(`Bearer ${TOKEN}`);
+    expect(error).toBeUndefined();
+    expect(req.apiAuth?.tokenId).toBe(tokenId);
   });
 
-  it("rejects an unknown token (API_TOKEN_INVALID)", async () => {
-    const { next } = await run("Bearer pgo_unknowntoken");
-    expect((next.mock.calls[0]![0] as UnauthorizedError).code).toBe(
-      ErrorCodes.API_TOKEN_INVALID,
-    );
+  it("a token revoked while it is being cached does not stay there", async () => {
+    const set = cache.set.bind(cache);
+    vi.spyOn(cache, "set").mockImplementation(async (...args) => {
+      // Revoking evicts first; the entry would then be written back.
+      await tokens.revoke("a", tokenId);
+      return set(...args);
+    });
+    const first = await run(`Bearer ${TOKEN}`);
+    const second = await run(`Bearer ${TOKEN}`);
+    for (const { req, error } of [first, second]) {
+      expect(error).toMatchObject({ code: ErrorCodes.API_TOKEN_INVALID });
+      expect(req.apiAuth).toBeUndefined();
+    }
   });
 
-  it("rejects a revoked token (API_TOKEN_INVALID, indistinguishable from unknown)", async () => {
-    const first = await seedToken("acc-1");
-    // Rotating again revokes `first`.
-    await seedToken("acc-1");
+  it("never puts the clear token in the cache", async () => {
+    const set = vi.spyOn(cache, "set");
+    await run(`Bearer ${TOKEN}`);
+    expect(JSON.stringify(set.mock.calls)).not.toContain(TOKEN);
+  });
+});
 
-    const { next } = await run(`Bearer ${first.token}`);
-    expect((next.mock.calls[0]![0] as UnauthorizedError).code).toBe(
-      ErrorCodes.API_TOKEN_INVALID,
-    );
+describe("requireApiScope", () => {
+  const run = (
+    scope: ApiTokenScope,
+    params: Record<string, string> = {},
+    authenticated = true,
+  ): unknown => {
+    const req = {
+      params,
+      ...(authenticated
+        ? {
+            apiAuth: {
+              tokenId: "t",
+              accountId: "a",
+              scopes: ["read"],
+              deviceIds: ["d1"],
+              allowedRecipients: [],
+              allowMediaUrls: false,
+            },
+          }
+        : {}),
+    } as unknown as Request;
+    const next = vi.fn();
+    requireApiScope(scope)(req, {} as Response, next);
+    return next.mock.calls[0]?.[0];
+  };
+
+  it("lets through what the token may do", () => {
+    expect(run("read")).toBeUndefined();
+    expect(run("read", { deviceId: "d1" })).toBeUndefined();
   });
 
-  it("accepts a valid token, populates req.apiAuth, and stamps last_used", async () => {
-    const { token, tokenId } = await seedToken("acc-1");
-
-    const { req, next } = await run(`Bearer ${token}`);
-
-    expect(next).toHaveBeenCalledWith(); // no error
-    expect(req.apiAuth).toEqual({ accountId: "acc-1", tokenId });
-
-    // touchLastUsed is fire-and-forget — flush the pending microtask, then
-    // confirm the active token carries a last-used stamp.
-    await Promise.resolve();
-    const hash = createHash("sha256").update(token).digest("hex");
-    const active = await holder.repo.findActiveByHash(hash);
-    expect(active?.lastUsedAt).toBeInstanceOf(Date);
+  it("refuses a missing scope", () => {
+    expect(run("send", { deviceId: "d1" })).toMatchObject({
+      code: ErrorCodes.API_TOKEN_SCOPE_REQUIRED,
+      statusCode: 403,
+    });
   });
 
-  it("caches the resolution on a miss and serves the next request from cache (no DB lookup)", async () => {
-    const { token, tokenId } = await seedToken("acc-1");
-    const hash = createHash("sha256").update(token).digest("hex");
-    const findSpy = vi.spyOn(holder.repo, "findActiveByHash");
-
-    // First request → miss → DB lookup + cache back-fill.
-    const first = await run(`Bearer ${token}`);
-    expect(first.req.apiAuth).toEqual({ accountId: "acc-1", tokenId });
-    expect(findSpy).toHaveBeenCalledTimes(1);
-    expect(holder.cache.has(`apitoken:${hash}`)).toBe(true);
-
-    // Second request → hit → NO DB lookup, apiAuth from cache.
-    const second = await run(`Bearer ${token}`);
-    expect(second.req.apiAuth).toEqual({ accountId: "acc-1", tokenId });
-    expect(findSpy).toHaveBeenCalledTimes(1); // still 1 — served from cache
+  it("hides a device out of reach", () => {
+    expect(run("read", { deviceId: "d2" })).toMatchObject({
+      code: ErrorCodes.DEVICE_NOT_FOUND,
+      statusCode: 404,
+    });
   });
 
-  it("does not stamp last_used on a cache hit (only on the DB miss)", async () => {
-    const { token } = await seedToken("acc-1");
-    const touchSpy = vi.spyOn(holder.repo, "touchLastUsed");
-
-    await run(`Bearer ${token}`); // miss → 1 touch
-    await run(`Bearer ${token}`); // hit → no touch
-    await Promise.resolve();
-
-    expect(touchSpy).toHaveBeenCalledTimes(1);
+  it("fails closed when the request was never authenticated", () => {
+    expect(run("read", {}, false)).toMatchObject({ statusCode: 401 });
+    expect(() => requireAccess({} as Request)).toThrow();
   });
 });

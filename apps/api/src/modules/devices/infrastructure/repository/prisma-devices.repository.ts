@@ -1,8 +1,10 @@
 import { injectable } from "tsyringe";
+import type { ConnectionLogEntryDTO } from "@pingo/shared-types";
 import { Device } from "@modules/devices/domain/entity/device.entity";
 import {
   IDevicesRepository,
   CreateDeviceData,
+  UpdateDeviceSettingsData,
   UpdateDeviceWebhooksData,
 } from "@modules/devices/domain/repository/devices-repository.interface";
 import { type DeviceStatus } from "@modules/devices/domain/value-object/device-status";
@@ -22,13 +24,22 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       name: data.name,
       identifier: data.identifier,
       status: data.status as DeviceStatus,
+      statusReason: data.status_reason,
+      statusCode: data.status_code,
+      statusChangedAt: data.status_changed_at,
+      resumeAt: data.resume_at,
+      phoneLastSeenAt: data.phone_last_seen_at,
+      outreachPausedUntil: data.outreach_paused_until,
+      requireApproval: data.require_approval,
       webhookSecret: data.webhook_secret,
+      sealedReceiveSecret: data.webhook_on_receive_secret,
       webhooks: {
         onConnect: data.webhook_on_connect_url,
         onDisconnect: data.webhook_on_disconnect_url,
         onReceive: data.webhook_on_receive_url,
         onMessageStatus: data.webhook_on_message_status_url,
         onSend: data.webhook_on_send_url,
+        onAlert: data.webhook_on_alert_url,
       },
       lastConnectedAt: data.last_connected_at,
       createdAt: data.created_at,
@@ -90,14 +101,14 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     }
   }
 
-  async listAll(): Promise<Device[]> {
+  async countInternal(): Promise<{ total: number; connected: number }> {
     try {
-      // System probe (/health) — intentionally spans every account (no tenant
-      // scope). Never reachable from a user request.
-      const rows = await prisma.device.findMany({
-        orderBy: { created_at: "asc" },
-      });
-      return rows.map((row) => this.toEntity(row));
+      // `/health` is public: it spans every account, so it may only count.
+      const [total, connected] = await Promise.all([
+        prisma.device.count(),
+        prisma.device.count({ where: { status: "CONNECTED" } }),
+      ]);
+      return { total, connected };
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -155,6 +166,12 @@ export class PrismaDevicesRepository implements IDevicesRepository {
           ...(webhooks.onSend !== undefined && {
             webhook_on_send_url: webhooks.onSend,
           }),
+          ...(webhooks.onAlert !== undefined && {
+            webhook_on_alert_url: webhooks.onAlert,
+          }),
+          ...(webhooks.sealedReceiveSecret !== undefined && {
+            webhook_on_receive_secret: webhooks.sealedReceiveSecret,
+          }),
         },
       });
       const [row] = rows;
@@ -172,33 +189,60 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     }
   }
 
-  async updateStatus(
+  async updateSettings(
+    accountId: string,
     id: string,
-    status: DeviceStatus,
-    identifier?: string | null,
+    settings: UpdateDeviceSettingsData,
   ): Promise<Device> {
     try {
-      // System-triggered (session events / post-ownership connect), keyed by
-      // the device PK. Ownership is validated by the caller before this runs.
-      const row = await prisma.device.update({
-        where: { id },
-        data: {
-          status,
-          ...(identifier === undefined ? {} : { identifier }),
-          // Stamp the last successful connection when the socket comes up.
-          ...(status === "CONNECTED" ? { last_connected_at: new Date() } : {}),
-        },
+      const [row] = await prisma.device.updateManyAndReturn({
+        where: { id, account_id: accountId },
+        data: { require_approval: settings.requireApproval },
       });
-      return this.toEntity(row);
-    } catch (error) {
-      // P2025 = record deleted between the caller's findById and this write.
-      if (this.isPrismaCode(error, "P2025")) {
+      if (!row) {
         throw new NotFoundError(
           "Device not found",
           undefined,
           ErrorCodes.DEVICE_NOT_FOUND,
         );
       }
+      return this.toEntity(row);
+    } catch (error) {
+      if (error instanceof NotFoundError) throw error;
+      throw mapPrismaError(error);
+    }
+  }
+
+  async listConnectionLog(
+    accountId: string,
+    id: string,
+    limit: number,
+  ): Promise<ConnectionLogEntryDTO[]> {
+    try {
+      const rows = await prisma.device_connection_log.findMany({
+        where: { device_id: id, device: { account_id: accountId } },
+        orderBy: { created_at: "desc" },
+        take: limit,
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        reason: row.reason,
+        code: row.code,
+        createdAt: row.created_at.toISOString(),
+      }));
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async purgeConnectionLog(before: Date): Promise<number> {
+    try {
+      const { count } = await prisma.device_connection_log.deleteMany({
+        where: { created_at: { lt: before } },
+      });
+      return count;
+    } catch (error) {
       throw mapPrismaError(error);
     }
   }

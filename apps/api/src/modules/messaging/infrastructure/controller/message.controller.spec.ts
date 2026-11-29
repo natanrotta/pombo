@@ -1,192 +1,143 @@
 import { Request, Response } from "express";
 import { MessageController } from "./message.controller";
-import { BadRequestError } from "@shared/error";
+import { ErrorCodes } from "@shared/error/error-codes";
 
 const mockExecute = vi.fn();
 
 vi.mock("tsyringe", async (importOriginal) => ({
   ...((await importOriginal()) as object),
-  container: {
-    resolve: vi.fn(() => ({ execute: mockExecute })),
-  },
+  container: { resolve: vi.fn(() => ({ execute: mockExecute })) },
 }));
 
 function mockReqRes(overrides: Partial<Request> = {}) {
-  const headers: Record<string, string> = {};
   const req = {
     body: {},
-    params: {},
+    params: { id: "d1" },
+    header: () => undefined,
     auth: { userId: "u-1", accountId: "acc-1", language: "pt-BR" },
-    header: (name: string) => headers[name.toLowerCase()],
-    __setHeader: (name: string, value: string) => {
-      headers[name.toLowerCase()] = value;
-    },
     ...overrides,
-  } as unknown as Request & {
-    __setHeader: (name: string, value: string) => void;
-  };
+  } as unknown as Request;
   const json = vi.fn();
   const send = vi.fn();
-  const status = vi.fn().mockReturnValue({ json, send });
-  const res = { status, json, send } as unknown as Response;
+  const res = { json, send, set: vi.fn() } as unknown as Response;
+  const status = vi.fn().mockReturnValue(res);
+  (res as { status: unknown }).status = status;
+  (res.set as ReturnType<typeof vi.fn>).mockReturnValue(res);
   return { req, res, status, json, send };
 }
 
+const withKey = (body: unknown): Partial<Request> => ({
+  body,
+  header: ((name: string) =>
+    name === "idempotency-key" ? " key-1 " : undefined) as Request["header"],
+});
+
 describe("MessageController", () => {
-  let controller: MessageController;
+  const controller = new MessageController();
 
-  beforeEach(() => {
-    controller = new MessageController();
-    vi.clearAllMocks();
-  });
+  beforeEach(() => vi.clearAllMocks());
 
-  it("send reads the Idempotency-Key header → 202 { ok, data }", async () => {
-    mockExecute.mockResolvedValue({ messageId: "m1", status: "PENDING" });
-    const { req, res, status, json } = mockReqRes({ params: { id: "d1" } });
-    req.__setHeader("Idempotency-Key", "key-1");
-    req.body = { phone: "5548", text: "oi" };
+  it.each<[string, () => unknown, unknown, object]>([
+    [
+      "send",
+      () => controller.send,
+      { phone: "5511", text: "oi" },
+      { recipient: { phone: "5511" }, message: { type: "text", text: "oi" } },
+    ],
+    [
+      "sendToChat",
+      () => controller.sendToChat,
+      { chatJid: "1@lid", text: "oi", quotedMessageId: "q" },
+      {
+        recipient: { chatJid: "1@lid" },
+        message: { type: "text", text: "oi", quotedMessageId: "q" },
+      },
+    ],
+    [
+      "sendToGroup",
+      () => controller.sendToGroup,
+      { groupJid: "1@g.us", text: "oi" },
+      {
+        recipient: { chatJid: "1@g.us" },
+        message: { type: "text", text: "oi" },
+      },
+    ],
+    [
+      "sendDocument",
+      () => controller.sendDocument,
+      { phone: "5511", document: "https://e.com", fileName: "a.pdf" },
+      {
+        recipient: { phone: "5511" },
+        message: {
+          type: "document",
+          media: "https://e.com",
+          fileName: "a.pdf",
+        },
+      },
+    ],
+    [
+      "sendImage",
+      () => controller.sendImage,
+      { phone: "5511", image: "https://e.com", caption: "c" },
+      {
+        recipient: { phone: "5511" },
+        message: { type: "image", media: "https://e.com", caption: "c" },
+      },
+    ],
+  ])("%s → 202, as the dashboard", async (_name, action, body, expected) => {
+    mockExecute.mockResolvedValue({ messageId: "m" });
+    const { req, res, status, json } = mockReqRes(withKey(body));
 
-    await controller.send(req, res);
+    await (action() as (a: Request, b: Response) => Promise<unknown>).call(
+      controller,
+      req,
+      res,
+    );
 
     expect(mockExecute).toHaveBeenCalledWith({
       accountId: "acc-1",
       deviceId: "d1",
-      phone: "5548",
-      text: "oi",
       idempotencyKey: "key-1",
+      source: "dashboard",
+      ...expected,
     });
     expect(status).toHaveBeenCalledWith(202);
-    expect(json).toHaveBeenCalledWith({
-      ok: true,
-      data: { messageId: "m1", status: "PENDING" },
-    });
+    expect(json).toHaveBeenCalledWith({ ok: true, data: { messageId: "m" } });
   });
 
-  it("send throws BadRequest when the Idempotency-Key header is missing", async () => {
-    const { req, res } = mockReqRes({ params: { id: "d1" } });
-    req.body = { phone: "5548", text: "oi" };
-
-    await expect(controller.send(req, res)).rejects.toBeInstanceOf(
-      BadRequestError,
-    );
+  it("refuses a send without an Idempotency-Key", async () => {
+    const { req, res } = mockReqRes({ body: { phone: "5511", text: "oi" } });
+    await expect(controller.send(req, res)).rejects.toMatchObject({
+      code: ErrorCodes.BAD_REQUEST,
+    });
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
-  it("sendToGroup maps groupJid + text → input and returns 202", async () => {
-    mockExecute.mockResolvedValue({ messageId: "m1", status: "PENDING" });
-    const { req, res, status, json } = mockReqRes({ params: { id: "d1" } });
-    req.__setHeader("Idempotency-Key", "key-1");
-    req.body = { groupJid: "120363000000000001@g.us", text: "oi" };
-
-    await controller.sendToGroup(req, res);
-
-    expect(mockExecute).toHaveBeenCalledWith({
-      accountId: "acc-1",
-      deviceId: "d1",
-      groupJid: "120363000000000001@g.us",
-      text: "oi",
-      idempotencyKey: "key-1",
-    });
-    expect(status).toHaveBeenCalledWith(202);
-    expect(json).toHaveBeenCalledWith({
-      ok: true,
-      data: { messageId: "m1", status: "PENDING" },
-    });
-  });
-
-  it("sendToGroup throws BadRequest when the Idempotency-Key header is missing", async () => {
-    const { req, res } = mockReqRes({ params: { id: "d1" } });
-    req.body = { groupJid: "120363000000000001@g.us", text: "oi" };
-
-    await expect(controller.sendToGroup(req, res)).rejects.toBeInstanceOf(
-      BadRequestError,
-    );
-    expect(mockExecute).not.toHaveBeenCalled();
-  });
-
-  it("sendImage maps body→input (payload = body minus phone) with the image type → 202", async () => {
-    mockExecute.mockResolvedValue({ messageId: "m1", status: "PENDING" });
-    const { req, res, status, json } = mockReqRes({ params: { id: "d1" } });
-    req.__setHeader("Idempotency-Key", "key-1");
-    req.body = { phone: "5548", image: "https://ex.com/a.png", caption: "hi" };
-
-    await controller.sendImage(req, res);
-
-    expect(mockExecute).toHaveBeenCalledWith({
-      accountId: "acc-1",
-      deviceId: "d1",
-      phone: "5548",
-      idempotencyKey: "key-1",
-      type: "image",
-      payload: { image: "https://ex.com/a.png", caption: "hi" },
-    });
-    expect(status).toHaveBeenCalledWith(202);
-    expect(json).toHaveBeenCalledWith({
-      ok: true,
-      data: { messageId: "m1", status: "PENDING" },
-    });
-  });
-
-  it.each([
-    ["audio", { audio: "https://ex.com/a.ogg" }],
-    ["video", { video: "https://ex.com/a.mp4" }],
-    ["document", { document: "https://ex.com/a.pdf", fileName: "a.pdf" }],
-  ] as const)(
-    "send%s maps body→input with the matching type → 202",
-    async (label, body) => {
-      mockExecute.mockResolvedValue({ messageId: "m1", status: "PENDING" });
-      const { req, res, status } = mockReqRes({ params: { id: "d1" } });
-      req.__setHeader("Idempotency-Key", "key-1");
-      req.body = { phone: "5548", ...body };
-      const handlers = {
-        audio: controller.sendAudio,
-        video: controller.sendVideo,
-        document: controller.sendDocument,
-      };
-
-      await handlers[label](req, res);
-
+  it.each(["approve", "reject", "resend"] as const)(
+    "%s records who decided",
+    async (action) => {
+      mockExecute.mockResolvedValue({});
+      const { req, res, status } = mockReqRes({ params: { id: "m1" } });
+      await controller[action](req, res);
       expect(mockExecute).toHaveBeenCalledWith({
         accountId: "acc-1",
-        deviceId: "d1",
-        phone: "5548",
-        idempotencyKey: "key-1",
-        type: label,
-        payload: body,
+        userId: "u-1",
+        messageId: "m1",
+        action,
       });
-      expect(status).toHaveBeenCalledWith(202);
+      expect(status).toHaveBeenCalledWith(200);
     },
   );
 
-  it("sendImage throws BadRequest when the Idempotency-Key header is missing", async () => {
-    const { req, res } = mockReqRes({ params: { id: "d1" } });
-    req.body = { phone: "5548", image: "https://ex.com/a.png" };
-
-    await expect(controller.sendImage(req, res)).rejects.toBeInstanceOf(
-      BadRequestError,
-    );
-    expect(mockExecute).not.toHaveBeenCalled();
-  });
-
-  it("getStatus passes the id → 200", async () => {
-    mockExecute.mockResolvedValue({ messageId: "m1", status: "READ" });
-    const { req, res, status } = mockReqRes({ params: { id: "m1" } });
+  it("the reads are scoped to the session's account", async () => {
+    mockExecute.mockResolvedValue({});
+    const { req, res } = mockReqRes({ params: { id: "m1" } });
 
     await controller.getStatus(req, res);
-
-    expect(mockExecute).toHaveBeenCalledWith("acc-1", "m1");
-    expect(status).toHaveBeenCalledWith(200);
-  });
-
-  it("getQueueSummary counts the caller's own account → 200", async () => {
-    mockExecute.mockResolvedValue({ pending: 17 });
-    const { req, res, status, json } = mockReqRes();
-
+    expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "m1");
     await controller.getQueueSummary(req, res);
-
-    // The account comes from the session, never from the request.
-    expect(mockExecute).toHaveBeenCalledWith("acc-1");
-    expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith({ ok: true, data: { pending: 17 } });
+    expect(mockExecute).toHaveBeenLastCalledWith("acc-1");
+    await controller.listForReview(req, res);
+    expect(mockExecute).toHaveBeenLastCalledWith("acc-1");
   });
 });
