@@ -7,7 +7,7 @@ import { mailSchema } from "./mail.schema";
 import { storageSchema } from "./storage.schema";
 import { observabilitySchema } from "./observability.schema";
 import { rateLimitSchema } from "./rate-limit.schema";
-import { whatsAppSchema, refineWhatsAppPacing } from "./whatsapp.schema";
+import { whatsAppSchema, refineWhatsApp } from "./whatsapp.schema";
 import { cacheSchema } from "./cache.schema";
 
 /**
@@ -31,7 +31,7 @@ export const envObjectSchema = z.object({
 });
 
 export const envSchema = envObjectSchema
-  .superRefine(refineWhatsAppPacing)
+  .superRefine(refineWhatsApp)
   // Fail closed: a deployed API must not even boot with the passwordless login
   // on. `test` is allowed because the unit tests load `.env.example`; the routes
   // themselves still need `local`.

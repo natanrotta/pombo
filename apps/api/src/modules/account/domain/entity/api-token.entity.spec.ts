@@ -1,44 +1,43 @@
-import { ApiToken } from "./api-token.entity";
+import { makeApiToken } from "@modules/account/test/api-token.factory";
+import { canUseDevice } from "./api-token.entity";
 
-function makeApiToken(
-  over: Partial<ConstructorParameters<typeof ApiToken>[0]> = {},
-) {
-  return new ApiToken({
-    id: "token-1",
-    accountId: "account-a",
-    tokenHash: "a".repeat(64),
-    tokenPrefix: "pgo_a1b2…9f3c",
-    createdByUserId: "user-1",
-    lastUsedAt: null,
-    revokedAt: null,
-    createdAt: new Date("2026-01-01T00:00:00.000Z"),
-    ...over,
-  });
-}
+const token = makeApiToken({
+  id: "t1",
+  accountId: "a",
+  deviceIds: ["d1"],
+  allowedRecipients: ["5511999990000"],
+  allowMediaUrls: true,
+});
 
 describe("ApiToken", () => {
-  it("exposes the display prefix and timestamps via toMetadata()", () => {
-    const meta = makeApiToken({
-      lastUsedAt: new Date("2026-02-01T10:00:00.000Z"),
-    }).toMetadata();
-
-    expect(meta).toEqual({
-      prefix: "pgo_a1b2…9f3c",
-      createdAt: "2026-01-01T00:00:00.000Z",
-      lastUsedAt: "2026-02-01T10:00:00.000Z",
+  it("toJSON has the settings and the prefix, never a secret or the account", () => {
+    expect(token.toJSON()).toEqual({
+      id: "t1",
+      name: "Agent",
+      scopes: ["read"],
+      deviceIds: ["d1"],
+      allowedRecipients: ["5511999990000"],
+      allowMediaUrls: true,
+      prefix: "pgo_abcd…wxyz",
+      createdAt: "2025-01-01T00:00:00.000Z",
+      lastUsedAt: null,
     });
   });
 
-  it("never leaks the token hash", () => {
-    const meta = makeApiToken().toMetadata();
-
-    expect(JSON.stringify(meta)).not.toContain("a".repeat(64));
-    expect(meta).not.toHaveProperty("tokenHash");
+  it("access carries every limit of the token", () => {
+    expect(token.access).toEqual({
+      tokenId: "t1",
+      accountId: "a",
+      scopes: ["read"],
+      deviceIds: ["d1"],
+      allowedRecipients: ["5511999990000"],
+      allowMediaUrls: true,
+    });
   });
 
-  it("returns a null lastUsedAt when the token has never been used", () => {
-    expect(
-      makeApiToken({ lastUsedAt: null }).toMetadata().lastUsedAt,
-    ).toBeNull();
+  it("an empty device list means every device", () => {
+    expect(canUseDevice(token.access, "d1")).toBe(true);
+    expect(canUseDevice(token.access, "d2")).toBe(false);
+    expect(canUseDevice({ ...token.access, deviceIds: [] }, "d2")).toBe(true);
   });
 });

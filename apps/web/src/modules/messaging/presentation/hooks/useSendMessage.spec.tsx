@@ -47,12 +47,18 @@ function createWrapper() {
     },
   });
   function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    return (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
   }
   return { client, wrapper: Wrapper };
 }
 
-const accepted: SendMessageResult = { messageId: "msg-1", status: "PENDING" };
+const accepted: SendMessageResult = {
+  messageId: "msg-1",
+  status: "PENDING",
+  recipient: { jid: "1@lid", phone: null, name: null },
+};
 
 const statusOf = (status: MessageStatus): MessageStatusResult => ({
   messageId: "msg-1",
@@ -159,9 +165,9 @@ describe("useSendMessage", () => {
     const { result } = renderHook(() => useSendMessage(), { wrapper });
 
     await act(async () => {
-      await expect(
-        result.current.mutateAsync(cases[0]!.args),
-      ).rejects.toBe(error);
+      await expect(result.current.mutateAsync(cases[0]!.args)).rejects.toBe(
+        error,
+      );
     });
 
     expect(handleErrorMock).toHaveBeenCalledTimes(1);
@@ -275,10 +281,30 @@ describe("useMessageStatus", () => {
     },
   );
 
+  it.each(["HELD", "UNCERTAIN"] as const)(
+    "polls slowly while %s waits for a person",
+    async (status) => {
+      fakePollInterval();
+      messaging.getStatus.mockResolvedValue(statusOf(status));
+      const { wrapper } = createWrapper();
+      renderHook(() => useMessageStatus("msg-1", true), { wrapper });
+
+      await advance(0);
+      await advance(19_000);
+      expect(messaging.getStatus).toHaveBeenCalledTimes(1);
+      await advance(1_500);
+      expect(messaging.getStatus).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("stops polling after a hard error", async () => {
     fakePollInterval();
     messaging.getStatus.mockRejectedValue(
-      new AppError("Mensagem não encontrada", ErrorCodes.MESSAGE_NOT_FOUND, 404),
+      new AppError(
+        "Mensagem não encontrada",
+        ErrorCodes.MESSAGE_NOT_FOUND,
+        404,
+      ),
     );
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useMessageStatus("msg-1", true), {

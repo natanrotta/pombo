@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import type { DeviceStatus } from "@/modules/devices/domain/entities/Device";
 
-// The design paints three device states: online (green), offline (red) and
-// pairing (blue — the handoff's amber is out, R11 forbids warm hues).
+// Online is green, offline is red, and what is still happening is blue. The
+// warning tone is for a pairing that is fine but waits for a person.
 const STATUS_TONE: Record<
   DeviceStatus,
   "success" | "warning" | "error" | "info" | "neutral"
@@ -14,6 +14,11 @@ const STATUS_TONE: Record<
   QR_PENDING: "info",
   DISCONNECTED: "error",
   LOGGED_OUT: "error",
+  REPLACED: "error",
+  TEMP_BANNED: "error",
+  BANNED: "error",
+  CLIENT_OUTDATED: "warning",
+  NEEDS_OPERATOR: "warning",
 };
 
 /** Pairing and connecting are transient: the dot blinks while they last. */
@@ -21,16 +26,19 @@ const PENDING_STATUSES = new Set<DeviceStatus>(["CONNECTING", "QR_PENDING"]);
 
 interface DeviceStatusBadgeProps {
   status: DeviceStatus;
+  /** A status of the history: nothing is happening now, so nothing blinks. */
+  isPast?: boolean;
 }
 
 export const DeviceStatusBadge = memo(function DeviceStatusBadge({
   status,
+  isPast = false,
 }: DeviceStatusBadgeProps) {
   const { t } = useTranslation("devices");
   return (
     <StatusBadge
       status={STATUS_TONE[status]}
-      isPending={PENDING_STATUSES.has(status)}
+      isPending={!isPast && PENDING_STATUSES.has(status)}
       label={t(`status.${status}`)}
     />
   );

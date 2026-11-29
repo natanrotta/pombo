@@ -2,27 +2,36 @@ import { UpdateDeviceWebhooksUseCase } from "./update-device-webhooks.use-case";
 import { RegisterDeviceUseCase } from "./register-device.use-case";
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { ErrorCodes } from "@shared/error/error-codes";
+import { receiveSecretContext } from "@modules/devices/domain/entity/device.entity";
+import { fakeContentCipher, mockLoggerProvider } from "@test/mocks";
 
 const ACCOUNT_A = "account-a";
 const ACCOUNT_B = "account-b";
 
 const setup = async () => {
+  const cipher = fakeContentCipher();
+  const logger = mockLoggerProvider();
   const devices = new InMemoryDevicesRepository();
   const { id } = await new RegisterDeviceUseCase(devices).execute(ACCOUNT_A, {
     name: "phone",
   });
-  const sut = new UpdateDeviceWebhooksUseCase(devices);
-  return { devices, id, sut };
+  const sut = new UpdateDeviceWebhooksUseCase(devices, cipher, logger);
+  return { devices, id, sut, cipher, logger };
 };
 
 describe("UpdateDeviceWebhooksUseCase", () => {
   it("sets the provided URLs and leaves the rest untouched", async () => {
     const { id, sut } = await setup();
 
-    const result = await sut.execute(ACCOUNT_A, id, {
-      onConnect: "https://hook/connect",
-      onSend: "https://hook/send",
-    });
+    const result = await sut.execute(
+      ACCOUNT_A,
+      id,
+      {
+        onConnect: "https://hook/connect",
+        onSend: "https://hook/send",
+      },
+      "u",
+    );
 
     expect(result.webhooks).toEqual({
       onConnect: "https://hook/connect",
@@ -30,6 +39,7 @@ describe("UpdateDeviceWebhooksUseCase", () => {
       onReceive: null,
       onMessageStatus: null,
       onSend: "https://hook/send",
+      onAlert: null,
     });
     // Never exposes the secret.
     expect(result).not.toHaveProperty("webhookSecret");
@@ -37,12 +47,17 @@ describe("UpdateDeviceWebhooksUseCase", () => {
 
   it("clears a URL when null is passed and leaves absent keys unchanged", async () => {
     const { id, sut } = await setup();
-    await sut.execute(ACCOUNT_A, id, {
-      onConnect: "https://hook/connect",
-      onDisconnect: "https://hook/disconnect",
-    });
+    await sut.execute(
+      ACCOUNT_A,
+      id,
+      {
+        onConnect: "https://hook/connect",
+        onDisconnect: "https://hook/disconnect",
+      },
+      "u",
+    );
 
-    const result = await sut.execute(ACCOUNT_A, id, { onConnect: null });
+    const result = await sut.execute(ACCOUNT_A, id, { onConnect: null }, "u");
 
     expect(result.webhooks.onConnect).toBeNull();
     expect(result.webhooks.onDisconnect).toBe("https://hook/disconnect");
@@ -53,17 +68,45 @@ describe("UpdateDeviceWebhooksUseCase", () => {
     const before = (await devices.findByIdInternal(id))?.webhookSecret;
     expect(before).toBeTruthy();
 
-    await sut.execute(ACCOUNT_A, id, { onConnect: "https://hook" });
+    await sut.execute(ACCOUNT_A, id, { onConnect: "https://hook" }, "u");
 
     const after = (await devices.findByIdInternal(id))?.webhookSecret;
     expect(after).toBe(before);
+  });
+
+  it("stores, keeps and removes the receiver's secret, without returning it", async () => {
+    const { devices, id, sut, cipher, logger } = await setup();
+    const receiveSecret = "whsec_c2VjcmV0";
+    const stored = async () => {
+      const sealed = (await devices.findByIdInternal(id))?.sealedReceiveSecret;
+      expect(sealed).not.toBe(receiveSecret);
+      return sealed ? cipher.open(receiveSecretContext(id), sealed) : null;
+    };
+
+    const result = await sut.execute(
+      ACCOUNT_A,
+      id,
+      {
+        onReceiveSecret: receiveSecret,
+      },
+      "u",
+    );
+    expect(result.hasReceiveSecret).toBe(true);
+    expect(JSON.stringify(result)).not.toContain(receiveSecret);
+
+    await sut.execute(ACCOUNT_A, id, { onReceive: "https://hook/new" }, "u");
+    expect(await stored()).toBe(receiveSecret);
+
+    await sut.execute(ACCOUNT_A, id, { onReceiveSecret: null }, "u");
+    expect(await stored()).toBeNull();
+    expect(JSON.stringify(logger.info.mock.calls)).not.toMatch(/whsec_|https:/);
   });
 
   it("throws DEVICE_NOT_FOUND for a device owned by another account (R3)", async () => {
     const { id, sut } = await setup();
 
     await expect(
-      sut.execute(ACCOUNT_B, id, { onConnect: "https://hook" }),
+      sut.execute(ACCOUNT_B, id, { onConnect: "https://hook" }, "u"),
     ).rejects.toMatchObject({ code: ErrorCodes.DEVICE_NOT_FOUND });
   });
 });

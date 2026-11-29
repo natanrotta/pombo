@@ -101,9 +101,12 @@ describe("DeviceController", () => {
 
     await controller.updateWebhooks(req, res);
 
-    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", {
-      onConnect: "https://hook",
-    });
+    expect(mockExecute).toHaveBeenCalledWith(
+      "acc-1",
+      "d1",
+      { onConnect: "https://hook" },
+      "u-1",
+    );
     expect(status).toHaveBeenCalledWith(200);
   });
 
@@ -120,13 +123,52 @@ describe("DeviceController", () => {
     });
   });
 
+  it("disconnect and unlink → 200 with the status", async () => {
+    mockExecute.mockResolvedValue({ id: "d1", status: "DISCONNECTED" });
+    const { req, res, status } = mockReqRes({ params: { id: "d1" } });
+
+    await controller.disconnect(req, res);
+    expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "d1");
+    await controller.unlink(req, res);
+    // Who did it: this one erases the pairing.
+    expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "d1", "u-1");
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it("requestPairingCode passes the phone and returns the code", async () => {
+    mockExecute.mockResolvedValue({ code: "ABCD-1234" });
+    const { req, res, json } = mockReqRes({
+      params: { id: "d1" },
+      body: { phone: "5511999990000" },
+    });
+
+    await controller.requestPairingCode(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", "5511999990000");
+    expect(json).toHaveBeenCalledWith({
+      ok: true,
+      data: { code: "ABCD-1234" },
+    });
+  });
+
+  it("updateSettings and listConnectionLog are scoped to the account", async () => {
+    mockExecute.mockResolvedValue([]);
+    const body = { requireApproval: true };
+    const { req, res } = mockReqRes({ params: { id: "d1" }, body });
+
+    await controller.updateSettings(req, res);
+    expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "d1", body, "u-1");
+    await controller.listConnectionLog(req, res);
+    expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "d1");
+  });
+
   it("remove → 204 no body", async () => {
     mockExecute.mockResolvedValue(undefined);
     const { req, res, status, send } = mockReqRes({ params: { id: "d1" } });
 
     await controller.remove(req, res);
 
-    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1");
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", "u-1");
     expect(status).toHaveBeenCalledWith(204);
     expect(send).toHaveBeenCalled();
   });

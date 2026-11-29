@@ -93,6 +93,16 @@ const SESSION_REFRESH_CODES = new Set<string>([
   ErrorCodes.AUTH_NO_TOKEN,
 ]);
 
+/** A request for a file gets its error as a file too. */
+async function readErrorBody(data: unknown): Promise<unknown> {
+  if (!(data instanceof Blob)) return data;
+  try {
+    return JSON.parse(await data.text());
+  } catch {
+    return undefined;
+  }
+}
+
 let onAuthExpired: (() => void) | null = null;
 
 export function setAuthExpiredHandler(handler: () => void) {
@@ -138,7 +148,8 @@ httpClient.interceptors.response.use(
     const { status } = error.response;
     // Every API error body is the shared envelope; a proxy/CDN error page may
     // not be, hence the optional chaining on `apiError` below.
-    const apiError = (error.response.data as Partial<ApiErrorResponse> | undefined)?.error;
+    const errorBody = await readErrorBody(error.response.data);
+    const apiError = (errorBody as Partial<ApiErrorResponse> | undefined)?.error;
 
     // Only an APP-token 401 (expired/invalid JWT) should attempt refresh/logout.
     // A domain 401 (e.g. wrong password on a sensitive action) must

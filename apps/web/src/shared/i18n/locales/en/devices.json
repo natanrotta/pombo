@@ -4,7 +4,12 @@
     "CONNECTING": "Connecting",
     "QR_PENDING": "Awaiting QR",
     "DISCONNECTED": "Disconnected",
-    "LOGGED_OUT": "Logged out of WhatsApp"
+    "LOGGED_OUT": "Unlinked",
+    "REPLACED": "Open elsewhere",
+    "TEMP_BANNED": "Temporary ban",
+    "BANNED": "Banned",
+    "CLIENT_OUTDATED": "Needs an update",
+    "NEEDS_OPERATOR": "Needs attention"
   },
   "list": {
     "title": "Devices",
@@ -47,7 +52,7 @@
     },
     "disconnectConfirm": {
       "title": "Disconnect device",
-      "description": "The WhatsApp session will be ended. To reconnect, scan the QR code again."
+      "description": "The session is paused and the pairing is kept. To come back, click Connect: no QR code needed."
     },
     "view": {
       "grid": "Grid view",
@@ -101,7 +106,11 @@
     "gatewayDisabled": {
       "title": "Connection unavailable in this environment",
       "description": "The WhatsApp gateway is turned off on this server, so no device can be paired here."
-    }
+    },
+    "reconnecting": "Reconnecting with the saved pairing...",
+    "stopped": "The connection stopped before it finished. Close this to see why in the history, or try again.",
+    "useCode": "Connect with a code",
+    "useQr": "Use the QR code"
   },
   "webhooks": {
     "title": "Webhooks",
@@ -109,16 +118,16 @@
     "saved": "Webhooks saved.",
     "onConnect": "On connect",
     "onDisconnect": "On disconnect",
-    "onReceive": "On receive",
+    "onReceive": "When a message arrives",
     "onMessageStatus": "Message status",
-    "onSend": "On send",
-    "onReceiveDormant": "Stored, but not yet triggered in this version.",
+    "onSend": "When a message is sent",
     "errors": {
       "invalid_url": "Use a valid http(s) URL."
-    }
+    },
+    "onAlert": "Alerts"
   },
   "detail": {
-    "description": "Device status, connection and webhooks.",
+    "description": "The device's connection, alerts and webhooks.",
     "statusLabel": "Status",
     "identifier": "Number",
     "lastConnected": "Last connection",
@@ -133,7 +142,133 @@
     },
     "disconnectConfirm": {
       "title": "Disconnect device",
-      "description": "The WhatsApp session will be ended. To reconnect, scan the QR code again."
+      "description": "The session is paused and the pairing is kept. To come back, click Connect: no QR code needed."
+    },
+    "unlink": "Unlink",
+    "unlinked": "Device unlinked.",
+    "unlinkConfirm": {
+      "title": "Unlink the number",
+      "description": "The pairing is erased and Pingo leaves the linked devices. To use this number again, you will have to pair it again. For a pause only, use Disconnect."
     }
+  },
+  "reason": {
+    "connecting": "Connecting",
+    "connection_lost": "The connection dropped",
+    "keepalive_timeout": "WhatsApp stopped responding",
+    "silent": "No activity, reopened as a precaution",
+    "save_failed": "A message could not be saved: reconnecting to receive it again",
+    "login_timeout": "The login took too long",
+    "network_unavailable": "Could not reach WhatsApp",
+    "start_failed": "The session could not be opened",
+    "reconnect_storm": "Too many drops in a row: waiting before the next try",
+    "connector_restarted": "The connector restarted",
+    "connector_stopped": "The connector was stopped",
+    "paused": "Disconnected by you",
+    "unlinked": "Unlinked by you",
+    "pairing": "Pairing in progress",
+    "paired": "Pairing completed",
+    "pairing_timeout": "The pairing code expired",
+    "pairing_failed": "Pairing failed",
+    "passkey_required": "WhatsApp asked for a passkey",
+    "keys_missing": "The session keys were not found",
+    "logged_out": "Unlinked by the phone or by WhatsApp",
+    "account_locked": "WhatsApp locked the account",
+    "replaced": "The session was opened elsewhere",
+    "temporary_ban": "Temporary ban by WhatsApp",
+    "banned": "Number banned by WhatsApp",
+    "client_outdated": "WhatsApp refused this version",
+    "connect_failure": "WhatsApp refused the connection",
+    "stream_error": "WhatsApp closed the connection with an error"
+  },
+  "alerts": {
+    "LOGGED_OUT": {
+      "title": "The number was unlinked",
+      "description": "The pairing is no longer valid. Click Connect to pair again."
+    },
+    "REPLACED": {
+      "title": "The session was opened elsewhere",
+      "description": "Pingo stopped instead of fighting for the connection. Close the other session first, then click Connect."
+    },
+    "TEMP_BANNED": {
+      "title": "Temporary ban by WhatsApp",
+      "description": "It ends on {{date}}, and Pingo comes back by itself after that. Do not try to connect before: insisting can make it longer."
+    },
+    "BANNED": {
+      "title": "WhatsApp banned this number",
+      "description": "Reconnecting will not help. Open WhatsApp on the phone to ask for a review, and click Connect only after the number is released."
+    },
+    "CLIENT_OUTDATED": {
+      "title": "The connector needs an update",
+      "description": "WhatsApp refused the current version. The pairing was kept: update the connector, then click Connect."
+    },
+    "NEEDS_OPERATOR": {
+      "title": "Pingo stopped reconnecting",
+      "description": "WhatsApp repeated an unknown error. Check the connection history below before you click Connect."
+    },
+    "passkey": {
+      "title": "WhatsApp asked for a passkey",
+      "description": "Pingo cannot answer this request, so the pairing was not completed."
+    },
+    "outreachPaused": {
+      "title": "New contacts paused until {{date}}",
+      "description": "WhatsApp refused a message to someone who never wrote. Replies still work, and messages to new contacts come back on {{date}}."
+    },
+    "phoneSilent": {
+      "title": "The phone has been silent",
+      "description": "Last seen on {{date}}. Open WhatsApp on this number's phone: after about 14 days without it, WhatsApp unlinks Pingo."
+    }
+  },
+  "pairingCode": {
+    "phone": "WhatsApp number",
+    "phoneHelper": "With the country code, such as 55 for Brazil.",
+    "phoneInvalid": "Enter the number with its country code.",
+    "request": "Get a code",
+    "requestAgain": "Get another code",
+    "copy": "Copy the code",
+    "instructions": "On the phone, open WhatsApp > Linked devices > Link a device > Link with phone number, and type this code."
+  },
+  "settings": {
+    "title": "Agents",
+    "requireApproval": "Approve before sending",
+    "requireApprovalHelper": "Messages sent through the API and MCP wait in Approvals. What you send from the dashboard goes out directly."
+  },
+  "failedWebhooks": {
+    "title": "Undelivered webhooks",
+    "description": "Every attempt failed. Fix the destination, then resend.",
+    "summary": "{{date}} · {{attempts}} attempt(s) ·",
+    "resend": "Resend",
+    "resent": "The webhook is back in the queue.",
+    "errors": {
+      "timeout": "The destination took too long",
+      "network_error": "The destination could not be reached",
+      "blocked_url": "Address not allowed",
+      "no_url": "The URL was removed",
+      "http_error": "The destination refused it",
+      "unreadable": "The content or the key could not be opened"
+    }
+  },
+  "log": {
+    "title": "Connection history",
+    "description": "Every change in the last 90 days, and why.",
+    "showAll": "Show all ({{count}})",
+    "showLess": "Show less",
+    "empty": {
+      "title": "Nothing here yet",
+      "description": "The history starts with the first connection."
+    },
+    "error": {
+      "title": "The history could not be loaded",
+      "description": "We will try again in a moment."
+    }
+  },
+  "receiveSecret": {
+    "title": "Secret of who receives the messages",
+    "description": "Optional, for a receiver of \"When a message arrives\" that requires a Standard Webhooks signature, such as an OpenBot routine. Paste the secret created there. Once saved, it is never shown again.",
+    "configured": "Set. Paste another one to replace it.",
+    "invalid": "Paste the whole secret, as it was created (it starts with whsec_).",
+    "save": "Save secret",
+    "saved": "Secret saved.",
+    "remove": "Remove",
+    "removed": "Secret removed."
   }
 }

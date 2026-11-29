@@ -20,10 +20,12 @@ export const DI_TOKENS = {
   // Account (tenancy + public-API credential)
   ApiTokenRepository: "ApiTokenRepository",
 
-  // WhatsApp Gateway (pingo)
+  // WhatsApp
   DevicesRepository: "DevicesRepository",
-  AuthStateRepository: "AuthStateRepository",
+  ConversationsRepository: "ConversationsRepository",
+  DeviceEventsRepository: "DeviceEventsRepository",
   OutboxRepository: "OutboxRepository",
+  WebhookDeliveriesRepository: "WebhookDeliveriesRepository",
 
   // ── Providers ──────────────────────────────────────────────────────────
   CacheProvider: "CacheProvider",
@@ -42,24 +44,13 @@ export const DI_TOKENS = {
   LoggerProvider: "LoggerProvider",
   MailProvider: "MailProvider",
 
-  // WhatsApp Gateway (pingo) providers
-  /** Typed in-process domain event bus (session + message-status vocabulary).
-   *  Distinct from `EventBus` (Redis pub/sub for SSE). */
-  DomainEventBus: "DomainEventBus",
-  /** The WhatsApp gateway port. Bound to the disabled no-op or the Baileys
-   *  impl depending on `WHATSAPP_ENABLED`. */
+  /** Encrypts message content at rest (shared format with apps/connector). */
+  ContentCipher: "ContentCipher",
+  /** What the API asks the connector to do. Bound to a no-op when
+   *  `WHATSAPP_ENABLED=false`. */
   WhatsAppGateway: "WhatsAppGateway",
-  /** Signs + delivers webhooks (HMAC-SHA256, bounded retries). */
+  /** Signs and POSTs one webhook. */
   WebhookSender: "WebhookSender",
-  /** Resolves an outbox row's original text from a waMessageId — injected into
-   *  the Baileys getMessage so `devices` never imports `messaging`. */
-  ResolveOutboxText: "ResolveOutboxText",
-  /** Per-device disconnect debouncer (collapses socket flaps). */
-  DisconnectDebouncer: "DisconnectDebouncer",
-  /** Per-device outbound send rate limiter (anti-ban throttle). */
-  SendRateLimiter: "SendRateLimiter",
-  /** Human send pacer — typing/jitter rhythm under the SendRateLimiter ceiling. */
-  SendPacer: "SendPacer",
 
   // ── Application services ──────────────────────────────────────────────
   AuthProfileBuilder: "AuthProfileBuilder",

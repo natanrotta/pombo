@@ -1,18 +1,24 @@
 import { httpClient } from "@/core/http/httpClient";
 import type { AccountRepository } from "@/modules/account/domain/repositories/AccountRepository";
 import type {
-  ApiTokenMetadata,
-  GeneratedApiToken,
+  ApiToken,
+  CreateApiTokenInput,
+  CreatedApiToken,
 } from "@/modules/account/domain/entities/ApiToken";
 
 export class HttpAccountRepository implements AccountRepository {
-  getApiToken(signal?: AbortSignal): Promise<ApiTokenMetadata | null> {
-    return httpClient.get<never, ApiTokenMetadata | null>("/account/api-token", {
-      signal,
-    });
+  listApiTokens(signal?: AbortSignal): Promise<ApiToken[]> {
+    return httpClient.get<never, ApiToken[]>("/account/api-tokens", { signal });
   }
 
-  generateApiToken(): Promise<GeneratedApiToken> {
-    return httpClient.post<never, GeneratedApiToken>("/account/api-token");
+  createApiToken(input: CreateApiTokenInput): Promise<CreatedApiToken> {
+    return httpClient.post<CreateApiTokenInput, CreatedApiToken>(
+      "/account/api-tokens",
+      input,
+    );
+  }
+
+  revokeApiToken(id: string): Promise<void> {
+    return httpClient.delete<never, void>(`/account/api-tokens/${id}`);
   }
 }

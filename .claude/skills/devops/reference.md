@@ -11,15 +11,16 @@
 
 ## Architecture
 - **Web:** static build (`yarn build:web` → `apps/web/dist` + `version.json`) on a CDN / static host (Cloudflare Pages), deployed on push to `main`.
-- **APP host (public):** Caddy (80/443, host network, Cloudflare Origin Certificate, "Full (strict)") → API container on `127.0.0.1:3333` + node-exporter on `10.8.0.1:9100`. Compose: `infra/app/`.
+- **APP host (public):** Caddy (80/443, host network, Cloudflare Origin Certificate, "Full (strict)") → API container on `127.0.0.1:3333` + the WhatsApp connector (no published port, reached only by the API as `connector:4455`) + node-exporter on `10.8.0.1:9100`. Compose: `infra/app/`.
 - **DATA host (never public):** Postgres 15 + Redis 7 (AOF, password) + node-exporter, all bound to the WireGuard IP `10.8.0.2`. Compose: `infra/data/`.
 - **Tunnel:** WireGuard `10.8.0.0/24` (APP `.1`, DATA `.2`), `51820/udp`.
 - **Both hosts** keep the repo checkout at `/opt/pingo/app` (every script default, the workflow and the Makefile assume it).
-- **The API is one process** — HTTP + BullMQ workers + cron + the WhatsApp gateway — and runs as **ONE replica**:
-  - it owns the WhatsApp sockets (`WHATSAPP_ENABLED=true`); a Postgres **advisory lock** makes a second owner impossible (it exits on lock loss);
-  - it runs `prisma migrate deploy` on boot (`apps/api/docker-entrypoint.sh`);
-  - scaling out = extra replicas with `WHATSAPP_ENABLED=false` + `RUN_MIGRATIONS=false`, migrations as a deploy step, and cron/queue duplication reviewed first.
-- **Graceful shutdown:** SIGTERM → drain HTTP, close sockets **without** logout, close queues. App ceiling `SHUTDOWN_TIMEOUT_MS` (≤ 60 000, schema-enforced) < compose `stop_grace_period: 60s`.
+- **Two services, deployed separately:**
+  - the **API** (HTTP + MCP + background timers) runs as ONE replica because it runs `prisma migrate deploy` on boot (`apps/api/docker-entrypoint.sh`). An extra one needs `RUN_MIGRATIONS=false`; the webhook queue uses leases, so a delivery is not claimed twice. It holds no socket: replace it at any time;
+  - the **connector** (`apps/connector`, Go) owns the WhatsApp sockets and runs as ONE replica, always. A Postgres **advisory lock** makes a second one refuse to start, and losing the lock ends the process (Docker starts it again). Replacing it drops the connections for a few seconds; they come back by themselves.
+- **They meet in Postgres** (`.claude/patterns/connector.md`). With the connector down, the API keeps answering and queueing; what needs the live connection answers 503.
+- **Order:** the API first (migrations), then the connector, when it changes.
+- **Graceful shutdown:** connector: SIGTERM → finish the send in progress and close the sockets **without** logout, up to 25 s < `stop_grace_period: 45s`. API: SIGTERM → drain HTTP, then the background jobs, then the queues. App ceiling `SHUTDOWN_TIMEOUT_MS` (≤ 60 000, schema-enforced) < compose `stop_grace_period: 60s`.
 
 ## Verified in code (re-check when touching)
 - Health: `GET /healthz` → `ok` (no DB, the container HEALTHCHECK) · `GET /api/health` → `{ ok, version, uptimeSeconds, gateway?: { devices: { total, connected } } }`. A disconnected device never flips health (no restart storm).
@@ -33,31 +34,32 @@
 - Outbound webhooks are customer URLs (HMAC-signed) → an SSRF surface owned by `/security`.
 
 ## CI/CD
-- `ci.yml` — every PR + push to `develop`/`main`: type-check · lint · unit tests · web build · actionlint, plus the Playwright e2e job. Ships nothing.
-- `build-api.yml` — dispatched by `yarn make-tag` only: `[1/5]` validate `vX.Y` (refuse existing tag) · `[2/5]` API type-check + tests · `[3/5]` `docker buildx --load` (target `runtime`) · `[4/5]` boot-smoke of that exact image (`docker-compose.smoke.yml`) · `[5/5]` push `ghcr.io/<owner>/pingo-api:vX.Y` + `:latest`, git tag.
-- `deploy-api.yml` — dispatched by `yarn deploy` / `yarn rollback`, runs on the self-hosted runner `[self-hosted, pingo-app]` on the APP host: `[1/4]` pre-flight · `[2/4]` GHCR login + pull · `[3/4]` `compose up -d --wait` · `[4/4]` external `/api/health` version check · always: GHCR logout + image prune. Needs the repo **variable** `API_URL`. Fails before `[3/4]` = "PRODUCTION UNTOUCHED". Never auto-reverts.
-- Fallback without runner: `make deploy-direct TAG=…` (SSH; GHCR login over stdin with `GHCR_TOKEN` — a `read:packages`-only token — or the operator's `gh` token; logout on exit). The Makefile only accepts `[A-Za-z0-9._:/@-]` values from `infra/deploy.env` (they end up in shell/ssh commands); secrets never travel in ssh argv.
+- `ci.yml` — every PR + push to `develop`/`main`: type-check · lint · unit tests · web build · actionlint, the connector job (gofmt, vet, and the tests with `-race` on a Postgres with the migrations), plus the Playwright e2e job. Ships nothing.
+- `build-api.yml` — dispatched by `yarn make-tag` only: `[1/5]` validate `vX.Y` (refuse existing tag) · `[2/5]` API type-check + tests, connector vet + unit tests · `[3/5]` `docker buildx --load` of both images · `[4/5]` boot-smoke of those exact images (`docker-compose.smoke.yml`, profile `connector`) · `[5/5]` push `pingo-api` and `pingo-connector` as `:vX.Y` + `:latest`, git tag.
+- `deploy-api.yml` — dispatched by `yarn deploy` / `yarn rollback`, runs on the self-hosted runner `[self-hosted, pingo-app]` on the APP host: `[1/6]` pre-flight (it also refuses a host without the connector) · `[2/6]` GHCR login + pull of both images (no connector image = a version too old for this database) · `[3/6]` `compose up -d --no-deps --wait api` · `[4/6]` external `/api/health` version check · `[5/6]` the connector, **only with the input `connector=true`** (the scripts ask; the default keeps it) · `[6/6]` `/api/health` must say `"connector":"up"` · always: GHCR logout + image prune. Needs the repo **variable** `API_URL`. Fails before `[3/6]` = "PRODUCTION UNTOUCHED". Never auto-reverts.
+- Fallback without runner: `make deploy-direct TAG=…`, then `make deploy-direct-connector TAG=…` if the connector changes (SSH; GHCR login over stdin with `GHCR_TOKEN` — a `read:packages`-only token — or the operator's `gh` token; logout on exit). The Makefile only accepts `[A-Za-z0-9._:/@-]` values from `infra/deploy.env` (they end up in shell/ssh commands); secrets never travel in ssh argv.
 - ONE `apps/api/Dockerfile`: `base → deps → build / prod-deps → runtime` (+ `dev` for `docker-compose.local.yml`). Runtime stage: non-root `node` user, prod deps only, `dist/` without tests, `exec node` as PID 1. The root `.dockerignore` keeps `.env*`, `apps/web`, `infra`, `.git`, `node_modules` out of the context.
 
 ## Operator configuration
 - **Your machine:** `infra/deploy.env` (gitignored; template `infra/deploy.env.example`) — `API_URL`, `WEB_URL`, `SITE_URL`, `APP_HOST`, `DATA_HOST`, `SSH_USER`, `GH_REPO`, `IMAGE`. Read by `scripts/lib/deploy-cli.mjs` (`process.loadEnvFile`) and by the `Makefile`; shell env / `make VAR=` win.
-- **APP host:** `infra/.env.prod` (640, group `ghrunner`) · `infra/app/.env` with `API_DOMAIN` · `/etc/caddy/certs/origin.{crt,key}`.
+- **APP host:** `infra/.env.prod` and `infra/.env.connector` (640, group `ghrunner`) · `infra/app/.env` with `API_DOMAIN` · `/etc/caddy/certs/origin.{crt,key}`.
 - **DATA host:** `infra/data/secrets/db_password.txt` · `infra/data/.env` (`REDIS_PASSWORD`) · `/etc/pingo/backup.env` · rclone config (root, `no_check_bucket = true`).
 - **Local dev:** one compose — `docker-compose.local.yml` (`yarn services:up|down`, `yarn docker:reset`), project name fixed to `pingo` so every worktree shares one stack. `yarn dev`, `yarn backend:up` and `yarn backend:up-d` run `yarn db:prepare` first (apply migrations + idempotent seed of the test user); it refuses any `NODE_ENV` other than `local` and any database that is not one of this repo's local `host:port` pairs (`core/database/local-database-guard.ts`). Production never runs it.
 
 ## Provision from scratch
 - **A) DATA host:** Docker + WireGuard (`infra/wireguard/wg0.data.conf.example`, ufw: only 51820/udp + SSH from your IP) → checkout at `/opt/pingo/app` → secrets → `docker compose -f infra/data/docker-compose.data.yml up -d` → backup (`infra/RUNBOOK.md` › B) **before any real data** → `make db-status`.
-- **B) APP host:** Docker + WireGuard (APP side, ufw 80/443 + 51820/udp + SSH from your IP) → checkout → `.env.prod` from the template → `make runner-setup` → Caddy (`API_DOMAIN`, origin cert) → `yarn make-tag` + `yarn deploy` → `make app-status`.
+- **B) APP host:** Docker + WireGuard (APP side, ufw 80/443 + 51820/udp + SSH from your IP) → checkout → `.env.prod` and `.env.connector` from the templates (same `DATABASE_URL`, `CONNECTOR_TOKEN` and `MESSAGE_ENCRYPTION_KEY` in both) → `make runner-setup` → Caddy (`API_DOMAIN`, origin cert) → `yarn make-tag` + `yarn deploy` (answer "replace" for the connector: it does not exist yet) → `make app-status`.
 - **C) Web:** static host project on `main` — build `yarn build:web`, output `apps/web/dist`, `VITE_*` vars, custom domain.
 - **D) Validation:** `yarn monitor-status` all green · `make restore-drill` passes · the public origin refuses direct DB/Redis/9100 (`nc -vz`).
 
 ## Runbook — when to run what
 - **New env var:** add it to the schema + `apps/api/.env.example` + `infra/.env.prod.example` (the spec fails otherwise) → set it in the host's `.env.prod` → redeploy (`make deploy-direct TAG=<live>` re-reads the env).
-- **New migration:** ship it in a release — the container applies it on boot. Keep it additive: `yarn rollback` does not revert schema.
-- **Release:** merge `develop → main` → `yarn make-tag` → `yarn deploy` → `yarn monitor-status`.
-- **Deploy failed, "PRODUCTION UNTOUCHED":** runner offline or `.env.prod` unreadable → `make runner-setup` or `make deploy-direct`.
+- **New migration:** ship it in a release — the container applies it on boot. Keep it additive: `yarn rollback` does not revert schema, and the running connector must keep working on the new one.
+- **Release:** merge `develop → main` → `yarn make-tag` → `yarn deploy` → `yarn monitor-status`. Replace the connector only when the version changes `apps/connector`.
+- **A number is offline:** see "WhatsApp connector" in `infra/RUNBOOK.md`.
+- **Deploy failed, "PRODUCTION UNTOUCHED":** runner offline, or `.env.prod` / `.env.connector` unreadable → `make runner-setup` or `make deploy-direct`.
 - **Deploy failed after the cutover:** read the pulled logs → `yarn rollback` to the suggested version.
-- **Recreated `.env.prod`:** re-run `make runner-setup` (the group grant is lost).
+- **Recreated `.env.prod` or `.env.connector`:** re-run `make runner-setup` (the group grant is lost).
 - **Quarterly:** `make restore-drill AGE_KEY=…`.
 
 ## Gaps / backlog

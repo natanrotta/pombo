@@ -1,146 +1,121 @@
 import { HttpWebhookSender } from "./http-webhook-sender";
+import { signWebhook } from "./hmac-signer";
+import { makeWebhookDelivery } from "@modules/webhooks/test/webhook-delivery.factory";
 import { mockAppConfig } from "@test/mocks";
-import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
-import { WebhookEvent } from "@modules/webhooks/domain/entity/webhook-event";
-import { BadRequestError } from "@shared/error";
-import { ErrorCodes } from "@shared/error/error-codes";
+import { UnresolvedHostError } from "@shared/util/ssrf-guard";
 
-const guardMock = vi.hoisted(() => vi.fn());
-vi.mock("@shared/util/ssrf-guard", () => ({
-  assertSafeOutboundUrl: guardMock,
+const { assertSafeOutboundUrl } = vi.hoisted(() => ({
+  assertSafeOutboundUrl: vi.fn<(url: string) => Promise<void>>(),
+}));
+vi.mock("@shared/util/ssrf-guard", async (importOriginal) => ({
+  ...((await importOriginal()) as object),
+  assertSafeOutboundUrl,
 }));
 
-const makeLogger = (): ILoggerProvider => ({
-  info: vi.fn(),
-  warn: vi.fn(),
-  error: vi.fn(),
-  debug: vi.fn(),
-});
-
-const event: WebhookEvent = {
-  type: "device.connected",
-  deviceId: "d1",
-  data: { identifier: "5599" },
-  eventId: "evt_1",
-  timestamp: new Date("2025-01-01T00:00:00.000Z").toISOString(),
-};
-
 describe("HttpWebhookSender", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const sut = new HttpWebhookSender(mockAppConfig());
+  const event = makeWebhookDelivery().event!;
+  const send = (receiverSecret: string | null = null) =>
+    sut.send({
+      url: "https://customer.example/hook",
+      secret: "s",
+      receiverSecret,
+      event,
+    });
+  const answer = (status: number): void => {
+    fetchMock.mockResolvedValue(new Response(null, { status }));
+  };
+
   beforeEach(() => {
-    guardMock.mockReset();
-    guardMock.mockResolvedValue(undefined);
-  });
-  afterEach(() => vi.restoreAllMocks());
-
-  it("delivers once on a 2xx and signs the request", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ status: 200 } as Response);
+    vi.clearAllMocks();
+    assertSafeOutboundUrl.mockResolvedValue(undefined);
     vi.stubGlobal("fetch", fetchMock);
-    const sender = new HttpWebhookSender(
-      makeLogger(),
-      mockAppConfig({ WEBHOOK_MAX_ATTEMPTS: 3 }),
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("signs the exact body with the time of this attempt", async () => {
+    answer(204);
+    expect(await send()).toEqual({ ok: true, statusCode: 204 });
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    const headers = init!.headers as Record<string, string>;
+    const timestamp = Number(headers["X-Timestamp"]);
+    expect(url).toBe("https://customer.example/hook");
+    expect(JSON.parse(init!.body as string)).toEqual(event);
+    expect(headers["X-Event-Id"]).toBe(event.eventId);
+    expect(headers["X-Signature"]).toBe(
+      signWebhook(init!.body as string, timestamp, "s"),
     );
+    // Not the event's own time, which can be hours old by now.
+    expect(Math.abs(Date.now() / 1000 - timestamp)).toBeLessThan(5);
+  });
 
-    await sender.send({ url: "http://hook", secret: "s", event });
+  it("adds the Standard Webhooks headers only with a receiver's secret", async () => {
+    answer(202);
+    await send();
+    await send(`whsec_${Buffer.alloc(32, 7).toString("base64")}`);
 
+    const [plain, signed] = fetchMock.mock.calls.map(
+      ([, init]) => init!.headers as Record<string, string>,
+    );
+    expect(plain).not.toHaveProperty("webhook-signature");
+    expect(signed).toMatchObject({
+      "webhook-id": event.eventId,
+      "webhook-timestamp": signed!["X-Timestamp"],
+      "webhook-signature": expect.stringMatching(/^v1,[\w+/]{43}=$/) as string,
+    });
+    // What OpenBot accepts as a delivery id.
+    expect(event.eventId).toMatch(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/);
+  });
+
+  it("posts once and never follows a redirect", async () => {
+    answer(302);
+    expect(await send()).toMatchObject({ ok: false, retryable: false });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [, init] = fetchMock.mock.calls[0]!;
-    expect(init.headers["X-Signature"]).toMatch(/^sha256=/);
-    expect(init.headers["X-Event-Id"]).toBe("evt_1");
-    // Redirects are never followed — a 3xx must not bypass the SSRF guard.
-    expect(init.redirect).toBe("manual");
+    expect(fetchMock.mock.calls[0]![1]!.redirect).toBe("manual");
   });
 
-  it("re-checks the target through the SSRF guard before EVERY attempt", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ status: 503 } as Response);
-    vi.stubGlobal("fetch", fetchMock);
-    const sender = new HttpWebhookSender(
-      makeLogger(),
-      mockAppConfig({
-        WEBHOOK_MAX_ATTEMPTS: 3,
-        WEBHOOK_RETRY_BASE_DELAY_MS: 0,
-      }),
-    );
-
-    await sender.send({ url: "http://hook", secret: "s", event });
-
-    expect(guardMock).toHaveBeenCalledTimes(3);
-    expect(guardMock).toHaveBeenCalledWith("http://hook");
+  it.each([
+    [400, false],
+    [401, false],
+    [404, false],
+    [408, true],
+    [429, true],
+    [500, true],
+    [503, true],
+  ])("a %i is retryable: %s", async (statusCode, retryable) => {
+    answer(statusCode);
+    expect(await send()).toEqual({
+      ok: false,
+      retryable,
+      statusCode,
+      error: "http_error",
+    });
   });
 
-  it("never fetches a URL the guard blocks, logs the code, and does not retry or throw", async () => {
-    guardMock.mockRejectedValue(
-      new BadRequestError(
-        "blocked",
-        undefined,
-        ErrorCodes.OUTBOUND_URL_BLOCKED,
-      ),
-    );
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    const logger = makeLogger();
-    const sender = new HttpWebhookSender(
-      logger,
-      mockAppConfig({
-        WEBHOOK_MAX_ATTEMPTS: 3,
-        WEBHOOK_RETRY_BASE_DELAY_MS: 0,
-      }),
-    );
-
-    await expect(
-      sender.send({ url: "http://169.254.169.254/", secret: "s", event }),
-    ).resolves.toBeUndefined();
-
+  it("checks the address on every attempt, before any connection", async () => {
+    assertSafeOutboundUrl.mockRejectedValue(new Error("private address"));
+    expect(await send()).toEqual({
+      ok: false,
+      retryable: false,
+      statusCode: null,
+      error: "blocked_url",
+    });
+    assertSafeOutboundUrl.mockRejectedValue(new UnresolvedHostError("dns"));
+    expect(await send()).toMatchObject({ retryable: true });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(guardMock).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ code: ErrorCodes.OUTBOUND_URL_BLOCKED }),
-      expect.stringContaining("blocked"),
-    );
+
+    assertSafeOutboundUrl.mockResolvedValue(undefined);
+    answer(200);
+    expect((await send()).ok).toBe(true);
+    expect(assertSafeOutboundUrl).toHaveBeenCalledTimes(3);
   });
 
-  it("treats a redirect (3xx) as a final rejection — never followed, never retried", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ status: 302 } as Response);
-    vi.stubGlobal("fetch", fetchMock);
-    const sender = new HttpWebhookSender(
-      makeLogger(),
-      mockAppConfig({
-        WEBHOOK_MAX_ATTEMPTS: 3,
-        WEBHOOK_RETRY_BASE_DELAY_MS: 0,
-      }),
-    );
-
-    await sender.send({ url: "http://hook", secret: "s", event });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("does NOT retry a 4xx rejection", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ status: 400 } as Response);
-    vi.stubGlobal("fetch", fetchMock);
-    const sender = new HttpWebhookSender(
-      makeLogger(),
-      mockAppConfig({ WEBHOOK_MAX_ATTEMPTS: 3 }),
-    );
-
-    await sender.send({ url: "http://hook", secret: "s", event });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("retries a 5xx up to maxAttempts then gives up (never throws)", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ status: 503 } as Response);
-    vi.stubGlobal("fetch", fetchMock);
-    const sender = new HttpWebhookSender(
-      makeLogger(),
-      mockAppConfig({
-        WEBHOOK_MAX_ATTEMPTS: 3,
-        WEBHOOK_RETRY_BASE_DELAY_MS: 0,
-      }),
-    );
-
-    await expect(
-      sender.send({ url: "http://hook", secret: "s", event }),
-    ).resolves.toBeUndefined();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+  it("tells a timeout from a network error, and never throws", async () => {
+    fetchMock.mockRejectedValue(new DOMException("late", "TimeoutError"));
+    expect(await send()).toMatchObject({ error: "timeout", retryable: true });
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    expect(await send()).toMatchObject({ error: "network_error" });
   });
 });

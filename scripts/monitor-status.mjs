@@ -276,8 +276,21 @@ async function main() {
       "gateway",
       devices
         ? `${c.cyan(`${devices.connected}/${devices.total}`)} ${c.dim("dispositivos conectados")}`
-        : c.yellow("desligado (WHATSAPP_ENABLED=false)")
+        : apiBody.gateway
+          ? c.red("sem contagem: o banco não respondeu")
+          : c.yellow("desligado (WHATSAPP_ENABLED=false)")
     );
+    if (apiBody.gateway) {
+      const text = {
+        up: c.green("✓ no ar"),
+        unauthorized: c.red("✗ recusou a API (CONNECTOR_TOKEN diferente)"),
+      };
+      row(
+        "conector",
+        text[apiBody.gateway.connector] ??
+          c.red("✗ sem resposta: nenhum número está conectado de verdade")
+      );
+    }
     // migrations: fonte de verdade é o SSH; sem ele, infere do boot healthy
     // (o container só fica healthy DEPOIS do prisma migrate deploy no boot).
     if (db.ssh && db.reachable === "1" && db.applied !== undefined) {

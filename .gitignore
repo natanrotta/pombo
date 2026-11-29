@@ -13,6 +13,9 @@ out/
 .turbo/
 *.tsbuildinfo
 
+# Connector binary (scripts/connector-dev.mjs)
+apps/connector/bin/
+
 # Prisma generated client
 apps/api/src/generated/
 

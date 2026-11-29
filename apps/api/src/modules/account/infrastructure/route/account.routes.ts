@@ -1,25 +1,34 @@
 import { Router } from "express";
 import { container } from "tsyringe";
+import {
+  asyncHandler,
+  authMiddleware,
+  validateRequest,
+} from "@core/http/middlewares";
+import { CreateApiTokenDTOSchema } from "@modules/account/application/dto/api-token.dto";
+import { UuidParamSchema } from "@shared/dto/common.dto";
 import { AccountController } from "../controller/account.controller";
-import { asyncHandler, authMiddleware } from "@core/http/middlewares";
 
 const accountRoutes = Router();
 const accountController = container.resolve(AccountController);
 
-// Every account route requires an authenticated session (JWT).
 accountRoutes.use(authMiddleware());
 
-// The API-token metadata for the current account (null if never generated).
 accountRoutes.get(
-  "/api-token",
-  asyncHandler(accountController.getApiToken.bind(accountController)),
+  "/api-tokens",
+  asyncHandler(accountController.listApiTokens.bind(accountController)),
 );
 
-// Generate a new API token (revokes the previous active one). 201 + the clear
-// token, shown exactly once.
 accountRoutes.post(
-  "/api-token",
-  asyncHandler(accountController.generateApiToken.bind(accountController)),
+  "/api-tokens",
+  validateRequest({ body: CreateApiTokenDTOSchema }),
+  asyncHandler(accountController.createApiToken.bind(accountController)),
+);
+
+accountRoutes.delete(
+  "/api-tokens/:id",
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(accountController.revokeApiToken.bind(accountController)),
 );
 
 export { accountRoutes };

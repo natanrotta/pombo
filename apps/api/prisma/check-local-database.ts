@@ -8,8 +8,9 @@ import { assertLocalDatabase } from "../src/core/database/local-database-guard";
 const apiRoot = path.resolve(__dirname, "..");
 
 try {
-  if (ensureLocalEnv(apiRoot, process.env)) {
-    console.log("Created apps/api/.env from .env.example (new JWT_SECRET).");
+  const written = ensureLocalEnv(apiRoot, process.env);
+  if (written.length > 0) {
+    console.log(`apps/api/.env: generated ${written.join(", ")}.`);
   }
   dotenv.config({ path: path.join(apiRoot, ".env"), quiet: true });
   assertLocalDatabase(process.env);

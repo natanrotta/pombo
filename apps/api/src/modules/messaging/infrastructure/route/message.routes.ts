@@ -8,6 +8,7 @@ import {
 } from "@core/http/middlewares";
 import {
   SendMessageDTOSchema,
+  SendChatMessageDTOSchema,
   SendGroupMessageDTOSchema,
   SendImageDTOSchema,
   SendAudioDTOSchema,
@@ -31,6 +32,15 @@ messageRoutes.post(
     body: SendMessageDTOSchema,
   }),
   asyncHandler(messageController.send.bind(messageController)),
+);
+
+messageRoutes.post(
+  "/devices/:id/messages/chat",
+  validateRequest({
+    params: UuidParamSchema,
+    body: SendChatMessageDTOSchema,
+  }),
+  asyncHandler(messageController.sendToChat.bind(messageController)),
 );
 
 // Group text send — same params + Idempotency-Key contract as the text send
@@ -70,7 +80,11 @@ messageRoutes.post(
   asyncHandler(messageController.sendDocument),
 );
 
-// Declared before "/messages/:id" — otherwise "queue" is parsed as an id.
+// Declared before "/messages/:id" — otherwise these are parsed as an id.
+messageRoutes.get(
+  "/messages/review",
+  asyncHandler(messageController.listForReview.bind(messageController)),
+);
 messageRoutes.get(
   "/messages/queue",
   asyncHandler(messageController.getQueueSummary.bind(messageController)),
@@ -80,6 +94,22 @@ messageRoutes.get(
   "/messages/:id",
   validateRequest({ params: UuidParamSchema }),
   asyncHandler(messageController.getStatus.bind(messageController)),
+);
+
+messageRoutes.post(
+  "/messages/:id/approve",
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(messageController.approve),
+);
+messageRoutes.post(
+  "/messages/:id/reject",
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(messageController.reject),
+);
+messageRoutes.post(
+  "/messages/:id/resend",
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(messageController.resend),
 );
 
 export { messageRoutes };

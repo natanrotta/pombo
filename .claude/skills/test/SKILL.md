@@ -80,7 +80,7 @@ export function make{Entity}(overrides: Partial<{Entity}Props> = {}): {Entity} {
 }
 ```
 
-**Existing factories:** `makeUser` (`modules/user/test/user.factory.ts`, re-exported by `src/test/factories/index.ts`) and `makeDevice` (`modules/devices/test/device.factory.ts`). List them (`find apps/api/src -name '*.factory.ts'`) before creating one. Some modules ship **in-memory doubles** instead of `vi.fn()` mocks — `InMemoryDevicesRepository`, `InMemoryOutboxRepository`, `InMemoryApiTokenRepository`, `FakeWhatsAppGateway`, `FakeWebhookSender` — prefer them when the behavior under test is stateful (drain, idempotency, status transitions).
+**Existing factories:** `makeUser` (`modules/user/test/user.factory.ts`, re-exported by `src/test/factories/index.ts`) , `makeDevice` (`modules/devices/test/device.factory.ts`), `makeOutboxMessage` and `makeWebhookDelivery`. List them (`find apps/api/src -name '*.factory.ts'`) before creating one. Some modules ship **in-memory doubles** instead of `vi.fn()` mocks — `InMemoryDevicesRepository`, `InMemoryOutboxRepository`, `InMemoryConversationsRepository`, `InMemoryDeviceEventsRepository`, `InMemoryApiTokenRepository`, `FakeWhatsAppGateway`, `FakeWebhookSender` — prefer them when the behavior under test is stateful (idempotency, cursors, status transitions).
 
 **Rules:**
 - `Partial<EntityProps>` for overrides

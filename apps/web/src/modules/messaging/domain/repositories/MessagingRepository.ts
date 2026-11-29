@@ -5,6 +5,9 @@ import type {
   SendVideoInput,
   SendDocumentInput,
   SendGroupInput,
+  SendChatInput,
+  ReviewAction,
+  ReviewMessage,
   SendMessageResult,
   MessageStatusResult,
   QueueSummary,
@@ -12,6 +15,12 @@ import type {
 
 export interface MessagingRepository {
   sendText(deviceId: string, input: SendTextInput): Promise<SendMessageResult>;
+  /** A repeated key returns the first message instead of sending another. */
+  sendToChat(
+    deviceId: string,
+    input: SendChatInput,
+    idempotencyKey: string,
+  ): Promise<SendMessageResult>;
   sendGroupText(
     deviceId: string,
     input: SendGroupInput,
@@ -37,4 +46,6 @@ export interface MessagingRepository {
     signal?: AbortSignal,
   ): Promise<MessageStatusResult>;
   getQueueSummary(signal?: AbortSignal): Promise<QueueSummary>;
+  listForReview(signal?: AbortSignal): Promise<ReviewMessage[]>;
+  review(messageId: string, action: ReviewAction): Promise<MessageStatusResult>;
 }

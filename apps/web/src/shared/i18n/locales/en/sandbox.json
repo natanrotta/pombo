@@ -52,7 +52,10 @@
     "SERVER_ACK": "Sent",
     "DELIVERY_ACK": "Delivered",
     "READ": "Read",
-    "FAILED": "Failed"
+    "FAILED": "Failed",
+    "HELD": "Waiting for approval",
+    "SENDING": "Sending",
+    "UNCERTAIN": "Not confirmed"
   },
   "errors": {
     "deviceRequired": "Select a device.",
@@ -70,7 +73,7 @@
   "queue": {
     "title": "Live queue",
     "item": "Message {{index}}/{{total}}",
-    "pacingPending": "Waiting on the humanized pacing: it goes out after the earlier messages and pauses.",
+    "pacingPending": "In the queue: Pingo leaves a gap between messages to protect the number.",
     "empty": {
       "title": "No send yet",
       "description": "Send one or more test messages to watch the queue drain here in real time."
@@ -79,5 +82,33 @@
   },
   "success": "{{total}} message(s) queued for sending.",
   "ready_one": "{{count}} device ready",
-  "ready_other": "{{count}} devices ready"
+  "ready_other": "{{count}} devices ready",
+  "failure": {
+    "rejected": "Rejected in the dashboard",
+    "expired": "It took too long to send",
+    "no_confirmation": "WhatsApp did not confirm it. It may have been sent.",
+    "not_recorded": "The result was lost. It may have been sent.",
+    "interrupted": "The connector stopped while sending. It may have been sent.",
+    "connection_lost": "The connection dropped before sending",
+    "preparation_failed": "The message could not be prepared",
+    "lookup_failed": "The recipient could not be looked up",
+    "lookup_rejected": "WhatsApp refused to look up the recipient",
+    "server_busy": "WhatsApp is busy",
+    "rejected_by_whatsapp": "WhatsApp refused the message",
+    "reachout_timelock": "WhatsApp restricted messages to new contacts",
+    "new_contact_limit": "WhatsApp limited new contacts",
+    "invalid_content": "Invalid content",
+    "invalid_recipient": "Invalid recipient",
+    "invalid_media": "Invalid file",
+    "unsupported_media": "File format not supported",
+    "media_too_large": "The file is too large",
+    "media_url_blocked": "The file address is not allowed",
+    "media_unavailable": "The file could not be downloaded",
+    "message_not_found": "The quoted message no longer exists",
+    "restored_backup": "Restored from a backup: it may already have been sent.",
+    "not_on_whatsapp": "This number is not on WhatsApp",
+    "not_allowed_in_group": "This number cannot send to this group",
+    "not_in_group": "This number is not in the group",
+    "group_not_found": "The group was not found"
+  }
 }

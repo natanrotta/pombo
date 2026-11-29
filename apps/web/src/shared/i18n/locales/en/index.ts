@@ -4,6 +4,8 @@ import common from "./common.json";
 import auth from "./auth.json";
 import settings from "./settings.json";
 import devices from "./devices.json";
+import conversations from "./conversations.json";
+import approvals from "./approvals.json";
 import sandbox from "./sandbox.json";
 
 export default {
@@ -11,5 +13,7 @@ export default {
   auth: auth,
   settings: settings,
   devices: devices,
+  conversations: conversations,
+  approvals: approvals,
   sandbox: sandbox,
 } as const;

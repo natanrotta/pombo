@@ -1,4 +1,4 @@
-# docker-compose.smoke.yml — BOOT SMOKE-TEST of the API production image.
+# docker-compose.smoke.yml — BOOT SMOKE-TEST of the production images.
 #
 # Boots the SAME image that ships to production (${API_IMAGE}) against an
 # ephemeral Postgres + Redis, runs the `prisma migrate deploy` from the
@@ -18,7 +18,12 @@
 #     docker compose -f docker-compose.smoke.yml up --wait --wait-timeout 180
 #     (then `down -v`).
 #
-# PASS/FAIL = the `api` service healthcheck. `up --wait` exits 0 when it turns
+# With `--profile connector` and CONNECTOR_IMAGE it also boots the connector on
+# the database the API just migrated (CI does): its healthcheck proves that it
+# opened the database, took the lock and created whatsmeow's tables. It has no
+# paired device, so it never talks to WhatsApp.
+#
+# PASS/FAIL = the healthchecks of `api` (and `connector`). `up --wait` exits 0 when it turns
 # healthy; non-zero if the container crashes/exits or never gets healthy within
 # start_period. No `restart:` on purpose: a bad boot EXITS (fail fast).
 
@@ -51,8 +56,8 @@ services:
 
   api:
     # The image UNDER TEST. CI sets API_IMAGE=<freshly built, not-yet-published
-    # tag>; `yarn deploy` uses the tag being shipped. It boots with the defaults
-    # of the env schema (API_PORT=3333, WHATSAPP_ENABLED=false).
+    # tag>; `yarn deploy` uses the tag being shipped. It boots on the schema's
+    # default port (API_PORT=3333).
     image: ${API_IMAGE:?set API_IMAGE to your published API image}
     depends_on:
       postgres-smoke:
@@ -67,6 +72,11 @@ services:
       REDIS_HOST: redis-smoke
       REDIS_PORT: "6379"
       JWT_SECRET: smoke-only-jwt-secret-not-a-real-secret-32c
+      WHATSAPP_ENABLED: "true"
+      CONNECTOR_URL: http://connector:4455
+      CONNECTOR_TOKEN: &connector-token smoke-only-connector-token-not-a-real-secret
+      # `openssl rand -base64 32`, for this stack only.
+      MESSAGE_ENCRYPTION_KEY: &encryption-key c21va2Utb25seS1rZXktbm90LWEtcmVhbC1zZWNyZXQ=
     # /healthz is plain text and does NOT touch the DB. start_period covers
     # `prisma migrate deploy` + the container boot.
     healthcheck:
@@ -75,3 +85,20 @@ services:
       timeout: 5s
       retries: 12
       start_period: 90s
+
+  connector:
+    profiles: ["connector"]
+    image: ${CONNECTOR_IMAGE:-pingo-connector:not-set}
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:smoke@postgres-smoke:5432/pingo_smoke?schema=public
+      CONNECTOR_TOKEN: *connector-token
+      MESSAGE_ENCRYPTION_KEY: *encryption-key
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4455/healthz"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+      start_period: 20s

@@ -4,30 +4,16 @@
     "description": "Gestione los datos y preferencias de su cuenta."
   },
   "apiPage": {
-    "title": "API",
-    "description": "Genera y gestiona el token de la API pública."
+    "title": "API y MCP",
+    "description": "Tokens de acceso y cómo conectar tus agentes."
   },
   "apiToken": {
-    "prefix": "Prefijo",
-    "copyPrefix": "Copiar prefijo",
-    "createdAt": "Creado el",
-    "lastUsedAt": "Último uso",
     "neverUsed": "Nunca usado",
-    "generate": "Generar token",
-    "generated": "Token generado.",
-    "regenerate": "Generar nuevo token",
     "empty": {
-      "title": "Sin token de API",
-      "description": "Genera un token para autenticar las llamadas a la API pública."
-    },
-    "usage": {
-      "title": "Cómo usar",
-      "description": "Envía el token en el encabezado Authorization de cada solicitud a la API.",
-      "codeExample": "Authorization: Bearer pgo_…",
-      "copy": "Copiar ejemplo"
+      "title": "Aún no hay tokens",
+      "description": "Crea un token para cada agente o integración. Así puedes revocar uno sin detener los demás."
     },
     "collection": {
-      "description": "Descarga una colección de Postman con todos los endpoints de la API pública, ya con variables de entorno, lista para probar.",
       "button": "Descargar colección",
       "success": "Colección descargada."
     },
@@ -38,14 +24,52 @@
       "label": "Token de API",
       "copy": "Copiar token"
     },
-    "regenerateConfirm": {
-      "title": "Generar nuevo token",
-      "description": "El token actual se revoca y deja de funcionar en hasta 60 segundos. Esta acción no se puede deshacer."
-    },
-    "title": "Token público",
+    "title": "Tokens de acceso",
     "createdAtValue": "Creado el {{date}}",
     "lastUsedAtValue": "Último uso el {{date}}",
-    "rotationNote": "Generar un nuevo token revoca el actual — deja de funcionar en hasta 60 segundos. Guarda el token en una variable de entorno: solo aparece una vez, justo después de generarlo."
+    "allDevices": "Todos los dispositivos",
+    "unknownDevice": "Dispositivo eliminado",
+    "anyRecipient": "Envía a cualquier persona",
+    "recipients_one": "Envía solo a {{count}} destinatario",
+    "recipients_other": "Envía solo a {{count}} destinatarios",
+    "mediaUrls": "Envía archivos desde enlaces",
+    "revoke": "Revocar",
+    "revoked": "Token revocado.",
+    "scope": {
+      "read": "Leer",
+      "send": "Enviar"
+    },
+    "scopeHelper": {
+      "read": "Ver dispositivos, conversaciones, mensajes y novedades.",
+      "send": "Enviar mensajes y marcar conversaciones como leídas."
+    },
+    "error": {
+      "title": "No se pudieron cargar los tokens",
+      "description": "Siguen funcionando. Inténtalo de nuevo en un momento."
+    },
+    "create": {
+      "action": "Nuevo token",
+      "title": "Nuevo token",
+      "submit": "Crear token",
+      "name": "Nombre",
+      "namePlaceholder": "Ej.: Agente de atención",
+      "scopes": "Qué puede hacer",
+      "devices": "Dispositivos",
+      "devicesHelper": "Si no marcas ninguno, puede usar todos, incluso los que crees después.",
+      "recipients": "A quién puede enviar",
+      "recipientsHelper": "Uno por línea: número con código del país o el ID de la conversación. Vacío = cualquier persona. Esto no limita lo que puede leer.",
+      "mediaUrls": "Enviar archivos desde cualquier enlace",
+      "mediaUrlsHelper": "Déjalo sin marcar si el agente no lo necesita. Un mensaje malicioso puede hacer que el agente use un enlace para filtrar datos.",
+      "errors": {
+        "nameRequired": "Escribe un nombre.",
+        "scopeRequired": "Elige al menos un permiso.",
+        "recipientsInvalid": "Usa números con código del país o IDs de conversación, uno por línea."
+      }
+    },
+    "revokeConfirm": {
+      "title": "Revocar token",
+      "description": "Quien use este token pierde el acceso, normalmente al instante y en un máximo de 60 segundos. Esta acción no se puede deshacer."
+    }
   },
   "profile": {
     "changeAvatar": "Cambiar foto de perfil",
@@ -75,5 +99,15 @@
       "theme": "Tema",
       "themeDescription": "El oscuro es el estándar de Pingo"
     }
+  },
+  "guide": {
+    "title": "Cómo conectar",
+    "description": "Pingo es un servidor MCP (Streamable HTTP) y también una API REST.",
+    "copy": "Copiar ejemplo",
+    "safety": "Los mensajes recibidos los escriben terceros y pueden intentar dar órdenes al agente. Da a cada token solo el acceso necesario. Para revisar los envíos antes, activa la aprobación en el dispositivo.",
+    "claudeCode": "Reemplaza pgo_YOUR_TOKEN por tu token y ejecuta este comando en la terminal. Luego usa /mcp en Claude Code para comprobar la conexión.",
+    "openbot": "Agrega Pingo dentro de OpenBot, como servidor MCP por HTTP, con esta URL y este encabezado. En las sesiones de Claude Code, OpenBot ignora lo que se agregó con \"claude mcp add\".\nPara despertar al agente cuando llegue un mensaje:\n1. En OpenBot, crea una rutina de tipo Webhook.\n2. En la página del dispositivo aquí en Pingo, pega la URL de la rutina en \"Al recibir un mensaje\" y su secreto en \"Secreto de quien recibe los mensajes\".\n3. En la instrucción de la rutina, pídele que lea la conversación con whatsapp_get_messages antes de responder.\nCada mensaje recibido, también de grupos, inicia una ejecución de la rutina. El equipo con OpenBot debe estar encendido: si no responde, Pingo lo intenta de nuevo algunas veces y luego guarda el aviso en la página del dispositivo.",
+    "n8n": "En el nodo MCP Client Tool, usa esta URL con el transporte HTTP Streamable y autenticación Bearer (en la credencial, pega solo el token).\nPara iniciar un flujo cuando llegue un mensaje, crea un nodo Webhook en n8n y pega su URL en los webhooks del dispositivo.",
+    "rest": "Envía el token en el encabezado Authorization. La colección de Postman, arriba en la página, tiene ejemplos de cada llamada."
   }
 }

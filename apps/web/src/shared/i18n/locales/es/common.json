@@ -27,7 +27,9 @@
     "devices": "Dispositivos",
     "sandbox": "Sandbox",
     "profile": "Perfil",
-    "api": "API"
+    "api": "API",
+    "inbox": "Conversaciones",
+    "approvals": "Aprobaciones"
   },
   "notFound": {
     "title": "Página no encontrada",

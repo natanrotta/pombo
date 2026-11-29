@@ -82,7 +82,7 @@ Use these checks aggressively (high-leverage, easy to grep). A grep hit is a can
 
 | Code | What to look for | Pattern doc reference |
 |---|---|---|
-| B-C1 | `prisma.<model>.(find*\|update*\|delete*\|count)(` in `prisma-*repository.ts` (the glob must match both `prisma-x-repository.ts` and `prisma-x.repository.ts`): a request-driven query on a multi-tenant table missing `account_id:` in `where` (the documented `*Internal`/`listAll`/`updateStatus` system paths are the only exceptions) | `patterns/backend.md` § Repository |
+| B-C1 | `prisma.<model>.(find*\|update*\|delete*\|count)(` in `prisma-*repository.ts` (the glob must match both `prisma-x-repository.ts` and `prisma-x.repository.ts`): a request-driven query on a multi-tenant table missing `account_id:` in `where` (the documented `*Internal` system paths are the only exceptions) | `patterns/backend.md` § Repository |
 | B-C2 | Read queries missing `deleted_at: null` in `where` on a model that has the column (today `account` and `user`) | § Repository |
 | B-C4 | `throw new Error(` in a module's `domain/` or `application/` | § Error handling |
 | B-C5 | `logger.*` with `phone`/`jid`/`text`/`message`/`pushName`/`webhookUrl`/`secret` or any obvious PII/secret in log fields | § Logging |

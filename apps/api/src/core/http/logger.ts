@@ -32,6 +32,14 @@ const SENSITIVE_BODY_FIELDS = [
   "password",
   "email",
   "token",
+  "onReceiveSecret",
+  // The customer's URLs: they identify them and can carry a token.
+  "onConnect",
+  "onDisconnect",
+  "onReceive",
+  "onMessageStatus",
+  "onSend",
+  "onAlert",
   "refreshToken",
   "credential",
   "access_token",
@@ -46,6 +54,20 @@ const SENSITIVE_BODY_FIELDS = [
   "summary",
   "fieldValues",
   "contextData",
+  // Who a message goes to, and its content. `params` is where a JSON-RPC body
+  // (`/api/mcp`) carries the arguments of a tool call.
+  "params",
+  "phone",
+  "chatJid",
+  "groupJid",
+  "caption",
+  "image",
+  "audio",
+  "video",
+  "document",
+  "fileName",
+  "query",
+  "allowedRecipients",
 ];
 
 // A header key with non-word chars (e.g. x-csrf-token) needs bracket notation;

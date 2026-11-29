@@ -29,14 +29,17 @@ the deploy via Actions fails fast with **"PRODUCTION UNTOUCHED"** and the fallba
 
 1. **Pre:** `gh auth login` (on your machine) + SSH root on the APP host + the production env in place:
    `/opt/pingo/app/infra/.env.prod`, copied from `infra/.env.prod.example` with every `<PLACEHOLDER>` filled
-   (`WHATSAPP_ENABLED=true` — this is the single gateway replica).
+   (`WHATSAPP_ENABLED=true`), and `/opt/pingo/app/infra/.env.connector`, copied from
+   `infra/.env.connector.example`. `DATABASE_URL`, `CONNECTOR_TOKEN` and `MESSAGE_ENCRYPTION_KEY` are the
+   **same** in both. Store `MESSAGE_ENCRYPTION_KEY` in a vault too, away from the database backups:
+   **losing it makes the stored and queued messages unreadable.**
 2. **Register (once):**
    ```sh
    make runner-setup
    ```
    This installs the `actions/runner` as a systemd service (user `ghrunner`), registers it on `GH_REPO` with
-   the `pingo-app` label, **and grants `ghrunner` read access to `.env.prod`** (group `ghrunner`, `chmod 640`) —
-   the cutover's `docker compose` needs to read that `env_file`.
+   the `pingo-app` label, **and grants `ghrunner` read access to `.env.prod` and `.env.connector`** (group `ghrunner`, `chmod 640`) —
+   the cutover's `docker compose` needs to read both `env_file`s, even when only the API changes.
 3. **Verify:** runner shows "Idle" in `Settings → Actions → Runners`.
 4. **Repository variable `API_URL`** (`Settings → Secrets and variables → Actions → Variables`): the public API base,
    e.g. `https://api.your-domain.tld`. `deploy-api.yml` reads `vars.API_URL` for the external `/api/health` check and
@@ -44,10 +47,10 @@ the deploy via Actions fails fast with **"PRODUCTION UNTOUCHED"** and the fallba
    automatic `GITHUB_TOKEN` (GHCR push in `build-api.yml`, GHCR pull in `deploy-api.yml`, logged out after the job).
 5. **Edge:** Caddy needs `API_DOMAIN` (export it or put it in `/opt/pingo/app/infra/app/.env`) and the origin
    certificate in `/etc/caddy/certs/`; then `docker compose -f docker-compose.caddy.yml up -d` in `infra/app`.
-6. **Test deploy:** `yarn deploy` → should end in **✅ confirmed** (then `yarn monitor-status` confirms everything is up).
+6. **Test deploy:** `yarn deploy`, answering **replace** for the connector (it does not exist yet) → should end in **✅ confirmed** (then `yarn monitor-status` confirms everything is up).
 
-> ⚠️ **The `.env.prod` grant is LOST if the file is recreated** (a new file inherits `root:root 600`). If you
-> recreate `.env.prod`, re-run `make runner-setup` (or `chgrp ghrunner .env.prod && chmod 640 .env.prod`). The
+> ⚠️ **The grant is LOST if one of these files is recreated** (a new file inherits `root:root 600`). If you
+> recreate `.env.prod` or `.env.connector`, re-run `make runner-setup` (or `chgrp ghrunner .env.prod && chmod 640 .env.prod`). The
 > deploy **pre-flight** detects this and aborts with **PRODUCTION UNTOUCHED** + the fix, before touching the
 > container — it never boots a container without env.
 
@@ -97,6 +100,52 @@ in `infra/backup/README.md`.
    # downloads the latest dump, decrypts it, and restores into a DISPOSABLE Postgres (does not touch prod)
    ```
    Only consider the backup "active" after the drill passes.
+
+---
+
+## C) WhatsApp connector — day to day
+
+**Where to look:** the device page in the dashboard shows the alert, what to do and the connection history.
+Then `make app-status` (is the connector healthy? how many restarts?) and `make logs-connector`.
+
+| What you see | What to do |
+|---|---|
+| "Connecting" again and again | Network or WhatsApp trouble. It backs off and keeps trying by itself. Do not restart it: that does not help. |
+| "Open elsewhere" | The same session runs in another place. Find it and stop it, then click Connect. |
+| "Unlinked" | WhatsApp or the phone removed the pairing. Pair again. |
+| "Temporary ban" | Wait: it comes back by itself at the time shown. Do not pair the number elsewhere meanwhile. Review what was being sent. |
+| "Banned" | Nothing to do here: ask for a review in WhatsApp, on the phone. |
+| "Needs an update" | Update whatsmeow (below), deploy and replace the connector, then click Connect. The pairing is kept. |
+| "Needs attention" | Check the history and the logs before you click Connect. |
+| "The phone has been silent" | Open WhatsApp on that phone. It unlinks Pingo after about 14 days without it. |
+| The connector container keeps restarting | `make logs-connector`. "Lock" = another connector uses this database (a local one, or an old container): stop that one. Otherwise, check the database and the tunnel. |
+
+**Update whatsmeow** (pinned in `apps/connector/go.mod`): follow `.claude/patterns/connector.md` §7 — backup
+first, then a spare number for at least a day, then the others. Its tables migrate by themselves and never go
+back, so after an update an **older connector may not start**: prefer to fix forward.
+
+### Restore and the WhatsApp sessions
+
+A session's keys change with every message. A restored backup brings back **old** keys, and WhatsApp may no
+longer accept them: messages fail to decrypt, or the number is unlinked. Two copies of the same session also
+fight each other.
+
+1. **Never** start a connector on a restored copy while the real one runs. A drill only checks the data.
+2. In a real recovery, stop the connector first (`docker stop pingo-connector`), and then restore.
+3. **Before you start it again**, hold the messages that were still in the queue. They would be sent by
+   themselves as soon as the number connects, and some of them may have left after the backup:
+
+   ```sql
+   UPDATE outbox_message
+      SET status = 'UNCERTAIN', failure_reason = 'restored_backup', updated_at = now()
+    WHERE status IN ('PENDING', 'SENDING');
+   ```
+
+4. Start it: `docker start pingo-connector`.
+5. Test each number with a message in each direction. If one fails, use **Unlink** and pair it again. The
+   device, its settings, its tokens and its history stay.
+6. Review those messages in **Approvals**, and resend only what did not arrive. The same goes for anything
+   else there: a message that left after the backup is back in its earlier state.
 
 ---
 

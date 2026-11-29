@@ -27,24 +27,24 @@ describe("buildShutdownPlan", () => {
     DependencyContainer,
     "resolve"
   >;
-  const stopWhatsAppGateway = vi.fn().mockResolvedValue(undefined);
+  const stopBackgroundJobs = vi.fn().mockResolvedValue(undefined);
 
   beforeEach(() => {
     vi.clearAllMocks();
     rateLimitStore.shutdown.mockResolvedValue(undefined);
   });
 
-  it("drains HTTP first, then the gateway, then the queues, then the remaining Redis clients", () => {
+  it("drains HTTP first, then the background jobs, then the queues, then the remaining Redis clients", () => {
     const server = { close: vi.fn((cb?: (err?: Error) => void) => cb?.()) };
     const plan = buildShutdownPlan({
       container,
       server: server as never,
-      stopWhatsAppGateway,
+      stopBackgroundJobs,
     });
 
     expect(plan.map((stage) => stage.map((step) => step.name))).toEqual([
       ["http-server"],
-      ["whatsapp-gateway"],
+      ["background-jobs"],
       ["queue", "event-bus", "flow-producer"],
       ["cache", "rate-limit-store"],
     ]);
@@ -55,7 +55,7 @@ describe("buildShutdownPlan", () => {
     buildShutdownPlan({
       container,
       server: server as never,
-      stopWhatsAppGateway,
+      stopBackgroundJobs,
     });
     expect(resolve).not.toHaveBeenCalled();
     expect(server.close).not.toHaveBeenCalled();
@@ -66,14 +66,14 @@ describe("buildShutdownPlan", () => {
     const plan = buildShutdownPlan({
       container,
       server: server as never,
-      stopWhatsAppGateway,
+      stopBackgroundJobs,
     });
 
     for (const stage of plan)
       await Promise.all(stage.map((step) => step.run()));
 
     expect(server.close).toHaveBeenCalledTimes(1);
-    expect(stopWhatsAppGateway).toHaveBeenCalledTimes(1);
+    expect(stopBackgroundJobs).toHaveBeenCalledTimes(1);
     expect(providers[DI_TOKENS.QueueProvider].shutdown).toHaveBeenCalledTimes(
       1,
     );
@@ -95,7 +95,7 @@ describe("buildShutdownPlan", () => {
     const plan = buildShutdownPlan({
       container,
       server: server as never,
-      stopWhatsAppGateway,
+      stopBackgroundJobs,
     });
 
     await expect(plan[0]![0]!.run()).resolves.toBeUndefined();
@@ -108,7 +108,7 @@ describe("buildShutdownPlan", () => {
     const plan = buildShutdownPlan({
       container,
       server: server as never,
-      stopWhatsAppGateway,
+      stopBackgroundJobs,
     });
 
     await expect(plan[0]![0]!.run()).rejects.toThrow("EBUSY");

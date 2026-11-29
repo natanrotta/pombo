@@ -15,8 +15,7 @@ export {
   mockMailProvider,
   mockDatabaseStatusProvider,
   mockNodeExporterMetricsProvider,
-  mockSendRateLimiter,
-  mockSendPacer,
+  fakeContentCipher,
   mockAppConfig,
 } from "./providers.mock";
 

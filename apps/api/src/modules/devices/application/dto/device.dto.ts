@@ -16,6 +16,26 @@ const webhookUrlField = z
   .nullable()
   .optional();
 
+// The Standard Webhooks format: the key is 24 to 64 bytes, in plain base64. A
+// secret in base64url would sign with another key, so it is refused here
+// instead of failing on every delivery.
+const RECEIVER_SECRET = /^whsec_([A-Za-z0-9+/]+={0,2})$/;
+
+const receiverSecretField = z
+  .string()
+  .trim()
+  .refine(
+    (value) => {
+      const encoded = RECEIVER_SECRET.exec(value)?.[1];
+      if (!encoded || encoded.length % 4 !== 0) return false;
+      const { length } = Buffer.from(encoded, "base64");
+      return length >= 24 && length <= 64;
+    },
+    { message: "Use the whsec_ secret given by the receiver (base64)" },
+  )
+  .nullable()
+  .optional();
+
 export const UpdateDeviceWebhooksDTOSchema = z
   .object({
     onConnect: webhookUrlField,
@@ -23,10 +43,27 @@ export const UpdateDeviceWebhooksDTOSchema = z
     onReceive: webhookUrlField,
     onMessageStatus: webhookUrlField,
     onSend: webhookUrlField,
+    onAlert: webhookUrlField,
+    onReceiveSecret: receiverSecretField,
   })
   .strict();
 
+export const UpdateDeviceSettingsDTOSchema = z
+  .object({ requireApproval: z.boolean() })
+  .strict();
+
+// Stored and sent as digits: WhatsApp has no use for the mask.
+export const RequestPairingCodeDTOSchema = z.object({
+  phone: z
+    .string()
+    .transform((value) => value.replace(/\D/g, ""))
+    .pipe(z.string().min(8).max(15)),
+});
+
 export type RegisterDeviceDTO = z.infer<typeof RegisterDeviceDTOSchema>;
+export type UpdateDeviceSettingsDTO = z.infer<
+  typeof UpdateDeviceSettingsDTOSchema
+>;
 export type UpdateDeviceWebhooksDTO = z.infer<
   typeof UpdateDeviceWebhooksDTOSchema
 >;

@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+/** A person (`@lid`, `@s.whatsapp.net`) or a group (`@g.us`). */
+export const chatJidField = z
+  .string()
+  .trim()
+  .max(128)
+  .regex(/^[^@\s]+@(lid|s\.whatsapp\.net|g\.us)$/);
+
+export const MAX_PAGE_SIZE = 100;
+
+const limitField = z.number().int().min(1).max(MAX_PAGE_SIZE).default(50);
+
+// These reads are POSTs on purpose: a chat id can contain a phone number, and
+// a search is what somebody wrote. Neither may end up in a URL, because URLs
+// are logged by every proxy on the way.
+export const ListChatsDTOSchema = z
+  .object({
+    search: z.string().trim().min(1).max(100).optional(),
+    limit: limitField,
+  })
+  .strict();
+
+export const ListMessagesDTOSchema = z
+  .object({
+    chatJid: chatJidField,
+    /** `nextBefore` of the previous page. */
+    before: z.string().max(100).optional(),
+    limit: limitField,
+  })
+  .strict();
+
+export const SearchMessagesDTOSchema = z
+  .object({
+    query: z.string().trim().min(2).max(100),
+    chatJid: chatJidField.optional(),
+    limit: limitField,
+  })
+  .strict();
+
+export const MarkChatReadDTOSchema = z
+  .object({ chatJid: chatJidField })
+  .strict();
+
+export type ListChatsDTO = z.infer<typeof ListChatsDTOSchema>;
+export type ListMessagesDTO = z.infer<typeof ListMessagesDTOSchema>;
+export type SearchMessagesDTO = z.infer<typeof SearchMessagesDTOSchema>;

@@ -28,12 +28,14 @@ import { InfoRow } from "@/shared/components/ui/InfoRow";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { FilterBar } from "@/shared/components/ui/FilterBar";
 import { ActionMenu } from "@/shared/components/ui/ActionMenu";
+import { Notice } from "@/shared/components/ui/Notice";
 import { CopyButton } from "@/shared/components/ui/CopyButton";
 import { SaveButton } from "@/shared/components/ui/SaveButton";
 import { ColorModeToggle } from "@/shared/components/ui/ColorModeToggle";
 import { LanguageSelector } from "@/shared/components/ui/LanguageSelector";
 import { AppModal } from "@/shared/components/ui/AppModal";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
+import { CheckboxField } from "@/shared/components/forms/CheckboxField";
 import { FormField } from "@/shared/components/forms/FormField";
 import { PasswordField } from "@/shared/components/forms/PasswordField";
 import { PasswordStrengthIndicator } from "@/shared/components/forms/PasswordStrengthIndicator";
@@ -233,6 +235,7 @@ function BadgeSection() {
 }
 
 function FieldSection() {
+  const [isChecked, setIsChecked] = useState(true);
   const [name, setName] = useState("Dispositivo principal");
   const [password, setPassword] = useState("Abc123!x");
   const [kind, setKind] = useState("text");
@@ -272,6 +275,12 @@ function FieldSection() {
           onChange={setNotes}
           placeholder="Escreva algo…"
           helperText="Até 4096 caracteres."
+        />
+        <CheckboxField
+          label="Opção"
+          description="Uma linha que explica a opção."
+          checked={isChecked}
+          onChange={setIsChecked}
         />
       </SimpleGrid>
     </Section>
@@ -342,6 +351,13 @@ function CardSection() {
 function StateSection() {
   return (
     <Section id="states" title="Estados">
+      <Stack gap={2} mb={4}>
+        <Notice title="Aviso">Algo que pede atenção.</Notice>
+        <Notice tone="error" title="Erro">
+          Algo que parou de funcionar.
+        </Notice>
+        <Notice tone="info">Uma informação útil.</Notice>
+      </Stack>
       <SimpleGrid columns={{ base: 1, md: 2 }} gap={6}>
         <EmptyState
           title="Nenhum dispositivo"

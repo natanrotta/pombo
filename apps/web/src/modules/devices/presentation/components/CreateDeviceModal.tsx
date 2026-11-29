@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
-import { Box, Flex, Icon, Text } from "@chakra-ui/react";
+import { Box, Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { FiAlertTriangle } from "@/shared/components/icons";
 import { AppModal } from "@/shared/components/ui/AppModal";
+import { Notice } from "@/shared/components/ui/Notice";
 import { CopyButton } from "@/shared/components/ui/CopyButton";
 import { FormField } from "@/shared/components/forms/FormField";
 import { useFormState } from "@/shared/hooks/useFormState";
@@ -36,9 +36,10 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
 
   const handleClose = useCallback(() => {
     setCreated(null);
+    createDevice.reset(); // It also holds the secret.
     form.reset({ name: "" });
     onClose();
-  }, [form, onClose]);
+  }, [createDevice, form, onClose]);
 
   const handleCreate = useCallback(async () => {
     if (!form.validate()) return;
@@ -70,20 +71,7 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
         onPrimaryAction={handleGoToDevice}
       >
         <Flex direction="column" gap={4}>
-          <Flex
-            align="flex-start"
-            gap={3}
-            bg="status.warning.bg"
-            borderRadius="md"
-            p={3}
-          >
-            <Icon color="status.warning.fg" mt={0.5}>
-              <FiAlertTriangle />
-            </Icon>
-            <Text fontSize="sm" color="text.primary">
-              {t("secret.warning")}
-            </Text>
-          </Flex>
+          <Notice>{t("secret.warning")}</Notice>
 
           <Box>
             <Text fontSize="xs" color="text.secondary" mb={1}>

@@ -7,8 +7,7 @@ import { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 import { IMailProvider } from "@shared/provider/mail-provider.interface";
 import { IDatabaseStatusProvider } from "@shared/provider/database-status-provider.interface";
 import { INodeExporterMetricsProvider } from "@shared/provider/node-exporter-metrics-provider.interface";
-import { ISendRateLimiter } from "@modules/messaging/domain/provider/send-rate-limiter.interface";
-import { ISendPacer } from "@modules/messaging/domain/provider/send-pacer.interface";
+import { IContentCipher } from "@shared/provider/content-cipher.interface";
 import { AppConfig } from "@shared/provider/app-config.interface";
 
 type MockOf<T> = {
@@ -116,22 +115,16 @@ export function mockMailProvider(): MockOf<IMailProvider> {
   };
 }
 
-/** Always-allow send rate limiter — use in use-case tests that don't exercise
- *  throttling (real throttling is tested in the token-bucket spec). */
-export function mockSendRateLimiter(): MockOf<ISendRateLimiter> {
+/** Readable "encryption": still bound to its context, so a spec catches a value
+ *  opened with the wrong one. */
+export function fakeContentCipher(): IContentCipher {
   return {
-    tryConsume: vi.fn().mockReturnValue(true),
-    msUntilNextToken: vi.fn().mockReturnValue(0),
-  };
-}
-
-/** Human send pacer stub — no typing, no pause by default (fast; effectively the
- *  human-pacing-off behavior). Override the return values per test to exercise
- *  typing/long-pause. */
-export function mockSendPacer(): MockOf<ISendPacer> {
-  return {
-    typingDelayMs: vi.fn().mockReturnValue(0),
-    longPauseMs: vi.fn().mockReturnValue(0),
+    seal: (context, plaintext) => `sealed:${context}:${plaintext}`,
+    open: (context, value) =>
+      value.startsWith(`sealed:${context}:`)
+        ? value.slice(`sealed:${context}:`.length)
+        : null,
+    fingerprint: (value) => `hash:${value}`,
   };
 }
 
@@ -144,30 +137,16 @@ export function mockAppConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     FRONTEND_URL: "http://localhost:3000",
     PASSWORD_RESET_TOKEN_TTL_MINUTES: 60,
     EMAIL_VERIFICATION_PIN_TTL_MINUTES: 15,
-    // WhatsApp Gateway (pingo) defaults — mirror the env defaults.
     WHATSAPP_ENABLED: false,
-    DISCONNECT_DEBOUNCE_MS: 30000,
-    RECONNECT_BASE_DELAY_MS: 3000,
-    RECONNECT_MAX_DELAY_MS: 300000,
+    CONNECTOR_URL: "http://connector.test",
+    CONNECTOR_TOKEN: "connector-token",
+    MESSAGE_RETENTION_DAYS: 7,
     OUTBOX_TTL_HOURS: 24,
-    OUTBOX_PRUNE_INTERVAL_MS: 3600000,
-    // High ceiling in tests so the rate limiter never gets in the way unless a
-    // test overrides it to exercise throttling.
-    SEND_RATE_MAX: 1000,
-    SEND_RATE_WINDOW_MS: 60000,
-    // Human send pacer (rhythm under the rate ceiling) — defaults mirror env.ts.
-    HUMAN_PACING_ENABLED: false,
-    TYPING_MS_PER_CHAR: 50,
-    TYPING_MIN_MS: 1500,
-    TYPING_MAX_MS: 20000,
-    SEND_JITTER_PCT: 0.3,
-    LONG_PAUSE_PROBABILITY: 0.15,
-    LONG_PAUSE_MIN_MS: 30000,
-    LONG_PAUSE_MAX_MS: 120000,
+    FIRST_CONTACTS_PER_DAY: 5,
+    DISCONNECT_DEBOUNCE_MS: 30000,
     WEBHOOK_TIMEOUT_MS: 5000,
     WEBHOOK_MAX_ATTEMPTS: 4,
     WEBHOOK_RETRY_BASE_DELAY_MS: 1000,
-    ADVISORY_LOCK_HEARTBEAT_MS: 30000,
     CACHE_ENTITY_TTL_SECONDS: 60,
     CACHE_API_TOKEN_TTL_SECONDS: 60,
     ...overrides,

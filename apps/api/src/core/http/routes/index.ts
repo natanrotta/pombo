@@ -4,6 +4,8 @@ import { authRoutes } from "@modules/auth/infrastructure/route/auth.routes";
 import { devRoutes } from "@modules/auth/infrastructure/route/dev.routes";
 import { accountRoutes } from "@modules/account/infrastructure/route/account.routes";
 import { deviceRoutes } from "@modules/devices/infrastructure/route/device.routes";
+import { conversationRoutes } from "@modules/conversations/infrastructure/route/conversation.routes";
+import { webhookDeliveryRoutes } from "@modules/webhooks/infrastructure/route/webhook-delivery.routes";
 import { messageRoutes } from "@modules/messaging/infrastructure/route/message.routes";
 import { getGatewayHealth } from "@modules/devices/infrastructure/health/gateway-health";
 import { userRateLimit } from "../middlewares";
@@ -18,9 +20,8 @@ const router = Router();
 const apiVersion = container.resolve<string>(DI_TOKENS.ApiVersion);
 
 // Unauthenticated health probe. Reflects PROCESS health: 200 whenever the API
-// is serving. The WhatsApp gateway block (when enabled) reports how many
-// devices are connected as INFORMATION — a disconnected device does NOT flip
-// this to 503, so a transient drop can't trigger a restart → mass reconnect.
+// is serving. The gateway block (when WhatsApp is on) reports how many devices
+// are connected as INFORMATION: a disconnected one does NOT flip this to 503.
 // Container liveness is the separate always-200 `/healthz`.
 router.get("/health", async (_req, res) => {
   const gateway = await getGatewayHealth();
@@ -48,10 +49,12 @@ router.use(userRateLimit);
 // Account settings (API-token generation) — auth-guarded inside account.routes.
 router.use("/account", accountRoutes);
 
-// WhatsApp gateway (pingo) — devices + messaging. Every route is JWT-guarded
-// inside its own router. Device management under /devices; the send + status
-// routes (/devices/:id/messages, /messages/:id) mount at root.
+// WhatsApp. Every router guards its own routes with the session. The last three
+// hold paths under both /devices/:id and elsewhere, so they mount at the root.
 router.use("/devices", deviceRoutes);
+router.use(conversationRoutes);
+router.use(webhookDeliveryRoutes);
+// Last: its guard applies to every path that reaches it.
 router.use(messageRoutes);
 
 export { router };

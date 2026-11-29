@@ -17,7 +17,8 @@ Loaded into every Claude Code session. It applies to direct requests and to ever
 ## 2. Repo map
 
 ```
-apps/api        Express + Prisma + BullMQ + Baileys. src/{main.ts, modules, core, shared, test}
+apps/api        Express + Prisma. REST, MCP, webhooks. src/{main.ts, modules, core, shared, test}
+apps/connector  Go + whatsmeow. Owns the WhatsApp sessions and the sending. {cmd, internal}
 apps/web        React 19 + Chakra v3 dashboard. src/{app, components, core, modules, shared, test}
 packages/       shared-types (BE↔FE contracts), theme (Chakra v3 design system)
 infra/ scripts/ Production deploy, version tags, backups
@@ -25,7 +26,7 @@ infra/ scripts/ Production deploy, version tags, backups
 
 Node 26 (`.nvmrc`; Yarn refuses to run scripts on an older one: `nvm use`). `yarn dev` starts Postgres and
 Redis, applies the migrations, restores the test user (`demo@example.com` / `Demo1234!`) and starts the API
-(`:4444`) and the web (`:4000`). With `DEV_QUICK_LOGIN_ENABLED=true`, the sign-in page has a one-click
+(`:4444`), the connector (`:4455`, when Go is installed) and the web (`:4000`). With `DEV_QUICK_LOGIN_ENABLED=true`, the sign-in page has a one-click
 **DEV** login. It exists only with `NODE_ENV=local` and never in a production build.
 
 Authority per area:
@@ -35,6 +36,7 @@ Authority per area:
 | Non-negotiables (rule IDs `R*`) | `.claude/patterns/BASELINE.md` |
 | Where a backend file lives, what it may import | `.claude/patterns/backend-modules.md` (wins on paths) |
 | How backend code is written | `.claude/patterns/backend.md` |
+| How the WhatsApp connector works (Go) | `.claude/patterns/connector.md` |
 | Where a web file lives, what it may import | `.claude/patterns/frontend-modules.md` (wins on paths) |
 | How frontend code is written | `.claude/patterns/frontend.md` |
 | Which component to use (and its variants) | the Style guide (`/dev/styleguide`, dev only) |
@@ -125,7 +127,7 @@ Classify the task yourself and announce the choice in one sentence before handin
 
 1. AI / LLM / RAG / embeddings / prompts / assistant / tool-calling → `/ai-backend` (Pingo has no AI
    infrastructure yet; this skill also builds the foundation)
-2. Only `apps/api/**` (endpoint, Prisma, migration, worker, queue, webhook, WhatsApp gateway, outbox, DI,
+2. Only `apps/api/**` or `apps/connector/**` (endpoint, Prisma, migration, worker, queue, webhook, WhatsApp gateway, outbox, DI,
    DTO) → `/backend`
 3. Only `apps/web/**` (component, page, hook, form, modal, i18n, route) → `/frontend`
 4. Both layers in one task → `/fullstack`

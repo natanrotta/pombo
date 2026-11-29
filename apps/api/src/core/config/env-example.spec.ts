@@ -74,9 +74,10 @@ describe.each(TEMPLATES)("$name ↔ env schema", ({ file, extraKeys }) => {
 describe("infra/.env.prod.example — production defaults", () => {
   const active = activeValues(TEMPLATES[1]!.file);
 
-  it("runs production with the WhatsApp gateway on (the single replica owns the sockets)", () => {
+  it("runs production with WhatsApp on, through the private connector", () => {
     expect(active.get("NODE_ENV")).toBe("production");
     expect(active.get("WHATSAPP_ENABLED")).toBe("true");
+    expect(active.get("CONNECTOR_URL")).toBe("http://connector:4455");
   });
 
   it("never enables the passwordless dev login", () => {

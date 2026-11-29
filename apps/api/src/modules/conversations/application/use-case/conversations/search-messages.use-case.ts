@@ -1,0 +1,65 @@
+import { inject, injectable } from "tsyringe";
+import type { ChatMessageDTO } from "@pingo/shared-types";
+import { DI_TOKENS } from "@core/container/tokens";
+import type { SearchMessagesDTO } from "@modules/conversations/application/dto/conversation.dto";
+import type {
+  IConversationsRepository,
+  MessagePosition,
+} from "@modules/conversations/domain/repository/conversations-repository.interface";
+import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
+import { NotFoundError } from "@shared/error";
+import { ErrorCodes } from "@shared/error/error-codes";
+
+const BATCH_SIZE = 500;
+/** How far back one search looks, so a busy number cannot hold the API busy. */
+const MAX_SCANNED = 5000;
+
+/**
+ * Finds text in recent messages, newest first. The content is encrypted, so the
+ * database cannot search it: the messages are decrypted here, in batches. The
+ * retention window is what keeps that affordable.
+ */
+@injectable()
+export class SearchMessagesUseCase {
+  constructor(
+    @inject(DI_TOKENS.DevicesRepository)
+    private readonly devicesRepository: IDevicesRepository,
+    @inject(DI_TOKENS.ConversationsRepository)
+    private readonly conversations: IConversationsRepository,
+  ) {}
+
+  async execute(
+    accountId: string,
+    deviceId: string,
+    { query, chatJid, limit }: SearchMessagesDTO,
+  ): Promise<ChatMessageDTO[]> {
+    const device = await this.devicesRepository.findById(accountId, deviceId);
+    if (!device) {
+      throw new NotFoundError(
+        "Device not found",
+        undefined,
+        ErrorCodes.DEVICE_NOT_FOUND,
+      );
+    }
+
+    const term = query.toLowerCase();
+    const matches: ChatMessageDTO[] = [];
+    let before: MessagePosition | undefined;
+    for (let scanned = 0; scanned < MAX_SCANNED; scanned += BATCH_SIZE) {
+      const batch = await this.conversations.listMessages(device.id, {
+        chatJid,
+        before,
+        limit: BATCH_SIZE,
+      });
+      for (const message of batch) {
+        if (!message.matches(term)) continue;
+        matches.push(message.toJSON());
+        if (matches.length === limit) return matches;
+      }
+      const last = batch.at(-1);
+      if (!last || batch.length < BATCH_SIZE) break;
+      before = { sentAt: last.sentAt, id: last.id };
+    }
+    return matches;
+  }
+}

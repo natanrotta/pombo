@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   FiLogOut,
+  FiPause,
   FiSmartphone,
   FiTrash2,
   FiZap,
@@ -27,14 +28,20 @@ import { useNotify } from "@/shared/hooks/useNotify";
 import { formatDateTime } from "@/shared/utils/date";
 import { formatPhoneDisplay } from "@/shared/utils/phone";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
+import { DeviceAlerts } from "@/modules/devices/presentation/components/DeviceAlerts";
+import { DeviceConnectionLogSection } from "@/modules/devices/presentation/components/DeviceConnectionLogSection";
+import { DeviceSettingsSection } from "@/modules/devices/presentation/components/DeviceSettingsSection";
 import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
 import { DeviceWebhooksSection } from "@/modules/devices/presentation/components/DeviceWebhooksSection";
+import { FailedWebhooksSection } from "@/modules/devices/presentation/components/FailedWebhooksSection";
 import { QrConnectModal } from "@/modules/devices/presentation/components/QrConnectModal";
 import {
   useDeviceDetail,
   useDeleteDevice,
   useDisconnectDevice,
+  useUnlinkDevice,
 } from "@/modules/devices/presentation/hooks/useDevices";
+import { mustWaitToConnect } from "@/modules/devices/presentation/utils/deviceAlerts";
 import type { Device } from "@/modules/devices/domain/entities/Device";
 
 function DeviceDetailContent({ device }: { device: Device }) {
@@ -43,9 +50,11 @@ function DeviceDetailContent({ device }: { device: Device }) {
   const { showSuccess } = useNotify();
   const deleteDevice = useDeleteDevice();
   const disconnectDevice = useDisconnectDevice();
+  const unlinkDevice = useUnlinkDevice();
   const qrModal = useDisclosure();
   const deleteConfirm = useConfirm();
   const disconnectConfirm = useConfirm();
+  const unlinkConfirm = useConfirm();
 
   const handleConfirmDelete = useCallback(() => {
     deleteConfirm.confirm(async (id) => {
@@ -71,7 +80,23 @@ function DeviceDetailContent({ device }: { device: Device }) {
     });
   }, [disconnectConfirm, disconnectDevice, showSuccess, t]);
 
-  const isConnected = device.status === "CONNECTED";
+  const handleConfirmUnlink = useCallback(() => {
+    unlinkConfirm.confirm(async (id) => {
+      try {
+        await unlinkDevice.mutateAsync(id);
+        showSuccess(t("detail.unlinked"));
+      } catch {
+        // Error surfaced by the mutation's onError toast.
+      }
+    });
+  }, [unlinkConfirm, unlinkDevice, showSuccess, t]);
+
+  // The number stays on the device after the pairing is gone.
+  const isPaired = device.identifier !== null && device.status !== "LOGGED_OUT";
+  // Also while it reconnects by itself: that is when one may want it to stop.
+  const canDisconnect =
+    device.status === "CONNECTED" ||
+    (isPaired && device.status === "CONNECTING");
 
   return (
     <>
@@ -83,6 +108,8 @@ function DeviceDetailContent({ device }: { device: Device }) {
       />
 
       <Flex direction="column" gap={5}>
+        <DeviceAlerts device={device} />
+
         <SectionCard>
           <Flex
             direction={{ base: "column", md: "row" }}
@@ -117,23 +144,38 @@ function DeviceDetailContent({ device }: { device: Device }) {
               />
             </SimpleGrid>
 
-            <Flex gap={2} align="center">
-              {isConnected ? (
+            <Flex gap={2} align="center" wrap="wrap">
+              {canDisconnect ? (
                 <Button
                   variant="outline"
                   onClick={() => disconnectConfirm.requestConfirm(device.id)}
                 >
                   <Icon>
-                    <FiLogOut />
+                    <FiPause />
                   </Icon>
                   {t("detail.disconnect")}
                 </Button>
               ) : (
-                <Button onClick={qrModal.onOpen}>
+                <Button
+                  // The device is polled, so each render has a recent clock.
+                  disabled={mustWaitToConnect(device, Date.now())}
+                  onClick={qrModal.onOpen}
+                >
                   <Icon>
                     <FiZap />
                   </Icon>
                   {t("detail.connect")}
+                </Button>
+              )}
+              {isPaired && (
+                <Button
+                  variant="outline"
+                  onClick={() => unlinkConfirm.requestConfirm(device.id)}
+                >
+                  <Icon>
+                    <FiLogOut />
+                  </Icon>
+                  {t("detail.unlink")}
                 </Button>
               )}
               <Button
@@ -151,13 +193,17 @@ function DeviceDetailContent({ device }: { device: Device }) {
           </Flex>
         </SectionCard>
 
+        <DeviceSettingsSection device={device} />
+        <FailedWebhooksSection deviceId={device.id} />
         <DeviceWebhooksSection device={device} />
+        <DeviceConnectionLogSection deviceId={device.id} />
       </Flex>
 
       <QrConnectModal
         isOpen={qrModal.open}
         onClose={qrModal.onClose}
         deviceId={device.id}
+        isPaired={isPaired}
       />
       <ConfirmDialog
         isOpen={deleteConfirm.isOpen}
@@ -176,7 +222,17 @@ function DeviceDetailContent({ device }: { device: Device }) {
         title={t("detail.disconnectConfirm.title")}
         description={t("detail.disconnectConfirm.description")}
         confirmLabel={t("detail.disconnect")}
+        isDanger={false}
         isLoading={disconnectDevice.isPending}
+      />
+      <ConfirmDialog
+        isOpen={unlinkConfirm.isOpen}
+        onClose={unlinkConfirm.cancel}
+        onConfirm={handleConfirmUnlink}
+        title={t("detail.unlinkConfirm.title")}
+        description={t("detail.unlinkConfirm.description")}
+        confirmLabel={t("detail.unlink")}
+        isLoading={unlinkDevice.isPending}
       />
     </>
   );

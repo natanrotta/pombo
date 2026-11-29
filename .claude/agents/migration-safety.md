@@ -135,15 +135,15 @@ The recurring failure: the application enforces a rule in code (a use case metho
    ```sql
    CREATE UNIQUE INDEX <name> ON <table> (<parent_id>) WHERE <active condition>;
    ```
-   Grep the schema for `Boolean` fields named `is_primary`, `is_default`, `is_main`, `is_active`, and for "at most one" in the model comments. For each one the diff touches, check the migrations for the index. If absent, flag **High**. Partial indexes are a Prisma preview feature that this schema does not enable, so they live only in the migration SQL. Live case: `api_token` allows one active row per account (`revoked_at IS NULL`), and only the transaction in `prisma-api-token.repository.ts` enforces it — a diff that touches that table or rule should add the index.
+   Grep the schema for `Boolean` fields named `is_primary`, `is_default`, `is_main`, `is_active`, and for "at most one" in the model comments. For each one the diff touches, check the migrations for the index. If absent, flag **High**. Partial indexes are a Prisma preview feature that this schema does not enable, so they live only in the migration SQL.
 
 2. **Soft-delete-aware uniqueness.** A `@@unique`/`@unique` on a soft-deletable table (`deleted_at`: today `account` and `user`) also blocks the value of a soft-deleted row. Confirm that this is intended (`user.email` keeps the address of a deleted user reserved); otherwise suggest a partial unique index (`WHERE deleted_at IS NULL`).
 
 3. **Polymorphic or mutually exclusive columns.** A new `type` value or a new column in a discriminated table (`outbox_message`: `text` XOR `payload`) must keep the CHECK correct. If the rule changes, the migration must drop and recreate the constraint, and the `schema.prisma` comment must match.
 
-4. **FK with `onDelete: Cascade` on sensitive tables.** The cascade from `device` to `auth_key` and `outbox_message` is intended: deleting a device wipes its session keys and queue. Flag any **new** `onDelete: Cascade` that removes tokens, session keys, messages or users, and ask the implementer to confirm the intent.
+4. **FK with `onDelete: Cascade` on sensitive tables.** The cascade from `device` to its queue, chats, messages, events, history and webhook deliveries is intended. The session keys live in the `whatsmeow` schema, outside Prisma: deleting a device unlinks it through the connector. Flag any migration that touches that schema. The running connector also uses these tables, and it is updated after the API: flag any change the previous connector cannot work with. Flag any **new** `onDelete: Cascade` that removes tokens, session keys, messages or users, and ask the implementer to confirm the intent.
 
-5. **Multi-tenant index and filter.** A new table owned directly by an account needs `account_id` + `@@index([account_id])` (`B-H13`). A table owned through a parent (`auth_key` and `outbox_message` hang off `device`) needs an index or key that starts with the parent id, and its request-driven reads must still be scoped by account — unless the path is a documented system-triggered one (`*Internal`, `listAll`, `updateStatus`). (**R1** in BASELINE.) Flag any user-reachable query path that you suspect is not scoped.
+5. **Multi-tenant index and filter.** A new table owned directly by an account needs `account_id` + `@@index([account_id])` (`B-H13`). A table owned through a parent (`outbox_message`, `chat`, `message` and `device_event` hang off `device`) needs an index or key that starts with the parent id, and its request-driven reads must still be scoped by account — unless the path is a documented system-triggered one (`*Internal`). (**R1** in BASELINE.) Flag any user-reachable query path that you suspect is not scoped.
 
 ---
 

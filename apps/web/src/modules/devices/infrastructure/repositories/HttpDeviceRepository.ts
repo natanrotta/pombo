@@ -7,8 +7,11 @@ import type {
   UpdateDeviceWebhooksInput,
   DeviceQr,
   DeviceGroup,
-  ConnectDeviceResult,
-  DisconnectDeviceResult,
+  DeviceConnectionResult,
+  ConnectionLogEntry,
+  PairingCode,
+  UpdateDeviceSettingsInput,
+  WebhookDelivery,
 } from "@/modules/devices/domain/entities/Device";
 
 // The httpClient response interceptor unwraps `{ ok, data }` → each call
@@ -36,15 +39,64 @@ export class HttpDeviceRepository implements DeviceRepository {
     );
   }
 
-  connect(id: string): Promise<ConnectDeviceResult> {
-    return httpClient.post<never, ConnectDeviceResult>(
+  updateSettings(
+    id: string,
+    input: UpdateDeviceSettingsInput,
+  ): Promise<Device> {
+    return httpClient.patch<UpdateDeviceSettingsInput, Device>(
+      `/devices/${id}/settings`,
+      input,
+    );
+  }
+
+  connect(id: string): Promise<DeviceConnectionResult> {
+    return httpClient.post<never, DeviceConnectionResult>(
       `/devices/${id}/connect`,
     );
   }
 
-  disconnect(id: string): Promise<DisconnectDeviceResult> {
-    return httpClient.post<never, DisconnectDeviceResult>(
+  disconnect(id: string): Promise<DeviceConnectionResult> {
+    return httpClient.post<never, DeviceConnectionResult>(
       `/devices/${id}/disconnect`,
+    );
+  }
+
+  unlink(id: string): Promise<DeviceConnectionResult> {
+    return httpClient.post<never, DeviceConnectionResult>(
+      `/devices/${id}/unlink`,
+    );
+  }
+
+  requestPairingCode(id: string, phone: string): Promise<PairingCode> {
+    return httpClient.post<{ phone: string }, PairingCode>(
+      `/devices/${id}/pairing-code`,
+      { phone },
+    );
+  }
+
+  listConnectionLog(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<ConnectionLogEntry[]> {
+    return httpClient.get<never, ConnectionLogEntry[]>(
+      `/devices/${id}/connection-log`,
+      { signal },
+    );
+  }
+
+  listWebhookDeliveries(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<WebhookDelivery[]> {
+    return httpClient.get<never, WebhookDelivery[]>(
+      `/devices/${id}/webhook-deliveries`,
+      { signal },
+    );
+  }
+
+  resendWebhookDelivery(id: string, deliveryId: string): Promise<void> {
+    return httpClient.post<never, void>(
+      `/devices/${id}/webhook-deliveries/${deliveryId}/resend`,
     );
   }
 

@@ -7,7 +7,10 @@
 #   yarn docker:reset    stop them AND drop the volumes (fresh database)
 #   docker compose -f docker-compose.local.yml up api
 #                        optional: the API itself in a container (Dockerfile
-#                        `dev` target, source bind-mounted, :4444)
+#                        `dev` target, source bind-mounted, :4444) with its
+#                        own WhatsApp connector. Do not run it together with
+#                        `yarn connector:up`: only one connector can hold the
+#                        database, and the second one refuses to start
 #
 # Same Postgres/Redis majors as production (infra/data/docker-compose.data.yml).
 # E2E and the image boot-smoke have their own ephemeral stacks
@@ -63,15 +66,34 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      connector:
+        condition: service_started
     env_file:
       - ./apps/api/.env
     environment:
       - NODE_ENV=local
       - REDIS_HOST=redis
+      - CONNECTOR_URL=http://connector:4455
       - DATABASE_URL=postgresql://postgres:123123@db:5432/postgres?schema=public
     volumes:
       - ./apps/api:/usr/src/app/apps/api
       - /usr/src/app/apps/api/node_modules
+
+  # Optional, like `api` (see the top). On a new database it restarts until the
+  # migrations create its tables.
+  connector:
+    build: ./apps/connector
+    container_name: pingo-connector
+    restart: unless-stopped
+    stop_grace_period: 45s
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ./apps/api/.env
+    environment:
+      - CONNECTOR_ADDRESS=0.0.0.0:4455
+      - DATABASE_URL=postgresql://postgres:123123@db:5432/postgres?schema=public
 
 volumes:
   postgres_data:
