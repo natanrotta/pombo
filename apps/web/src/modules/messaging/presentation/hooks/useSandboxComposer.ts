@@ -107,9 +107,19 @@ export function useSandboxComposer(connectedDevices: Device[]) {
       READY_MESSAGES[messageType].map((id) => ({
         id,
         label: t(`ready.names.${id}`),
+        content: readyContent(messageType, id, t),
       })),
     [messageType, t],
   );
+  // None after the content was edited: what will be sent is no longer it.
+  const selectedReadyId =
+    readyOptions.find(
+      ({ content }) =>
+        content.text === formData.text &&
+        content.mediaUrl === formData.mediaUrl &&
+        content.caption === formData.caption &&
+        content.fileName === formData.fileName,
+    )?.id ?? null;
 
   const applyReadyMessage = useCallback(
     (id: ReadyMessageId) => {
@@ -185,6 +195,7 @@ export function useSandboxComposer(connectedDevices: Device[]) {
     removeRecipient,
     rememberPhone,
     readyOptions,
+    selectedReadyId,
     applyReadyMessage,
     sends,
     isSending,

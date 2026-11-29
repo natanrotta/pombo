@@ -86,7 +86,8 @@ export function SandboxComposer({ composer }: SandboxComposerProps) {
             {composer.readyOptions.map(({ id, label }) => (
               <Button
                 key={id}
-                variant="outline"
+                variant={composer.selectedReadyId === id ? "solid" : "outline"}
+                aria-pressed={composer.selectedReadyId === id}
                 size="xs"
                 onClick={() => composer.applyReadyMessage(id)}
               >

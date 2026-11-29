@@ -18,7 +18,7 @@
       "success": "Collection downloaded."
     },
     "reveal": {
-      "title": "Save your API token",
+      "title": "Token created. Now connect your app",
       "done": "Close",
       "warning": "This token is shown only once. Save it now — it won't be shown again.",
       "label": "API token",
@@ -102,12 +102,54 @@
   },
   "guide": {
     "title": "How to connect",
-    "description": "Pingo is an MCP server (Streamable HTTP) and also a REST API.",
-    "copy": "Copy example",
-    "safety": "Incoming messages are written by other people and may try to give the agent orders. Give each token only the access it needs. To review messages before they go out, turn on approval for the device.",
-    "claudeCode": "Replace pgo_YOUR_TOKEN with your token and run this command in a terminal. Then use /mcp in Claude Code to check the connection.",
-    "openbot": "Add Pingo inside OpenBot, as an MCP server over HTTP, with this URL and this header. In Claude Code sessions, OpenBot ignores servers added with \"claude mcp add\".\nTo wake the agent when a message arrives:\n1. In OpenBot, create a routine of the Webhook type.\n2. On the device page here in Pingo, paste the routine's URL in \"When a message arrives\" and its secret in \"Secret of who receives the messages\".\n3. In the routine's instruction, ask it to read the conversation with whatsapp_get_messages before it answers.\nEach incoming message, from groups too, starts a run of the routine. The computer running OpenBot must be on: if it does not answer, Pingo tries again a few times and then keeps the notice on the device page.",
-    "n8n": "In the MCP Client Tool node, use this URL with the HTTP Streamable transport and Bearer auth (paste only the token in the credential).\nTo start a workflow when a message arrives, create a Webhook node in n8n and paste its URL in the device's webhooks.",
-    "rest": "Send the token in the Authorization header. The Postman collection, at the top of the page, has an example of every call."
+    "description": "Choose the app and follow the steps. When you create a token, this guide shows up already filled in with it.",
+    "choose": "Which app will use this token?",
+    "copy": "Copy: {{field}}",
+    "apps": {
+      "openbot": "AI agents on your computer",
+      "claudeCode": "Coding agent in the terminal",
+      "n8n": "Automations and workflows",
+      "rest": "Your own system"
+    },
+    "fields": {
+      "name": "Name",
+      "url": "Server URL",
+      "headerKey": "Headers → Key",
+      "headerValue": "Headers → Value",
+      "transport": "Transport",
+      "authentication": "Authentication",
+      "token": "Credential token",
+      "command": "Command"
+    },
+    "steps": {
+      "openbot": {
+        "add": "In OpenBot, add an MCP server and choose Streamable HTTP.",
+        "fill": "Copy each value into the field with the same name. Never put two values in one field.",
+        "test": "Click the button that tests the connection. If you see tools that start with whatsapp_, it worked: save the server. Do not use the sign-in button."
+      },
+      "claudeCode": {
+        "run": "Run this command in a terminal.",
+        "test": "Open a new Claude Code session and type /mcp. pingo should show as connected."
+      },
+      "n8n": {
+        "add": "In your agent's workflow, add the MCP Client Tool node.",
+        "fill": "Fill in each field with the value below. In the Bearer credential, paste only the token.",
+        "test": "Open the node's list of tools. If you see the ones that start with whatsapp_, it worked."
+      },
+      "rest": {
+        "run": "To test it, run this command. It lists the devices, and needs a token that can read.",
+        "more": "The other examples are in the Postman collection: use the Download collection button."
+      }
+    },
+    "local": {
+      "title": "This address only works on this computer",
+      "description": "Use it if the app runs here. Do not open a tunnel to the dashboard: anyone with the link could get into your Pingo. To use another computer, publish Pingo with HTTPS."
+    },
+    "wake": {
+      "title": "Optional: tell the agent when a message arrives",
+      "openbot": "1. In OpenBot, create a routine of the Webhook type.\n2. In Pingo, open the device. Paste the routine's URL in the webhook for received messages, and its secret in the field for the secret of who receives them.\n3. In the routine's instructions, ask it to read the chat with whatsapp_get_messages before it answers.\n\nEvery message received, group messages included, starts the routine. The computer with OpenBot must be on.",
+      "n8n": "1. In n8n, create a workflow that starts with the Webhook node.\n2. In Pingo, open the device and paste its URL in the webhook for received messages.\n\nEvery message received, group messages included, starts the workflow."
+    },
+    "safety": "Incoming messages are written by other people and may try to give the agent orders. Give each token only the access it needs. To review messages before they go out, turn on approval for the device."
   }
 }

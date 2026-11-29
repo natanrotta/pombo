@@ -29,6 +29,7 @@ const chat: Chat = {
   isGroup: false,
   lastMessageAt: null,
   lastInboundAt: null,
+  lastMessage: null,
 };
 
 const message = (overrides: Partial<ChatMessage>): ChatMessage => ({
@@ -171,23 +172,79 @@ describe("ChatThread", () => {
     expect(screen.getByText("tudo bem")).toBeInTheDocument();
   });
 
-  it("keeps the text after an error, and a new try cannot send it twice", async () => {
+  it("shows the message at once, with a clock, before the API answers", async () => {
+    messaging.sendToChat.mockReturnValue(new Promise(() => {}));
+    render();
+    await screen.findByText("oi");
+    await reply("tudo bem{Enter}");
+
+    expect(screen.getByText("tudo bem")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Pendente" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toHaveValue("");
+  });
+
+  it("sends in the order it was typed, one at a time", async () => {
+    let accept = (_: unknown) => {};
+    messaging.sendToChat.mockReturnValueOnce(
+      new Promise((resolve) => {
+        accept = resolve;
+      }),
+    );
+    render();
+    await screen.findByText("oi");
+    await reply("primeira{Enter}");
+    await reply("segunda{Enter}");
+    expect(messaging.sendToChat).toHaveBeenCalledTimes(1);
+
+    accept({ messageId: "o1", status: "PENDING" });
+    await waitFor(() => expect(messaging.sendToChat).toHaveBeenCalledTimes(2));
+    expect(
+      messaging.sendToChat.mock.calls.map(([, input]) => input.text),
+    ).toEqual(["primeira", "segunda"]);
+  });
+
+  it("one that fails stays on screen, and trying again cannot send it twice", async () => {
     messaging.sendToChat.mockRejectedValueOnce(new Error("offline"));
     render();
     await screen.findByText("oi");
     await reply("tudo bem{Enter}");
-    await waitFor(() => expect(messaging.sendToChat).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole("textbox")).toHaveValue("tudo bem");
 
-    await reply("{Enter}");
-    await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue(""));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Tentar de novo" }),
+    );
+    expect(
+      await screen.findByRole("img", { name: "Pendente" }),
+    ).toBeInTheDocument();
     await reply("tudo bem{Enter}"); // on purpose: another message
     await waitFor(() => expect(messaging.sendToChat).toHaveBeenCalledTimes(3));
+
     const [first, retry, another] = messaging.sendToChat.mock.calls.map(
       ([, , key]) => key,
     );
     expect(retry).toBe(first);
     expect(another).not.toBe(first);
+  });
+
+  it("shows only the time in a bubble, and the date where a day starts", async () => {
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    showMessages(
+      message({ id: "m3", sentAt: new Date().toISOString() }),
+      message({ id: "m2", sentAt: yesterday.toISOString() }),
+      message({ id: "m1", sentAt: yesterday.toISOString() }),
+    );
+    render();
+    await screen.findByText("Hoje");
+    expect(
+      [...document.querySelectorAll('[data-cy="day-separator"]')].map(
+        (separator) => separator.textContent,
+      ),
+    ).toEqual(["Ontem", "Hoje"]);
+  });
+
+  it("shows WhatsApp's formatting", async () => {
+    showMessages(message({ content: { text: "isto é *importante*" } }));
+    render();
+    expect((await screen.findByText("importante")).tagName).toBe("STRONG");
   });
 
   it.each([

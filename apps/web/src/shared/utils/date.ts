@@ -65,6 +65,14 @@ export function formatDateTimeShort(dateStr: string): string {
   });
 }
 
+/** Only the time: "14:05". */
+export function formatTime(dateStr: string): string {
+  return new Date(dateStr).toLocaleTimeString(i18n.language || "pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function formatDateOnly(dateStr: string): string {
   if (!dateStr) return "";
   try {

@@ -49,14 +49,19 @@ export function useChatMessages(deviceId: string, chatJid: string) {
   });
 }
 
-/** Loads a conversation now, when the caller knows it changed. */
+/** Loads a conversation now, when the caller knows it changed, and its line in
+ *  the list. Waits only for the conversation. */
 export function useRefreshChatMessages(deviceId: string, chatJid: string) {
   const queryClient = useQueryClient();
   return useCallback(
-    () =>
-      queryClient.invalidateQueries({
+    () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.conversations.deviceChats(deviceId),
+      });
+      return queryClient.invalidateQueries({
         queryKey: queryKeys.conversations.messages(deviceId, chatJid),
-      }),
+      });
+    },
     [queryClient, deviceId, chatJid],
   );
 }

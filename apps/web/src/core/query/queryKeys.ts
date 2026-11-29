@@ -27,8 +27,11 @@ export const queryKeys = {
   },
   conversations: {
     all: ["conversations"] as const,
+    /** Every search of a device's conversations. */
+    deviceChats: (deviceId: string) =>
+      [...queryKeys.conversations.all, "chats", deviceId] as const,
     chats: (deviceId: string, search: string) =>
-      [...queryKeys.conversations.all, "chats", deviceId, search] as const,
+      [...queryKeys.conversations.deviceChats(deviceId), search] as const,
     messages: (deviceId: string, chatJid: string) =>
       [...queryKeys.conversations.all, "messages", deviceId, chatJid] as const,
   },

@@ -1,30 +1,117 @@
-/** The clients the guide covers. Their names are brands, so they are not
- *  translated; the steps are, under `guide.<id>` in the `settings` namespace. */
+/** The apps the guide covers. Their names are brands, so they are not
+ *  translated; the rest is under `guide` in the `settings` namespace. */
 export const GUIDE_CLIENTS = [
-  { id: "claudeCode", name: "Claude Code" },
   { id: "openbot", name: "OpenBot" },
+  { id: "claudeCode", name: "Claude Code" },
   { id: "n8n", name: "n8n" },
-  { id: "rest", name: "REST" },
+  { id: "rest", name: "API REST" },
 ] as const;
 
 export type GuideClient = (typeof GUIDE_CLIENTS)[number]["id"];
 
-/** Where the user puts their own token. Never a real one. */
-const TOKEN = "pgo_YOUR_TOKEN";
+/** One value to copy, into one field of the app. Never two values together:
+ *  a URL pasted with its header sends the token in the URL. */
+export interface GuideField {
+  id:
+    | "name"
+    | "url"
+    | "headerKey"
+    | "headerValue"
+    | "transport"
+    | "authentication"
+    | "token"
+    | "command";
+  value: string;
+}
+
+export interface GuideStep {
+  /** Its text is `guide.steps.<client>.<id>`. */
+  id: string;
+  fields: GuideField[];
+}
+
+/** Where the user puts their own token, when there is none to show. */
+export const TOKEN_PLACEHOLDER = "pgo_YOUR_TOKEN";
 
 /**
- * What to paste in each client.
+ * How to connect an app, step by step.
  *
  * @param apiUrl absolute base of the API, e.g. `https://pingo.example.com/api`
+ * @param token the new token, which is only known right after it is created
  */
-export function guideSnippet(client: GuideClient, apiUrl: string): string {
+export function guideSteps(
+  client: GuideClient,
+  apiUrl: string,
+  token: string = TOKEN_PLACEHOLDER,
+): GuideStep[] {
+  const url: GuideField = { id: "url", value: `${apiUrl}/mcp` };
+  const bearer = `Bearer ${token}`;
+
   switch (client) {
-    case "claudeCode":
-      return `claude mcp add --transport http pingo ${apiUrl}/mcp --header "Authorization: Bearer ${TOKEN}"`;
     case "openbot":
+      return [
+        { id: "add", fields: [] },
+        {
+          id: "fill",
+          fields: [
+            { id: "name", value: "Pingo" },
+            url,
+            { id: "headerKey", value: "Authorization" },
+            { id: "headerValue", value: bearer },
+          ],
+        },
+        { id: "test", fields: [] },
+      ];
+    case "claudeCode":
+      return [
+        {
+          id: "run",
+          fields: [
+            {
+              id: "command",
+              value: `claude mcp add --transport http pingo ${apiUrl}/mcp --header "Authorization: ${bearer}"`,
+            },
+          ],
+        },
+        { id: "test", fields: [] },
+      ];
     case "n8n":
-      return `URL: ${apiUrl}/mcp\nAuthorization: Bearer ${TOKEN}`;
+      return [
+        { id: "add", fields: [] },
+        {
+          id: "fill",
+          fields: [
+            url,
+            { id: "transport", value: "HTTP Streamable" },
+            { id: "authentication", value: "Bearer Auth" },
+            { id: "token", value: token },
+          ],
+        },
+        { id: "test", fields: [] },
+      ];
     case "rest":
-      return `curl ${apiUrl}/v1/devices -H "Authorization: Bearer ${TOKEN}"`;
+      return [
+        {
+          id: "run",
+          fields: [
+            {
+              id: "command",
+              value: `curl ${apiUrl}/v1/devices -H "Authorization: ${bearer}"`,
+            },
+          ],
+        },
+        { id: "more", fields: [] },
+      ];
   }
+}
+
+/** Only apps on this computer can use such an address. */
+export function isLocalUrl(url: string): boolean {
+  const { hostname } = new URL(url);
+  return (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "[::1]" ||
+    hostname.startsWith("127.")
+  );
 }

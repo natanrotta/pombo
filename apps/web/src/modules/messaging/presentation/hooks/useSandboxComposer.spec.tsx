@@ -267,6 +267,20 @@ describe("useSandboxComposer", () => {
       });
     });
 
+    it("knows which one is selected, and none after an edit", () => {
+      const { result } = renderComposer();
+      expect(result.current.selectedReadyId).toBe("greeting");
+      act(() => result.current.applyReadyMessage("long"));
+      expect(result.current.selectedReadyId).toBe("long");
+      act(() => result.current.setField("text", "outra coisa"));
+      expect(result.current.selectedReadyId).toBeNull();
+
+      act(() => result.current.handleTypeChange("image"));
+      expect(result.current.selectedReadyId).toBe("withCaption");
+      act(() => result.current.applyReadyMessage("noCaption"));
+      expect(result.current.selectedReadyId).toBe("noCaption");
+    });
+
     it("replaces the whole content and clears its errors", () => {
       const { result } = renderComposer();
       act(() => result.current.handleTypeChange("document"));

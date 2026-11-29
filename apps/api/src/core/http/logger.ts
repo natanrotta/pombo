@@ -1,6 +1,7 @@
 import pino from "pino";
 import pinoHttp from "pino-http";
 import crypto from "node:crypto";
+import { pathOnly as safePath } from "@shared/util/path-only";
 import { env } from "../config";
 
 // PHI/secret redaction. Pino redacts each path to "[REDACTED]" before
@@ -101,11 +102,9 @@ export const logger = pino({
     env.NODE_ENV !== "production" ? { target: "pino-pretty" } : undefined,
 });
 
-// Drop the query string from a logged URL — query params can carry PHI/PII
-// (e.g. ?search=<patient name>) or a token (?access_token=). Mirrors the
-// error-handler's pathOnly() so logs and Bugsnag agree.
+// The same rule as the error handler, so logs and Bugsnag agree.
 export function pathOnly(url: string | undefined): string | undefined {
-  return url?.split("?")[0];
+  return url === undefined ? undefined : safePath(url);
 }
 
 export const httpLogger = pinoHttp({

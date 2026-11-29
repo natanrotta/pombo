@@ -7,6 +7,7 @@ export class InboxPage {
   readonly thread: Locator;
   readonly replyInput: Locator;
   readonly sendButton: Locator;
+  readonly retryButton: Locator;
   readonly blockedNotice: Locator;
 
   constructor(page: Page) {
@@ -15,6 +16,9 @@ export class InboxPage {
     this.replyInput = page.getByRole("textbox", { name: /^responder$|^reply$/i });
     this.sendButton = page.getByRole("button", {
       name: /^enviar mensagem$|^send message$/i,
+    });
+    this.retryButton = this.thread.getByRole("button", {
+      name: /tentar de novo|try again/i,
     });
     this.blockedNotice = page.getByText(
       /este número não pode enviar agora|this number cannot send now/i,

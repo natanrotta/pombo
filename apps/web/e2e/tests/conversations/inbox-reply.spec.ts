@@ -18,6 +18,7 @@ const CHAT = {
   isGroup: false,
   lastMessageAt: "2026-03-10T13:00:00.000Z",
   lastInboundAt: "2026-03-10T13:00:00.000Z",
+  lastMessage: null,
 };
 /** Newest first, as the API answers. */
 const MESSAGES = Array.from({ length: 30 }, (_, index) => {
@@ -69,7 +70,7 @@ test.describe("Inbox Reply", () => {
     await inboxPage.goto();
     await inboxPage.openChat(CHAT.name);
 
-    const items = inboxPage.thread.getByRole("listitem");
+    const items = inboxPage.thread.getByTestId("chat-message");
     await expect(items).toHaveCount(MESSAGES.length);
     await expect(items).toContainText(
       [...MESSAGES].reverse().map((message) => message.content.text),
@@ -83,7 +84,7 @@ test.describe("Inbox Reply", () => {
   });
 
   // ── Negative path ──────────────────────────────────────────────────────
-  test("a failed reply keeps its text, and the retry cannot send it twice", async ({
+  test("a failed reply stays on screen, and the retry cannot send it twice", async ({
     page,
   }) => {
     await mockInbox(page, "CONNECTED");
@@ -123,12 +124,8 @@ test.describe("Inbox Reply", () => {
     await inboxPage.openChat(CHAT.name);
 
     await inboxPage.reply("Abrimos às 9h");
-    await expect.poll(() => keys.length).toBe(1);
-    await expect(inboxPage.sendButton).toBeEnabled();
-    await expect(inboxPage.replyInput).toHaveValue("Abrimos às 9h");
-
-    await inboxPage.sendButton.click();
     await expect(inboxPage.replyInput).toHaveValue("");
+    await inboxPage.retryButton.click();
     const sent = inboxPage.thread
       .getByRole("listitem")
       .filter({ hasText: "Abrimos às 9h" });

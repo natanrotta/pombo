@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { Fragment, useCallback, useRef } from "react";
 import { Button, Flex, Icon, IconButton, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { FiArrowLeft, FiCheck, FiInbox } from "@/shared/components/icons";
@@ -7,16 +7,15 @@ import { SectionCardSkeleton } from "@/shared/components/skeletons/SectionCardSk
 import { useNotify } from "@/shared/hooks/useNotify";
 import { formatPhoneDisplay } from "@/shared/utils/phone";
 import { MessageBubble } from "@/modules/conversations/presentation/components/MessageBubble";
-import {
-  PendingReply,
-  type Reply,
-} from "@/modules/conversations/presentation/components/PendingReply";
+import { DaySeparator } from "@/modules/conversations/presentation/components/DaySeparator";
+import { PendingReply } from "@/modules/conversations/presentation/components/PendingReply";
 import { ReplyComposer } from "@/modules/conversations/presentation/components/ReplyComposer";
 import {
   useChatMessages,
   useMarkChatRead,
-  useRefreshChatMessages,
 } from "@/modules/conversations/presentation/hooks/useConversations";
+import { useReplies } from "@/modules/conversations/presentation/hooks/useReplies";
+import { dayKey } from "@/modules/conversations/presentation/utils/chatDates";
 import { chatTitle } from "@/modules/conversations/presentation/utils/chatTitle";
 import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
 import type { DeviceStatus } from "@/modules/devices";
@@ -28,6 +27,9 @@ interface ChatThreadProps {
   /** Phones show one panel at a time. */
   onBack: () => void;
 }
+
+const startsDay = (date: string, previous: string | undefined): boolean =>
+  previous === undefined || dayKey(date) !== dayKey(previous);
 
 /** One open conversation. Mount it with the chat as `key`: its pending replies
  *  and its draft belong to that chat only. */
@@ -41,23 +43,17 @@ export function ChatThread({
   const { t: tc } = useTranslation("common");
   const { showSuccess } = useNotify();
   const messagesQuery = useChatMessages(deviceId, chat.jid);
-  const refreshMessages = useRefreshChatMessages(deviceId, chat.jid);
   const markRead = useMarkChatRead(deviceId);
-  const [replies, setReplies] = useState<Reply[]>([]);
+  const { replies, send, retry, settle } = useReplies(deviceId, chat.jid);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const handleQueued = useCallback(
-    (reply: Reply) => setReplies((current) => [...current, reply]),
-    [],
-  );
-  // Loads it as a message first, so it does not vanish in between.
-  const handleSent = useCallback(
-    async (messageId: string) => {
-      await refreshMessages();
-      setReplies((current) =>
-        current.filter((reply) => reply.messageId !== messageId),
-      );
+  const handleSend = useCallback(
+    (text: string) => {
+      send(text);
+      // The scroll is reversed: 0 is the newest message.
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
     },
-    [refreshMessages],
+    [send],
   );
 
   // The API answers with the newest first.
@@ -117,6 +113,7 @@ export function ChatThread({
       {/* The scroll is reversed, so it starts at the newest message and stays
           there, with no scroll code. The list inside keeps the reading order. */}
       <Flex
+        ref={scrollRef}
         direction="column-reverse"
         flex="1"
         minH={0}
@@ -127,12 +124,12 @@ export function ChatThread({
         role="log"
         aria-label={t("thread", { name: title })}
       >
-        <Flex as="ol" listStyleType="none" direction="column" gap={2}>
+        <Flex as="ol" listStyleType="none" direction="column" gap={1.5}>
           {messagesQuery.isLoading ? (
             <li>
               <SectionCardSkeleton lines={4} />
             </li>
-          ) : messages.length === 0 ? (
+          ) : messages.length === 0 && replies.length === 0 ? (
             <li>
               <EmptyState
                 icon={FiInbox}
@@ -161,31 +158,36 @@ export function ChatThread({
               </Flex>
             )
           )}
-          {messages.map((message) => (
-            <MessageBubble
-              key={message.id}
-              deviceId={deviceId}
-              message={message}
-              isGroup={chat.isGroup}
-            />
+          {messages.map((message, index) => (
+            <Fragment key={message.id}>
+              {startsDay(message.sentAt, messages[index - 1]?.sentAt) && (
+                <DaySeparator date={message.sentAt} />
+              )}
+              <MessageBubble
+                deviceId={deviceId}
+                message={message}
+                isGroup={chat.isGroup}
+              />
+            </Fragment>
           ))}
-          {replies.map((reply) => (
-            <PendingReply
-              key={reply.messageId}
-              reply={reply}
-              isGroup={chat.isGroup}
-              onSent={handleSent}
-            />
+          {replies.map((reply, index) => (
+            <Fragment key={reply.id}>
+              {startsDay(
+                reply.sentAt,
+                (replies[index - 1] ?? messages[messages.length - 1])?.sentAt,
+              ) && <DaySeparator date={reply.sentAt} />}
+              <PendingReply
+                reply={reply}
+                isGroup={chat.isGroup}
+                onSent={settle}
+                onRetry={retry}
+              />
+            </Fragment>
           ))}
         </Flex>
       </Flex>
 
-      <ReplyComposer
-        deviceId={deviceId}
-        deviceStatus={deviceStatus}
-        chatJid={chat.jid}
-        onQueued={handleQueued}
-      />
+      <ReplyComposer deviceStatus={deviceStatus} onSend={handleSend} />
     </Flex>
   );
 }

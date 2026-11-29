@@ -4,6 +4,11 @@
   "searchPlaceholder": "Buscar conversación...",
   "device": "Dispositivo",
   "group": "Grupo",
+  "you": "Tú",
+  "day": {
+    "today": "Hoy",
+    "yesterday": "Ayer"
+  },
   "noMessages": "Sin mensajes",
   "thread": "Mensajes con {{name}}",
   "loadOlder": "Cargar mensajes anteriores",
@@ -51,7 +56,9 @@
     "placeholder": "Escribe un mensaje...",
     "send": "Enviar mensaje",
     "queued": "El número no tiene conexión. El mensaje espera en la cola y sale cuando vuelva, si no vence antes.",
-    "blocked": "Este número no puede enviar ahora. Consulta el motivo y qué hacer en la página del dispositivo."
+    "blocked": "Este número no puede enviar ahora. Consulta el motivo y qué hacer en la página del dispositivo.",
+    "notSent": "No se envió.",
+    "retry": "Intentar de nuevo"
   },
   "type": {
     "text": "Texto",

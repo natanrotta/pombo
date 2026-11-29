@@ -3,6 +3,8 @@ import { Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { MessageBubbleFrame } from "@/modules/conversations/presentation/components/MessageBubbleFrame";
 import { MessageMedia } from "@/modules/conversations/presentation/components/MessageMedia";
+import { MessageText } from "@/modules/conversations/presentation/components/MessageText";
+import { messageText } from "@/modules/conversations/presentation/utils/messageText";
 import type { ChatMessage } from "@/modules/conversations/domain/entities/Conversation";
 
 interface MessageBubbleProps {
@@ -19,25 +21,8 @@ export const MessageBubble = memo(function MessageBubble({
   isGroup,
 }: MessageBubbleProps) {
   const { t } = useTranslation("conversations");
-  const { content, fromMe, type } = message;
-
-  const text =
-    content === null
-      ? t("unreadable")
-      : (content.text ??
-        (content.reaction
-          ? content.reaction.emoji
-            ? t("reaction.added", { emoji: content.reaction.emoji })
-            : t("reaction.removed")
-          : content.location
-            ? [
-                content.location.name,
-                `${content.location.latitude}, ${content.location.longitude}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : (content.contact?.name ??
-              (content.media ? null : t(`type.${type}`)))));
+  const { content, fromMe } = message;
+  const text = messageText(message, t);
 
   return (
     <MessageBubbleFrame
@@ -46,23 +31,20 @@ export const MessageBubble = memo(function MessageBubble({
       status={message.status}
       isGroup={isGroup}
       dataCy="chat-message"
+      header={
+        <>
+          {isGroup && !fromMe && message.senderName && (
+            <Text textStyle="caption" fontWeight="600" color="text.secondary">
+              {message.senderName}
+            </Text>
+          )}
+          {content?.media && (
+            <MessageMedia deviceId={deviceId} message={message} />
+          )}
+        </>
+      }
     >
-      {isGroup && !fromMe && message.senderName && (
-        <Text textStyle="caption" fontWeight="600" color="text.secondary">
-          {message.senderName}
-        </Text>
-      )}
-      {content?.media && <MessageMedia deviceId={deviceId} message={message} />}
-      {text !== null && (
-        <Text
-          fontSize="sm"
-          color={content === null ? "text.muted" : "text.primary"}
-          whiteSpace="pre-wrap"
-          wordBreak="break-word"
-        >
-          {text}
-        </Text>
-      )}
+      {text !== null && <MessageText text={text} isMuted={content === null} />}
     </MessageBubbleFrame>
   );
 });

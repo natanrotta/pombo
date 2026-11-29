@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { container } from "tsyringe";
 import {
   DownloadMediaUseCase,
-  ListChatsUseCase,
+  ListChatPreviewsUseCase,
   ListMessagesUseCase,
   MarkChatReadUseCase,
 } from "@modules/conversations/application/use-case/conversations";
@@ -29,7 +29,7 @@ export function sendMedia(res: Response, media: DownloadedMedia): Response {
 export class ConversationController {
   async listChats(req: Request, res: Response): Promise<Response> {
     const { id } = req.params as { id: string };
-    const useCase = container.resolve(ListChatsUseCase);
+    const useCase = container.resolve(ListChatPreviewsUseCase);
     const data = await useCase.execute(req.auth.accountId, id, req.body);
     return res.status(200).json({ ok: true, data });
   }

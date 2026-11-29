@@ -63,6 +63,19 @@ describe("localOnlyMiddleware", () => {
   });
 
   it.each([
+    "forwarded",
+    "via",
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-forwarded-proto",
+    "x-real-ip",
+  ])("hides the routes from a tunnel, which sends %s", (header) => {
+    const headers = { host: "localhost:4000", [header]: "127.0.0.1" };
+
+    expect(() => run({ headers })).toThrow(NotFoundError);
+  });
+
+  it.each([
     ["local", false],
     ["development", true],
     ["staging", true],

@@ -97,7 +97,7 @@ yarn backend:up            # Postgres + Redis + this API (foreground)
 yarn backend:up-d          # ...detached
 yarn db:migrate            # prisma migrate dev
 yarn db:reset-seed         # drop + migrate + seed
-yarn db:prepare            # pending migrations + test user (runs on every start; local databases only)
+yarn db:prepare            # Prisma client + pending migrations + test user (runs on every start; local databases only)
 yarn db:seed               # restore the test user (demo@example.com / Demo1234!)
 ```
 
