@@ -35,7 +35,30 @@ export interface DeviceWebhooks {
   onMessageStatus: string | null;
   onSend: string | null;
   onAlert: string | null;
+  /** One call for many chats that wait for an answer (`WaitingSettings`). */
+  onWaiting: string | null;
 }
+
+/** When `onWaiting` is called, and what the agent then gets. The limit that is
+ *  reached first decides. */
+export interface WaitingSettings {
+  /** This many chats have new messages. */
+  maxChats: number;
+  /** A new message has waited this long. */
+  maxWaitMinutes: number;
+  /** How many messages of each chat the agent gets, new and old together. */
+  messagesPerChat: number;
+}
+
+/** What each setting accepts. */
+export const WAITING_LIMITS = {
+  maxChats: { min: 1, max: 100 },
+  maxWaitMinutes: { min: 1, max: 1440 },
+  messagesPerChat: { min: 1, max: 50 },
+} as const satisfies Record<
+  keyof WaitingSettings,
+  { min: number; max: number }
+>;
 
 /** `GET /devices`, `GET /devices/:id` and the PATCHes. Never carries the
  *  `webhookSecret`. */
@@ -64,6 +87,9 @@ export interface DeviceResponseDTO {
   /** `onReceive` is also signed with the receiver's secret. The secret itself is
    *  never returned. */
   hasReceiveSecret: boolean;
+  /** The same, for `onWaiting`. */
+  hasWaitingSecret: boolean;
+  waiting: WaitingSettings;
   lastConnectedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -88,6 +114,9 @@ export interface UpdateDeviceWebhooksRequestDTO extends Partial<DeviceWebhooks> 
    *  for example). With it, that webhook also carries the Standard Webhooks
    *  headers (https://www.standardwebhooks.com). */
   onReceiveSecret?: string | null;
+  /** The same, for `onWaiting`. */
+  onWaitingSecret?: string | null;
+  waiting?: Partial<WaitingSettings>;
 }
 
 /** `PATCH /devices/:id/settings` body. */

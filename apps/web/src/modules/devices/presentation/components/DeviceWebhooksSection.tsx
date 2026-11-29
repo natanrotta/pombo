@@ -6,16 +6,22 @@ import { SaveButton } from "@/shared/components/ui/SaveButton";
 import { FormField } from "@/shared/components/forms/FormField";
 import { useDetailPageController } from "@/shared/hooks/useDetailPageController";
 import { useUnsavedChangesGuard } from "@/shared/hooks/useUnsavedChangesGuard";
-import { ReceiveSecretField } from "@/modules/devices/presentation/components/ReceiveSecretField";
+import { WebhookSecretField } from "@/modules/devices/presentation/components/WebhookSecretField";
 import { useUpdateDeviceWebhooks } from "@/modules/devices/presentation/hooks/useDevices";
+import {
+  toWebhookUrl,
+  validateWebhookUrl,
+} from "@/modules/devices/presentation/utils/webhookUrl";
 import type {
   Device,
   DeviceWebhooks,
 } from "@/modules/devices/domain/entities/Device";
 
-type WebhooksForm = Record<keyof DeviceWebhooks, string>;
+/** `onWaiting` has a section of its own. */
+type EventHook = Exclude<keyof DeviceWebhooks, "onWaiting">;
+type WebhooksForm = Record<EventHook, string>;
 
-const FIELDS: (keyof DeviceWebhooks)[] = [
+const FIELDS: EventHook[] = [
   "onConnect",
   "onDisconnect",
   "onReceive",
@@ -25,29 +31,17 @@ const FIELDS: (keyof DeviceWebhooks)[] = [
 ];
 
 /** Builds one value per hook. */
-const mapFields = <T,>(
-  value: (field: keyof DeviceWebhooks) => T,
-): Record<keyof DeviceWebhooks, T> =>
+const mapFields = <T,>(value: (field: EventHook) => T): Record<EventHook, T> =>
   Object.fromEntries(FIELDS.map((field) => [field, value(field)])) as Record<
-    keyof DeviceWebhooks,
+    EventHook,
     T
   >;
-
-const isHttpUrl = (value: string): boolean =>
-  /^https?:\/\//i.test(value.trim());
-
-// Empty string clears the hook (→ null); otherwise send the trimmed URL.
-const toPayloadValue = (value: string): string | null =>
-  value.trim() === "" ? null : value.trim();
 
 interface DeviceWebhooksSectionProps {
   device: Device;
 }
 
-const validationSchema = mapFields(
-  () => (value: string) =>
-    value === "" || isHttpUrl(value) ? null : "invalid_url",
-);
+const validationSchema = mapFields(() => validateWebhookUrl);
 
 /** Per-event webhook URLs with autosave (1500ms debounce). */
 export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
@@ -57,7 +51,7 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
   const handleSave = useCallback(
     async (data: WebhooksForm) => {
       await updateWebhooks.mutateAsync(
-        mapFields((field) => toPayloadValue(data[field])),
+        mapFields((field) => toWebhookUrl(data[field])),
       );
     },
     [updateWebhooks],
@@ -118,7 +112,13 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
         />
       </Flex>
 
-      <ReceiveSecretField device={device} />
+      <WebhookSecretField
+        deviceId={device.id}
+        field="onReceiveSecret"
+        isConfigured={device.hasReceiveSecret}
+        title={t("receiveSecret.title")}
+        description={t("receiveSecret.description")}
+      />
     </SectionCard>
   );
 }

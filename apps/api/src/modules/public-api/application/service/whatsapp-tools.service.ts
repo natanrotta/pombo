@@ -23,14 +23,21 @@ import {
   GetUpdatesArgsSchema,
   ListChatsArgsSchema,
   MarkReadArgsSchema,
+  NoReplyNeededArgsSchema,
   SearchMessagesArgsSchema,
   type SendArgs,
   SendArgsSchema,
   StatusArgsSchema,
+  WaitingChatsArgsSchema,
 } from "@modules/public-api/application/dto/mcp-tool.dto";
 import { MAX_TEXT_LENGTH } from "@modules/messaging/application/dto/message.dto";
 import { SendMessageUseCase } from "@modules/messaging/application/use-case/messages";
 import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
+import { MAX_WAITING_CHATS } from "@modules/replies/application/dto/waiting-chats.dto";
+import {
+  DismissWaitingChatUseCase,
+  ListWaitingChatsUseCase,
+} from "@modules/replies/application/use-case/replies";
 import { BadRequestError, ForbiddenError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { wrapUntrusted } from "./untrusted-data.builder";
@@ -84,6 +91,8 @@ const CHAT_JID = {
 
 /** A long text is cut: one message must not fill the model's context. */
 const MAX_TEXT_IN_ANSWER = 4000;
+/** Shorter when many chats come together. */
+const MAX_TEXT_IN_WAITING_CHATS = 1500;
 
 const data = (value: unknown, maxText = MAX_TEXT_IN_ANSWER): ToolContent[] => [
   { type: "text", text: wrapUntrusted(value, maxText) },
@@ -355,6 +364,68 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
   }),
 
   tool({
+    name: "whatsapp_waiting_chats",
+    title: "Chats waiting for an answer",
+    description: [
+      "Returns the chats and groups where somebody waits for an answer, the longest wait first, each with its newest messages, oldest first. Call it when Pingo calls you with chats.waiting.",
+      "Answer what has isNew: true; the other messages are context. If newMessages is larger than the ones shown, read the rest with whatsapp_get_messages.",
+      "For each chat, answer with whatsapp_send, passing the id of the last message you read as lastMessageId, or call whatsapp_no_reply_needed. If you can send, the chats you get are reserved for you for 10 minutes: handle them before asking for more. If hasMore is true, call again for the next ones.",
+      "If enabled is false, this list is off for this number.",
+    ].join(" "),
+    scope: "read",
+    properties: {
+      limit: {
+        type: "integer",
+        minimum: 1,
+        maximum: MAX_WAITING_CHATS,
+        description: "How many chats to return. Default 10.",
+      },
+    },
+    args: WaitingChatsArgsSchema,
+    run: async ({ limit }, { access, deviceId }) =>
+      data(
+        await container.resolve(ListWaitingChatsUseCase).execute(
+          access.accountId,
+          await deviceId(),
+          { limit },
+          {
+            canSend: access.scopes.includes("send"),
+            allowedRecipients: access.allowedRecipients,
+          },
+        ),
+        MAX_TEXT_IN_WAITING_CHATS,
+      ),
+  }),
+
+  tool({
+    name: "whatsapp_no_reply_needed",
+    title: "No answer needed",
+    description:
+      'Takes a chat off whatsapp_waiting_chats without answering, for example after an "ok, thanks". Nobody on WhatsApp sees it. A newer message brings the chat back.',
+    scope: "send",
+    properties: {
+      chatJid: CHAT_JID,
+      lastMessageId: {
+        type: "string",
+        description: "The id of the last message you read in this chat.",
+      },
+    },
+    required: ["chatJid", "lastMessageId"],
+    args: NoReplyNeededArgsSchema,
+    run: async ({ chatJid, lastMessageId }, { access, deviceId }) =>
+      data(
+        await container
+          .resolve(DismissWaitingChatUseCase)
+          .execute(
+            access.accountId,
+            await deviceId(),
+            { chatJid, lastMessageId },
+            access.allowedRecipients,
+          ),
+      ),
+  }),
+
+  tool({
     name: "whatsapp_download_media",
     title: "Open a file",
     description:
@@ -449,6 +520,11 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
         type: "string",
         description: "The message to react to, in the same chat.",
       },
+      lastMessageId: {
+        type: "string",
+        description:
+          "When you answer: the id of the last message you read in this chat, yours or theirs. If the chat has a newer one, nothing is sent (CHAT_CHANGED): read it with whatsapp_get_messages and decide again. If your answer has several messages, pass it only in the first one.",
+      },
       idempotencyKey: {
         type: "string",
         minLength: 8,
@@ -471,6 +547,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
           source: "mcp",
           allowedRecipients: access.allowedRecipients,
           allowMediaUrls: access.allowMediaUrls,
+          lastMessageId: args.lastMessageId,
         }),
       ),
   }),

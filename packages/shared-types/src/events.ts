@@ -1,6 +1,6 @@
 // ------------------------------------------------------------------
 // Events — the per-device log (`/api/v1/devices/:id/updates` and the MCP tool).
-// The connector writes it; the webhooks are derived from it.
+// The connector writes most of it; the webhooks are derived from it.
 // ------------------------------------------------------------------
 
 import type { ChatMessageDTO, StoredMessageType } from "./conversations.js";
@@ -13,6 +13,7 @@ export const DEVICE_EVENT_TYPES = [
   "message.sent",
   "message.status",
   "device.alert",
+  "chats.waiting",
 ] as const;
 
 export type DeviceEventType = (typeof DEVICE_EVENT_TYPES)[number];
@@ -27,6 +28,9 @@ export const DEVICE_ALERT_KINDS = [
   /** WhatsApp refused a first contact, so first contacts are paused. */
   "outreach_paused",
 ] as const;
+
+/** Why an agent is called to answer: enough chats, or one waited too long. */
+export type WaitingReason = "chat_limit" | "wait_time";
 
 export type DeviceAlertKind = (typeof DEVICE_ALERT_KINDS)[number];
 
@@ -62,6 +66,14 @@ export interface DeviceEventPayloads {
     code?: number;
     /** When the condition ends by itself. */
     until?: string;
+  };
+  /** Chats wait for an answer, and they had not been announced yet. */
+  "chats.waiting": {
+    reason: WaitingReason;
+    /** How many of them. */
+    chats: number;
+    /** When the oldest message that was not announced yet was sent. */
+    waitingSince: string;
   };
 }
 

@@ -34,6 +34,7 @@ const HOOKS: Record<WebhookType, keyof DeviceWebhooks> = {
   "message.received": "onReceive",
   "message.sent": "onSend",
   "message.status": "onMessageStatus",
+  "chats.waiting": "onWaiting",
 };
 
 type Content = {
@@ -150,6 +151,9 @@ export class RelayEventsUseCase {
         const { kind, reason = null, until = null } = event.payload;
         return { type: "device.alert", data: { kind, reason, until } };
       }
+
+      case "chats.waiting":
+        return { type: "chats.waiting", data: event.payload };
 
       case "message.status": {
         const { outboxId, status, reason = null } = event.payload;

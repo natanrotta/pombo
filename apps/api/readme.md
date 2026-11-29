@@ -22,7 +22,7 @@ apps/api/
     │   ├── database/           # Prisma client, error mapper, DB status
     │   ├── http/               # Express app, routes, middlewares, logger
     │   ├── provider/           # cache, ci, cipher, event bus, hash, jwt, logger, mail, metrics, queue, storage
-    │   └── service/            # error-reporter, lifecycle (graceful shutdown), scheduler, background (webhooks and retention)
+    │   └── service/            # error-reporter, lifecycle (graceful shutdown), scheduler, background (webhooks, replies, alerts and retention)
     ├── shared/                 # pure kernel: errors, i18n, DTOs, provider ports, utils
     ├── test/                   # cross-cutting test kit (mocks, factories)
     └── generated/              # Prisma client (git-ignored, `prisma generate`)
@@ -43,7 +43,8 @@ Path aliases: `@modules/*`, `@core/*`, `@shared/*`, `@test/*`, `@generated/*`.
 | **conversations** | The short-lived inbox the connector fills (encrypted): chats, messages, search, read receipts, media on demand. |
 | **events** | The per-device event log, read by cursor, with an optional wait. |
 | **messaging** | One send use case for every surface (idempotency, recipient, first-contact limit, approval), message status and the review queue. The connector does the sending and sets its pace. |
-| **webhooks** | Delivery of the events to customer URLs: HMAC-SHA256 signed (`X-Signature` over `<X-Timestamp>.<body>`; `onReceive` can also carry the Standard Webhooks headers, with a secret created by the receiver, as OpenBot routines need), a durable queue in Postgres, retries, failed deliveries kept for a resend. |
+| **replies** | The chats and groups that wait for an answer. Every 30 s it checks the devices with an `onWaiting` URL, and calls it once (`chats.waiting`) when enough chats have new messages or one waited too long. Agents read them with the MCP tool `whatsapp_waiting_chats`, which reserves them for 10 minutes. |
+| **webhooks** | Delivery of the events to customer URLs: HMAC-SHA256 signed (`X-Signature` over `<X-Timestamp>.<body>`; `onReceive` and `onWaiting` can also carry the Standard Webhooks headers, with a secret created by their receiver, as OpenBot routines need), a durable queue in Postgres, retries, failed deliveries kept for a resend. |
 | **public-api** | The token surfaces, with one guard and a rate limit per token: REST (`/api/v1`) and MCP (`/api/mcp`, nine tools). |
 
 ## Endpoints
@@ -76,7 +77,7 @@ Session routes use cookies + CSRF; `/api/v1` and `/api/mcp` use a `pgo_` token (
 
 ## Database
 
-Prisma against PostgreSQL. Models: `account`, `api_token`, `user`, `password_reset_token`, `email_verification_pin`, `device`, `device_connection_log`, `device_event_stream`, `device_event`, `chat`, `message`, `outbox_message`, `webhook_delivery`. The connector uses the same database and keeps the WhatsApp session keys (secrets) in its own schema, `whatsmeow`, which Prisma does not manage.
+Prisma against PostgreSQL. Models: `account`, `api_token`, `user`, `password_reset_token`, `email_verification_pin`, `device`, `device_connection_log`, `device_event_stream`, `device_event`, `chat`, `message`, `outbox_message`, `webhook_delivery`, `reply_notice`. The connector uses the same database and keeps the WhatsApp session keys (secrets) in its own schema, `whatsmeow`, which Prisma does not manage.
 
 The client is generated to `src/generated/prisma` (git-ignored) by `prisma generate` (runs on `postinstall`). In the container, `prisma migrate deploy` runs on boot (`docker-entrypoint.sh`, skip with `RUN_MIGRATIONS=false`).
 

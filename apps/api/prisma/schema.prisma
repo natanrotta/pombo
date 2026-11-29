@@ -261,6 +261,20 @@ model device {
   webhook_on_message_status_url String?
   webhook_on_send_url           String?
   webhook_on_alert_url          String?
+  /// `chats.waiting`: one call for many chats that wait for an answer.
+  webhook_on_waiting_url        String?
+  /// Like `webhook_on_receive_secret`, for that URL.
+  webhook_on_waiting_secret     String?
+  /// When that URL was set. Messages from before it never count as waiting;
+  /// null while it is off.
+  waiting_since                 DateTime?
+  /// It is called when this many chats wait, or one waits this long. The CHECK
+  /// `device_waiting_limits_chk` (not modeled by Prisma) guards the three
+  /// limits. Do not drop it.
+  waiting_max_chats             Int           @default(10)
+  waiting_max_wait_minutes      Int           @default(15)
+  /// How many messages of each chat the agent gets, new and old together.
+  waiting_messages_per_chat     Int           @default(15)
   created_at                    DateTime      @default(now())
   updated_at                    DateTime      @updatedAt
 
@@ -273,6 +287,7 @@ model device {
   events             device_event[]
   webhook_deliveries webhook_delivery[]
   alerts             alert[]
+  reply_notices      reply_notice[]
 
   // Device names are unique per account, not globally (multi-tenancy).
   @@unique([account_id, name])
@@ -318,8 +333,9 @@ model device_event_stream {
   @@map("device_event_stream")
 }
 
-/// Append-only, written only by the connector. `payload` has ids and statuses,
-/// never message content.
+/// Append-only. The connector writes it; the API only adds its own decisions
+/// (`append-device-event.ts`). `payload` has ids and statuses, never message
+/// content.
 model device_event {
   device_id  String
   seq        Int
@@ -406,6 +422,32 @@ model message {
   @@index([device_id, wa_message_id])
   @@index([created_at])
   @@map("message")
+}
+
+// ============================================================
+// REPLIES (the chats that wait for an answer)
+// ============================================================
+
+/// What was already done about a message that waits for an answer. Whether it
+/// still waits is not stored: it comes from `message` and `outbox_message`.
+/// No foreign key to `message` or `chat`: it would lock rows that the connector
+/// needs, and a save that fails makes it reconnect.
+model reply_notice {
+  message_id     String    @id
+  device_id      String
+  /// The webhook counted it, so it never causes another one.
+  announced_at   DateTime?
+  /// An agent is answering its chat until then.
+  reserved_until DateTime?
+  /// It needs no answer.
+  dismissed_at   DateTime?
+  created_at     DateTime  @default(now())
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@index([device_id])
+  @@index([created_at])
+  @@map("reply_notice")
 }
 
 // ============================================================

@@ -80,8 +80,8 @@ describe("ErrorCodes", () => {
     expect(ErrorCodes.API_TOKEN_INVALID).toBe("API_TOKEN_INVALID");
   });
 
-  it("has exactly 64 error codes — bump this when adding one (and its 3 translations)", () => {
-    expect(Object.keys(ErrorCodes)).toHaveLength(64);
+  it("has exactly 65 error codes — bump this when adding one (and its 3 translations)", () => {
+    expect(Object.keys(ErrorCodes)).toHaveLength(65);
   });
 
   describe("locale parity", () => {

@@ -124,7 +124,8 @@
     "errors": {
       "invalid_url": "Use uma URL http(s) válida."
     },
-    "onAlert": "Alertas"
+    "onAlert": "Alertas",
+    "onWaiting": "Conversas esperando resposta"
   },
   "detail": {
     "description": "Conexão, alertas e webhooks do dispositivo.",
@@ -270,5 +271,22 @@
     "saved": "Segredo salvo.",
     "remove": "Remover",
     "removed": "Segredo removido."
+  },
+  "waiting": {
+    "title": "Conversas esperando resposta",
+    "description": "Acorde seu bot uma vez para várias conversas, e não a cada mensagem. A cada 30 segundos, o Pingo verifica as conversas e os grupos sem resposta e chama esta URL quando o primeiro limite é atingido. Só contam as mensagens enviadas depois que você configurar a URL.",
+    "saved": "Aviso salvo.",
+    "maxChats": "Limite de conversas",
+    "maxChatsHelper": "Chama o bot quando esta quantidade de conversas tem mensagens novas.",
+    "maxWaitMinutes": "Tempo máximo (minutos)",
+    "maxWaitMinutesHelper": "Chama o bot quando uma mensagem nova espera por esse tempo.",
+    "messagesPerChat": "Mensagens por conversa",
+    "messagesPerChatHelper": "O bot recebe as mais recentes, contando novas e antigas.",
+    "outOfRange": "Use um número de {{min}} a {{max}}.",
+    "howTo": "Cada mensagem avisa só uma vez. Quando for chamado, o bot deve usar a ferramenta whatsapp_waiting_chats do MCP. Ela também mostra as conversas que ficaram sem resposta antes.",
+    "bothOn": "\"Ao receber mensagem\" também está ligado. Se as duas URLs chamarem o mesmo bot, apague aquela para ele não acordar a cada mensagem.",
+    "secretTitle": "Segredo do aviso de conversas",
+    "secretDescription": "Opcional, para quem exige uma assinatura no padrão Standard Webhooks, como uma rotina do OpenBot. Cole o segredo criado na rotina que recebe esta URL. Depois de salvo, ele não aparece mais.",
+    "url": "URL do aviso"
   }
 }

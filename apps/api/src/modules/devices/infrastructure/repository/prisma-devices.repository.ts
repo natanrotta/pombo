@@ -33,6 +33,13 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       requireApproval: data.require_approval,
       webhookSecret: data.webhook_secret,
       sealedReceiveSecret: data.webhook_on_receive_secret,
+      sealedWaitingSecret: data.webhook_on_waiting_secret,
+      waitingSince: data.waiting_since,
+      waiting: {
+        maxChats: data.waiting_max_chats,
+        maxWaitMinutes: data.waiting_max_wait_minutes,
+        messagesPerChat: data.waiting_messages_per_chat,
+      },
       webhooks: {
         onConnect: data.webhook_on_connect_url,
         onDisconnect: data.webhook_on_disconnect_url,
@@ -40,6 +47,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
         onMessageStatus: data.webhook_on_message_status_url,
         onSend: data.webhook_on_send_url,
         onAlert: data.webhook_on_alert_url,
+        onWaiting: data.webhook_on_waiting_url,
       },
       lastConnectedAt: data.last_connected_at,
       createdAt: data.created_at,
@@ -119,6 +127,23 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     }
   }
 
+  async listWaitingInternal(connectedBefore: Date): Promise<Device[]> {
+    try {
+      const rows = await prisma.device.findMany({
+        where: {
+          status: "CONNECTED",
+          last_connected_at: { lte: connectedBefore },
+          webhook_on_waiting_url: { not: null },
+          webhook_secret: { not: null },
+          waiting_since: { not: null },
+        },
+      });
+      return rows.map((row) => this.toEntity(row));
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async countInternal(): Promise<{ total: number; connected: number }> {
     try {
       // `/health` is public: it spans every account, so it may only count.
@@ -166,7 +191,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       // no updateMany→findFirst TOCTOU (a concurrent delete can't surface a
       // false 404). Only the keys the caller supplied are written (undefined =
       // leave unchanged; null clears).
-      const rows = await prisma.device.updateManyAndReturn({
+      const update = prisma.device.updateManyAndReturn({
         where: { id, account_id: accountId },
         data: {
           ...(webhooks.onConnect !== undefined && {
@@ -190,9 +215,41 @@ export class PrismaDevicesRepository implements IDevicesRepository {
           ...(webhooks.sealedReceiveSecret !== undefined && {
             webhook_on_receive_secret: webhooks.sealedReceiveSecret,
           }),
+          ...(webhooks.onWaiting !== undefined && {
+            webhook_on_waiting_url: webhooks.onWaiting,
+            ...(webhooks.onWaiting === null && { waiting_since: null }),
+          }),
+          ...(webhooks.sealedWaitingSecret !== undefined && {
+            webhook_on_waiting_secret: webhooks.sealedWaitingSecret,
+          }),
+          ...(webhooks.waiting?.maxChats !== undefined && {
+            waiting_max_chats: webhooks.waiting.maxChats,
+          }),
+          ...(webhooks.waiting?.maxWaitMinutes !== undefined && {
+            waiting_max_wait_minutes: webhooks.waiting.maxWaitMinutes,
+          }),
+          ...(webhooks.waiting?.messagesPerChat !== undefined && {
+            waiting_messages_per_chat: webhooks.waiting.messagesPerChat,
+          }),
         },
       });
-      const [row] = rows;
+      const [row] = webhooks.onWaiting
+        ? (
+            await prisma.$transaction([
+              // Only when it had no URL: the form saves it again on every edit,
+              // and that must not restart it.
+              prisma.device.updateMany({
+                where: {
+                  id,
+                  account_id: accountId,
+                  webhook_on_waiting_url: null,
+                },
+                data: { waiting_since: new Date() },
+              }),
+              update,
+            ])
+          )[1]
+        : await update;
       if (!row) {
         throw new NotFoundError(
           "Device not found",

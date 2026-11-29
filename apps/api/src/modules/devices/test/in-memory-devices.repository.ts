@@ -1,4 +1,7 @@
-import type { ConnectionLogEntryDTO } from "@pingo/shared-types";
+import type {
+  ConnectionLogEntryDTO,
+  WaitingSettings,
+} from "@pingo/shared-types";
 import {
   Device,
   type DeviceProps,
@@ -62,6 +65,17 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     );
   }
 
+  async listWaitingInternal(connectedBefore: Date): Promise<Device[]> {
+    return this.sorted().filter(
+      ({ isConnected, lastConnectedAt, webhooks, waitingSince }) =>
+        isConnected &&
+        lastConnectedAt !== null &&
+        lastConnectedAt <= connectedBefore &&
+        webhooks.onWaiting !== null &&
+        waitingSince !== null,
+    );
+  }
+
   async countInternal(): Promise<{ total: number; connected: number }> {
     const all = this.sorted();
     return {
@@ -93,12 +107,18 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     webhooks: UpdateDeviceWebhooksData,
   ): Promise<Device> {
     const props = this.owned(accountId, id);
-    const { sealedReceiveSecret, ...urls } = webhooks;
+    const { sealedReceiveSecret, sealedWaitingSecret, waiting, ...urls } =
+      webhooks;
     const provided = Object.fromEntries(
       Object.entries(urls).filter(([, url]) => url !== undefined),
     );
     this.patch(id, {
       webhooks: { ...props.webhooks, ...provided },
+      waiting: { ...props.waiting, ...(waiting as Partial<WaitingSettings>) },
+      ...(sealedWaitingSecret !== undefined && { sealedWaitingSecret }),
+      ...(urls.onWaiting === null && { waitingSince: null }),
+      ...(urls.onWaiting &&
+        props.webhooks.onWaiting === null && { waitingSince: new Date() }),
       ...(sealedReceiveSecret !== undefined && { sealedReceiveSecret }),
     });
     return new Device(this.devices.get(id)!);

@@ -32,6 +32,10 @@ export class ChatMessage {
     return this.props.chatJid;
   }
 
+  get isReaction(): boolean {
+    return this.props.type === "reaction";
+  }
+
   get hasMedia(): boolean {
     return this.props.hasMedia;
   }

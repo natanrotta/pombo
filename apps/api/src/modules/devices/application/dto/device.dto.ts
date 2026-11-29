@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WAITING_LIMITS, type WaitingSettings } from "@pingo/shared-types";
 
 export type { RegisterDeviceResponseDTO } from "@pingo/shared-types";
 
@@ -36,6 +37,11 @@ const receiverSecretField = z
   .nullable()
   .optional();
 
+const waitingField = (field: keyof WaitingSettings) => {
+  const { min, max } = WAITING_LIMITS[field];
+  return z.number().int().min(min).max(max).optional();
+};
+
 export const UpdateDeviceWebhooksDTOSchema = z
   .object({
     onConnect: webhookUrlField,
@@ -44,7 +50,17 @@ export const UpdateDeviceWebhooksDTOSchema = z
     onMessageStatus: webhookUrlField,
     onSend: webhookUrlField,
     onAlert: webhookUrlField,
+    onWaiting: webhookUrlField,
     onReceiveSecret: receiverSecretField,
+    onWaitingSecret: receiverSecretField,
+    waiting: z
+      .object({
+        maxChats: waitingField("maxChats"),
+        maxWaitMinutes: waitingField("maxWaitMinutes"),
+        messagesPerChat: waitingField("messagesPerChat"),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

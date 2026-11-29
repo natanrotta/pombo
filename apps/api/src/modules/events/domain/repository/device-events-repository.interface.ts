@@ -18,7 +18,7 @@ export interface EventRange {
 }
 
 /**
- * The per-device log, written only by the connector. `seq` has no gaps and
+ * The per-device log, written by the connector and by `appendDeviceEvent`. `seq` has no gaps and
  * follows the commit order, so reading past a cursor never skips an event.
  *
  * The tenant is the device: the CALLER must have resolved `deviceId` with

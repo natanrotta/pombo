@@ -43,6 +43,7 @@
   "OUTREACH_PAUSED": "O WhatsApp restringiu mensagens para novos contatos. Quem já conversou com este número continua recebendo",
   "MESSAGE_STATE_CONFLICT": "Esta mensagem mudou de estado e a ação não se aplica mais",
   "CHAT_NOT_FOUND": "Conversa não encontrada",
+  "CHAT_CHANGED": "A conversa mudou depois da última mensagem que você leu. Leia as mensagens de novo antes de responder.",
   "MEDIA_UNAVAILABLE": "Esta mídia não está mais disponível",
   "MEDIA_TOO_LARGE": "Esta mídia é grande demais para baixar",
   "OUTBOUND_URL_BLOCKED": "URL de destino não permitida",

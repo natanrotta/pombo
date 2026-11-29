@@ -22,6 +22,9 @@ export function makeDevice(overrides: Partial<DeviceProps> = {}): Device {
     requireApproval: false,
     webhookSecret: "secret-".padEnd(64, "0"),
     sealedReceiveSecret: null,
+    sealedWaitingSecret: null,
+    waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
+    waitingSince: null,
     webhooks: {
       onConnect: null,
       onDisconnect: null,
@@ -29,6 +32,7 @@ export function makeDevice(overrides: Partial<DeviceProps> = {}): Device {
       onMessageStatus: null,
       onSend: null,
       onAlert: null,
+      onWaiting: null,
     },
     lastConnectedAt: null,
     createdAt: new Date("2025-01-01"),

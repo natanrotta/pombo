@@ -8,7 +8,10 @@ import {
   mockAppConfig,
   mockLoggerProvider,
 } from "@test/mocks";
-import { receiveSecretContext } from "@modules/devices/domain/entity/device.entity";
+import {
+  receiveSecretContext,
+  waitingSecretContext,
+} from "@modules/devices/domain/entity/device.entity";
 
 describe("DeliverWebhooksUseCase", () => {
   const now = new Date("2025-01-01T12:00:00Z").getTime();
@@ -67,14 +70,20 @@ describe("DeliverWebhooksUseCase", () => {
         receiveSecretContext(deviceId),
         "whsec_c2VjcmV0",
       ),
+      sealedWaitingSecret: cipher.seal(
+        waitingSecretContext(deviceId),
+        "whsec_d2FpdA==",
+      ),
       webhooks: {
         ...(await devices.findByIdInternal(deviceId))!.webhooks,
         onReceive: "https://e.com/r",
+        onWaiting: "https://e.com/w",
       },
     });
     deliveries.claimDue.mockResolvedValue([
       makeWebhookDelivery({ deviceId, hook: "onReceive" }),
       makeWebhookDelivery({ deviceId, hook: "onMessageStatus" }),
+      makeWebhookDelivery({ deviceId, hook: "onWaiting" }),
     ]);
 
     await sut.execute();
@@ -84,6 +93,7 @@ describe("DeliverWebhooksUseCase", () => {
     ).toEqual([
       ["https://e.com/r", "whsec_c2VjcmV0"],
       ["https://e.com/s", null],
+      ["https://e.com/w", "whsec_d2FpdA=="],
     ]);
   });
 

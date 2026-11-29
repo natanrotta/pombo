@@ -348,6 +348,53 @@ describe("SendMessageUseCase", () => {
     });
   });
 
+  describe("the last message the caller read", () => {
+    const say = (
+      overrides: Partial<Parameters<typeof conversations.addMessage>[0]> = {},
+    ) =>
+      conversations.addMessage({ deviceId, chatJid: "ana@lid", ...overrides });
+
+    it("sends when it is the newest one, not counting reactions", async () => {
+      say();
+      const { id } = say();
+      say({ type: "reaction" });
+      await send({ lastMessageId: id });
+      expect(outbox.all()).toHaveLength(1);
+    });
+
+    it.each([
+      ["them", false],
+      ["us", true],
+    ])("refuses when there is a newer one from %s", async (_who, fromMe) => {
+      const { id } = say();
+      say({ fromMe });
+      await expect(send({ lastMessageId: id })).rejects.toMatchObject({
+        statusCode: 409,
+        code: ErrorCodes.CHAT_CHANGED,
+      });
+      expect(outbox.all()).toEqual([]);
+    });
+
+    it("refuses an unknown one, or one of another chat", async () => {
+      say();
+      const other = say({ chatJid: "bia@lid" });
+      for (const lastMessageId of ["unknown", other.id]) {
+        await expect(send({ lastMessageId })).rejects.toMatchObject({
+          code: ErrorCodes.CHAT_CHANGED,
+        });
+      }
+    });
+
+    it("a replay works even if the chat changed", async () => {
+      const { id } = say();
+      const first = await send({ idempotencyKey: "same", lastMessageId: id });
+      say();
+      expect(
+        await send({ idempotencyKey: "same", lastMessageId: id }),
+      ).toMatchObject({ messageId: first.messageId });
+    });
+  });
+
   describe("references to other messages", () => {
     const messages = (id: string): SendMessageInput["message"][] => [
       { type: "text", text: "oi", quotedMessageId: id },

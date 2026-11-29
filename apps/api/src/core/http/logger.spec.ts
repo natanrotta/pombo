@@ -36,6 +36,8 @@ describe("logger redact paths", () => {
       "request.body.query",
       "request.body.params",
       "request.body.onReceiveSecret",
+      "request.body.onWaitingSecret",
+      "request.body.onWaiting",
       "request.body.onReceive",
       "request.body.onAlert",
     ]) {

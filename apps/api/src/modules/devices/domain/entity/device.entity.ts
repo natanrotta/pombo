@@ -1,4 +1,8 @@
-import type { DeviceResponseDTO, DeviceWebhooks } from "@pingo/shared-types";
+import type {
+  DeviceResponseDTO,
+  DeviceWebhooks,
+  WaitingSettings,
+} from "@pingo/shared-types";
 import { type DeviceStatus } from "../value-object/device-status";
 
 /** Per-event webhook delivery URLs — declared in the shared wire contract. */
@@ -24,6 +28,11 @@ export interface DeviceProps {
   webhooks: DeviceWebhooks;
   /** Created by the receiver of `onReceive`, and sealed; never exposed. */
   sealedReceiveSecret: string | null;
+  /** The same, for `onWaiting`. */
+  sealedWaitingSecret: string | null;
+  waiting: WaitingSettings;
+  /** When `onWaiting` was turned on; null while it is off. */
+  waitingSince: Date | null;
   lastConnectedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -33,6 +42,9 @@ export interface DeviceProps {
  *  place of one of the device's messages. */
 export const receiveSecretContext = (deviceId: string): string =>
   `${deviceId}:receive-secret`;
+
+export const waitingSecretContext = (deviceId: string): string =>
+  `${deviceId}:waiting-secret`;
 
 export class Device {
   private readonly props: DeviceProps;
@@ -88,6 +100,18 @@ export class Device {
     return this.props.sealedReceiveSecret;
   }
 
+  get sealedWaitingSecret(): string | null {
+    return this.props.sealedWaitingSecret;
+  }
+
+  get waiting(): WaitingSettings {
+    return this.props.waiting;
+  }
+
+  get waitingSince(): Date | null {
+    return this.props.waitingSince;
+  }
+
   get lastConnectedAt(): Date | null {
     return this.props.lastConnectedAt;
   }
@@ -102,7 +126,7 @@ export class Device {
 
   /**
    * Public wire projection returned by GET endpoints. NEVER leaks
-   * `webhookSecret` (shown exactly once, at registration) or the receiver's secret. The per-event
+   * `webhookSecret` (shown exactly once, at registration) or a receiver's secret. The per-event
    * webhook URLs ARE exposed so the settings screen can populate the form.
    */
   public toJSON(): DeviceResponseDTO {
@@ -122,6 +146,8 @@ export class Device {
       requireApproval: this.requireApproval,
       webhooks: this.webhooks,
       hasReceiveSecret: this.sealedReceiveSecret !== null,
+      hasWaitingSecret: this.sealedWaitingSecret !== null,
+      waiting: this.waiting,
       lastConnectedAt: iso(this.lastConnectedAt),
       createdAt: this.createdAt.toISOString(),
       updatedAt: this.updatedAt.toISOString(),

@@ -2,19 +2,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
-import type { Device } from "@/modules/devices/domain/entities/Device";
 
 const devices = vi.hoisted(() => ({ updateWebhooks: vi.fn() }));
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
 
-const { ReceiveSecretField } = await import("./ReceiveSecretField");
+const { WebhookSecretField } = await import("./WebhookSecretField");
 
 const SECRET = `whsec_${"A".repeat(43)}=`;
-const render = (hasReceiveSecret = false) =>
+const render = (isConfigured = false) =>
   renderWithProviders(
-    <ReceiveSecretField device={{ id: "d1", hasReceiveSecret } as Device} />,
+    <WebhookSecretField
+      deviceId="d1"
+      field="onWaitingSecret"
+      isConfigured={isConfigured}
+      title="Segredo"
+      description="Para que serve"
+    />,
   );
-const field = () => screen.getByLabelText("Segredo do destino das mensagens");
+const field = () => screen.getByLabelText("Segredo");
 const click = (name: string) =>
   userEvent.click(screen.getByRole("button", { name }));
 
@@ -23,7 +28,7 @@ beforeEach(() => {
   devices.updateWebhooks.mockResolvedValue({ id: "d1" });
 });
 
-describe("ReceiveSecretField", () => {
+describe("WebhookSecretField", () => {
   it("saves only on a click, hides what is typed and then clears it", async () => {
     const { queryClient } = render();
     expect(field()).toHaveAttribute("type", "password");
@@ -32,7 +37,7 @@ describe("ReceiveSecretField", () => {
 
     await click("Salvar segredo");
     expect(devices.updateWebhooks).toHaveBeenCalledWith("d1", {
-      onReceiveSecret: SECRET,
+      onWaitingSecret: SECRET,
     });
     await waitFor(() => expect(field()).toHaveValue(""));
     expect(JSON.stringify(queryClient.getQueryCache().getAll())).not.toContain(
@@ -58,7 +63,7 @@ describe("ReceiveSecretField", () => {
     render(true);
     await click("Remover");
     expect(devices.updateWebhooks).toHaveBeenCalledWith("d1", {
-      onReceiveSecret: null,
+      onWaitingSecret: null,
     });
   });
 });
