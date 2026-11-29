@@ -64,7 +64,9 @@ receipts, media). Something that must survive a restart goes in the database, no
    resend), through `core/database/append-device-event.ts`, which follows the same rules: change
    both together.
 3. **Sent: the id before the socket.** The row gets its `wa_message_id` when it is claimed, so a
-   late receipt can still settle it.
+   late receipt can still settle it. `message.status` mirrors how far each message of ours got,
+   the ones typed on the phone included, and it only moves forward. A receipt that arrives before a message typed on the phone is saved
+   has nothing to update, so that message can stay at "sent".
 4. **When in doubt, do not send again.** An error after the message may have left is `UNCERTAIN`:
    only a receipt or a person moves it. Classify a new error in `internal/outbox/classify.go`, with
    a test. The fallback is always ambiguous.

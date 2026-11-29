@@ -8,6 +8,7 @@ import { AppError } from "@/core/errors/AppError";
 import type { Device } from "@/modules/devices";
 import type { SendMessageResult } from "@/modules/messaging/domain/entities/Message";
 import type { SendMessageArgs } from "@/modules/messaging/presentation/hooks/useSendMessage";
+import { SAMPLE_MEDIA } from "@/modules/messaging/presentation/utils/sampleMedia";
 import {
   INITIAL_SANDBOX_FORM,
   PHONE_NOT_ON_WHATSAPP,
@@ -212,7 +213,7 @@ describe("useSandboxComposer", () => {
   });
 
   describe("handleTypeChange", () => {
-    it("keeps device, phone and count and clears the type-specific fields", () => {
+    it("keeps device, phone and count, and replaces the content with a ready message", () => {
       const { result } = renderComposer();
       act(() => result.current.setField("deviceId", "dev-b"));
       fillTextForm(result, 4);
@@ -229,11 +230,14 @@ describe("useSandboxComposer", () => {
         deviceId: "dev-b",
         phone: PHONE,
         count: 4,
+        mediaUrl: SAMPLE_MEDIA.image,
+        caption: "Imagem de teste do Pingo 🐧",
       });
     });
 
     it("clears validation errors from the previous type", () => {
       const { result } = renderComposer();
+      act(() => result.current.setField("text", ""));
       act(() => {
         void result.current.handleSend();
       });
@@ -245,9 +249,59 @@ describe("useSandboxComposer", () => {
     });
   });
 
+  describe("ready messages", () => {
+    it("starts with one, so only the number is missing", async () => {
+      sendMock.mockResolvedValue(row(1));
+      const { result } = renderComposer();
+      act(() => result.current.setField("phone", PHONE));
+
+      await send(result);
+
+      expect(sendMock).toHaveBeenCalledWith({
+        deviceId: "dev-a",
+        type: "text",
+        input: {
+          phone: PHONE_DIGITS,
+          text: "Olá! Esta é uma mensagem de teste do Pingo. 🐧",
+        },
+      });
+    });
+
+    it("replaces the whole content and clears its errors", () => {
+      const { result } = renderComposer();
+      act(() => result.current.handleTypeChange("document"));
+      act(() => result.current.setField("mediaUrl", ""));
+      expect(result.current.errors.mediaUrl).toBe("required");
+
+      act(() => result.current.applyReadyMessage("noCaption"));
+
+      expect(result.current.formData).toMatchObject({
+        mediaUrl: SAMPLE_MEDIA.document,
+        caption: "",
+        fileName: "pingo-exemplo.pdf",
+      });
+      expect(result.current.errors.mediaUrl).toBeUndefined();
+    });
+  });
+
+  describe("rememberPhone", () => {
+    it("remembers a complete number before any send, and no partial one", () => {
+      const { result } = renderComposer();
+      act(() => result.current.setField("phone", "(11) 9999"));
+      act(() => result.current.rememberPhone());
+      expect(addRecipientMock).not.toHaveBeenCalled();
+
+      act(() => result.current.setField("phone", PHONE));
+      act(() => result.current.rememberPhone());
+      expect(addRecipientMock).toHaveBeenCalledWith(PHONE);
+      expect(sendMock).not.toHaveBeenCalled();
+    });
+  });
+
   describe("handleSend", () => {
     it("validates first and sends nothing when the form is invalid", async () => {
       const { result } = renderComposer();
+      act(() => result.current.setField("text", ""));
 
       await send(result);
 
@@ -461,7 +515,7 @@ describe("useSandboxComposer", () => {
   });
 
   describe("handleReset", () => {
-    it("keeps the device and clears the form and the queue", async () => {
+    it("keeps the device, clears the queue and starts over with a ready message", async () => {
       sendMock.mockResolvedValue(row(1));
       const { result } = renderComposer();
       act(() => result.current.setField("deviceId", "dev-b"));
@@ -476,6 +530,7 @@ describe("useSandboxComposer", () => {
       expect(result.current.formData).toEqual({
         ...INITIAL_SANDBOX_FORM,
         deviceId: "dev-b",
+        text: "Olá! Esta é uma mensagem de teste do Pingo. 🐧",
       });
       expect(result.current.sends).toEqual([]);
       expect(result.current.errors).toEqual({});

@@ -21,6 +21,12 @@ export const STORED_MESSAGE_TYPES = [
 
 export type StoredMessageType = (typeof STORED_MESSAGE_TYPES)[number];
 
+/** How far a message we sent got: WhatsApp has it, the phone has it, it was
+ *  read. In a group, one person is enough. */
+export const DELIVERY_STATUSES = ["SERVER_ACK", "DELIVERY_ACK", "READ"] as const;
+
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
 /** The normalized content. The connector seals it as JSON (`wa.Content`). */
 export interface StoredContent {
   /** The message, or the caption of a media message. */
@@ -64,6 +70,8 @@ export interface ChatMessageDTO {
   waMessageId: string;
   senderName: string | null;
   fromMe: boolean;
+  /** `null` for a received message, and when it is not known. */
+  status: DeliveryStatus | null;
   type: StoredMessageType;
   /** `null` when it cannot be decrypted any more (the key was changed). */
   content: StoredContent | null;

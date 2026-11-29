@@ -182,6 +182,14 @@ func endReceipts(ctx context.Context, tx pgx.Tx, deviceID string, waIDs []string
 	if err != nil {
 		return err
 	}
+	// Also what the owner typed on the phone, which has no row in the queue.
+	if _, err := tx.Exec(ctx, `
+		UPDATE message SET status = $3::message_status
+		WHERE device_id = $1 AND wa_message_id = ANY($2) AND from_me
+		  AND (status IS NULL OR status::text = ANY($4))`,
+		deviceID, waIDs, status, from); err != nil {
+		return err
+	}
 	for _, id := range ids {
 		if err := appendEvent(ctx, tx, deviceID, EventMessageStatus,
 			messageStatus{OutboxID: id, Status: status}); err != nil {

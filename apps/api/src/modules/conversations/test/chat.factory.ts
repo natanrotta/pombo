@@ -35,6 +35,7 @@ export const makeChatMessageProps = (
     waMessageId: `WA${sequence}`,
     senderName: "Ana",
     fromMe: false,
+    status: null,
     type: "text",
     hasMedia: false,
     content: { text: "oi" },

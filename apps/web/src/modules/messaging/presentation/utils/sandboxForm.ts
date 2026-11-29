@@ -16,7 +16,7 @@ export const SANDBOX_MESSAGE_TYPES: readonly SandboxMessageType[] = [
   "group",
 ];
 
-type MediaMessageType = "image" | "audio" | "video" | "document";
+export type MediaMessageType = "image" | "audio" | "video" | "document";
 
 const MEDIA_TYPES: ReadonlySet<SandboxMessageType> = new Set<MediaMessageType>([
   "image",
@@ -28,6 +28,10 @@ const MEDIA_TYPES: ReadonlySet<SandboxMessageType> = new Set<MediaMessageType>([
 export const isMediaType = (
   type: SandboxMessageType,
 ): type is MediaMessageType => MEDIA_TYPES.has(type);
+
+/** Enough digits to be a phone: an area code and a number. */
+export const isPhone = (value: string): boolean =>
+  unformatPhone(value).length >= 10;
 
 export const clampCount = (value: number): number =>
   Math.max(1, Math.min(MAX_BURST, Math.round(value) || 1));
@@ -73,9 +77,7 @@ export const sandboxValidators: ValidationSchema<SandboxForm> = {
   deviceId: (value) => (value ? null : "required"),
   // A group send has no phone (it targets `groupJid`).
   phone: (value, form) =>
-    form.messageType === "group" || unformatPhone(value).length >= 10
-      ? null
-      : "invalid",
+    form.messageType === "group" || isPhone(value) ? null : "invalid",
   groupJid: (value, form) =>
     form.messageType !== "group" || value ? null : "required",
   text: (value, form) =>

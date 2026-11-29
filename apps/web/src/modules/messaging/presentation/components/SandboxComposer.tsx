@@ -69,8 +69,32 @@ export function SandboxComposer({ composer }: SandboxComposerProps) {
             recents={composer.recents}
             onSelectRecent={(digits) => setField("phone", maskPhoneBr(digits))}
             onRemoveRecent={composer.removeRecipient}
+            onCommit={composer.rememberPhone}
           />
         )}
+
+        <Flex
+          direction="column"
+          gap={2}
+          role="group"
+          aria-label={t("ready.title")}
+        >
+          <Text textStyle="label" color="text.primary">
+            {t("ready.title")}
+          </Text>
+          <Flex gap={2} wrap="wrap">
+            {composer.readyOptions.map(({ id, label }) => (
+              <Button
+                key={id}
+                variant="outline"
+                size="xs"
+                onClick={() => composer.applyReadyMessage(id)}
+              >
+                {label}
+              </Button>
+            ))}
+          </Flex>
+        </Flex>
 
         <SandboxMessageFields
           formData={formData}

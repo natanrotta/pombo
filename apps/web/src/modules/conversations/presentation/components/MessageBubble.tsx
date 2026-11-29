@@ -1,7 +1,7 @@
 import { memo } from "react";
-import { Flex, Text } from "@chakra-ui/react";
+import { Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { formatDateTimeShort } from "@/shared/utils/date";
+import { MessageBubbleFrame } from "@/modules/conversations/presentation/components/MessageBubbleFrame";
 import { MessageMedia } from "@/modules/conversations/presentation/components/MessageMedia";
 import type { ChatMessage } from "@/modules/conversations/domain/entities/Conversation";
 
@@ -9,14 +9,14 @@ interface MessageBubbleProps {
   deviceId: string;
   message: ChatMessage;
   /** Groups show who wrote each message. */
-  showSender: boolean;
+  isGroup: boolean;
 }
 
 /** One message. Its content is always plain text: somebody else wrote it. */
 export const MessageBubble = memo(function MessageBubble({
   deviceId,
   message,
-  showSender,
+  isGroup,
 }: MessageBubbleProps) {
   const { t } = useTranslation("conversations");
   const { content, fromMe, type } = message;
@@ -40,21 +40,14 @@ export const MessageBubble = memo(function MessageBubble({
               (content.media ? null : t(`type.${type}`)))));
 
   return (
-    <Flex
-      as="li"
-      direction="column"
-      gap={1.5}
-      alignSelf={fromMe ? "flex-end" : "flex-start"}
-      maxW={{ base: "88%", md: "72%" }}
-      px={3}
-      py={2}
-      bg={fromMe ? "bg.active" : "bg.surface"}
-      borderWidth="1px"
-      borderColor="border.subtle"
-      borderRadius="lg"
-      data-cy="chat-message"
+    <MessageBubbleFrame
+      fromMe={fromMe}
+      sentAt={message.sentAt}
+      status={message.status}
+      isGroup={isGroup}
+      dataCy="chat-message"
     >
-      {showSender && !fromMe && message.senderName && (
+      {isGroup && !fromMe && message.senderName && (
         <Text textStyle="caption" fontWeight="600" color="text.secondary">
           {message.senderName}
         </Text>
@@ -70,9 +63,6 @@ export const MessageBubble = memo(function MessageBubble({
           {text}
         </Text>
       )}
-      <Text textStyle="numeric" fontSize="2xs" color="text.muted">
-        {formatDateTimeShort(message.sentAt)}
-      </Text>
-    </Flex>
+    </MessageBubbleFrame>
   );
 });

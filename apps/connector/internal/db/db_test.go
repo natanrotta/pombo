@@ -396,6 +396,43 @@ func TestAnInterruptedSendIsUncertainUntilAReceiptSettlesIt(t *testing.T) {
 	}
 }
 
+func messageStatusOf(t *testing.T, d *DB, deviceID, waID string) string {
+	t.Helper()
+	return one[string](t, d, `
+		SELECT COALESCE(status::text, '') FROM message
+		WHERE device_id = $1 AND wa_message_id = $2`, deviceID, waID)
+}
+
+func TestWhatWasTypedOnThePhoneAlsoHasAStatus(t *testing.T) {
+	d, deviceID := testDB(t)
+	typed := inbound("TYPED", "a@lid", "")
+	typed.FromMe = true
+	for _, message := range []Message{typed, inbound("RECEIVED", "a@lid", "")} {
+		if err := d.SaveMessage(t.Context(), deviceID, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := messageStatusOf(t, d, deviceID, "TYPED"); got != "SERVER_ACK" {
+		t.Fatalf("before any receipt: %q", got)
+	}
+
+	// It only moves forward, and never on a message somebody else wrote.
+	for _, step := range []struct{ receipt, want string }{
+		{OutboxDelivered, OutboxDelivered}, {OutboxRead, OutboxRead}, {OutboxDelivered, OutboxRead},
+	} {
+		ids := []string{"TYPED", "RECEIVED"}
+		if err := d.ApplyReceipt(t.Context(), deviceID, ids, step.receipt); err != nil {
+			t.Fatal(err)
+		}
+		if got := messageStatusOf(t, d, deviceID, "TYPED"); got != step.want {
+			t.Fatalf("after %s: %q", step.receipt, got)
+		}
+	}
+	if got := messageStatusOf(t, d, deviceID, "RECEIVED"); got != "" {
+		t.Errorf("a received message got %q", got)
+	}
+}
+
 func TestReceiptsOnlyMoveForward(t *testing.T) {
 	d, deviceID := testDB(t)
 	id := enqueue(t, d, deviceID, "a@lid", false, 0)
@@ -419,6 +456,9 @@ func TestReceiptsOnlyMoveForward(t *testing.T) {
 	}
 	if got := status(t, d, id); got != OutboxRead {
 		t.Fatalf("the status went back to %s", got)
+	}
+	if got := messageStatusOf(t, d, deviceID, "WA1"); got != OutboxRead {
+		t.Errorf("the stored message says %q", got)
 	}
 	// One READ, then the send itself.
 	if n := one[int](t, d, `SELECT count(*) FROM device_event WHERE device_id = $1`, deviceID); n != 2 {

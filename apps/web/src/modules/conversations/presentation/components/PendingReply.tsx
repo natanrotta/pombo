@@ -1,26 +1,30 @@
 import { useEffect } from "react";
-import { Flex, Text } from "@chakra-ui/react";
+import { Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { MessageStatusBadge, useMessageStatus } from "@/modules/messaging";
+import { useMessageStatus } from "@/modules/messaging";
+import { MessageBubbleFrame } from "@/modules/conversations/presentation/components/MessageBubbleFrame";
 import type { MessageStatus } from "@/modules/messaging";
 
 /** WhatsApp has it, so the conversation has it too. */
 const SENT = new Set<MessageStatus>(["SERVER_ACK", "DELIVERY_ACK", "READ"]);
-const WAITING = new Set<MessageStatus>(["PENDING", "SENDING"]);
+/** A mark alone does not say enough about these. */
+const NEEDS_ATTENTION = new Set<MessageStatus>(["HELD", "UNCERTAIN", "FAILED"]);
 
 export interface Reply {
   messageId: string;
   status: MessageStatus;
   text: string;
+  sentAt: string;
 }
 
 interface PendingReplyProps {
   reply: Reply;
+  isGroup: boolean;
   onSent: (messageId: string) => void;
 }
 
 /** A reply on its way. It stays on screen if it fails. */
-export function PendingReply({ reply, onSent }: PendingReplyProps) {
+export function PendingReply({ reply, isGroup, onSent }: PendingReplyProps) {
   const { t } = useTranslation("sandbox");
   const { data } = useMessageStatus(reply.messageId, true);
   const status = data?.status ?? reply.status;
@@ -32,21 +36,12 @@ export function PendingReply({ reply, onSent }: PendingReplyProps) {
   }, [isSent, reply.messageId, onSent]);
 
   return (
-    <Flex
-      as="li"
-      direction="column"
-      align="flex-end"
-      gap={1.5}
-      alignSelf="flex-end"
-      maxW={{ base: "88%", md: "72%" }}
-      px={3}
-      py={2}
-      bg="bg.muted"
-      borderWidth="1px"
-      borderStyle="dashed"
-      borderColor="border.default"
-      borderRadius="lg"
-      data-cy="pending-reply"
+    <MessageBubbleFrame
+      fromMe
+      sentAt={reply.sentAt}
+      status={status}
+      isGroup={isGroup}
+      dataCy="pending-reply"
     >
       <Text
         fontSize="sm"
@@ -56,12 +51,22 @@ export function PendingReply({ reply, onSent }: PendingReplyProps) {
       >
         {reply.text}
       </Text>
-      <MessageStatusBadge status={status} isPending={WAITING.has(status)} />
+      {NEEDS_ATTENTION.has(status) && (
+        // The mark below already has this name for screen readers.
+        <Text
+          aria-hidden="true"
+          textStyle="caption"
+          fontWeight="600"
+          color="text.secondary"
+        >
+          {t(`status.${status}`)}
+        </Text>
+      )}
       {reason && (
         <Text textStyle="caption" color="text.muted">
           {t(`failure.${reason}`, { defaultValue: reason })}
         </Text>
       )}
-    </Flex>
+    </MessageBubbleFrame>
   );
 }

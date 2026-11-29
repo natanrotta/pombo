@@ -1,5 +1,9 @@
 import { inject, injectable } from "tsyringe";
-import type { StoredContent, StoredMessageType } from "@pingo/shared-types";
+import type {
+  DeliveryStatus,
+  StoredContent,
+  StoredMessageType,
+} from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
@@ -46,6 +50,8 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       waMessageId: row.wa_message_id,
       senderName: row.sender_name,
       fromMe: row.from_me,
+      // The CHECK of the table allows only these.
+      status: row.status as DeliveryStatus | null,
       type: row.type as StoredMessageType,
       hasMedia: row.has_media,
       content: opened === null ? null : (JSON.parse(opened) as StoredContent),

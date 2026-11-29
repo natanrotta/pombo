@@ -166,13 +166,14 @@ export function ChatThread({
               key={message.id}
               deviceId={deviceId}
               message={message}
-              showSender={chat.isGroup}
+              isGroup={chat.isGroup}
             />
           ))}
           {replies.map((reply) => (
             <PendingReply
               key={reply.messageId}
               reply={reply}
+              isGroup={chat.isGroup}
               onSent={handleSent}
             />
           ))}

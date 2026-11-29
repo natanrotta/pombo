@@ -28,6 +28,7 @@ const MESSAGES = Array.from({ length: 30 }, (_, index) => {
     waMessageId: `WA${number}`,
     senderName: CHAT.name,
     fromMe: false,
+    status: null,
     type: "text",
     content: { text: `Mensagem número ${number}` },
     sentAt: new Date(Date.UTC(2026, 2, 10, 12, number)).toISOString(),
@@ -131,7 +132,9 @@ test.describe("Inbox Reply", () => {
     const sent = inboxPage.thread
       .getByRole("listitem")
       .filter({ hasText: "Abrimos às 9h" });
-    await expect(sent).toContainText(/pendente|pending/i);
+    await expect(
+      sent.getByRole("img", { name: /pendente|pending/i }),
+    ).toBeVisible();
 
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBeTruthy();

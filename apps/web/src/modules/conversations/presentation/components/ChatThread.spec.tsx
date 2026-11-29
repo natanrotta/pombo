@@ -37,6 +37,7 @@ const message = (overrides: Partial<ChatMessage>): ChatMessage => ({
   waMessageId: "WA",
   senderName: "Ana",
   fromMe: false,
+  status: null,
   type: "text",
   content: { text: "oi" },
   sentAt: "2026-01-01T12:00:00Z",
@@ -116,7 +117,9 @@ describe("ChatThread", () => {
       ),
     );
     expect(messaging.sendToChat).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText("Pendente")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("img", { name: "Pendente" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("textbox")).toHaveValue("");
   });
 
@@ -185,6 +188,22 @@ describe("ChatThread", () => {
     );
     expect(retry).toBe(first);
     expect(another).not.toBe(first);
+  });
+
+  it.each([
+    ["SERVER_ACK", "Enviada"],
+    ["DELIVERY_ACK", "Entregue"],
+    ["READ", "Lida"],
+  ] as const)("shows how far our message got: %s", async (status, name) => {
+    showMessages(message({ fromMe: true, status }));
+    render();
+    expect(await screen.findByRole("img", { name })).toBeInTheDocument();
+  });
+
+  it("shows no mark on a received message", async () => {
+    render();
+    await screen.findByText("oi");
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
   it("is read from the oldest message to the newest", async () => {

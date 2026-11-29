@@ -32,6 +32,7 @@ import {
   Camera,
   ChartPie,
   Check,
+  CheckCheck,
   CircleCheck,
   ChevronDown,
   ChevronLeft,
@@ -182,6 +183,7 @@ export const FiBug = lucide(Bug, "FiBug");
 export const FiCalendar = lucide(Calendar, "FiCalendar");
 export const FiCamera = lucide(Camera, "FiCamera");
 export const FiCheck = lucide(Check, "FiCheck");
+export const FiCheckCheck = lucide(CheckCheck, "FiCheckCheck");
 export const FiCheckCircle = lucide(CircleCheck, "FiCheckCircle");
 export const FiCheckSquare = lucide(SquareCheckBig, "FiCheckSquare");
 export const FiChevronDown = lucide(ChevronDown, "FiChevronDown");
