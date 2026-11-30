@@ -10,6 +10,10 @@ import { DI_TOKENS } from "@core/container/tokens";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
+import {
+  hasReadLatest,
+  RECENT_MESSAGES,
+} from "@modules/conversations/domain/value-object/last-read";
 import type { SendOfficialMessageDTO } from "@modules/whatsapp-official/application/dto/official-message.dto";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
@@ -60,6 +64,9 @@ export interface SendOfficialMessageInput extends SendOfficialMessageDTO {
   /** Whether the API token may send a file from a URL. The dashboard always
    *  may. */
   allowMediaUrls?: boolean | undefined;
+  /** The newest message of the chat that the caller read. A newer one refuses
+   *  the send, because the answer did not take it into account. */
+  lastMessageId?: string | undefined;
 }
 
 interface Prepared {
@@ -120,6 +127,7 @@ export class SendOfficialMessageUseCase {
     const chat = await this.findChat(input);
     this.assertAllowed(input, chat);
     if (previous) return this.replay(previous, requestHash);
+    await this.assertUnchanged(input, chat);
 
     const now = new Date();
     await this.assertOwnMedia(input, now);
@@ -222,6 +230,26 @@ export class SendOfficialMessageUseCase {
       "This token may not send to this recipient",
       undefined,
       ErrorCodes.RECIPIENT_NOT_ALLOWED,
+    );
+  }
+
+  private async assertUnchanged(
+    { deviceId, lastMessageId }: SendOfficialMessageInput,
+    chat: Chat | null,
+  ): Promise<void> {
+    if (lastMessageId === undefined) return;
+    // Without a chat, the message that the caller read is not in it.
+    const recent = chat
+      ? await this.conversations.listMessages(deviceId, {
+          chatId: chat.id,
+          limit: RECENT_MESSAGES,
+        })
+      : [];
+    if (hasReadLatest(recent, lastMessageId)) return;
+    throw new ConflictError(
+      "The chat has newer messages: read it again before you answer",
+      undefined,
+      ErrorCodes.CHAT_CHANGED,
     );
   }
 

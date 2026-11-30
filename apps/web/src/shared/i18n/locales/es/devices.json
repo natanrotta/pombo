@@ -321,6 +321,7 @@
   "waiting": {
     "title": "Chats esperando respuesta",
     "description": "Despierta a tu bot una vez para varios chats, y no con cada mensaje. Cada 30 segundos, Pingo revisa los chats y grupos sin respuesta y llama a esta URL cuando se alcanza el primer límite. Solo cuentan los mensajes enviados después de configurar la URL.",
+    "officialDescription": "Despierta a tu bot una vez para varios chats, y no con cada mensaje. Cada 30 segundos, Pingo revisa los chats sin respuesta y llama a esta URL cuando se alcanza el primer límite. Solo cuentan los mensajes enviados después de configurar la URL.",
     "saved": "Aviso guardado.",
     "maxChats": "Límite de chats",
     "maxChatsHelper": "Llama al bot cuando esta cantidad de chats tiene mensajes nuevos.",
@@ -330,6 +331,7 @@
     "messagesPerChatHelper": "El bot recibe los más recientes, contando nuevos y antiguos.",
     "outOfRange": "Usa un número de {{min}} a {{max}}.",
     "howTo": "Cada mensaje avisa solo una vez. Cuando se le llama, el bot debe usar la herramienta whatsapp_waiting_chats del MCP. También muestra los chats que antes quedaron sin respuesta.",
+    "windowNote": "El bot solo puede responder con texto hasta 24 horas después del último mensaje de la persona. Después, el chat sigue en la lista, pero solo acepta una plantilla de mensaje, que MCP no envía.",
     "bothOn": "\"Al recibir un mensaje\" también está activo. Si las dos URL llaman al mismo bot, borra esa para que no se despierte con cada mensaje.",
     "secretTitle": "Secreto del aviso de chats",
     "secretDescription": "Opcional, para quien exige una firma Standard Webhooks, como una rutina de OpenBot. Pega el secreto creado en la rutina que recibe esta URL. Una vez guardado, no se vuelve a mostrar.",

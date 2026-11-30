@@ -3,7 +3,12 @@ import type { DeviceEventPayloads, MessageStatus } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
 import type { Prisma } from "@generated/prisma/client";
 import type { UnannouncedSummary } from "@modules/replies/domain/repository/replies-repository.interface";
-import { noTestDatabase, seedDevice, type SeededDevice } from "@test/database";
+import {
+  noTestDatabase,
+  seedDevice,
+  type SeededDevice,
+  seedOfficialDevice,
+} from "@test/database";
 import { PrismaRepliesRepository } from "./prisma-replies.repository";
 
 const MINUTE = 60_000;
@@ -12,7 +17,7 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
   const sut = new PrismaRepliesRepository();
   const now = new Date(Math.floor(Date.now() / 1000) * 1000);
   const ago = (minutes: number) => new Date(now.getTime() - minutes * MINUTE);
-  const window = { since: ago(600), now };
+  const window = { type: "WHATSAPP" as const, since: ago(600), now };
   let device: SeededDevice;
 
   const addChat = (jid: string, phone: string | null = null) =>
@@ -26,6 +31,12 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
         last_inbound_at: now,
       },
     });
+  const chatIdOf = async (jid: string): Promise<string> =>
+    (
+      await prisma.chat.findUnique({
+        where: { device_id_jid: { device_id: device.deviceId, jid } },
+      })
+    )?.id ?? "unknown";
   const addMessage = async (
     chatJid: string,
     minutesAgo: number,
@@ -311,8 +322,8 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
       await addChat("ana@lid");
       await addMessage("ana@lid", 20);
       const read = await addMessage("ana@lid", 15);
-      const dismiss = (chatJid: string) =>
-        sut.dismiss(device.deviceId, chatJid, read, window);
+      const dismiss = async (chatJid: string) =>
+        sut.dismiss(device.deviceId, await chatIdOf(chatJid), read, window);
       expect(await dismiss("other@lid")).toBe(0);
       await addChat("bia@lid");
       await addMessage("bia@lid", 30);
@@ -334,7 +345,12 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
       await addChat("ana@lid");
       const read = await addMessage("ana@lid", 15);
       await list({ reserveUntil: new Date(now.getTime() + 10 * MINUTE) });
-      await sut.dismiss(device.deviceId, "ana@lid", read, window);
+      await sut.dismiss(
+        device.deviceId,
+        await chatIdOf("ana@lid"),
+        read,
+        window,
+      );
       expect(await waiting()).toEqual([]);
       await addMessage("ana@lid", 10);
       expect(await waiting()).toEqual(["ana@lid"]);
@@ -423,7 +439,14 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
       expect(await announce()).toBe(true);
       const reserveUntil = new Date(now.getTime() + MINUTE);
       expect(await waiting({ reserveUntil })).toEqual(["ana@lid"]);
-      expect(await sut.dismiss(device.deviceId, "ana@lid", id, window)).toBe(1);
+      expect(
+        await sut.dismiss(
+          device.deviceId,
+          await chatIdOf("ana@lid"),
+          id,
+          window,
+        ),
+      ).toBe(1);
     });
   });
 
@@ -445,5 +468,182 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
     expect(left.map(({ message_id }) => message_id)).toEqual([
       recent.message_id,
     ]);
+  });
+
+  describe("in an official device", () => {
+    const official = { ...window, type: "WHATSAPP_OFFICIAL" as const };
+    const PHONE = "5511999990000";
+    let chatId: string;
+
+    const addOfficialChat = async (phone: string): Promise<string> => {
+      const { id } = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          type: "WHATSAPP_OFFICIAL",
+          phone,
+          last_inbound_at: now,
+          close_window_at: ago(1),
+        },
+      });
+      return id;
+    };
+    const add = async (
+      minutesAgo: number,
+      data: Partial<Prisma.messageUncheckedCreateInput> = {},
+    ): Promise<string> => {
+      const { id } = await prisma.message.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          chat_id: chatId,
+          wa_message_id: randomUUID(),
+          type: "INBOUND",
+          content_type: "text",
+          content_encrypted: "c",
+          occurred_at: ago(minutesAgo),
+          created_at: ago(minutesAgo),
+          ...data,
+        },
+      });
+      return id;
+    };
+    const answer = (minutesAgo: number, status: MessageStatus = "READ") =>
+      add(minutesAgo, {
+        type: "OUTBOUND",
+        status,
+        source: "mcp",
+        wa_message_id: null,
+      });
+    const newIds = async (
+      overrides: Parameters<typeof list>[0] = {},
+    ): Promise<string[]> =>
+      (await list({ ...official, ...overrides })).chats.flatMap(
+        ({ newMessageIds }) => newMessageIds,
+      );
+
+    beforeEach(async () => {
+      await device.remove();
+      device = await seedOfficialDevice();
+      chatId = await addOfficialChat(PHONE);
+    });
+
+    it("a person waits, even with the window closed", async () => {
+      const id = await add(10);
+      expect((await list(official)).chats).toMatchObject([
+        { newMessageIds: [id], waitingSince: ago(10) },
+      ]);
+      const [found] = (await list(official)).chats;
+      expect(found!.chat.toJSON()).toMatchObject({
+        id: chatId,
+        jid: null,
+        windowClosesAt: ago(1).toISOString(),
+      });
+    });
+
+    it.each<[MessageStatus, boolean]>([
+      ["PENDING", false],
+      ["SENDING", false],
+      ["UNCERTAIN", false],
+      ["SERVER_ACK", false],
+      ["READ", false],
+      ["FAILED", true],
+    ])("after an answer that is %s: %s", async (status, stillWaits) => {
+      const id = await add(20);
+      await answer(10, status);
+      expect(await newIds()).toEqual(stillWaits ? [id] : []);
+    });
+
+    it("a closed window never hides who can still be answered", async () => {
+      const closed = await add(60);
+      chatId = await addOfficialChat("5511999990001");
+      await prisma.chat.update({
+        where: { id: chatId },
+        data: { close_window_at: new Date(now.getTime() + MINUTE) },
+      });
+      const open = await add(5);
+      expect(await newIds({ limit: 1 })).toEqual([open]);
+      expect(await newIds()).toEqual([open, closed]);
+    });
+
+    it.each([
+      ["expired before it left", -1, true],
+      ["can still leave", 1, false],
+    ])(
+      "after an answer that %s",
+      async (_case, expiresInMinutes, stillWaits) => {
+        const id = await add(20);
+        await prisma.whatsapp_official_outbox.create({
+          data: {
+            id: await answer(10, "PENDING"),
+            device_id: device.deviceId,
+            chat_id: chatId,
+            idempotency_key: randomUUID(),
+            request_hash: "h",
+            request_encrypted: "r",
+            expires_at: new Date(now.getTime() + expiresInMinutes * MINUTE),
+          },
+        });
+        expect(await newIds()).toEqual(stillWaits ? [id] : []);
+      },
+    );
+
+    it("an answer whose status is not known counts", async () => {
+      await add(20);
+      await add(10, { type: "OUTBOUND", status: null });
+      expect(await newIds()).toEqual([]);
+    });
+
+    it("an answer that failed does not hide the one before it", async () => {
+      await add(30);
+      await answer(20);
+      await answer(10, "FAILED");
+      expect(await newIds()).toEqual([]);
+    });
+
+    it("what was stored after the answer waits, whenever it was sent", async () => {
+      await add(30);
+      await answer(20);
+      const late = await add(25, { created_at: ago(5) });
+      const next = await add(10);
+      expect((await newIds()).sort()).toEqual([late, next].sort());
+    });
+
+    it("not a reaction or a notice, nor what came before it was turned on", async () => {
+      await add(20, { content_type: "reaction" });
+      await add(15, { content_type: "system" });
+      await add(60);
+      expect(await newIds({ since: ago(30) })).toEqual([]);
+    });
+
+    it("a token may be limited by the chat's id or by the phone", async () => {
+      const id = await add(10);
+      for (const allowed of [chatId, PHONE]) {
+        expect(await newIds({ allowedRecipients: [allowed] })).toEqual([id]);
+      }
+      expect(await newIds({ allowedRecipients: ["551"] })).toEqual([]);
+    });
+
+    it("is reserved, announced once and dismissed like the others", async () => {
+      const id = await add(10);
+      const announceIt = () => sut.announce(device.deviceId, official, always);
+      expect(await announceIt()).toBe(true);
+      expect(await announceIt()).toBe(false);
+      expect(await events()).toMatchObject([
+        { type: "chats.waiting", payload: { chats: 1 } },
+      ]);
+
+      const reserveUntil = new Date(now.getTime() + 10 * MINUTE);
+      expect(await newIds({ reserveUntil })).toEqual([id]);
+      expect(await newIds({ reserveUntil })).toEqual([]);
+
+      const other = await addOfficialChat("5511999990001");
+      expect(await sut.dismiss(device.deviceId, other, id, official)).toBe(0);
+      expect(await sut.dismiss(device.deviceId, chatId, id, official)).toBe(1);
+      const later = new Date(reserveUntil.getTime() + 1);
+      expect(await newIds({ now: later })).toEqual([]);
+      const again = await add(1);
+      expect(await newIds({ now: later })).toEqual([again]);
+    });
   });
 });

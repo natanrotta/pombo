@@ -55,6 +55,7 @@ describe("ListWaitingChatsUseCase", () => {
   ])("reserves only for who can answer (%s)", async (canSend, reserveUntil) => {
     await list(canSend);
     expect(replies.listWaiting).toHaveBeenCalledWith(deviceId, {
+      type: "WHATSAPP",
       since,
       now,
       allowedRecipients: ["5511999990000"],
@@ -71,6 +72,55 @@ describe("ListWaitingChatsUseCase", () => {
       expect((await list(canSend)).hasMore).toBe(canSend);
     },
   );
+
+  it("an official chat comes with its id, its window and what failed", async () => {
+    deviceId = devices.seedOfficial({ accountId: "a", waitingSince: since }).id;
+    const add = (props: {
+      fromMe: boolean;
+      status: "FAILED" | "READ" | null;
+    }) => conversations.addMessage({ deviceId, chatJid: null, ...props }).id;
+    const messageIds = [
+      add({ fromMe: true, status: "READ" }),
+      add({ fromMe: false, status: null }),
+      add({ fromMe: true, status: "FAILED" }),
+    ];
+    // The window is already closed: it still waits.
+    const windowClosesAt = new Date("2025-01-01T11:00:00Z");
+    replies.listWaiting.mockResolvedValue({
+      chats: [
+        {
+          chat: makeChat({
+            id: "chat-1",
+            type: "WHATSAPP_OFFICIAL",
+            jid: null,
+            deviceId,
+            windowClosesAt,
+          }),
+          waitingSince: since,
+          newMessages: 1,
+          messageIds,
+          newMessageIds: [messageIds[1]!],
+        },
+      ],
+      hasMore: false,
+    });
+
+    const { chats } = await list();
+    expect(replies.listWaiting).toHaveBeenCalledWith(
+      deviceId,
+      expect.objectContaining({ type: "WHATSAPP_OFFICIAL", since }),
+    );
+    expect(chats[0]).toMatchObject({
+      id: "chat-1",
+      jid: null,
+      windowClosesAt: windowClosesAt.toISOString(),
+    });
+    expect(chats[0]!.messages.map(({ failed }) => failed)).toEqual([
+      undefined,
+      undefined,
+      true,
+    ]);
+  });
 
   it("gives each chat its messages in order, with the new ones marked", async () => {
     const add = (

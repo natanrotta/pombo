@@ -169,7 +169,7 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
       ).rejects.toThrow();
     });
 
-    it("the alerts are about both, and what is about sessions only about one", async () => {
+    it("the alerts are about both", async () => {
       await prisma.device.update({
         where: { id: device.deviceId },
         data: { identifier: "5511999990001" },
@@ -179,13 +179,45 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
       );
       expect(types.get(device.deviceId)).toBe("WHATSAPP");
       expect(types.get(official.deviceId)).toBe("WHATSAPP_OFFICIAL");
+    });
 
-      await sut.updateWebhooks(official.accountId, official.deviceId, {
+    it("an official one keeps its waiting settings, and is checked only while active", async () => {
+      const update = (
+        data: Parameters<typeof sut.updateWebhooks>[2],
+      ): ReturnType<typeof sut.updateWebhooks> =>
+        sut.updateWebhooks(official.accountId, official.deviceId, data);
+      const isListed = async () =>
+        // It has no session, so when it connected does not matter.
+        (await sut.listWaitingInternal(new Date(0))).some(
+          ({ id }) => id === official.deviceId,
+        );
+      const setStatus = (status: "ACTIVE" | "BLOCKED") =>
+        prisma.device_whatsapp_official.update({
+          where: { device_id: official.deviceId },
+          data: { status },
+        });
+
+      const saved = await update({
         onWaiting: URL,
+        sealedWaitingSecret: "sealed",
+        waiting: { maxChats: 3 },
       });
-      expect(
-        (await sut.listWaitingInternal(new Date())).map(({ id }) => id),
-      ).not.toContain(official.deviceId);
+      expect(saved.waiting).toEqual({
+        maxChats: 3,
+        maxWaitMinutes: 15,
+        messagesPerChat: 15,
+      });
+      expect(saved.waitingSince).toBeInstanceOf(Date);
+      expect(saved.sealedWaitingSecret).toBe("sealed");
+
+      expect(await isListed()).toBe(false); // PENDING_WEBHOOK
+      await setStatus("ACTIVE");
+      expect(await isListed()).toBe(true);
+      await setStatus("BLOCKED");
+      expect(await isListed()).toBe(false);
+      await setStatus("ACTIVE");
+      expect((await update({ onWaiting: null })).waitingSince).toBeNull();
+      expect(await isListed()).toBe(false);
     });
   });
 

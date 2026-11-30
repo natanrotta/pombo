@@ -43,9 +43,9 @@ Path aliases: `@modules/*`, `@core/*`, `@shared/*`, `@test/*`, `@generated/*`.
 | **conversations** | The short-lived inbox the connector fills (encrypted): chats, messages, search, read receipts, media on demand. |
 | **events** | The per-device event log, read by cursor, with an optional wait. |
 | **messaging** | One send use case for every surface (idempotency, recipient, first-contact limit, approval), message status and the review queue. The connector does the sending and sets its pace. |
-| **replies** | The chats and groups that wait for an answer. Every 30 s it checks the devices with an `onWaiting` URL, and calls it once (`chats.waiting`) when enough chats have new messages or one waited too long. Agents read them with the MCP tool `whatsapp_waiting_chats`, which reserves them for 10 minutes. |
+| **replies** | The chats that wait for an answer, of both types of device (an official one has no groups, and its own rules). Every 30 s it checks the devices with an `onWaiting` URL, and calls it once (`chats.waiting`) when enough chats have new messages or one waited too long. Agents read them with the MCP tool `whatsapp_waiting_chats`, which reserves them for 10 minutes. |
 | **webhooks** | Delivery of the events to customer URLs: HMAC-SHA256 signed (`X-Signature` over `<X-Timestamp>.<body>`; `onReceive` and `onWaiting` can also carry the Standard Webhooks headers, with a secret created by their receiver, as OpenBot routines need), a durable queue in Postgres, retries, failed deliveries kept for a resend. |
-| **public-api** | The token surfaces, with one guard and a rate limit per token: REST (`/api/v1`) and MCP (`/api/mcp`, nine tools). |
+| **public-api** | The token surfaces, with one guard and a rate limit per token: REST (`/api/v1`) and MCP (`/api/mcp`, eleven tools, for both types of device; an official one only sends text there). |
 
 ## Endpoints
 

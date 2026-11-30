@@ -102,6 +102,50 @@ describe("SendOfficialMessageUseCase", () => {
   beforeEach(() => void vi.useFakeTimers({ now: NOW }));
   afterEach(() => void vi.useRealTimers());
 
+  describe("the last message that the caller read", () => {
+    const changed = { code: ErrorCodes.CHAT_CHANGED };
+    const prepare = () => {
+      const context = setup();
+      context.addChat(inHours(2));
+      const add = (minute: number, type: "text" | "reaction" = "text") =>
+        context.conversations.addMessage({
+          deviceId: "device-1",
+          chatJid: null,
+          chatId: "chat-1",
+          type,
+          sentAt: new Date(NOW.getTime() - HOUR_MS + minute * 60_000),
+        }).id;
+      return { ...context, add };
+    };
+
+    it("lets the answer go when only reactions came after it", async () => {
+      const { execute, add, outbox } = prepare();
+      const lastMessageId = add(1);
+      add(2, "reaction");
+      await execute({ lastMessageId });
+      expect(outbox.enqueue).toHaveBeenCalledOnce();
+    });
+
+    it("refuses the answer when there is a newer one, or it is not in the chat", async () => {
+      const { execute, add, outbox } = prepare();
+      const lastMessageId = add(1);
+      add(2);
+      await expect(execute({ lastMessageId })).rejects.toMatchObject(changed);
+      await expect(execute({ lastMessageId: "another" })).rejects.toMatchObject(
+        changed,
+      );
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("does not refuse a repeated request, whose own message is newer", async () => {
+      const { execute, add } = prepare();
+      const lastMessageId = add(1);
+      const first = await execute({ lastMessageId });
+      add(2);
+      expect(await execute({ lastMessageId })).toEqual(first);
+    });
+  });
+
   it("saves the message, and only then asks for it to be sent", async () => {
     const { execute, addChat, outbox, queues, enqueued } = setup();
     addChat(inHours(2));

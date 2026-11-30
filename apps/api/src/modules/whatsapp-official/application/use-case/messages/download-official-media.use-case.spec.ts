@@ -24,7 +24,10 @@ function setup({
     chatJid: null,
     hasMedia,
     type: "document",
-    content: fileName === null ? null : { media: { fileName } },
+    content:
+      fileName === null
+        ? null
+        : { media: { fileName, mimeType: "application/pdf" } },
   });
   inbox.findRaw.mockResolvedValue({
     type: "document",
@@ -42,13 +45,17 @@ function setup({
 }
 
 describe("DownloadOfficialMediaUseCase", () => {
-  it("passes on what Meta has, with its name", async () => {
+  it("passes on what Meta has, with its name and type", async () => {
     const { execute, inbox, meta } = setup();
     const body = Readable.from([Buffer.from("x")]);
     meta.answer("downloadMedia", { body, mimeType: "text/html" });
 
     const media = await execute();
-    expect(media).toEqual({ body, fileName: "nota.pdf" });
+    expect(media).toEqual({
+      body,
+      fileName: "nota.pdf",
+      mimeType: "application/pdf",
+    });
     expect(media.body).toBe(body);
     expect(inbox.findRaw).toHaveBeenCalledWith("device-1", "message-1");
     expect(meta.callsTo("downloadMedia")).toEqual([

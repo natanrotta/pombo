@@ -14,7 +14,7 @@ const MINUTE_MS = 60_000;
 const SETTLE_MS = MINUTE_MS;
 
 /**
- * Calls the agent of each device once for many chats. A disconnected device
+ * Calls the agent of each device once for many chats. A device that cannot send
  * waits: its answers could not leave, and what it knows may be out of date.
  */
 @injectable()
@@ -32,11 +32,11 @@ export class AnnounceWaitingChatsUseCase {
     const devices = await this.devicesRepository.listWaitingInternal(
       new Date(Date.now() - SETTLE_MS),
     );
-    for (const { id, waitingSince: since, waiting } of devices) {
+    for (const { id, type, waitingSince: since, waiting } of devices) {
       if (!since) continue;
       const now = new Date();
       try {
-        await this.replies.announce(id, { since, now }, (summary) =>
+        await this.replies.announce(id, { type, since, now }, (summary) =>
           decide(summary, waiting, now),
         );
       } catch (error) {

@@ -57,6 +57,8 @@ export class OfficialDevice extends BaseDevice<OfficialDeviceProps> {
       firstWebhookAt: this.props.firstWebhookAt?.toISOString() ?? null,
       webhooks: this.webhooks,
       hasReceiveSecret: this.sealedReceiveSecret !== null,
+      hasWaitingSecret: this.sealedWaitingSecret !== null,
+      waiting: this.waiting,
       createdAt: this.createdAt.toISOString(),
       updatedAt: this.props.updatedAt.toISOString(),
     };

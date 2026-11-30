@@ -7,6 +7,10 @@ export const chatJidField = z
   .max(128)
   .regex(/^[^@\s]+@(lid|s\.whatsapp\.net|g\.us)$/);
 
+/** How an agent names a chat: its jid, or its id in an official device, where it
+ *  has no jid. */
+export const chatRefField = z.union([z.string().uuid(), chatJidField]);
+
 export const MAX_PAGE_SIZE = 100;
 
 const limitField = z.number().int().min(1).max(MAX_PAGE_SIZE).default(50);
@@ -60,3 +64,7 @@ export type ListMessagesDTO =
   | z.infer<typeof ListMessagesDTOSchema>
   | z.infer<typeof ListChatMessagesDTOSchema>;
 export type SearchMessagesDTO = z.infer<typeof SearchMessagesDTOSchema>;
+/** The same, in an official device. */
+export type SearchOfficialMessagesDTO = Omit<SearchMessagesDTO, "chatJid"> & {
+  chatId?: string | undefined;
+};

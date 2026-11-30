@@ -82,9 +82,10 @@ export interface IDevicesRepository {
   /** For the alerts, of every account: the official devices, and the
    *  unofficial ones that were paired at least once or are banned. */
   listForAlertsInternal(): Promise<AnyDevice[]>;
-  /** The connected unofficial devices with `onWaiting`, if they connected before
-   *  `connectedBefore`. */
-  listWaitingInternal(connectedBefore: Date): Promise<Device[]>;
+  /** The devices with `onWaiting` whose answers can leave now: the unofficial
+   *  ones that connected before `connectedBefore`, and the active official ones,
+   *  which have no session. */
+  listWaitingInternal(connectedBefore: Date): Promise<AnyDevice[]>;
   /** The unofficial devices of every account, only counted, for `/health`. */
   countInternal(): Promise<{ total: number; connected: number }>;
   /** Purges the timeline across every account. Returns how many rows left. */

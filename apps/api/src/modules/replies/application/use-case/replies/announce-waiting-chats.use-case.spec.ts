@@ -1,4 +1,7 @@
-import type { DeviceEventPayloads } from "@pingo/shared-types";
+import type {
+  DeviceEventPayloads,
+  OfficialDeviceStatus,
+} from "@pingo/shared-types";
 import type { DeviceProps } from "@modules/devices/domain/entity/device.entity";
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { mockRepliesRepository } from "@modules/replies/test/mock-replies.repository";
@@ -50,7 +53,10 @@ describe("AnnounceWaitingChatsUseCase", () => {
     await sut.execute();
 
     const [deviceId, window, decide] = replies.announce.mock.calls[0]!;
-    expect([deviceId, window]).toEqual([id, { since: ago(120), now }]);
+    expect([deviceId, window]).toEqual([
+      id,
+      { type: "WHATSAPP", since: ago(120), now },
+    ]);
     expect(decide({ chats, waitingSince: ago(minutes) })).toEqual(
       reason && { reason, chats, waitingSince: ago(minutes).toISOString() },
     );
@@ -64,6 +70,27 @@ describe("AnnounceWaitingChatsUseCase", () => {
     addDevice({ webhooks: devices.seed({}).webhooks });
     await sut.execute();
     expect(checked()).toEqual([ready]);
+  });
+
+  it("checks an official device only while it is active, with its own rules", async () => {
+    const add = (status: OfficialDeviceStatus, waitingSince: Date | null) =>
+      devices.seedOfficial({
+        status,
+        waitingSince,
+        webhooks: {
+          ...devices.seed({}).webhooks,
+          onWaiting: "https://e.com/w",
+        },
+      }).id;
+    const ready = add("ACTIVE", ago(120));
+    add("ACTIVE", null);
+    add("PENDING_WEBHOOK", ago(120));
+    add("CREDENTIALS_INVALID", ago(120));
+    add("BLOCKED", ago(120));
+    await sut.execute();
+    expect(replies.announce.mock.calls.map((call) => call.slice(0, 2))).toEqual(
+      [[ready, { type: "WHATSAPP_OFFICIAL", since: ago(120), now }]],
+    );
   });
 
   it("a device that fails does not stop the others", async () => {

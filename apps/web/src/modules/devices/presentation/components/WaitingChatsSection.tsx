@@ -15,7 +15,8 @@ import {
   toWebhookUrl,
   validateWebhookUrl,
 } from "@/modules/devices/presentation/utils/webhookUrl";
-import type { WhatsAppDevice } from "@/modules/devices/domain/entities/Device";
+import { DEVICE_CAPABILITIES } from "@/modules/devices/presentation/utils/deviceCapabilities";
+import type { Device } from "@/modules/devices/domain/entities/Device";
 
 type WaitingForm = Record<keyof WaitingSettings, number> & { url: string };
 
@@ -40,13 +41,14 @@ const validationSchema = {
 };
 
 interface WaitingChatsSectionProps {
-  device: WhatsAppDevice;
+  device: Device;
 }
 
 /** One webhook for many chats that wait for an answer, with autosave. */
 export function WaitingChatsSection({ device }: WaitingChatsSectionProps) {
   const { t } = useTranslation("devices");
   const updateWebhooks = useUpdateDeviceWebhooks(device.id);
+  const { hasMessagingWindow } = DEVICE_CAPABILITIES[device.type];
 
   const handleSave = useCallback(
     async ({ url, ...waiting }: WaitingForm) => {
@@ -89,7 +91,11 @@ export function WaitingChatsSection({ device }: WaitingChatsSectionProps) {
         {t("waiting.title")}
       </Text>
       <Text textStyle="caption" color="text.muted" mb={4}>
-        {t("waiting.description")}
+        {t(
+          hasMessagingWindow
+            ? "waiting.officialDescription"
+            : "waiting.description",
+        )}
       </Text>
 
       <Flex direction="column" gap={4}>
@@ -128,6 +134,11 @@ export function WaitingChatsSection({ device }: WaitingChatsSectionProps) {
         <Text textStyle="caption" color="text.muted">
           {t("waiting.howTo")}
         </Text>
+        {hasMessagingWindow && (
+          <Text textStyle="caption" color="text.muted">
+            {t("waiting.windowNote")}
+          </Text>
+        )}
       </Flex>
 
       <Flex justify="flex-end" mt={4}>

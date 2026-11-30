@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import type { ApiAccess } from "@modules/account/domain/entity/api-token.entity";
 import { DownloadMediaUseCase } from "@modules/conversations/application/use-case/conversations";
 import { ListDevicesUseCase } from "@modules/devices/application/use-case/devices";
@@ -5,6 +6,12 @@ import {
   makeDevice,
   makeOfficialDevice,
 } from "@modules/devices/test/device.factory";
+import { SendMessageUseCase } from "@modules/messaging/application/use-case/messages";
+import {
+  DownloadOfficialMediaUseCase,
+  MarkOfficialChatReadUseCase,
+  SendOfficialMessageUseCase,
+} from "@modules/whatsapp-official/application/use-case/messages";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { WHATSAPP_TOOLS, type ToolContent } from "./whatsapp-tools.service";
 
@@ -110,14 +117,21 @@ describe("WHATSAPP_TOOLS", () => {
       expect(deviceUsed()).toBe(D2);
     });
 
-    it("is never an official one", async () => {
+    it("is never chosen between one of each type", async () => {
       listDevices.mockResolvedValue([
         makeDevice({ id: D1 }).toJSON(),
         makeOfficialDevice({ id: D2 }).toJSON(),
       ]);
-      await call("whatsapp_list_chats", {});
-      expect(deviceUsed()).toBe(D1);
-      expect(textOf(await call("whatsapp_status", {}))).not.toContain(D2);
+      await expect(
+        call("whatsapp_send", {
+          to: "5511999990000",
+          text: "oi",
+          idempotencyKey: "12345678",
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.BAD_REQUEST });
+      expect(execute).not.toHaveBeenCalled();
+      const status = textOf(await call("whatsapp_status", {}));
+      expect(status).toContain('"type":"WHATSAPP_OFFICIAL"');
     });
 
     it("must be named when there are several", async () => {
@@ -240,6 +254,140 @@ describe("WHATSAPP_TOOLS", () => {
         ...key,
         ...expected,
       });
+    });
+  });
+
+  it("a chat's id never becomes a phone in an unofficial device", async () => {
+    await call("whatsapp_send", {
+      to: MESSAGE,
+      text: "oi",
+      idempotencyKey: "12345678",
+    });
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ recipient: { chatJid: MESSAGE } }),
+    );
+  });
+
+  describe("in an official device", () => {
+    const CHAT = "12345678-0000-4000-8000-000000000001";
+    const key = { idempotencyKey: "12345678" };
+
+    beforeEach(() =>
+      listDevices.mockResolvedValue([makeOfficialDevice({ id: D1 }).toJSON()]),
+    );
+
+    it.each<[string, object, unknown[]]>([
+      ["whatsapp_list_chats", {}, [{ limit: 50 }, "WHATSAPP_OFFICIAL"]],
+      [
+        "whatsapp_find_contact",
+        { query: "ana" },
+        [{ search: "ana", limit: 20 }, "WHATSAPP_OFFICIAL"],
+      ],
+      [
+        "whatsapp_get_messages",
+        { chatJid: CHAT },
+        [{ chatId: CHAT, before: undefined, limit: 50 }],
+      ],
+      [
+        "whatsapp_search_messages",
+        { query: "oi", chatJid: CHAT },
+        [{ query: "oi", chatId: CHAT, limit: 50 }, "WHATSAPP_OFFICIAL"],
+      ],
+      [
+        "whatsapp_no_reply_needed",
+        { chatJid: CHAT, lastMessageId: MESSAGE },
+        [{ chatJid: CHAT, lastMessageId: MESSAGE }, ["5511999990000"]],
+      ],
+    ])("%s names the chat by its id", async (name, args, expected) => {
+      await call(name, args);
+      expect(execute).toHaveBeenCalledWith("a", D1, ...expected);
+    });
+
+    it("marks as read with Meta, within the token's recipients", async () => {
+      const markRead = vi.fn().mockResolvedValue({ read: 1 });
+      executes.set(MarkOfficialChatReadUseCase, markRead);
+      await call("whatsapp_mark_read", { chatJid: CHAT });
+      expect(markRead).toHaveBeenCalledWith("a", D1, CHAT, ["5511999990000"]);
+    });
+
+    it.each([
+      [CHAT, { chatId: CHAT }],
+      ["+55 11 99999-0000", { phone: "5511999990000" }],
+    ])("sends a text to %s, within the token's limits", async (to, target) => {
+      const send = vi.fn().mockResolvedValue({ messageId: "m" });
+      const unofficial = vi.fn();
+      executes.set(SendOfficialMessageUseCase, send);
+      executes.set(SendMessageUseCase, unofficial);
+      await call("whatsapp_send", {
+        to,
+        text: "oi",
+        replyToMessageId: MESSAGE,
+        lastMessageId: MESSAGE,
+        ...key,
+      });
+      expect(send).toHaveBeenCalledWith({
+        accountId: "a",
+        deviceId: D1,
+        to: target,
+        message: { type: "text", text: "oi" },
+        replyToMessageId: MESSAGE,
+        lastMessageId: MESSAGE,
+        source: "mcp",
+        allowedRecipients: ["5511999990000"],
+        allowMediaUrls: false,
+        ...key,
+      });
+      expect(unofficial).not.toHaveBeenCalled();
+    });
+
+    it("refuses to send anything else", async () => {
+      await expect(
+        call("whatsapp_send", {
+          to: CHAT,
+          type: "image",
+          mediaUrl: "https://e.com/a.png",
+          ...key,
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.BAD_REQUEST });
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    const open = (body: Readable, mimeType: string | null) => {
+      executes.set(
+        DownloadOfficialMediaUseCase,
+        vi.fn().mockResolvedValue({ body, mimeType, fileName: null }),
+      );
+      return call("whatsapp_download_media", { messageId: MESSAGE });
+    };
+
+    it("opens a small file", async () => {
+      const body = Readable.from([Buffer.from("ab"), Buffer.from("c")]);
+      expect((await open(body, "audio/ogg; codecs=opus"))[1]).toEqual({
+        type: "audio",
+        mimeType: "audio/ogg",
+        data: Buffer.from("abc").toString("base64"),
+      });
+    });
+
+    it("only describes a file of an unknown type", async () => {
+      const content = await open(Readable.from([Buffer.from("a")]), null);
+      expect(content).toHaveLength(1);
+      expect(textOf(content)).toContain('"inline":false');
+    });
+
+    it("stops the download of a large one", async () => {
+      let sent = 0;
+      const body = new Readable({
+        read() {
+          sent++;
+          this.push(sent > 20 ? null : Buffer.alloc(1024 * 1024));
+        },
+      });
+      const content = await open(body, "image/png");
+      expect(content).toHaveLength(1);
+      expect(textOf(content)).toContain('"inline":false');
+      expect(body.destroyed).toBe(true);
+      expect(sent).toBeLessThan(10);
     });
   });
 

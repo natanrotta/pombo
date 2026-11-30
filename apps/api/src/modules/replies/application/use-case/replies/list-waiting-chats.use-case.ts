@@ -44,7 +44,7 @@ export class ListWaitingChatsUseCase {
     { limit }: ListWaitingChatsDTO,
     { canSend, allowedRecipients }: WaitingChatsCaller,
   ): Promise<WaitingChatsDTO> {
-    const device = await this.devicesRepository.findById(accountId, deviceId);
+    const device = await this.devicesRepository.findAny(accountId, deviceId);
     if (!device) {
       throw new NotFoundError(
         "Device not found",
@@ -57,6 +57,7 @@ export class ListWaitingChatsUseCase {
 
     const now = new Date();
     const { chats, hasMore } = await this.replies.listWaiting(device.id, {
+      type: device.type,
       since,
       now,
       allowedRecipients,
@@ -85,7 +86,8 @@ function toDTO(
   waiting: WaitingChat,
   stored: Map<string, ChatMessage>,
 ): WaitingChatDTO {
-  const { jid, phone, name, isGroup } = waiting.chat.toJSON();
+  const { id, jid, phone, name, isGroup, windowClosesAt } =
+    waiting.chat.toJSON();
   const messages = waiting.messageIds.flatMap((id) => {
     const message = stored.get(id);
     return message ? [message.toJSON()] : []; // purged just now
@@ -95,10 +97,12 @@ function toDTO(
   );
   const isNew = new Set(waiting.newMessageIds);
   return {
+    id,
     jid,
     phone,
     name,
     isGroup,
+    windowClosesAt,
     waitingSince: waiting.waitingSince.toISOString(),
     newMessages: waiting.newMessages,
     messages: messages.map(
@@ -106,6 +110,7 @@ function toDTO(
         id,
         senderName,
         fromMe,
+        status,
         type,
         content,
         sentAt,
@@ -120,6 +125,7 @@ function toDTO(
           type,
           content: content && rest,
           ...(replyTo ? { replyTo } : {}),
+          ...(fromMe && status === "FAILED" ? { failed: true } : {}),
           sentAt,
         };
       },

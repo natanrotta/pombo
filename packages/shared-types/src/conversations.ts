@@ -146,12 +146,14 @@ export interface WaitingMessageDTO extends Pick<
   isNew: boolean;
   /** The `id` of the message it quotes, when that one is here too. */
   replyTo?: string;
+  /** Ours, and it did not arrive: it answers nothing. */
+  failed?: true;
 }
 
 /** A chat that waits for an answer, with its newest messages, oldest first. */
 export interface WaitingChatDTO extends Pick<
   ChatDTO,
-  "jid" | "phone" | "name" | "isGroup"
+  "id" | "jid" | "phone" | "name" | "isGroup" | "windowClosesAt"
 > {
   /** When the first unanswered message was sent. */
   waitingSince: string;
@@ -160,7 +162,8 @@ export interface WaitingChatDTO extends Pick<
   messages: WaitingMessageDTO[];
 }
 
-/** The chats that wait for an answer, the longest wait first. */
+/** The chats that wait for an answer, the longest wait first. The ones whose
+ *  24 h window is closed come last. */
 export interface WaitingChatsDTO {
   /** Off for this device: no chat ever waits. */
   enabled: boolean;

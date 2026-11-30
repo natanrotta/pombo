@@ -1,7 +1,11 @@
 import { inject, injectable } from "tsyringe";
-import type { ChatMessageDTO } from "@pingo/shared-types";
+import type { ChatMessageDTO, DeviceType } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
-import type { SearchMessagesDTO } from "@modules/conversations/application/dto/conversation.dto";
+import type {
+  SearchMessagesDTO,
+  SearchOfficialMessagesDTO,
+} from "@modules/conversations/application/dto/conversation.dto";
+import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
 import type {
   IConversationsRepository,
   MessagePosition,
@@ -17,7 +21,8 @@ const MAX_SCANNED = 5000;
 /**
  * Finds text in recent messages, newest first. The content is encrypted, so the
  * database cannot search it: the messages are decrypted here, in batches. The
- * retention window is what keeps that affordable.
+ * retention window is what keeps that affordable. As in `ListChatsUseCase`, the
+ * caller says which type of device it is for.
  */
 @injectable()
 export class SearchMessagesUseCase {
@@ -31,9 +36,12 @@ export class SearchMessagesUseCase {
   async execute(
     accountId: string,
     deviceId: string,
-    { query, chatJid, limit }: SearchMessagesDTO,
+    { query, limit, ...target }: SearchMessagesDTO | SearchOfficialMessagesDTO,
+    type: DeviceType = "WHATSAPP",
   ): Promise<ChatMessageDTO[]> {
-    const device = await this.devicesRepository.findById(accountId, deviceId);
+    const device = await (type === "WHATSAPP"
+      ? this.devicesRepository.findById(accountId, deviceId)
+      : this.devicesRepository.findOfficial(accountId, deviceId));
     if (!device) {
       throw new NotFoundError(
         "Device not found",
@@ -42,11 +50,15 @@ export class SearchMessagesUseCase {
       );
     }
 
-    const chat =
-      chatJid === undefined
-        ? null
-        : await this.conversations.findChat(device.id, chatJid);
-    if (chatJid !== undefined && !chat) return [];
+    const { chatId, chatJid }: { chatId?: string; chatJid?: string } = target;
+    let chat: Chat | null = null;
+    if (chatId !== undefined) {
+      chat = await this.conversations.findChatById(device.id, chatId);
+      if (!chat) return [];
+    } else if (chatJid !== undefined) {
+      chat = await this.conversations.findChat(device.id, chatJid);
+      if (!chat) return [];
+    }
 
     const term = query.toLowerCase();
     const matches: ChatMessageDTO[] = [];
