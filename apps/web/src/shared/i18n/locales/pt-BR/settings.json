@@ -108,6 +108,7 @@
     "apps": {
       "openbot": "Agentes de IA no seu computador",
       "claudeCode": "Agente de código no terminal",
+      "executor": "Seus apps em um só lugar para os agentes",
       "n8n": "Automações e fluxos",
       "rest": "Seu próprio sistema"
     },
@@ -119,6 +120,7 @@
       "transport": "Transporte",
       "authentication": "Autenticação",
       "token": "Token da credencial",
+      "prompt": "Texto para o Executor",
       "command": "Comando"
     },
     "steps": {
@@ -130,6 +132,12 @@
       "claudeCode": {
         "run": "Rode este comando no terminal.",
         "test": "Abra uma nova sessão do Claude Code e digite /mcp. O pingo deve aparecer conectado."
+      },
+      "executor": {
+        "agent": "O Executor Cloud só acessa um Pingo publicado com HTTPS. Para usar o Pingo deste computador, use o Executor Local. No Executor, conecte seu agente com Full access e All apps. Com esse acesso, o agente pode criar, alterar e apagar apps: conecte só um agente em que você confia.",
+        "create": "No Executor, clique em Add app → From scratch e cole este texto. Depois clique em Copy prompt e envie o resultado ao seu agente. Não use From an MCP server: essa opção não aceita o token do Pingo.",
+        "account": "Abra o link que o agente enviar e cole este token, sem escrever Bearer antes. Cole só nessa página do Executor, nunca no chat. Se o link expirar, abra o app Pingo no Executor e use Accounts → Connect new account.",
+        "test": "Se o token pode enviar, confira no Executor se whatsapp_send pede aprovação. Depois peça ao agente para usar whatsapp_status no app Pingo. Se aparecerem seus dispositivos, deu certo."
       },
       "n8n": {
         "add": "No fluxo do seu agente, adicione o nó MCP Client Tool.",
