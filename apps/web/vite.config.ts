@@ -22,7 +22,10 @@ const apiProxyTarget = process.env.VITE_API_PROXY_TARGET ?? "http://localhost:44
 // clones the repo, so `git rev-parse` resolves there. It runs only for `vite build`,
 // so the local dev server stays "dev". Mirrors the API's APP_VERSION ?? commit ?? fallback.
 function resolveAppVersion(command: "build" | "serve"): string {
-  const explicit = process.env.VITE_APP_VERSION || process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7);
+  // A build started by hand can report the branch name instead of the commit.
+  const ciSha = process.env.WORKERS_CI_COMMIT_SHA ?? "";
+  const explicit =
+    process.env.VITE_APP_VERSION || (/^[0-9a-f]{40}$/.test(ciSha) ? ciSha.slice(0, 7) : "");
   if (explicit) return explicit;
   if (command === "build") {
     try {

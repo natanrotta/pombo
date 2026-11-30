@@ -27,10 +27,13 @@ const gitSha = () => {
   }
 };
 
+// Um build disparado à mão pode trazer o nome da branch no lugar do commit.
+const ciSha = process.env.WORKERS_CI_COMMIT_SHA ?? "";
+
 const version = {
   // O Cloudflare Workers injeta WORKERS_CI_COMMIT_SHA/BRANCH no build. Fallback p/
   // git (build local) ou "unknown".
-  commit: process.env.WORKERS_CI_COMMIT_SHA || gitSha(),
+  commit: /^[0-9a-f]{40}$/.test(ciSha) ? ciSha : gitSha(),
   branch: process.env.WORKERS_CI_BRANCH || "unknown",
   builtAt: new Date().toISOString(),
 };
