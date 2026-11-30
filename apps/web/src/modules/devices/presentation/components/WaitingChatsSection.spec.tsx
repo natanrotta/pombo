@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { makeOfficialDevice, makeWhatsAppDevice } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
-import type { WhatsAppDevice } from "@/modules/devices/domain/entities/Device";
 
 const devices = vi.hoisted(() => ({ updateWebhooks: vi.fn() }));
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
@@ -14,17 +14,11 @@ vi.mock("@/shared/hooks/useUnsavedChangesGuard", () => ({
 const { WaitingChatsSection } = await import("./WaitingChatsSection");
 
 const URL = "https://openbot.run/hook";
-const render = (webhooks: Partial<WhatsAppDevice["webhooks"]> = {}) =>
+const { webhooks: NO_WEBHOOKS } = makeWhatsAppDevice();
+const render = (webhooks: Partial<typeof NO_WEBHOOKS> = {}) =>
   renderWithProviders(
     <WaitingChatsSection
-      device={
-        {
-          id: "d1",
-          webhooks: { onWaiting: null, onReceive: null, ...webhooks },
-          waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
-          hasWaitingSecret: false,
-        } as WhatsAppDevice
-      }
+      device={makeWhatsAppDevice({ webhooks: { ...NO_WEBHOOKS, ...webhooks } })}
     />,
   );
 const change = async (label: string, value: string) => {
@@ -50,6 +44,31 @@ describe("WaitingChatsSection", () => {
       expect(devices.updateWebhooks).toHaveBeenLastCalledWith("d1", {
         onWaiting: URL,
         waiting: { maxChats: 3, maxWaitMinutes: 15, messagesPerChat: 15 },
+      }),
+    );
+  });
+
+  it("an unofficial number has groups, and no window", () => {
+    render();
+    expect(screen.getByText(/conversas e os grupos/)).toBeInTheDocument();
+    expect(screen.queryByText(/24 horas/)).toBeNull();
+  });
+
+  it("an official number saves the same, and explains its window", async () => {
+    renderWithProviders(<WaitingChatsSection device={makeOfficialDevice()} />);
+    expect(screen.queryByText(/grupos/)).toBeNull();
+    expect(screen.getByText(/24 horas/)).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Segredo do aviso de conversas"),
+    ).toBeInTheDocument();
+
+    await change("URL do aviso", URL);
+    await change("Tempo máximo (minutos)", "5");
+    await save();
+    await waitFor(() =>
+      expect(devices.updateWebhooks).toHaveBeenLastCalledWith("o1", {
+        onWaiting: URL,
+        waiting: { maxChats: 10, maxWaitMinutes: 5, messagesPerChat: 15 },
       }),
     );
   });

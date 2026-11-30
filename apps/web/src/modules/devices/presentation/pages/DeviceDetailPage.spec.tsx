@@ -66,11 +66,8 @@ describe("an official device", () => {
     for (const name of ["Conectar", "Desconectar", "Desvincular"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
-    for (const text of [
-      "Histórico de conexão",
-      "Conversas esperando resposta",
-      "Aprovar antes de enviar",
-    ]) {
+    expect(screen.getByText("Conversas esperando resposta")).toBeVisible();
+    for (const text of ["Histórico de conexão", "Aprovar antes de enviar"]) {
       expect(screen.queryByText(text)).not.toBeInTheDocument();
     }
     expect(devices.listConnectionLog).not.toHaveBeenCalled();

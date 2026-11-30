@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { chatJidField } from "@modules/conversations/application/dto/conversation.dto";
+import { chatRefField } from "@modules/conversations/application/dto/conversation.dto";
 
 /** Each chat comes with its messages, so a page is small. */
 export const MAX_WAITING_CHATS = 20;
@@ -12,7 +12,7 @@ export const ListWaitingChatsDTOSchema = z
 
 export const DismissWaitingChatDTOSchema = z
   .object({
-    chatJid: chatJidField,
+    chatJid: chatRefField,
     /** The newest message the caller read. */
     lastMessageId: z.string().uuid(),
   })

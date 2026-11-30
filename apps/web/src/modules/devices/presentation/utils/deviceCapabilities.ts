@@ -21,6 +21,8 @@ interface DeviceCapabilities {
   needsCountryCode: boolean;
   /** Message templates, the only thing to send out of the 24 h window. */
   hasTemplates: boolean;
+  /** A person can only be answered freely for 24 h. It also has no groups. */
+  hasMessagingWindow: boolean;
   /** Its chats show how many messages were not marked as read. */
   showsUnread: boolean;
   /** The statuses in which a message can leave now. */
@@ -48,6 +50,7 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
     uploadsMedia: false,
     needsCountryCode: false,
     hasTemplates: false,
+    hasMessagingWindow: false,
     showsUnread: false,
     sendableStatuses: new Set(["CONNECTED"]),
     onlineStatus: "CONNECTED",
@@ -59,6 +62,7 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
     uploadsMedia: true,
     needsCountryCode: true,
     hasTemplates: true,
+    hasMessagingWindow: true,
     showsUnread: true,
     sendableStatuses: new Set(["ACTIVE", "PENDING_WEBHOOK"]),
     onlineStatus: "ACTIVE",

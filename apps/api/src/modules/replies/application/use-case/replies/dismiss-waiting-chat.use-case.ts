@@ -28,7 +28,7 @@ export class DismissWaitingChatUseCase {
     /** Hiding a chat from whoever answers it is also an action on it. */
     allowedRecipients: string[],
   ): Promise<{ dismissed: number }> {
-    const device = await this.devicesRepository.findById(accountId, deviceId);
+    const device = await this.devicesRepository.findAny(accountId, deviceId);
     if (!device) {
       throw new NotFoundError(
         "Device not found",
@@ -36,15 +36,19 @@ export class DismissWaitingChatUseCase {
         ErrorCodes.DEVICE_NOT_FOUND,
       );
     }
-    const chat = await this.conversations.findChat(device.id, chatJid);
-    if (!chat?.jid) {
+    const chat = await (device.type === "WHATSAPP"
+      ? this.conversations.findChat(device.id, chatJid)
+      : this.conversations.findChatById(device.id, chatJid));
+    if (!chat) {
       throw new NotFoundError(
         "Chat not found",
         undefined,
         ErrorCodes.CHAT_NOT_FOUND,
       );
     }
-    if (!isAllowedRecipient(allowedRecipients, [chat.jid, chat.phone])) {
+    if (
+      !isAllowedRecipient(allowedRecipients, [chat.jid ?? chat.id, chat.phone])
+    ) {
       throw new ForbiddenError(
         "This token may not act on this chat",
         undefined,
@@ -55,7 +59,7 @@ export class DismissWaitingChatUseCase {
       device.id,
       lastMessageId,
     );
-    if (message?.chatJid !== chat.jid) {
+    if (message?.chatId !== chat.id) {
       throw new NotFoundError(
         "Message not found",
         undefined,
@@ -65,7 +69,8 @@ export class DismissWaitingChatUseCase {
     const since = device.waitingSince;
     if (!since) return { dismissed: 0 };
     return {
-      dismissed: await this.replies.dismiss(device.id, chat.jid, message.id, {
+      dismissed: await this.replies.dismiss(device.id, chat.id, message.id, {
+        type: device.type,
         since,
         now: new Date(),
       }),

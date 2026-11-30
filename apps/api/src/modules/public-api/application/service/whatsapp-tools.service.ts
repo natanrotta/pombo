@@ -1,6 +1,7 @@
+import type { Readable } from "node:stream";
 import { container } from "tsyringe";
 import type { z } from "zod";
-import type { ApiTokenScope, WhatsAppDeviceDTO } from "@pingo/shared-types";
+import type { ApiTokenScope, DeviceResponseDTO } from "@pingo/shared-types";
 import {
   type ApiAccess,
   canUseDevice,
@@ -38,6 +39,11 @@ import {
   DismissWaitingChatUseCase,
   ListWaitingChatsUseCase,
 } from "@modules/replies/application/use-case/replies";
+import {
+  DownloadOfficialMediaUseCase,
+  MarkOfficialChatReadUseCase,
+  SendOfficialMessageUseCase,
+} from "@modules/whatsapp-official/application/use-case/messages";
 import { BadRequestError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { wrapUntrusted } from "./untrusted-data.builder";
@@ -86,7 +92,8 @@ const LIMIT = {
 };
 const CHAT_JID = {
   type: "string",
-  description: "The chat's jid, from another tool.",
+  description:
+    "The chat's jid, from another tool. In an official number, which has no jid, the chat's id.",
 };
 
 /** A long text is cut: one message must not fill the model's context. */
@@ -100,25 +107,22 @@ const data = (value: unknown, maxText = MAX_TEXT_IN_ANSWER): ToolContent[] => [
 
 const reachableDevices = async (
   access: ApiAccess,
-): Promise<WhatsAppDeviceDTO[]> => {
+): Promise<DeviceResponseDTO[]> => {
   const devices = await container
     .resolve(ListDevicesUseCase)
     .execute(access.accountId);
-  // The tools only know the unofficial devices.
-  return devices.filter(
-    (device): device is WhatsAppDeviceDTO =>
-      device.type === "WHATSAPP" && canUseDevice(access, device.id),
-  );
+  return devices.filter(({ id }) => canUseDevice(access, id));
 };
 
 /** The device a call is about. One the token does not reach does not exist. */
 const pickDevice = async (
   access: ApiAccess,
   requested: string | undefined,
-): Promise<string> => {
+): Promise<DeviceResponseDTO> => {
   const devices = await reachableDevices(access);
   if (requested !== undefined) {
-    if (devices.some(({ id }) => id === requested)) return requested;
+    const found = devices.find(({ id }) => id === requested);
+    if (found) return found;
     throw new NotFoundError(
       "Device not found",
       undefined,
@@ -140,7 +144,7 @@ const pickDevice = async (
       ErrorCodes.BAD_REQUEST,
     );
   }
-  return only.id;
+  return only;
 };
 
 interface Definition<Schema extends z.ZodTypeAny> {
@@ -153,7 +157,7 @@ interface Definition<Schema extends z.ZodTypeAny> {
   args: Schema;
   run(
     args: z.output<Schema>,
-    context: ToolContext & { deviceId: () => Promise<string> },
+    context: ToolContext & { pick: () => Promise<DeviceResponseDTO> },
   ): Promise<ToolContent[]>;
 }
 
@@ -179,7 +183,7 @@ function tool<Schema extends z.ZodTypeAny>({
       };
       return run(args, {
         ...context,
-        deviceId: () => pickDevice(context.access, args.deviceId),
+        pick: () => pickDevice(context.access, args.deviceId),
       });
     },
   };
@@ -211,6 +215,68 @@ const toMessage = (args: SendArgs): OutgoingMessage => {
   }
 };
 
+/** Only a text. The window, the recipients and the key are up to the use case. */
+const sendOfficial = (
+  args: SendArgs,
+  { accountId, allowedRecipients, allowMediaUrls }: ApiAccess,
+  deviceId: string,
+) => {
+  if (args.type !== "text") {
+    throw new BadRequestError("An official number can only send text here");
+  }
+  return container.resolve(SendOfficialMessageUseCase).execute({
+    accountId,
+    deviceId,
+    // The schema left only digits in a phone.
+    to: /^\d+$/.test(args.to) ? { phone: args.to } : { chatId: args.to },
+    message: { type: "text", text: args.text ?? "" },
+    replyToMessageId: args.replyToMessageId,
+    idempotencyKey: args.idempotencyKey,
+    source: "mcp",
+    allowedRecipients,
+    allowMediaUrls,
+    lastMessageId: args.lastMessageId,
+  });
+};
+
+/** A file that fits in an answer. Null when it is larger: the rest is not read. */
+const readInline = async (body: Readable): Promise<Buffer | null> => {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  // Leaving the loop closes the download.
+  for await (const chunk of body as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_INLINE_MEDIA_BYTES) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+};
+
+/** `data` is null when the file is too large to open. */
+const openMedia = async (
+  { accountId }: ApiAccess,
+  device: DeviceResponseDTO,
+  messageId: string,
+): Promise<{
+  data: Buffer | null;
+  mimeType: string;
+  fileName: string | null;
+}> => {
+  if (device.type === "WHATSAPP") {
+    return container
+      .resolve(DownloadMediaUseCase)
+      .execute(accountId, device.id, messageId);
+  }
+  const { body, fileName, mimeType } = await container
+    .resolve(DownloadOfficialMediaUseCase)
+    .execute(accountId, device.id, messageId);
+  return {
+    data: await readInline(body),
+    mimeType: mimeType ?? "application/octet-stream",
+    fileName,
+  };
+};
+
 /**
  * The tools of the MCP server: few and high-level, over the same use cases as
  * the dashboard and the REST API. No tool can skip a rule of theirs.
@@ -220,7 +286,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_status",
     title: "WhatsApp status",
     description:
-      "Lists the WhatsApp numbers you can use and whether each one is connected. Start here. Messages can be read while a number is disconnected; sends wait for it to come back.",
+      "Lists the WhatsApp numbers you can use and whether each one is connected. Start here. With type WHATSAPP, messages can be read while a number is disconnected, and sends wait for it to come back. With type WHATSAPP_OFFICIAL (Meta's API), ACTIVE is its normal status, its chats have an id and no jid, and you can only send text, within 24 hours of the person's last message (windowClosesAt).",
     scope: "read",
     properties: {},
     args: StatusArgsSchema,
@@ -231,12 +297,15 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
           .filter((device) => deviceId === undefined || device.id === deviceId)
           .map((device) => ({
             deviceId: device.id,
+            type: device.type,
             name: device.name,
             phone: device.identifier,
             status: device.status,
             statusReason: device.statusReason,
-            firstContactsPausedUntil: device.outreachPausedUntil,
-            sendsNeedApproval: device.requireApproval,
+            ...(device.type === "WHATSAPP" && {
+              firstContactsPausedUntil: device.outreachPausedUntil,
+              sendsNeedApproval: device.requireApproval,
+            }),
           })),
       );
     },
@@ -246,16 +315,18 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_list_chats",
     title: "List chats",
     description:
-      "Lists the conversations, most recent first. Use the jid of a chat with the other tools. lastInboundAt is null when the person never wrote.",
+      "Lists the conversations, most recent first. Use the jid of a chat with the other tools, or its id in an official number. lastInboundAt is null when the person never wrote.",
     scope: "read",
     properties: { limit: LIMIT },
     args: ListChatsArgsSchema,
-    run: async ({ limit }, { access, deviceId }) =>
-      data(
+    run: async ({ limit }, { access, pick }) => {
+      const { id, type } = await pick();
+      return data(
         await container
           .resolve(ListChatsUseCase)
-          .execute(access.accountId, await deviceId(), { limit }),
-      ),
+          .execute(access.accountId, id, { limit }, type),
+      );
+    },
   }),
 
   tool({
@@ -269,15 +340,19 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     },
     required: ["query"],
     args: FindContactArgsSchema,
-    run: async ({ query }, { access, deviceId }) =>
-      data(
+    run: async ({ query }, { access, pick }) => {
+      const { id, type } = await pick();
+      return data(
         await container
           .resolve(ListChatsUseCase)
-          .execute(access.accountId, await deviceId(), {
-            search: query,
-            limit: MAX_CONTACTS,
-          }),
-      ),
+          .execute(
+            access.accountId,
+            id,
+            { search: query, limit: MAX_CONTACTS },
+            type,
+          ),
+      );
+    },
   }),
 
   tool({
@@ -296,16 +371,18 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     },
     required: ["chatJid"],
     args: GetMessagesArgsSchema,
-    run: async ({ chatJid, before, limit }, { access, deviceId }) =>
-      data(
+    run: async ({ chatJid, before, limit }, { access, pick }) => {
+      const { id, type } = await pick();
+      return data(
         await container
           .resolve(ListMessagesUseCase)
-          .execute(access.accountId, await deviceId(), {
-            chatJid,
+          .execute(access.accountId, id, {
+            ...(type === "WHATSAPP" ? { chatJid } : { chatId: chatJid }),
             before,
             limit,
           }),
-      ),
+      );
+    },
   }),
 
   tool({
@@ -321,16 +398,21 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     },
     required: ["query"],
     args: SearchMessagesArgsSchema,
-    run: async ({ query, chatJid, limit }, { access, deviceId }) =>
-      data(
-        await container
-          .resolve(SearchMessagesUseCase)
-          .execute(access.accountId, await deviceId(), {
+    run: async ({ query, chatJid, limit }, { access, pick }) => {
+      const { id, type } = await pick();
+      return data(
+        await container.resolve(SearchMessagesUseCase).execute(
+          access.accountId,
+          id,
+          {
             query,
-            chatJid,
+            ...(type === "WHATSAPP" ? { chatJid } : { chatId: chatJid }),
             limit,
-          }),
-      ),
+          },
+          type,
+        ),
+      );
+    },
   }),
 
   tool({
@@ -354,13 +436,13 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       limit: LIMIT,
     },
     args: GetUpdatesArgsSchema,
-    run: async ({ cursor, waitSeconds, limit }, { access, deviceId, signal }) =>
+    run: async ({ cursor, waitSeconds, limit }, { access, pick, signal }) =>
       data(
         await container
           .resolve(GetDeviceUpdatesUseCase)
           .execute(
             access.accountId,
-            await deviceId(),
+            (await pick()).id,
             { cursor, waitSeconds, limit },
             signal,
           ),
@@ -374,6 +456,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       "Returns the chats and groups where somebody waits for an answer, the longest wait first, each with its newest messages, oldest first. Call it when Pingo calls you with chats.waiting.",
       "Answer what has isNew: true; the other messages are context. If newMessages is larger than the ones shown, read the rest with whatsapp_get_messages.",
       "For each chat, answer with whatsapp_send, passing the id of the last message you read as lastMessageId, or call whatsapp_no_reply_needed. If you can send, the chats you get are reserved for you for 10 minutes: handle them before asking for more. If hasMore is true, call again for the next ones.",
+      "A message with failed: true is ours and did not arrive. In an official number, answer to the chat's id. Chats whose windowClosesAt has passed come last: a text to them is refused (WINDOW_CLOSED), so do not try again, and tell your user that they need a template.",
       "If enabled is false, this list is off for this number.",
     ].join(" "),
     scope: "read",
@@ -386,11 +469,11 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       },
     },
     args: WaitingChatsArgsSchema,
-    run: async ({ limit }, { access, deviceId }) =>
+    run: async ({ limit }, { access, pick }) =>
       data(
         await container.resolve(ListWaitingChatsUseCase).execute(
           access.accountId,
-          await deviceId(),
+          (await pick()).id,
           { limit },
           {
             canSend: access.scopes.includes("send"),
@@ -416,13 +499,13 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     },
     required: ["chatJid", "lastMessageId"],
     args: NoReplyNeededArgsSchema,
-    run: async ({ chatJid, lastMessageId }, { access, deviceId }) =>
+    run: async ({ chatJid, lastMessageId }, { access, pick }) =>
       data(
         await container
           .resolve(DismissWaitingChatUseCase)
           .execute(
             access.accountId,
-            await deviceId(),
+            (await pick()).id,
             { chatJid, lastMessageId },
             access.allowedRecipients,
           ),
@@ -433,7 +516,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_download_media",
     title: "Open a file",
     description:
-      "Opens the file of a message. Images, audio and small text files come in the answer; for other files you get their description. The number must be connected.",
+      "Opens the file of a message. Images, audio and small text files come in the answer; for other files you get their description. With type WHATSAPP, the number must be connected.",
     scope: "read",
     properties: {
       messageId: {
@@ -443,16 +526,15 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     },
     required: ["messageId"],
     args: DownloadMediaArgsSchema,
-    run: async ({ messageId }, { access, deviceId }) => {
-      const media = await container
-        .resolve(DownloadMediaUseCase)
-        .execute(access.accountId, await deviceId(), messageId);
+    run: async ({ messageId }, { access, pick }) => {
+      const media = await openMedia(access, await pick(), messageId);
       const mimeType = media.mimeType.split(";")[0]!.trim().toLowerCase();
       const description = {
         mimeType,
         fileName: media.fileName,
-        sizeBytes: media.data.length,
+        ...(media.data && { sizeBytes: media.data.length }),
       };
+      if (!media.data) return data({ ...description, inline: false });
       if (
         media.data.length <= MAX_INLINE_TEXT_BYTES &&
         /^(text\/[a-z0-9.+-]+|application\/json)$/.test(mimeType)
@@ -487,6 +569,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     description: [
       "Sends a WhatsApp message that a real person receives. It cannot be undone.",
       "The answer says who it really goes to (recipient): check it. Status PENDING means queued, not delivered: follow it with whatsapp_get_updates. HELD means a person must approve it: do not send it again, and whatsapp_get_updates will tell you the decision.",
+      "An official number (type WHATSAPP_OFFICIAL) only sends text, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED). Its answer has the chatId, and not the recipient.",
       "Prefer answering people who already wrote. Writing first to someone is limited per day, because it can get the number banned.",
     ].join(" "),
     scope: "send",
@@ -494,7 +577,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       to: {
         type: "string",
         description:
-          "A chat's jid (best) or a phone with country code, like 5511999999999.",
+          "A chat's jid (best; in an official number, the chat's id) or a phone with country code, like 5511999999999.",
       },
       type: {
         type: "string",
@@ -538,14 +621,18 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     },
     required: ["to", "idempotencyKey"],
     args: SendArgsSchema,
-    run: async (args, { access, deviceId }) =>
-      data(
+    run: async (args, { access, pick }) => {
+      const { id, type } = await pick();
+      if (type === "WHATSAPP_OFFICIAL") {
+        return data(await sendOfficial(args, access, id));
+      }
+      return data(
         await container.resolve(SendMessageUseCase).execute({
           accountId: access.accountId,
-          deviceId: await deviceId(),
-          recipient: args.to.includes("@")
-            ? { chatJid: args.to }
-            : { phone: args.to },
+          deviceId: id,
+          recipient: /^\d+$/.test(args.to)
+            ? { phone: args.to }
+            : { chatJid: args.to },
           message: toMessage(args),
           idempotencyKey: args.idempotencyKey,
           source: "mcp",
@@ -553,28 +640,33 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
           allowMediaUrls: access.allowMediaUrls,
           lastMessageId: args.lastMessageId,
         }),
-      ),
+      );
+    },
   }),
 
   tool({
     name: "whatsapp_mark_read",
     title: "Mark a chat as read",
     description:
-      "Marks the messages of a chat as read. The other person sees the blue ticks. The number must be connected.",
+      "Marks the messages of a chat as read. The other person sees the blue ticks. With type WHATSAPP, the number must be connected.",
     scope: "send",
     properties: { chatJid: CHAT_JID },
     required: ["chatJid"],
     args: MarkReadArgsSchema,
-    run: async ({ chatJid }, { access, deviceId }) =>
-      data(
-        await container
-          .resolve(MarkChatReadUseCase)
-          .execute(
-            access.accountId,
-            await deviceId(),
-            chatJid,
-            access.allowedRecipients,
-          ),
-      ),
+    run: async ({ chatJid }, { access, pick }) => {
+      const { id, type } = await pick();
+      const markRead =
+        type === "WHATSAPP"
+          ? container.resolve(MarkChatReadUseCase)
+          : container.resolve(MarkOfficialChatReadUseCase);
+      return data(
+        await markRead.execute(
+          access.accountId,
+          id,
+          chatJid,
+          access.allowedRecipients,
+        ),
+      );
+    },
   }),
 ];

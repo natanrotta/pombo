@@ -19,8 +19,13 @@ describe("ListWaitingChatsDTOSchema", () => {
 describe("DismissWaitingChatDTOSchema", () => {
   const lastMessageId = "3f1c2f0e-0000-4000-8000-000000000009";
 
-  it("accepts a person or a group", () => {
-    for (const chatJid of ["1@lid", "1@s.whatsapp.net", "1@g.us"]) {
+  it("accepts a person, a group or the id of an official chat", () => {
+    for (const chatJid of [
+      "1@lid",
+      "1@s.whatsapp.net",
+      "1@g.us",
+      lastMessageId,
+    ]) {
       const body = { chatJid, lastMessageId };
       expect(DismissWaitingChatDTOSchema.parse(body)).toEqual(body);
     }

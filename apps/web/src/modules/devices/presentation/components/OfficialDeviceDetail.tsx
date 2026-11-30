@@ -16,6 +16,7 @@ import { DeviceWebhooksSection } from "@/modules/devices/presentation/components
 import { FailedWebhooksSection } from "@/modules/devices/presentation/components/FailedWebhooksSection";
 import { OfficialSetupChecklist } from "@/modules/devices/presentation/components/OfficialSetupChecklist";
 import { OfficialTokenSection } from "@/modules/devices/presentation/components/OfficialTokenSection";
+import { WaitingChatsSection } from "@/modules/devices/presentation/components/WaitingChatsSection";
 import type { OfficialDevice } from "@/modules/devices/domain/entities/Device";
 
 interface OfficialDeviceDetailProps {
@@ -133,6 +134,7 @@ export function OfficialDeviceDetail({ device }: OfficialDeviceDetailProps) {
         <OfficialTokenSection deviceId={device.id} />
         <FailedWebhooksSection deviceId={device.id} />
         <DeviceWebhooksSection device={device} />
+        <WaitingChatsSection device={device} />
       </Flex>
     </>
   );

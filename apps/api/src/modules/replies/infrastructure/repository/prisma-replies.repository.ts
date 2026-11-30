@@ -1,4 +1,5 @@
 import { injectable } from "tsyringe";
+import type { DeviceType } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
@@ -110,6 +111,65 @@ const waitingMessages = (
   ) n ON true
   WHERE n.dismissed_at IS NULL`;
 
+/**
+ * The same rows, for an official device. Here every message of ours is a row of
+ * `message` from the moment it is accepted, with its status, and nobody types on
+ * a phone. An `UNCERTAIN` one may have arrived, so it counts as an answer. One
+ * that expired before it left does not, even if no worker has failed it yet. The
+ * notes above about MATERIALIZED, OFFSET 0 and `from_at` also apply.
+ */
+const officialWaitingMessages = (
+  deviceId: string,
+  { since, now }: WaitingWindow,
+): Prisma.Sql => Prisma.sql`
+  WITH answered AS MATERIALIZED (
+    SELECT c.id AS chat_id, sent.at,
+           GREATEST(${since}::timestamp, sent.at - interval '1 day') AS from_at
+    FROM chat c
+    LEFT JOIN LATERAL (
+      SELECT o.created_at AS at
+      FROM message o
+      WHERE o.chat_id = c.id
+        AND o.occurred_at >= ${since}::timestamp
+        AND o.type = 'OUTBOUND'
+        AND o.status IS DISTINCT FROM 'FAILED'
+        AND NOT EXISTS (
+          SELECT 1 FROM whatsapp_official_outbox q
+          WHERE q.id = o.id
+            AND q.status = 'PENDING'
+            AND q.expires_at <= ${now}::timestamp)
+      ORDER BY o.occurred_at DESC
+      LIMIT 1
+    ) sent ON true
+    WHERE c.device_id = ${deviceId}
+      AND c.last_inbound_at >= ${since}::timestamp
+  )
+  SELECT m.id, m.chat_id, m.occurred_at, n.announced_at,
+         COALESCE(n.reserved_until > ${now}::timestamp, false) AS reserved
+  FROM answered
+  CROSS JOIN LATERAL (
+    SELECT id, chat_id, occurred_at
+    FROM message
+    WHERE chat_id = answered.chat_id
+      AND occurred_at >= answered.from_at
+      AND type = 'INBOUND'
+      AND content_type NOT IN ('reaction', 'system')
+      AND (answered.at IS NULL OR created_at > answered.at)
+    OFFSET 0
+  ) m
+  LEFT JOIN LATERAL (
+    SELECT announced_at, reserved_until, dismissed_at
+    FROM reply_notice
+    WHERE message_id = m.id
+    OFFSET 0
+  ) n ON true
+  WHERE n.dismissed_at IS NULL`;
+
+const WAITING_MESSAGES: Record<DeviceType, typeof waitingMessages> = {
+  WHATSAPP: waitingMessages,
+  WHATSAPP_OFFICIAL: officialWaitingMessages,
+};
+
 /** Room for the lock and two statements. */
 const TRANSACTION_TIMEOUT_MS = 15_000;
 
@@ -187,11 +247,12 @@ export class PrismaRepliesRepository implements IRepliesRepository {
         // One statement, so a message that arrives meanwhile is either shown
         // and reserved, or neither.
         return tx.$queryRaw<WaitingRow[]>`
-          WITH waiting AS MATERIALIZED (${waitingMessages(deviceId, filter)}),
+          WITH waiting AS MATERIALIZED (${WAITING_MESSAGES[filter.type](deviceId, filter)}),
           chosen AS MATERIALIZED (
             SELECT c.id, c.type, c.device_id, c.jid, c.phone, c.name, c.is_group,
                    c.last_message_at, c.last_inbound_at, c.unread_count,
                    c.close_window_at,
+                   COALESCE(c.close_window_at <= ${now}::timestamp, false) AS closed,
                    min(w.occurred_at) AS waiting_since,
                    count(*)::int AS new_messages,
                    (array_agg(w.id ORDER BY w.occurred_at DESC, w.id DESC))[1:${messagesPerChat}::int] AS new_ids,
@@ -199,11 +260,11 @@ export class PrismaRepliesRepository implements IRepliesRepository {
             FROM waiting w
             JOIN chat c ON c.id = w.chat_id
             WHERE cardinality(${allowedRecipients}::text[]) = 0
-              OR c.jid = ANY(${allowedRecipients}::text[])
+              OR COALESCE(c.jid, c.id) = ANY(${allowedRecipients}::text[])
               OR c.phone = ANY(${allowedRecipients}::text[])
             GROUP BY c.id
             HAVING NOT bool_or(w.reserved)
-            ORDER BY waiting_since, c.jid
+            ORDER BY closed, waiting_since, c.jid, c.id
             LIMIT ${limit}
           )
           ${reserve}
@@ -220,7 +281,7 @@ export class PrismaRepliesRepository implements IRepliesRepository {
               LIMIT ${messagesPerChat}
             ) m
           ) newest
-          ORDER BY chosen.waiting_since, chosen.jid`;
+          ORDER BY chosen.closed, chosen.waiting_since, chosen.jid, chosen.id`;
       });
       return {
         chats: rows.map((row) => this.toEntity(row)),
@@ -233,7 +294,7 @@ export class PrismaRepliesRepository implements IRepliesRepository {
 
   async dismiss(
     deviceId: string,
-    chatJid: string,
+    chatId: string,
     lastMessageId: string,
     window: WaitingWindow,
   ): Promise<number> {
@@ -242,7 +303,7 @@ export class PrismaRepliesRepository implements IRepliesRepository {
       return await run(async (tx) => {
         await lock(tx, deviceId);
         return tx.$executeRaw`
-          WITH waiting AS (${waitingMessages(deviceId, window)})
+          WITH waiting AS (${WAITING_MESSAGES[window.type](deviceId, window)})
           INSERT INTO reply_notice
             (message_id, device_id, dismissed_at, created_at)
           SELECT w.id, ${deviceId}, ${now}::timestamp, ${now}::timestamp
@@ -250,10 +311,8 @@ export class PrismaRepliesRepository implements IRepliesRepository {
           JOIN message seen
             ON seen.id = ${lastMessageId}
             AND seen.chat_id = w.chat_id
-          JOIN chat c
-            ON c.id = w.chat_id
-            AND c.jid = ${chatJid}
-          WHERE (w.occurred_at, w.id) <= (seen.occurred_at, seen.id)
+          WHERE w.chat_id = ${chatId}
+            AND (w.occurred_at, w.id) <= (seen.occurred_at, seen.id)
           ON CONFLICT (message_id) DO UPDATE SET
             dismissed_at = EXCLUDED.dismissed_at`;
       });
@@ -269,7 +328,7 @@ export class PrismaRepliesRepository implements IRepliesRepository {
   ): Promise<boolean> {
     const { now } = window;
     const unannounced = Prisma.sql`
-      WITH waiting AS MATERIALIZED (${waitingMessages(deviceId, window)}),
+      WITH waiting AS MATERIALIZED (${WAITING_MESSAGES[window.type](deviceId, window)}),
       unannounced AS (
         SELECT id, chat_id, occurred_at FROM waiting
         WHERE announced_at IS NULL

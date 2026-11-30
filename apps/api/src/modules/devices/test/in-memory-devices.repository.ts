@@ -3,6 +3,7 @@ import type {
   WaitingSettings,
 } from "@pingo/shared-types";
 import {
+  type BaseDeviceProps,
   Device,
   type DeviceProps,
 } from "@modules/devices/domain/entity/device.entity";
@@ -105,14 +106,20 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     ];
   }
 
-  async listWaitingInternal(connectedBefore: Date): Promise<Device[]> {
-    return this.sorted().filter(
-      ({ isConnected, lastConnectedAt, webhooks, waitingSince }) =>
-        isConnected &&
-        lastConnectedAt !== null &&
-        lastConnectedAt <= connectedBefore &&
-        webhooks.onWaiting !== null &&
-        waitingSince !== null,
+  async listWaitingInternal(connectedBefore: Date): Promise<AnyDevice[]> {
+    return [
+      ...this.sorted().filter(
+        ({ isConnected, lastConnectedAt }) =>
+          isConnected &&
+          lastConnectedAt !== null &&
+          lastConnectedAt <= connectedBefore,
+      ),
+      ...[...this.officials.values()]
+        .map((props) => new OfficialDevice(props))
+        .filter(({ status }) => status === "ACTIVE"),
+    ].filter(
+      ({ webhooks, waitingSince }) =>
+        webhooks.onWaiting !== null && waitingSince !== null,
     );
   }
 
@@ -151,19 +158,7 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     const provided = Object.fromEntries(
       Object.entries(urls).filter(([, url]) => url !== undefined),
     );
-    const official = this.officials.get(id);
-    if (official?.accountId === accountId) {
-      const changed: OfficialDeviceProps = {
-        ...official,
-        webhooks: { ...official.webhooks, ...provided },
-        ...(sealedWaitingSecret !== undefined && { sealedWaitingSecret }),
-        ...(sealedReceiveSecret !== undefined && { sealedReceiveSecret }),
-      };
-      this.officials.set(id, changed);
-      return new OfficialDevice(changed);
-    }
-    const props = this.owned(accountId, id);
-    this.patch(id, {
+    const change = (props: BaseDeviceProps) => ({
       webhooks: { ...props.webhooks, ...provided },
       waiting: { ...props.waiting, ...(waiting as Partial<WaitingSettings>) },
       ...(sealedWaitingSecret !== undefined && { sealedWaitingSecret }),
@@ -172,6 +167,13 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
         props.webhooks.onWaiting === null && { waitingSince: new Date() }),
       ...(sealedReceiveSecret !== undefined && { sealedReceiveSecret }),
     });
+    const official = this.officials.get(id);
+    if (official?.accountId === accountId) {
+      const changed: OfficialDeviceProps = { ...official, ...change(official) };
+      this.officials.set(id, changed);
+      return new OfficialDevice(changed);
+    }
+    this.patch(id, change(this.owned(accountId, id)));
     return new Device(this.devices.get(id)!);
   }
 

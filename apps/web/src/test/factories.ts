@@ -64,6 +64,8 @@ export const makeOfficialDevice = (
   tokenExpiresAt: null,
   firstWebhookAt: DATE,
   hasReceiveSecret: false,
+  hasWaitingSecret: false,
+  waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
   webhooks: NO_WEBHOOKS,
   createdAt: DATE,
   updatedAt: DATE,

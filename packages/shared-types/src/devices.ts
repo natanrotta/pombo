@@ -77,6 +77,9 @@ interface DeviceBaseDTO {
   /** `onReceive` is also signed with the receiver's secret. The secret itself is
    *  never returned. */
   hasReceiveSecret: boolean;
+  /** Like `hasReceiveSecret`, for `onWaiting`. */
+  hasWaitingSecret: boolean;
+  waiting: WaitingSettings;
   createdAt: string;
   updatedAt: string;
 }
@@ -102,9 +105,6 @@ export interface WhatsAppDeviceDTO extends DeviceBaseDTO {
   outreachPausedUntil: string | null;
   /** Sends from the API and MCP wait for a person. */
   requireApproval: boolean;
-  /** Like `hasReceiveSecret`, for `onWaiting`. */
-  hasWaitingSecret: boolean;
-  waiting: WaitingSettings;
   lastConnectedAt: string | null;
 }
 

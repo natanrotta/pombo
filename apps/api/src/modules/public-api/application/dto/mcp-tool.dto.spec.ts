@@ -18,6 +18,18 @@ describe("MCP tool arguments", () => {
     ).toBe("5511999990000");
   });
 
+  it("a chat's id is never taken as a phone", () => {
+    const chatId = "12345678-0000-4000-8000-000000000001";
+    expect(SendArgsSchema.parse({ to: chatId, text: "oi", ...key }).to).toBe(
+      chatId,
+    );
+    for (const to of [id.slice(0, -1), `x${id}`, "5511999990000a"]) {
+      expect(SendArgsSchema.safeParse({ to, text: "oi", ...key }).success).toBe(
+        false,
+      );
+    }
+  });
+
   it.each<[object, string]>([
     [{ to: "99@lid" }, "text"],
     [{ to: "99@lid", type: "image" }, "mediaUrl"],
