@@ -30,9 +30,9 @@ the deploy via Actions fails fast with **"PRODUCTION UNTOUCHED"** and the fallba
 1. **Pre:** `gh auth login` (on your machine) + SSH root on the APP host + the production env in place:
    `/opt/pingo/app/infra/.env.prod`, copied from `infra/.env.prod.example` with every `<PLACEHOLDER>` filled
    (`WHATSAPP_ENABLED=true`), and `/opt/pingo/app/infra/.env.connector`, copied from
-   `infra/.env.connector.example`. `DATABASE_URL`, `CONNECTOR_TOKEN` and `MESSAGE_ENCRYPTION_KEY` are the
-   **same** in both. Store `MESSAGE_ENCRYPTION_KEY` in a vault too, away from the database backups:
-   **losing it makes the stored and queued messages unreadable.**
+   `infra/.env.connector.example`. `DATABASE_URL` and `CONNECTOR_TOKEN` are the **same** in both. Store `MESSAGE_ENCRYPTION_KEY`
+   (only in `.env.prod`) in a vault too, away from the database backups: **losing it makes the receivers'
+   webhook secrets unreadable.** The messages are not encrypted.
 2. **Register (once):**
    ```sh
    make runner-setup
@@ -273,6 +273,108 @@ nothing is wrong with it: redrive it (`make dlq-redrive KIND=stuck QUEUE=…`).
 connections (20), and Postgres accepts 100 for all of them, the connector included.
 
 **Load test**, only on your computer: `scripts/load-official-webhooks.mjs` explains how to run it.
+
+---
+
+## G) Remove the encryption of the messages (once, with a planned stop)
+
+This version stores the messages in clear, renames their columns and simplifies the schema (migration
+`20261130180000_plain_content_and_simpler_schema`). It **cannot** run next to the previous one. **Never ship it with
+`yarn deploy` alone:** that starts the worker before the old content is converted, and it would fail what is queued.
+
+Afterwards, **whoever reads the database or a backup reads every message.** Do it in a quiet hour. Pingo is offline
+from step 2 to step 6. Meanwhile, API calls fail and the callers have to try again, Meta tries its webhooks again for up
+to 7 days, and WhatsApp delivers what is waiting when the connector is back. A queued message still expires after
+`OUTBOX_TTL_HOURS`.
+
+1. **Before the stop.** Publish the version with `yarn make-tag`, **without deploying it**. Then, on the APP host, update
+   the checkout and check that there is free disk space. The conversion needs the API's key, and the template of
+   `.env.connector` no longer has it. Both files must still have the same line, so this must print the same hash twice
+   (it cannot be tested on the data before step 5, and it never shows the key):
+   `for f in .env.prod .env.connector; do grep '^MESSAGE_ENCRYPTION_KEY=.' /opt/pingo/app/infra/$f | sha256sum; done`.
+   The hash `e3b0c442…` means that the line is missing.
+   Log in to GHCR (`docker login ghcr.io`) and pull both images, in the shell that you will use until step 5:
+
+   ```sh
+   cd /opt/pingo/app/infra/app
+   export API_IMAGE=ghcr.io/<owner>/pingo-api:vX.Y CONNECTOR_IMAGE=ghcr.io/<owner>/pingo-connector:vX.Y
+   docker compose -f docker-compose.prod.yml pull api connector
+   ```
+
+2. **Stop everything,** in this order: `docker stop -t 60 pingo-api; docker stop -t 60 pingo-worker; docker stop -t 45 pingo-connector`.
+   `docker ps` must not show any of the three. **If one is still there, do not go on.** Nothing else may be connected,
+   such as another worker or a connector on your computer:
+   `SELECT application_name, client_addr FROM pg_stat_activity WHERE datname = current_database()`.
+3. **Back up now, with everything stopped:** `make backup-now`, then `make backup-check`. Check with `make backup-status`
+   that the newest dump is from this moment. **Do not go on without it: it is the only way back.**
+4. **Apply the migration, without starting the API:**
+
+   ```sh
+   docker compose -f docker-compose.prod.yml run --rm --no-deps --entrypoint node_modules/.bin/prisma api migrate deploy
+   ```
+
+   It is one transaction, so an error changes nothing. But Prisma remembers the failure (`P3009`), and no version starts
+   until you clear it. Run the same command, with this in place of `migrate deploy`:
+   `migrate resolve --rolled-back 20261130180000_plain_content_and_simpler_schema`. Then fix the cause and try again, or
+   start the previous version. "Null values" in `signing_secret` means that a device had no webhook settings.
+5. **Convert the old content.** Count, convert, and count again:
+
+   ```sh
+   docker compose -f docker-compose.prod.yml run --rm --no-deps connector convert-content
+   docker compose -f docker-compose.prod.yml run --rm --no-deps connector convert-content --apply
+   docker compose -f docker-compose.prod.yml run --rm --no-deps connector convert-content
+   ```
+
+   **The last one must find 0 in every column.** The copy for the list of chats must have nothing encrypted either, so
+   this must also give 0: `SELECT count(*) FROM chat WHERE last_message->>'content' LIKE 'v1.%'`. An error in the middle
+   (such as "a row changed meanwhile") undoes only the current batch: find what is still running, stop it, and run it
+   again. It prints only counts, and never changes what it cannot open. If something is **unreadable**, do not go on
+   yet: check that the key is the right one. This is the last moment to go back without losing anything. Without the
+   right key, those messages show as unreadable until they are purged, and the ones in a queue fail.
+6. **Deploy the same version, and replace the connector:** `yarn deploy`, choose `vX.Y`, and answer **replace**. The
+   migration is already applied, so the API only starts. Then come the worker and the connector.
+7. **Check** `/api/health`, `make db-status` and `make app-status`, each number, and one message in each direction. This
+   must show text, and not `v1.…`: `SELECT content FROM message ORDER BY created_at DESC LIMIT 5`.
+   Then remove `MESSAGE_ENCRYPTION_KEY` from `.env.connector`, **but never from `.env.prod`**. `grep -c MESSAGE_ENCRYPTION_KEY .env.connector` must print 0. The
+   running connector keeps its old environment until it is replaced (`make deploy-direct-connector TAG=vX.Y`, which
+   drops the numbers for a few seconds). Edit the file in place. If it was created again, run `make runner-setup`.
+
+   The import of templates lost one queue, `official-template-save`. Nothing reads the jobs it may still have in Redis,
+   and they do no harm. An import that had not finished starts again from its first page. If you redrive an older dead
+   letter of `official-template-fetch`, the import may take about a minute to start.
+
+**To go back:** `yarn rollback` is not enough, because the previous version cannot use the new schema.
+
+- **Before step 4:** start the three containers again. Nothing changed.
+- **From step 4 until step 6:** restore the dump of step 3, and start the previous version of the three. If the restore
+  is right after the backup, nothing is lost: nothing was running.
+- **After step 6: prefer to fix forward.** Restoring the dump **loses everything that was saved since then**, and brings
+  back old session keys, so some numbers may need to be paired again. Queued messages may also leave twice. Follow
+  "Restore and the WhatsApp sessions" **before** you start the connector, and deploy the previous version with its
+  connector. An official message that was still open can leave again too, so do this **before you start the worker**:
+
+  ```sql
+  BEGIN;
+  UPDATE whatsapp_official_outbox SET status = 'UNCERTAIN', lease_until = NULL, updated_at = now()
+   WHERE status IN ('PENDING', 'SENDING');
+  UPDATE message m SET status = 'UNCERTAIN', updated_at = now()
+    FROM whatsapp_official_outbox o WHERE o.id = m.id AND o.status = 'UNCERTAIN' AND m.status IN ('PENDING', 'SENDING');
+  COMMIT;
+  ```
+
+**Deployed without the stop?** The old connector cannot save what it receives, so it keeps reconnecting. The new worker
+fails what is still encrypted in the queues. Stop the three containers **at once**. Make a backup (it already has the new
+schema, so it is not a way back to the previous version), and go on from step 5. What failed stays failed: see
+the dead letters (`make dlq-list`), and the failed messages and webhooks in the dashboard.
+
+**Read the content.** `content` and `raw` are JSON in text columns:
+
+```sql
+SELECT occurred_at, type, content::jsonb ->> 'text' AS text FROM message WHERE content LIKE '{%' ORDER BY occurred_at DESC LIMIT 50;
+```
+
+A row with the character `\u0000` makes this cast fail. Add `AND content NOT LIKE '%\u0000%'`, and read that row as text.
+A `raw` that starts with `pb:` has the exact bytes of a message that JSON could not represent. Its `content` is still JSON.
 
 ---
 

@@ -9,7 +9,8 @@ import (
 func valid(t *testing.T) {
 	t.Helper()
 	t.Setenv("DATABASE_URL", "postgres://u:db-secret@h/d")
-	t.Setenv("MESSAGE_ENCRYPTION_KEY", "key")
+	// Only the conversion needs it.
+	t.Setenv("MESSAGE_ENCRYPTION_KEY", "")
 	t.Setenv("CONNECTOR_TOKEN", strings.Repeat("t", minTokenLength))
 	for _, name := range []string{
 		"CONNECTOR_ADDRESS", "LOG_LEVEL", "WATCHDOG_SILENCE_MINUTES", "PHONE_INACTIVE_ALERT_DAYS",
@@ -56,5 +57,18 @@ func TestEveryProblemIsReportedWithoutTheValues(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "secret") {
 		t.Errorf("the error leaks a value: %q", err)
+	}
+}
+
+func TestOnlyTheConversionNeedsTheKey(t *testing.T) {
+	valid(t)
+	if _, _, err := LoadConversion(); err == nil || !strings.Contains(err.Error(), "MESSAGE_ENCRYPTION_KEY") {
+		t.Errorf("without the key: %v", err)
+	}
+	t.Setenv("CONNECTOR_TOKEN", "")
+	t.Setenv("MESSAGE_ENCRYPTION_KEY", "key")
+	databaseURL, key, err := LoadConversion()
+	if err != nil || databaseURL == "" || key != "key" {
+		t.Errorf("%q, %q, %v", databaseURL, key, err)
 	}
 }

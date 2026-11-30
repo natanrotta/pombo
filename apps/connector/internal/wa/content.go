@@ -8,7 +8,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// Content is the normalized body of a stored message. It is sealed as JSON and
+// Content is the normalized body of a stored message. It is stored as JSON and
 // read by the API (StoredContent in @pingo/shared-types).
 type Content struct {
 	// Text is the message, or the caption of a media message.

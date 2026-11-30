@@ -54,8 +54,8 @@ export const DI_TOKENS = {
   LoggerProvider: "LoggerProvider",
   MailProvider: "MailProvider",
 
-  /** Encrypts message content at rest (shared format with apps/connector). */
-  ContentCipher: "ContentCipher",
+  /** Seals the receivers' webhook secrets, and fingerprints the sends. */
+  SecretCipher: "SecretCipher",
   /** Seals the tokens of Meta, with a key that only the API has. */
   CredentialsCipher: "CredentialsCipher",
   /** Meta's Cloud API. */

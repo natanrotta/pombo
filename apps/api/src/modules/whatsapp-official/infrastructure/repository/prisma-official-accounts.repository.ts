@@ -66,14 +66,13 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
         await this.saveToken(tx, account.id, data.token, data.tokenExpiresAt);
 
         const device = await tx.device.create({
+          select: { id: true },
           data: {
             account_id: accountId,
             type: "WHATSAPP_OFFICIAL",
             name: data.name,
             identifier: phone.displayPhoneNumber.replace(/\D/g, ""),
-            webhook_settings: {
-              create: { signing_secret: data.webhookSecret },
-            },
+            signing_secret: data.webhookSecret,
           },
         });
         await tx.device_whatsapp_official.create({

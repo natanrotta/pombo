@@ -18,7 +18,7 @@ export type OutgoingMessage =
   | { type: "reaction"; emoji: string; targetMessageId: string };
 
 /**
- * The JSON sealed into the outbox row. The connector reads it
+ * The JSON in the outbox row. The connector reads it
  * (`outbox.Outgoing` in Go): renaming a field means changing both.
  */
 export interface OutgoingContent {

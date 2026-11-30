@@ -65,10 +65,7 @@ export class ProcessWebhookUseCase {
     await this.inbox.completeEvent(eventId, now);
   }
 
-  private read(payload: string | null): WebhookItem[] {
-    if (payload === null) {
-      throw new PermanentError("The webhook was sealed with another key");
-    }
+  private read(payload: string): WebhookItem[] {
     let body: unknown;
     try {
       body = JSON.parse(payload);

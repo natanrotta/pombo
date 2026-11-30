@@ -181,7 +181,7 @@ places, and the port always lives with whoever needs it:
 |---|---|---|
 | WhatsApp, through the connector's internal HTTP API | `modules/devices/infrastructure/provider/` | `devices` |
 | MCP (`@modelcontextprotocol/server`), which serves agents | `modules/public-api/infrastructure/provider/` | no port: it is an entry point, like Express |
-| The cipher of the stored messages (`node:crypto`) | `core/provider/cipher/` | `shared` |
+| The cipher of the stored secrets (`node:crypto`) | `core/provider/cipher/` | `shared` |
 | Meta's Cloud API (HTTP) | `modules/whatsapp-official/infrastructure/provider/` | `whatsapp-official` |
 | Postgres `LISTEN` (`pg`), which Prisma cannot do | `modules/events/infrastructure/provider/` | `events` |
 | The customer's webhook URLs (HTTP) | `modules/webhooks/infrastructure/provider/` | `webhooks` |
@@ -300,14 +300,14 @@ dashboard, the public token API, MCP and signed outbound webhooks.
 | `account` | the tenant's API tokens: named, hashed at rest, each with its scopes, devices and allowed recipients | `account`, `api_token` |
 | `auth` | sign-in / sign-up / Google / refresh / sign-out, password reset, e-mail verification PIN, profile and avatar, account deletion, JWT scopes, the local-only quick login (`dev.routes.ts` + `localOnlyMiddleware` + `IDevUserRepository`) | `password_reset_token`, `email_verification_pin` |
 | `user` | the user entity and port, the cached repository, the sign-up transaction (which creates `account` + `user` together) | `user` |
-| `devices` | both types of device, as everybody reads them. `findById` only knows the unofficial ones, `findOfficial` the official ones, and only what serves both uses `findAny`. For the unofficial number: register, pairing (QR or code), connect, disconnect (pauses), unlink, settings, webhook URLs, groups, connection history; the gateway port and its connector adapter | `device`, `device_whatsapp`, `device_webhook`, `device_webhook_settings`, `device_connection_log` |
-| `conversations` | the short-lived inbox of both types: chats, messages (encrypted) and search, plus the read receipts and the media of the unofficial ones. The connector and `whatsapp-official` write it. There is no contact: the chat is all we know about a person | `chat`, `message` |
+| `devices` | both types of device, as everybody reads them. `findById` only knows the unofficial ones, `findOfficial` the official ones, and only what serves both uses `findAny`. For the unofficial number: register, pairing (QR or code), connect, disconnect (pauses), unlink, settings, webhook URLs, groups, connection history; the gateway port and its connector adapter | `device`, `device_whatsapp`, `device_webhook`, `device_connection_log` |
+| `conversations` | the short-lived inbox of both types: chats, messages (in clear) and search, plus the read receipts and the media of the unofficial ones. The connector and `whatsapp-official` write it. There is no contact: the chat is all we know about a person | `chat`, `message` |
 | `events` | the read side of the per-device event log: cursor, gaps and long poll. The connector writes it, and `messaging` (review decisions) and `replies` (chats that wait) append to it (`core/database/append-device-event.ts`) | `device_event_stream`, `device_event` |
 | `messaging` | the sends of the **unofficial** devices: admission to the outbox: one send use case for every surface (idempotency, recipient, first-contact limit, approval), status and review. The connector sends and sets the pace | `outbox_message` |
 | `alerts` | internal problem e-mails to who operates this Pingo: the state of every paired device, the connector and the database, checked every 30 s; one e-mail per problem, and one when a connection or service is back | `alert` |
 | `replies` | the chats that wait for an answer: who waits (one SQL query per type of device, over `chat`, `message` and the queue of that type, which it only reads), the event that calls an agent once for many of them, the reservation and the dismissal. Its rules are in `IRepliesRepository` | `reply_notice` |
 | `queues` | the dead letters of every queue: reconcile, sweep, redrive, close (`MaintainQueuesUseCase`) | `queue_dead_letter` |
-| `whatsapp-official` | Meta's Cloud API, from end to end: credentials and health, the signed webhook, who is on the other side, the 24 h window, its own send queue, media and templates | `whatsapp_official_account`, `device_whatsapp_official`, `whatsapp_official_webhook_event`, `whatsapp_official_outbox`, `message_template`, `message_template_sync`, `message_template_sync_page` |
+| `whatsapp-official` | Meta's Cloud API, from end to end: credentials and health, the signed webhook, who is on the other side, the 24 h window, its own send queue, media and templates | `whatsapp_official_account`, `device_whatsapp_official`, `whatsapp_official_webhook_event`, `whatsapp_official_outbox`, `message_template`, `message_template_sync` |
 | `webhooks` | outbound delivery to the customer's URLs: fan-out from the event log, HMAC-SHA256 signature, durable retries in Postgres, dead letters and resend | `webhook_delivery` |
 | `public-api` | the token surfaces: REST (`/api/v1/*`) and MCP (`/api/mcp`), with one `pgo_` guard, per-token rate limit and public DTOs | none |
 

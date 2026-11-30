@@ -7,6 +7,9 @@
 //
 // The binary runs directly, not through `go run`, which does not pass signals
 // on: the connector would die without closing its WhatsApp sessions.
+//
+// With arguments, it runs that command of the connector instead, such as
+// `node scripts/connector-dev.mjs convert-content`.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,10 +20,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const connectorDir = join(root, "apps/connector");
 const envFile = join(root, "apps/api/.env");
 
+const command = process.argv.slice(2);
+
 /** Says why the connector did not start, and lets `yarn dev` go on. */
 function skip(reason) {
   console.log(`[connector] not started: ${reason}`);
-  process.exit(0);
+  process.exit(command.length > 0 ? 1 : 0);
 }
 
 if (!existsSync(envFile)) {
@@ -29,7 +34,7 @@ if (!existsSync(envFile)) {
 // A variable of the shell wins over the file, as in the API.
 const env = { ...parseEnv(readFileSync(envFile, "utf8")), ...process.env };
 
-if (env.WHATSAPP_ENABLED !== "true") skip("WHATSAPP_ENABLED is not true");
+if (command.length === 0 && env.WHATSAPP_ENABLED !== "true") skip("WHATSAPP_ENABLED is not true");
 if (spawnSync("go", ["version"]).status !== 0) {
   skip("Go is not installed (see apps/connector/README.md)");
 }
@@ -44,7 +49,8 @@ if (build.status !== 0) process.exit(build.status ?? 1);
 // Only what the connector reads: the API's other secrets stay out of it.
 const CONNECTOR_KEYS = [
   "DATABASE_URL",
-  "MESSAGE_ENCRYPTION_KEY",
+  // Only a command reads it.
+  ...(command.length > 0 ? ["MESSAGE_ENCRYPTION_KEY"] : []),
   "CONNECTOR_TOKEN",
   "CONNECTOR_ADDRESS",
   "LOG_LEVEL",
@@ -65,7 +71,7 @@ if (!connectorEnv.CONNECTOR_ADDRESS && env.CONNECTOR_URL) {
   connectorEnv.CONNECTOR_ADDRESS = new URL(env.CONNECTOR_URL).host;
 }
 
-const child = spawn(binary, { env: connectorEnv, stdio: "inherit" });
+const child = spawn(binary, command, { env: connectorEnv, stdio: "inherit" });
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   process.on(signal, () => child.kill("SIGTERM"));
 }

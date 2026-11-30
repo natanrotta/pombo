@@ -162,7 +162,7 @@ export class RelayEventsUseCase {
     const messageIds = new Set<string>();
     for (const event of events) {
       if (event.type === "message.received") {
-        // Reading (and decrypting) a message nobody will receive is a waste.
+        // Reading a message nobody will receive is a waste.
         if (!device.webhooks.onReceive) continue;
         messageIds.add(event.payload.messageId);
         chatIds.add(event.payload.chatId);

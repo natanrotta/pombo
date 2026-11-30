@@ -13,9 +13,9 @@ const TAG_BYTES = 16;
 const aad = (context: string): Buffer => Buffer.from(`pingo:${context}`);
 
 /**
- * AES-256-GCM: `v1.` + base64(nonce ‖ ciphertext ‖ tag). apps/connector has the
- * same implementation in Go (`internal/crypt`), and its `testdata/vector.json`
- * pins the two together. Changing the format means changing both.
+ * AES-256-GCM: `v1.` + base64(nonce ‖ ciphertext ‖ tag). The messages were once
+ * sealed like this too, and `connector convert-content` still opens them (in Go,
+ * `internal/crypt`): `testdata/vector.json` pins the two together.
  */
 export class AesGcmContentCipher implements IContentCipher {
   private readonly key: Buffer;

@@ -108,7 +108,7 @@ export interface ChatMessageDTO {
   /** `null` for a received message, and when it is not known. */
   status: DeliveryStatus | null;
   type: StoredMessageType;
-  /** `null` when it cannot be decrypted any more (the key was changed). */
+  /** `null` when it cannot be read. */
   content: StoredContent | null;
   /** `null` for a received message, and when it is not known. */
   source: StoredMessageSource | null;

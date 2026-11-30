@@ -18,7 +18,7 @@ type Chat struct {
 	IsGroup bool
 }
 
-// Message is a message of either direction, its content already sealed.
+// Message is a message of either direction. Raw is what wa.EncodeRaw returns.
 type Message struct {
 	ID         string
 	Chat       Chat
@@ -88,7 +88,7 @@ func insertMessage(
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO message (id, account_id, device_id, chat_id, wa_message_id, sender_jid, sender_name,
 			type, content_type, has_media, media_mime_type, media_size, is_forwarded,
-			content_encrypted, raw_encrypted, occurred_at,
+			content, raw, occurred_at,
 			reply_to_message_id, source, sent_by_user_id, status, delivered_at, read_at)
 		SELECT $1, $2, $3, $4, $5, $6, $7,
 			(CASE WHEN $8 THEN 'OUTBOUND' ELSE 'INBOUND' END)::message_direction,
@@ -285,18 +285,18 @@ func scanStored(row pgx.Row) (StoredMessage, error) {
 
 func (d *DB) FindMessage(ctx context.Context, deviceID, id string) (StoredMessage, error) {
 	return scanStored(d.pool.QueryRow(ctx, `
-		SELECT c.jid, m.wa_message_id, m.sender_jid, m.raw_encrypted
+		SELECT c.jid, m.wa_message_id, m.sender_jid, m.raw
 		FROM message m JOIN chat c ON c.id = m.chat_id
-		WHERE m.device_id = $1 AND m.id = $2 AND m.raw_encrypted IS NOT NULL`, deviceID, id))
+		WHERE m.device_id = $1 AND m.id = $2 AND m.raw IS NOT NULL`, deviceID, id))
 }
 
 // FindOwnByWaID answers a retry: someone could not decrypt what we sent.
 func (d *DB) FindOwnByWaID(ctx context.Context, deviceID, waID string) (StoredMessage, error) {
 	return scanStored(d.pool.QueryRow(ctx, `
-		SELECT c.jid, m.wa_message_id, m.sender_jid, m.raw_encrypted
+		SELECT c.jid, m.wa_message_id, m.sender_jid, m.raw
 		FROM message m JOIN chat c ON c.id = m.chat_id
 		WHERE m.device_id = $1 AND m.wa_message_id = $2 AND m.type = 'OUTBOUND'
-		  AND m.raw_encrypted IS NOT NULL
+		  AND m.raw IS NOT NULL
 		LIMIT 1`, deviceID, waID))
 }
 

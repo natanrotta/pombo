@@ -29,7 +29,6 @@ that in mind when you run Pingo from two checkouts, because they share the local
 | Variable | Default | |
 |---|---|---|
 | `DATABASE_URL` | required | the same as the API's, and a direct connection: no PgBouncer in transaction mode |
-| `MESSAGE_ENCRYPTION_KEY` | required | the same as the API's: 32 bytes in base64 (`openssl rand -base64 32`) |
 | `CONNECTOR_TOKEN` | required | the same as the API's, with at least 32 characters |
 | `CONNECTOR_ADDRESS` | `127.0.0.1:4455` | where it listens. **Never make it public** |
 | `LOG_LEVEL` | `info` | |
@@ -40,23 +39,42 @@ that in mind when you run Pingo from two checkouts, because they share the local
 | `PHONE_INACTIVE_ALERT_DAYS` | `10` | webhook and event when the main phone is silent (WhatsApp unlinks after about 14 days). The dashboard always uses 10 |
 | `OUTREACH_PAUSE_HOURS` | `24` | pause of first contacts after WhatsApp refuses one |
 
+## Convert the old content
+
+Messages used to be stored encrypted, and are now in clear. `connector convert-content` counts what is still encrypted,
+and adding `--apply` converts it. It needs `DATABASE_URL` and `MESSAGE_ENCRYPTION_KEY` (the key of back then, which is
+the API's), and refuses to run next to a connector. In production, use it only as in "Remove the encryption of the
+messages", in `infra/RUNBOOK.md`.
+
+On your computer, **do this before the first `yarn dev` with this version**. That command would also start the API and
+the connector, which fail the encrypted messages that are still queued. From the repo root:
+
+1. Stop the API and the connector: `yarn connector:down`, and stop whatever uses the port `4444`.
+2. Apply the migration: `yarn db:prepare`.
+3. Count, convert, and count again, which must give zero:
+
+```bash
+node scripts/connector-dev.mjs convert-content
+node scripts/connector-dev.mjs convert-content --apply
+```
+
 ## Code
 
 ```
-cmd/connector      starts everything, and stops it on SIGTERM without logging out
+cmd/connector      starts everything, and stops it on SIGTERM without logging out; also `convert-content`
 internal/policy    what to do after each disconnect, and the reconnection backoff (no I/O)
 internal/session   one supervisor per number: connect, pair, reconnect, save what arrives
 internal/outbox    sends the queued messages: pace, media download, what each error means
 internal/db        all the SQL, the events and the single-connector lock
 internal/wa        turns WhatsApp's types into ours
-internal/crypt     message encryption (same format as the API)
+internal/crypt     opens the content that was stored encrypted, only for `convert-content`
 internal/httpapi   the internal API, used only by Pingo's API
 ```
 
 ## Tests
 
 ```bash
-go test ./...        # from apps/connector: decisions, parsing, encryption, the download guard
+go test ./...        # from apps/connector: decisions, parsing, the raw format, the download guard
 ```
 
 The session and database tests also need a Postgres. Use a **disposable** one, because they write to

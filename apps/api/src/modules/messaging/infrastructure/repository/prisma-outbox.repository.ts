@@ -1,6 +1,5 @@
-import { inject, injectable } from "tsyringe";
+import { injectable } from "tsyringe";
 import type { QueueSummaryResponseDTO } from "@pingo/shared-types";
-import { DI_TOKENS } from "@core/container/tokens";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { appendDeviceEvent } from "@core/database/append-device-event";
@@ -20,7 +19,7 @@ import type {
 } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import type { MessageStatus } from "@modules/messaging/domain/value-object/message-status";
 import type { OutgoingContent } from "@modules/messaging/domain/value-object/outgoing-content";
-import type { IContentCipher } from "@shared/provider/content-cipher.interface";
+import { parseJson } from "@shared/util/parse-json";
 
 const SETTLED: MessageStatus[] = [
   "UNCERTAIN",
@@ -32,13 +31,7 @@ const SETTLED: MessageStatus[] = [
 
 @injectable()
 export class PrismaOutboxRepository implements IOutboxRepository {
-  constructor(
-    @inject(DI_TOKENS.ContentCipher)
-    private readonly cipher: IContentCipher,
-  ) {}
-
   private toEntity(row: PrismaOutbox): OutboxMessage {
-    const opened = this.cipher.open(row.device_id, row.content_encrypted);
     return new OutboxMessage({
       id: row.id,
       deviceId: row.device_id,
@@ -47,7 +40,7 @@ export class PrismaOutboxRepository implements IOutboxRepository {
       source: row.source,
       toJid: row.to_jid,
       type: row.type,
-      content: opened === null ? null : (JSON.parse(opened) as OutgoingContent),
+      content: parseJson<OutgoingContent>(row.content),
       isFirstContact: row.is_first_contact,
       status: row.status,
       failureReason: row.failure_reason,
@@ -230,10 +223,7 @@ export class PrismaOutboxRepository implements IOutboxRepository {
             sent_by_user_id: data.sentByUserId,
             to_jid: data.toJid,
             type: data.type,
-            content_encrypted: this.cipher.seal(
-              data.deviceId,
-              JSON.stringify(data.content),
-            ),
+            content: JSON.stringify(data.content),
             is_first_contact: data.firstContact !== null,
             status: data.status,
             expires_at: data.expiresAt,

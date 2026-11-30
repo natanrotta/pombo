@@ -424,7 +424,7 @@ Before creating anything new, check this table.
 | `LoggerProvider` | `ILoggerProvider` | `core/provider/logger` (Pino) | Structured logging; every line is also a Bugsnag breadcrumb |
 | `MailProvider` | `IMailProvider` | `core/provider/mail` (Resend, or the console without `RESEND_API_KEY`) | Transactional e-mail |
 | `EventBus` | `IEventBus` | `core/provider/event-bus` (Redis pub/sub) | Cross-process events (nothing publishes yet) |
-| `ContentCipher` | `IContentCipher` | `core/provider/cipher` (AES-256-GCM) | Opens and seals stored message content, bound to its device. The Go connector uses the same format, and one test vector pins both |
+| `SecretCipher` | `IContentCipher` | `core/provider/cipher` (AES-256-GCM) | Seals the receivers' webhook secrets, each bound to its device and hook, and fingerprints the sends (`request_hash`). Message content is **not** encrypted |
 | `DatabaseStatusProvider` / `NodeExporterMetricsProvider` / `CiProvider` | `I*Provider` | Postgres probe / node_exporter / GitHub Actions | Status data (registered, no route serves them yet) |
 | `WhatsAppGateway` | `IWhatsAppGateway` (`modules/devices/domain/provider`) | `ConnectorWhatsAppGateway` or `DisabledWhatsAppGateway` (by `WHATSAPP_ENABLED`) | What needs the live connection |
 | `WebhookSender` | port in `modules/webhooks/domain/provider` | `HttpWebhookSender` | One signed attempt (HMAC-SHA256). Retries belong to the queue in Postgres |

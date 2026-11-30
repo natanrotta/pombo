@@ -8,7 +8,6 @@ import {
   type SeededDevice,
   seedOfficialDevice,
 } from "@test/database";
-import { fakeContentCipher } from "@test/mocks";
 import { PrismaConversationsRepository } from "./prisma-conversations.repository";
 
 type MessageData = Partial<Prisma.messageUncheckedCreateInput>;
@@ -16,14 +15,12 @@ type MessageData = Partial<Prisma.messageUncheckedCreateInput>;
 describe.skipIf(noTestDatabase)(
   "PrismaConversationsRepository (Postgres)",
   () => {
-    const cipher = fakeContentCipher();
-    const sut = new PrismaConversationsRepository(cipher);
+    const sut = new PrismaConversationsRepository();
     let device: SeededDevice;
     let other: SeededDevice;
 
     const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute));
-    const sealText = (deviceId: string, text: string) =>
-      cipher.seal(deviceId, JSON.stringify({ text }));
+    const contentOf = (text: string) => JSON.stringify({ text });
 
     const messageOf = (
       chat: PrismaChat,
@@ -36,8 +33,8 @@ describe.skipIf(noTestDatabase)(
       chat_id: chat.id,
       type: "INBOUND",
       content_type: "text",
-      content_encrypted: sealText(chat.device_id, text),
-      raw_encrypted: "raw",
+      content: contentOf(text),
+      raw: "raw",
       wa_message_id: randomUUID(),
       sender_jid: chat.jid,
       occurred_at: at(minute),
@@ -145,7 +142,7 @@ describe.skipIf(noTestDatabase)(
     });
 
     describe("the copy of the newest message", () => {
-      it("has what the list shows, with the content still sealed", async () => {
+      it("has what the list shows, with the content in clear", async () => {
         const chat = await addChat(device, "a@lid");
         expect((await chatRow(chat)).last_message).toBeNull();
 
@@ -159,7 +156,7 @@ describe.skipIf(noTestDatabase)(
           contentType: "text",
           senderName: "Ana",
           status: null,
-          contentEncrypted: sealText(device.deviceId, "oi"),
+          content: contentOf("oi"),
           occurredAt: "2026-01-01T12:00:00.070Z",
           errorCode: null,
           errorReason: null,
@@ -176,7 +173,7 @@ describe.skipIf(noTestDatabase)(
             status: "FAILED",
             error_code: 131047,
             error_reason: "window_closed",
-            content_encrypted: sealText(device.deviceId, "editada"),
+            content: contentOf("editada"),
           },
         });
         expect((await chatRow(chat)).last_message).toEqual({
@@ -185,7 +182,7 @@ describe.skipIf(noTestDatabase)(
           contentType: "text",
           senderName: null,
           status: "FAILED",
-          contentEncrypted: sealText(device.deviceId, "editada"),
+          content: contentOf("editada"),
           occurredAt: at(1).toISOString(),
           errorCode: 131047,
           errorReason: "window_closed",
@@ -200,6 +197,15 @@ describe.skipIf(noTestDatabase)(
           sentAt: at(1).toISOString(),
           errorReason: "window_closed",
         });
+
+        // One that the conversion could not open never breaks the list.
+        await prisma.message.update({
+          where: { id: sent.id },
+          data: { content: "v1.not-converted" },
+        });
+        expect(
+          (await previews([device.deviceId]))[0]?.lastMessage?.content,
+        ).toBeNull();
       });
 
       it("is the newest, whatever the order they are saved in", async () => {

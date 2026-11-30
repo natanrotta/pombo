@@ -20,7 +20,8 @@ receipts, media). Something that must survive a restart goes in the database, no
 a device of type `WHATSAPP` has, so every query about a device goes through it (`device` itself has
 only the `identifier`, the account and the name). An official device is the same as a missing one.
 Its sends are in a table of the API that the connector never uses. So the sweeps of `outbox_message`
-need no filter.
+need no filter. The one exception is `convert-content`, which starts no session: it also converts
+what official devices had stored encrypted.
 
 - The tables belong to Prisma. The connector never creates or alters one: change `schema.prisma`,
   create the migration, then the SQL in `internal/db`. whatsmeow keeps its own tables in the
@@ -30,6 +31,8 @@ need no filter.
   later version.
 - Once, for the official WhatsApp, the schema started again from an empty database. The connector and the API of that
   version only work with each other ("Reset the database", in `infra/RUNBOOK.md`). The rule above applies again since then.
+- Removing the encryption of the messages was one more exception: one planned stop, with all the parts updated
+  together ("Remove the encryption of the messages", in `infra/RUNBOOK.md`). The additive rule applies again since then.
 - The internal API is additive too: an API can run next to an older connector.
 
 ## 2. Rules for the session (the reason this service exists)
@@ -87,9 +90,11 @@ need no filter.
    that a person resends later may arrive after them.
 6. **The pace belongs here** (gap, per-minute ceiling, one send at a time per number). A delay set
    when a message is queued would release a burst after a reconnection.
-7. **Content is sealed before it is stored** (`internal/crypt`, bound to its device). The format is
-   pinned with the API by `internal/crypt/testdata/vector.json`: change both sides together, and
-   keep reading the old version.
+7. **Content is stored in clear, as JSON text.** `content` and `raw` are never `jsonb`: it refuses
+   `\u0000`, and a message that Postgres refuses is skipped and acknowledged (rule 1), so it is lost.
+   Only `wa.EncodeRaw` and `wa.DecodeRaw` know the format of `raw`: protojson when nothing is lost,
+   or else `pb:` and the exact bytes in base64. Never change it in a way that cannot read the old
+   one. `internal/crypt` is only for `convert-content`, and nothing new is sealed here.
 8. **The newest message of each chat is copied to `chat.last_message`, and the unread ones are
    counted in `chat.unread_count`**, for the list of chats. Only the trigger `message_sync_chat` (in
    the API's migrations) writes both, in the transaction that saves, updates, moves or deletes the
@@ -119,7 +124,8 @@ need no filter.
   has no accounts: the API checks the tenant before each call.
 - A URL from a customer or an agent is fetched only by `internal/outbox/fetch.go`. It checks the
   resolved address at the moment of the connection and limits size and time (`SEC-C6`).
-- whatsmeow's keys are **not** encrypted by the app. Whoever reads the `whatsmeow` schema controls
+- A decoding error can quote the message: never log or return the original one.
+- whatsmeow's keys and the messages are **not** encrypted by the app. Whoever reads the `whatsmeow` schema controls
   every paired number: treat the database and its backups as that secret.
 
 ## 5. Code

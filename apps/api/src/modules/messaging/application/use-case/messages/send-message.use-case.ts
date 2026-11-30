@@ -93,7 +93,7 @@ export class SendMessageUseCase {
     private readonly outbox: IOutboxRepository,
     @inject(DI_TOKENS.WhatsAppGateway)
     private readonly gateway: IWhatsAppGateway,
-    @inject(DI_TOKENS.ContentCipher)
+    @inject(DI_TOKENS.SecretCipher)
     private readonly cipher: IContentCipher,
     @inject(DI_TOKENS.AppConfig)
     private readonly config: AppConfig,

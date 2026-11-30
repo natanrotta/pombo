@@ -33,8 +33,8 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
       await sut.savePage(
         { syncId, page },
         { templates, nextCursor: isLast ? null : `c${page}` },
+        new Date(),
       );
-      await sut.applyPage({ syncId, page }, new Date());
     }
     return syncId;
   };
@@ -85,8 +85,8 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
     await sut.savePage(
       { syncId, page: 0 },
       { templates: [template("1")], nextCursor: "c0" },
+      NOW,
     );
-    await sut.applyPage({ syncId, page: 0 }, NOW);
     await sut.endSync(syncId, "auth_invalid", NOW);
     expect(await names()).toEqual(["t_1", "t_2"]);
     expect(await sut.lastSync(device.officialAccountId)).toMatchObject({
@@ -95,34 +95,48 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
     });
   });
 
-  it("pages saved in any order, twice, or together end once and right", async () => {
+  it("jobs of one page at once save it once, and only in its turn", async () => {
     await run([[template("old")]]);
     const { id: syncId } = await start();
-    const pages = [0, 1, 2, 3];
-    for (const page of pages) {
-      await sut.savePage(
+    const save = (page: number) =>
+      sut.savePage(
         { syncId, page },
         {
           templates: [template(`${page}a`), template(`${page}b`)],
           nextCursor: page === 3 ? null : `c${page}`,
         },
+        NOW,
       );
+    expect(await save(1)).toBe(false);
+    for (const page of [0, 1, 2, 3]) {
+      const saved = await Promise.all([save(page), save(page), save(page)]);
+      expect(saved.filter(Boolean)).toHaveLength(1);
+      expect(await save(page)).toBe(false);
     }
-    await Promise.all(
-      [...pages, ...pages]
-        .reverse()
-        .map((page) => sut.applyPage({ syncId, page }, NOW)),
-    );
     expect(await names()).toHaveLength(8);
     expect(await sut.lastSync(device.officialAccountId)).toMatchObject({
       status: "DONE",
       savedTemplates: 8,
     });
-    // Only until it is saved.
-    const kept = await prisma.message_template_sync_page.findMany({
-      where: { sync_id: syncId },
+  });
+
+  it("an error while a page is saved leaves the import where it was", async () => {
+    const { id: syncId } = await start();
+    const page = { syncId, page: 0 };
+    const broken = template("2", { name: null as unknown as string });
+    await expect(
+      sut.savePage(
+        page,
+        { templates: [template("1"), broken], nextCursor: null },
+        NOW,
+      ),
+    ).rejects.toThrow();
+    expect(await names()).toEqual([]);
+    expect(await sut.findPageToFetch(page)).toMatchObject({ cursor: null });
+    expect(await sut.lastSync(device.officialAccountId)).toMatchObject({
+      status: "RUNNING",
+      savedTemplates: 0,
     });
-    expect(kept.map(({ templates }) => templates)).toEqual([[], [], [], []]);
   });
 
   it("only one import runs, however many ask for one", async () => {
@@ -143,6 +157,7 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
     await sut.savePage(
       { syncId, page: 0 },
       { templates: [], nextCursor: "c0" },
+      NOW,
     );
     expect(await sut.findPageToFetch({ syncId, page: 0 })).toBeNull();
     expect(await sut.findPageToFetch({ syncId, page: 1 })).toEqual({
@@ -156,27 +171,26 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
   it("the sweep finds exactly what an import still needs", async () => {
     const { id: syncId } = await start(NOW);
     const later = new Date(NOW.getTime() + 60_000);
-    const pending = async (kind: "fetch" | "save", before = later) =>
-      (await sut.claimPendingPages(kind, before, 10_000))
+    const pending = async (before = later) =>
+      (await sut.listPendingPages(before, 10_000))
         .filter(({ work }) => work.syncId === syncId)
         .map(({ work }) => work.page);
-    expect(await pending("fetch", NOW)).toEqual([]);
-    expect(await pending("fetch")).toEqual([0]);
+    expect(await pending(NOW)).toEqual([]);
+    expect(await pending()).toEqual([0]);
 
     await sut.savePage(
       { syncId, page: 0 },
       { templates: [], nextCursor: "c0" },
+      NOW,
     );
-    expect([await pending("fetch"), await pending("save")]).toEqual([[1], [0]]);
+    expect(await pending()).toEqual([1]);
 
     await sut.savePage(
       { syncId, page: 1 },
       { templates: [], nextCursor: null },
+      NOW,
     );
-    await sut.applyPage({ syncId, page: 0 }, NOW);
-    expect([await pending("fetch"), await pending("save")]).toEqual([[], [1]]);
-    await sut.applyPage({ syncId, page: 1 }, NOW);
-    expect(await pending("save")).toEqual([]);
+    expect(await pending()).toEqual([]);
     expect(await sut.syncState(syncId)).toBe("done");
   });
 
@@ -190,10 +204,18 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
 
   it("a failed import can run again, unless there is a newer one", async () => {
     const { id: syncId } = await start(NOW);
+    await sut.savePage(
+      { syncId, page: 0 },
+      { templates: [], nextCursor: "c0" },
+      NOW,
+    );
     await sut.failSync(failure(syncId), NOW);
     expect(await sut.syncState(syncId)).toBe("failed");
     expect(await sut.reopenSync(syncId, NOW)).toBe(true);
     expect(await sut.syncState(syncId)).toBe("pending");
+    expect(await sut.findPageToFetch({ syncId, page: 1 })).toMatchObject({
+      cursor: "c0",
+    });
 
     await sut.endSync(syncId, "x", NOW);
     await start(new Date(NOW.getTime() + 1));
@@ -206,12 +228,15 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
     await run([[template("1", { status: "PENDING" })]]);
     const { id: syncId } = await start(new Date(Date.now() - 1000));
     const page = { syncId, page: 0 };
-    await sut.savePage(page, {
-      templates: [template("1", { status: "PENDING", name: "renamed" })],
-      nextCursor: null,
-    });
     await sut.applyChange(device.wabaId, "1", { status: "APPROVED" });
-    await sut.applyPage(page, new Date());
+    await sut.savePage(
+      page,
+      {
+        templates: [template("1", { status: "PENDING", name: "renamed" })],
+        nextCursor: null,
+      },
+      new Date(),
+    );
     const read = async () =>
       (await sut.list(device.officialAccountId))[0]!.toJSON();
     expect(await read()).toMatchObject({ name: "renamed", status: "APPROVED" });
@@ -228,17 +253,18 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
     const { id: syncId } = await start();
     expect(await sut.requestAnotherSync(officialAccountId)).toBe(true);
     const page = { syncId, page: 0 };
-    await sut.savePage(page, { templates: [], nextCursor: null });
-    await sut.applyPage(page, new Date());
-    await sut.applyPage(page, new Date());
+    const last = { templates: [], nextCursor: null };
+    expect(await sut.savePage(page, last, new Date())).toBe(true);
+    expect(await sut.savePage(page, last, new Date())).toBe(false);
 
     expect(await sut.syncState(syncId)).toBe("done");
     const running = await prisma.message_template_sync.findMany({
       where: { official_account_id: officialAccountId, status: "RUNNING" },
     });
-    expect(running).toMatchObject([{ run_again: false, total_pages: null }]);
-    const pending = await sut.claimPendingPages(
-      "fetch",
+    expect(running).toMatchObject([
+      { run_again: false, next_page: 0, next_cursor: null },
+    ]);
+    const pending = await sut.listPendingPages(
       new Date(Date.now() + 1000),
       10_000,
     );

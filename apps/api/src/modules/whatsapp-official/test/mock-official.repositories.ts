@@ -136,9 +136,8 @@ export const mockMessageTemplatesRepository = () => ({
     .mockResolvedValue(null),
   savePage: vi
     .fn<IMessageTemplatesRepository["savePage"]>()
-    .mockResolvedValue(undefined),
-  applyPage: vi.fn<IMessageTemplatesRepository["applyPage"]>(),
-  claimPendingPages: vi.fn<IMessageTemplatesRepository["claimPendingPages"]>(),
+    .mockResolvedValue(true),
+  listPendingPages: vi.fn<IMessageTemplatesRepository["listPendingPages"]>(),
   failSync: vi.fn<IMessageTemplatesRepository["failSync"]>(),
   endSync: vi
     .fn<IMessageTemplatesRepository["endSync"]>()

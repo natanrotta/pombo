@@ -2,11 +2,10 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@core/database/prisma/prisma-client";
 import type { EnqueueData } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import { noTestDatabase, seedDevice, type SeededDevice } from "@test/database";
-import { fakeContentCipher } from "@test/mocks";
 import { PrismaOutboxRepository } from "./prisma-outbox.repository";
 
 describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
-  const sut = new PrismaOutboxRepository(fakeContentCipher());
+  const sut = new PrismaOutboxRepository();
   const inAnHour = new Date(Date.now() + 3_600_000);
   let device: SeededDevice;
 
@@ -41,6 +40,33 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
     device = await seedDevice();
   });
   afterEach(() => device.remove());
+
+  it("keeps the content in clear, and reads null from what is not JSON", async () => {
+    const key = randomUUID();
+    await sut.enqueue(
+      data({ idempotencyKey: key, content: { text: "a\u0000b" } }),
+    );
+    const where = {
+      device_id_idempotency_key: {
+        device_id: device.deviceId,
+        idempotency_key: key,
+      },
+    };
+    const readText = async () => {
+      const message = await sut.findByIdempotencyKey(device.deviceId, key);
+      return message!.toReview({ jid: "ana@lid", name: null, phone: null })
+        .text;
+    };
+    const row = await prisma.outbox_message.findUniqueOrThrow({ where });
+    expect(row.content).toBe('{"text":"a\\u0000b"}');
+    expect(await readText()).toBe("a\u0000b");
+
+    await prisma.outbox_message.update({
+      where,
+      data: { content: "v1.not-converted" },
+    });
+    expect(await readText()).toBeNull();
+  });
 
   it("simultaneous first contacts never pass the limit", async () => {
     const results = await Promise.all(

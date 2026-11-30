@@ -64,5 +64,9 @@ describe("AesGcmContentCipher", () => {
     expect(sut.fingerprint("a")).toBe(sut.fingerprint("a"));
     expect(sut.fingerprint("a")).not.toBe(sut.fingerprint("b"));
     expect(sut.fingerprint("a")).not.toBe(other.fingerprint("a"));
+    // Stored as `request_hash`: another value would turn a retry into a conflict.
+    expect(other.fingerprint("hello")).toBe(
+      "5843319f2335371d8733a138048543757b9dde554162e215b6ccee16390b9f66",
+    );
   });
 });

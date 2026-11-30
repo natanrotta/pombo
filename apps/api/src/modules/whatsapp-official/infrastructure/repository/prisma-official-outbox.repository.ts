@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { inject, injectable } from "tsyringe";
+import { injectable } from "tsyringe";
 import {
   MESSAGE_ERROR_REASONS,
   metaErrorReason,
   type MessageStatus,
 } from "@pingo/shared-types";
-import { DI_TOKENS } from "@core/container/tokens";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
@@ -21,7 +20,7 @@ import type {
 import type { OfficialOutgoing } from "@modules/whatsapp-official/domain/value-object/official-outgoing";
 import { ConflictError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
-import type { IContentCipher } from "@shared/provider/content-cipher.interface";
+import { parseJson } from "@shared/util/parse-json";
 import {
   closeWindow,
   lockChat,
@@ -48,11 +47,6 @@ type Row = Prisma.whatsapp_official_outboxGetPayload<object> & {
 
 @injectable()
 export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository {
-  constructor(
-    @inject(DI_TOKENS.ContentCipher)
-    private readonly cipher: IContentCipher,
-  ) {}
-
   async findById(
     accountId: string,
     id: string,
@@ -75,7 +69,6 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
   ): Promise<{ message: OfficialMessage; isNew: boolean }> {
     const { accountId, deviceId, idempotencyKey, now } = data;
     const id = randomUUID();
-    const request = this.cipher.seal(deviceId, JSON.stringify(data.outgoing));
     try {
       await prisma.$transaction(async (tx) => {
         const chatId = await this.chatFor(tx, data);
@@ -87,11 +80,9 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
             chat_id: chatId,
             type: "OUTBOUND",
             content_type: data.outgoing.type,
-            content_encrypted: this.cipher.seal(
-              deviceId,
-              JSON.stringify(data.content),
-            ),
-            raw_encrypted: request,
+            content: JSON.stringify(data.content),
+            // What its row in the queue sends.
+            raw: JSON.stringify(data.outgoing),
             has_media: data.hasMedia,
             source: data.source,
             sent_by_user_id: data.sentByUserId,
@@ -104,12 +95,10 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
         const added = await tx.$executeRaw`
           INSERT INTO whatsapp_official_outbox
             (id, device_id, chat_id, idempotency_key, request_hash,
-             request_encrypted, send_after, expires_at, created_at,
-             updated_at)
+             send_after, expires_at, created_at, updated_at)
           VALUES
             (${id}, ${deviceId}, ${chatId}, ${idempotencyKey},
-             ${data.requestHash}, ${request}, ${now}, ${data.expiresAt},
-             ${now}, ${now})
+             ${data.requestHash}, ${now}, ${data.expiresAt}, ${now}, ${now})
           ON CONFLICT (device_id, idempotency_key) DO NOTHING`;
         // Undoes the message too, and the chat if this created it.
         if (added === 0) throw new KeyInUseError("The key is in use");
@@ -186,13 +175,16 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
         },
       });
       await this.setMessage(tx, row.id, { status: "SENDING" });
-      const request = this.cipher.open(chat.device_id, row.request_encrypted);
+      const { raw } = await tx.message.findUniqueOrThrow({
+        where: { id: row.id },
+        select: { raw: true },
+      });
       return {
         id: row.id,
         accountId: chat.account_id,
         deviceId: chat.device_id,
         chatId,
-        outgoing: request ? (JSON.parse(request) as OfficialOutgoing) : null,
+        outgoing: raw === null ? null : parseJson<OfficialOutgoing>(raw),
         attempts,
         expiresAt: row.expires_at,
         windowClosesAt: chat.close_window_at,

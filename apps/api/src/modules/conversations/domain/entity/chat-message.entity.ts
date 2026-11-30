@@ -20,7 +20,7 @@ export interface ChatMessageProps {
   status: DeliveryStatus | null;
   type: StoredMessageType;
   hasMedia: boolean;
-  /** null when it cannot be decrypted any more. */
+  /** null when it cannot be read. */
   content: StoredContent | null;
   source: StoredMessageSource | null;
   sentAt: Date;
@@ -33,7 +33,7 @@ export interface ChatMessageProps {
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
-/** A message of the short-lived inbox, already decrypted. */
+/** A message of the short-lived inbox. */
 export class ChatMessage {
   constructor(private readonly props: ChatMessageProps) {}
 

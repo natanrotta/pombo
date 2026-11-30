@@ -14,7 +14,6 @@ import (
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
-	"pingo/connector/internal/crypt"
 	"pingo/connector/internal/db"
 	"pingo/connector/internal/outbox"
 )
@@ -43,7 +42,7 @@ type Manager struct {
 }
 
 func NewManager(
-	database *db.DB, keys *sqlstore.Container, box *crypt.Box, cfg Config, pace outbox.Pace, log *slog.Logger,
+	database *db.DB, keys *sqlstore.Container, cfg Config, pace outbox.Pace, log *slog.Logger,
 ) *Manager {
 	// What "Linked devices" shows on the phone. A custom platform would appear as
 	// "Other device" and can break the pairing code.
@@ -51,7 +50,7 @@ func NewManager(
 	store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_CHROME.Enum()
 
 	m := &Manager{
-		deps:     deps{db: database, keys: keys, box: box, cfg: cfg},
+		deps:     deps{db: database, keys: keys, cfg: cfg},
 		pace:     pace,
 		fetcher:  outbox.NewFetcher(),
 		log:      log,
@@ -145,7 +144,7 @@ func (m *Manager) add(device db.Device, wake *time.Duration) *Session {
 	m.running.Go(func() { session.run(m.sessionsCtx, wake) })
 
 	worker := outbox.NewWorker(
-		device.ID, session, m.deps.db, m.deps.box, m.fetcher, m.pace, session.log)
+		device.ID, session, m.deps.db, m.fetcher, m.pace, session.log)
 	m.workers.Go(func() { worker.Run(m.workersCtx) })
 	return session
 }

@@ -42,7 +42,7 @@ export interface EnqueueOfficialData extends OfficialTarget {
 export interface ClaimedMessage extends OfficialTarget {
   id: string;
   chatId: string;
-  /** Null when it was sealed with another key. */
+  /** Null when what was stored cannot be read. */
   outgoing: OfficialOutgoing | null;
   attempts: number;
   expiresAt: Date;

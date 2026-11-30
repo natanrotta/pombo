@@ -22,6 +22,9 @@ Nothing builds or ships the API on push — cutting and shipping a version is al
 - Optional: `gh auth refresh -h github.com -s read:packages` — lets your local Docker pull the private image (local boot-smoke in `yarn deploy`). For `make deploy-direct`, prefer exporting `GHCR_TOKEN` (a token with `read:packages` only) — otherwise your `gh` session token is used.
 - Run the commands **from inside the repo**.
 
+> ⚠️ **The version that removes the encryption of the messages needs a planned stop.** Never ship it with a normal
+> `yarn deploy` alone: follow "Remove the encryption of the messages" in `infra/RUNBOOK.md`.
+
 ## How it works
 
 1. **`yarn make-tag`** — shows the live version and the newest tag, asks for the bump (**minor** `v1.4 → v1.5`, **major** `→ v2.0`, or an exact `vX.Y`), runs the backend unit tests locally, then dispatches `build-api.yml`: `[1/5]` validate the version · `[2/5]` type-check + unit tests (API and connector) · `[3/5]` build both images (not pushed) · `[4/5]` **boot-smoke** of those exact images (ephemeral Postgres/Redis + migrate + `/healthz`) · `[5/5]` push `pingo-api` and `pingo-connector` to `ghcr.io/<owner>` as `:vX.Y` + `:latest`, and create the git tag. A failure before `[5/5]` leaves **no image and no tag**.
@@ -98,7 +101,7 @@ make ssh-app / ssh-data       # SSH into the hosts
 
 - **Migrations:** run on boot by the image entrypoint (`prisma migrate deploy`) — don't run them by hand; `yarn monitor-status` shows applied/pending. That is correct with the **single** production replica. A second API replica needs `RUN_MIGRATIONS=false`. The connector always has exactly one: a database lock makes a second one refuse to start.
 - **`.env.prod`:** lives on the APP host (`/opt/pingo/app/infra/.env.prod`, template `infra/.env.prod.example`), outside the image. Edit it there, then `make deploy-direct TAG=<live version>` so the container re-reads it. `APP_VERSION`/`GIT_COMMIT` stay commented (an `env_file` value would mask the stamped version). The runner must be able to **read** the file — the pre-flight aborts with "PRODUCTION UNTOUCHED" otherwise.
-- **`.env.connector`:** next to it (template `infra/.env.connector.example`), also outside the image and readable by the runner. `DATABASE_URL`, `CONNECTOR_TOKEN` and `MESSAGE_ENCRYPTION_KEY` must match `.env.prod`. After a change: `make deploy-direct-connector TAG=<its version>`.
+- **`.env.connector`:** next to it (template `infra/.env.connector.example`), also outside the image and readable by the runner. `DATABASE_URL` and `CONNECTOR_TOKEN` must match `.env.prod`. After a change: `make deploy-direct-connector TAG=<its version>`.
 - **Never run `docker compose up -d` without a service name** on the APP host: it recreates the connector too, and with no `CONNECTOR_IMAGE` it fails on an image that does not exist.
 - **The version that introduces the connector:** it erases the old Baileys sessions and the messages still in the queue, so **every number must be paired again**. It also removes tables the previous version needs, so `yarn rollback` across it does not work: take a backup first (`make backup-now`), and go back by restoring it. The API tokens that already exist become **send-only** (files from URLs included): create new ones for agents, with only the access each one needs. On the APP host, update the checkout (`git -C /opt/pingo/app pull`), because the deploy uses its compose file. Create `.env.connector`, add the new variables to `.env.prod`, run `make runner-setup` again, and answer "replace" for the connector.
 - **Web:** automatic on push to `main` (static host). Its `VITE_*` variables are configured on the static host, not in `infra/`.
@@ -120,4 +123,4 @@ Activation (once — secrets + `make backup-setup`): **`infra/RUNBOOK.md`** · d
 
 Architecture + runbook + backlog: **`.claude/skills/devops/reference.md`** · infra artifacts: **`infra/`** (`infra/README.md`) · operations: `make help`.
 
-The dump covers the whole database, including the `whatsmeow` schema, which holds the WhatsApp sessions: whoever opens it controls every paired number. It does **not** include `MESSAGE_ENCRYPTION_KEY`. Keep a copy of that key in your vault, away from the backups: without it, restored messages cannot be read. Before you restore, read "Restore and the WhatsApp sessions" in `infra/RUNBOOK.md`.
+The dump covers the whole database, including the `whatsmeow` schema, which holds the WhatsApp sessions: whoever opens it controls every paired number. **The messages are not encrypted in it either:** whoever opens it reads the conversations of every account. It does **not** include `MESSAGE_ENCRYPTION_KEY`, which seals the receivers' webhook secrets. Keep a copy of that key in your vault, away from the backups: without it, those secrets have to be set again. Before you restore, read "Restore and the WhatsApp sessions" in `infra/RUNBOOK.md`.

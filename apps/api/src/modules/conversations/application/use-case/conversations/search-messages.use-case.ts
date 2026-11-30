@@ -19,9 +19,9 @@ const BATCH_SIZE = 500;
 const MAX_SCANNED = 5000;
 
 /**
- * Finds text in recent messages, newest first. The content is encrypted, so the
- * database cannot search it: the messages are decrypted here, in batches. The
- * retention window is what keeps that affordable. As in `ListChatsUseCase`, the
+ * Finds text in recent messages, newest first. The content is JSON
+ * without an index, so the messages are searched here, in batches. The retention
+ * window is what keeps that affordable. As in `ListChatsUseCase`, the
  * caller says which type of device it is for.
  */
 @injectable()

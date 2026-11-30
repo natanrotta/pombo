@@ -44,7 +44,7 @@ const payload = (...changes: object[]): string =>
     entry: [{ id: "100", changes }],
   });
 
-function setup(body: string | null, waitedMs = 0) {
+function setup(body: string, waitedMs = 0) {
   const { accounts, logger } = makeOfficialContext();
   const inbox = mockOfficialInboxRepository();
   const templates = mockMessageTemplatesRepository();
@@ -218,7 +218,7 @@ describe("ProcessWebhookUseCase", () => {
     });
 
     it.each([
-      ["sealed with another key", null],
+      ["still sealed", "v1.segredo"],
       ["not JSON", "segredo {"],
       ["not a webhook of ours", JSON.stringify({ object: "instagram" })],
     ])("never works with a body that is %s", async (_name, body) => {

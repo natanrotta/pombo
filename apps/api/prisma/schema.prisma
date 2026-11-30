@@ -301,13 +301,24 @@ model device {
   name       String
   /// The phone number (digits); null until an unofficial device is paired.
   identifier String?
-  created_at DateTime    @default(now())
-  updated_at DateTime    @updatedAt
+
+  /// Signs every webhook of the device (HMAC): generated at registration and
+  /// returned exactly once.
+  signing_secret            String
+  /// The limits of `onWaiting`: it is called when this many chats wait, or one
+  /// waits this long. The CHECK `device_waiting_limits_chk` (not modeled by
+  /// Prisma) guards them.
+  waiting_max_chats         Int    @default(10)
+  waiting_max_wait_minutes  Int    @default(15)
+  /// How many messages of each chat the agent gets, new and old together.
+  waiting_messages_per_chat Int    @default(15)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   account            account                    @relation(fields: [account_id], references: [id], onDelete: Cascade)
   whatsapp           device_whatsapp?
   official           device_whatsapp_official?
-  webhook_settings   device_webhook_settings?
   webhooks           device_webhook[]
   connection_logs    device_connection_log[]
   outbox_messages    outbox_message[]
@@ -363,23 +374,6 @@ model device_whatsapp {
   @@unique([device_id, type])
   @@index([status])
   @@map("device_whatsapp")
-}
-
-/// One HMAC secret signs every webhook of the device: generated at registration
-/// and returned exactly once. The limits are the ones of `onWaiting`: it is
-/// called when this many chats wait, or one waits this long. The CHECK
-/// `device_webhook_settings_limits_chk` (not modeled by Prisma) guards them.
-model device_webhook_settings {
-  device_id                 String @id
-  signing_secret            String
-  waiting_max_chats         Int    @default(10)
-  waiting_max_wait_minutes  Int    @default(15)
-  /// How many messages of each chat the agent gets, new and old together.
-  waiting_messages_per_chat Int    @default(15)
-
-  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
-
-  @@map("device_webhook_settings")
 }
 
 /// Where one kind of event is delivered. `hook` is a key of `DeviceWebhooks`
@@ -456,7 +450,7 @@ model device_event {
 }
 
 // ============================================================
-// CONVERSATIONS (short-lived, encrypted message store)
+// CONVERSATIONS (short-lived message store)
 // ============================================================
 
 /// A conversation, which is also all that Pingo knows about a person: there is
@@ -518,9 +512,11 @@ model chat {
   @@map("chat")
 }
 
-/// A message of either direction, purged after MESSAGE_RETENTION_DAYS. Whatever
-/// can identify somebody, or is something they wrote, is in `content_encrypted`
-/// (`StoredContent`). The rest is in clear to filter, sort and show its state.
+/// A message of either direction, purged after MESSAGE_RETENTION_DAYS. What was
+/// written is in `content`: the JSON of `StoredContent`, in clear.
+///
+/// `content` and `raw` are text, not `jsonb`: that refuses `\u0000`, which a
+/// stranger can send, and the connector would skip the whole message.
 ///
 /// An unofficial message exists once WhatsApp has it. An official one that Pingo
 /// sends exists from the moment it is accepted, so the chat also shows the ones
@@ -534,15 +530,17 @@ model message {
   device_id  String
   chat_id    String
 
-  type              message_direction
-  content_type      message_content_type
-  content_encrypted String
-  /// What the provider sent: the protobuf of WhatsApp, which the connector needs
-  /// to quote, to answer a retry and to fetch media; or the item of Meta's webhook.
-  raw_encrypted     String?
-  has_media         Boolean              @default(false)
-  media_mime_type   String?
-  media_size        Int?
+  type            message_direction
+  content_type    message_content_type
+  content         String
+  /// What the connector needs to quote, to answer a retry and to fetch media: the
+  /// protobuf of WhatsApp, as JSON or, when JSON would lose something, as `pb:`
+  /// and its bytes in base64. In an official one, the item of Meta's webhook, or
+  /// the request that its queue sends (`OfficialOutgoing`).
+  raw             String?
+  has_media       Boolean              @default(false)
+  media_mime_type String?
+  media_size      Int?
 
   /// The provider's id; null until Meta accepts an official one.
   wa_message_id   String?
@@ -634,27 +632,28 @@ model reply_notice {
 /// `wa_message_id` is set when the row is claimed, BEFORE the send: a receipt
 /// can then settle a send whose outcome was lost.
 model outbox_message {
-  id                String              @id @default(uuid())
-  device_id         String
-  idempotency_key   String
-  request_hash      String
-  source            outbox_source       @default(dashboard)
+  id               String              @id @default(uuid())
+  device_id        String
+  idempotency_key  String
+  request_hash     String
+  source           outbox_source       @default(dashboard)
   /// The user who sent it from the dashboard.
-  sent_by_user_id   String?
-  to_jid            String
-  type              outbox_message_type
-  content_encrypted String
+  sent_by_user_id  String?
+  to_jid           String
+  type             outbox_message_type
+  /// The JSON of `OutgoingContent`.
+  content          String
   /// The recipient had never written to this number when this was accepted.
-  is_first_contact  Boolean             @default(false)
-  status            message_status      @default(PENDING)
-  failure_reason    String?
-  attempts          Int                 @default(0)
-  send_after        DateTime            @default(now())
-  wa_message_id     String?             @unique
+  is_first_contact Boolean             @default(false)
+  status           message_status      @default(PENDING)
+  failure_reason   String?
+  attempts         Int                 @default(0)
+  send_after       DateTime            @default(now())
+  wa_message_id    String?             @unique
   /// Not sent by then → FAILED. A stale answer is worse than none.
-  expires_at        DateTime
-  created_at        DateTime            @default(now())
-  updated_at        DateTime            @updatedAt
+  expires_at       DateTime
+  created_at       DateTime            @default(now())
+  updated_at       DateTime            @updatedAt
 
   device   device          @relation(fields: [device_id], references: [id], onDelete: Cascade)
   // Only an unofficial device has one.
@@ -678,21 +677,21 @@ model outbox_message {
 /// `device_event_stream.relayed_seq`, so an event is fanned out exactly once.
 /// The URL and the secret are read from the device at delivery time.
 model webhook_delivery {
-  id                String                  @id @default(uuid())
-  device_id         String
-  event_seq         Int
-  event_type        String
+  id               String                  @id @default(uuid())
+  device_id        String
+  event_seq        Int
+  event_type       String
   /// Which URL column of the device it goes to (`onReceive`, …).
-  hook              String
-  /// The signed event, sealed: it can quote a message.
-  payload_encrypted String
-  status            webhook_delivery_status @default(PENDING)
-  attempts          Int                     @default(0)
-  next_attempt_at   DateTime                @default(now())
-  last_status_code  Int?
-  last_error        String?
-  created_at        DateTime                @default(now())
-  updated_at        DateTime                @updatedAt
+  hook             String
+  /// The event to sign, as JSON. It can quote a message.
+  payload          String
+  status           webhook_delivery_status @default(PENDING)
+  attempts         Int                     @default(0)
+  next_attempt_at  DateTime                @default(now())
+  last_status_code Int?
+  last_error       String?
+  created_at       DateTime                @default(now())
+  updated_at       DateTime                @updatedAt
 
   device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
 
@@ -800,41 +799,41 @@ model device_whatsapp_official {
 /// of many numbers. `body_sha256` drops an identical redelivery; the messages
 /// and statuses inside have their own keys.
 model whatsapp_official_webhook_event {
-  id                String                        @id @default(uuid())
-  body_sha256       String                        @unique
-  payload_encrypted String
-  status            official_webhook_event_status @default(PENDING)
+  id           String                        @id @default(uuid())
+  body_sha256  String                        @unique
+  /// The body exactly as it came.
+  payload      String
+  status       official_webhook_event_status @default(PENDING)
   /// When a worker was last told about it.
-  announced_at      DateTime                      @default(now())
-  received_at       DateTime                      @default(now())
-  processed_at      DateTime?
+  announced_at DateTime                      @default(now())
+  received_at  DateTime                      @default(now())
+  processed_at DateTime?
 
   @@index([status, announced_at])
   @@index([received_at])
   @@map("whatsapp_official_webhook_event")
 }
 
-/// The send queue of the official devices. The id is the message's, which has the
-/// content. Meta has no idempotency key, so a row that was claimed and has no
-/// result is UNCERTAIN, and never sent again by itself.
+/// The send queue of the official devices. The id is the message's, which has
+/// the content and, in `raw`, what goes to Meta. Meta has no idempotency key, so
+/// a row that was claimed and has no result is UNCERTAIN, and never sent again by
+/// itself.
 model whatsapp_official_outbox {
   /// The id of its message, and it goes away with it.
-  id                String         @id
-  device_id         String
-  chat_id           String
-  idempotency_key   String
-  request_hash      String
-  /// What goes to Meta, sealed (`OfficialOutgoing`).
-  request_encrypted String
-  status            message_status @default(PENDING)
-  attempts          Int            @default(0)
-  send_after        DateTime       @default(now())
+  id              String         @id
+  device_id       String
+  chat_id         String
+  idempotency_key String
+  request_hash    String
+  status          message_status @default(PENDING)
+  attempts        Int            @default(0)
+  send_after      DateTime       @default(now())
   /// A worker owns it until then.
-  lease_until       DateTime?
+  lease_until     DateTime?
   /// Not sent by then → FAILED. Without a template, never after the window.
-  expires_at        DateTime
-  created_at        DateTime       @default(now())
-  updated_at        DateTime       @updatedAt
+  expires_at      DateTime
+  created_at      DateTime       @default(now())
+  updated_at      DateTime       @updatedAt
 
   device   device                   @relation(fields: [device_id], references: [id], onDelete: Cascade)
   // Only an official device has one.
@@ -902,8 +901,10 @@ model message_template_sync {
   id                  String               @id @default(uuid())
   official_account_id String
   status              template_sync_status @default(RUNNING)
-  /// Known once the last page was fetched.
-  total_pages         Int?
+  /// The page to fetch next, and where it starts (null for the first one). Both
+  /// move in the transaction that saves a page, so no page counts twice.
+  next_page           Int                  @default(0)
+  next_cursor         String?
   saved_templates     Int                  @default(0)
   /// Something changed while it was running, so another one starts after it.
   run_again           Boolean              @default(false)
@@ -912,28 +913,11 @@ model message_template_sync {
   started_at          DateTime             @default(now())
   finished_at         DateTime?
 
-  official_account whatsapp_official_account    @relation(fields: [official_account_id], references: [id], onDelete: Cascade)
-  pages            message_template_sync_page[]
+  official_account whatsapp_official_account @relation(fields: [official_account_id], references: [id], onDelete: Cascade)
 
   @@index([official_account_id, started_at])
   @@index([status, announced_at])
   @@map("message_template_sync")
-}
-
-/// A fetched page. It keeps the templates until they are saved, so that a job
-/// only carries ids.
-model message_template_sync_page {
-  sync_id     String
-  page        Int
-  templates   Json
-  /// Where the next page starts; null on the last one.
-  next_cursor String?
-  saved_at    DateTime?
-
-  sync message_template_sync @relation(fields: [sync_id], references: [id], onDelete: Cascade)
-
-  @@id([sync_id, page])
-  @@map("message_template_sync_page")
 }
 
 // ============================================================

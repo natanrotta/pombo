@@ -1,6 +1,5 @@
-import { inject, injectable } from "tsyringe";
+import { injectable } from "tsyringe";
 import type { DeviceWebhooks } from "@pingo/shared-types";
-import { DI_TOKENS } from "@core/container/tokens";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
@@ -12,7 +11,7 @@ import type {
   IWebhookDeliveriesRepository,
 } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
 import type { DeliveryWork } from "@modules/webhooks/domain/value-object/webhook-queues";
-import type { IContentCipher } from "@shared/provider/content-cipher.interface";
+import { parseJson } from "@shared/util/parse-json";
 
 const toWork = (row: { device_id: string; hook: string }): DeliveryWork => ({
   deviceId: row.device_id,
@@ -21,19 +20,13 @@ const toWork = (row: { device_id: string; hook: string }): DeliveryWork => ({
 
 @injectable()
 export class PrismaWebhookDeliveriesRepository implements IWebhookDeliveriesRepository {
-  constructor(
-    @inject(DI_TOKENS.ContentCipher)
-    private readonly cipher: IContentCipher,
-  ) {}
-
   private toEntity(row: PrismaDelivery): WebhookDelivery {
-    const opened = this.cipher.open(row.device_id, row.payload_encrypted);
     return new WebhookDelivery({
       id: row.id,
       deviceId: row.device_id,
       hook: row.hook as keyof DeviceWebhooks,
       eventType: row.event_type,
-      event: opened === null ? null : (JSON.parse(opened) as WebhookEvent),
+      event: parseJson<WebhookEvent>(row.payload),
       attempts: row.attempts,
       lastStatusCode: row.last_status_code,
       lastError: row.last_error,
@@ -135,10 +128,7 @@ export class PrismaWebhookDeliveriesRepository implements IWebhookDeliveriesRepo
               event_seq: event.seq,
               event_type: event.type,
               hook,
-              payload_encrypted: this.cipher.seal(
-                batch.deviceId,
-                JSON.stringify(event),
-              ),
+              payload: JSON.stringify(event),
               next_attempt_at: notBefore,
             })),
           });

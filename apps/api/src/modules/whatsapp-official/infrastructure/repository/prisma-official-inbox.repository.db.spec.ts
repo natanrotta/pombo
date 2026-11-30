@@ -7,7 +7,6 @@ import {
   seedOfficial,
 } from "@modules/whatsapp-official/test/official.seed";
 import { noTestDatabase } from "@test/database";
-import { fakeContentCipher } from "@test/mocks";
 import { PrismaOfficialInboxRepository } from "./prisma-official-inbox.repository";
 import { PrismaOfficialOutboxRepository } from "./prisma-official-outbox.repository";
 
@@ -15,9 +14,8 @@ const at = (time: string): Date => new Date(`2026-01-01T${time}:00.000Z`);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
-  const cipher = fakeContentCipher();
-  const sut = new PrismaOfficialInboxRepository(cipher);
-  const outbox = new PrismaOfficialOutboxRepository(cipher);
+  const sut = new PrismaOfficialInboxRepository();
+  const outbox = new PrismaOfficialOutboxRepository();
   let device: Awaited<ReturnType<typeof seedOfficial>>;
 
   const chats = () =>
@@ -618,11 +616,23 @@ describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
     );
     const [chat] = await chats();
     const { id } = chat!.messages[0]!;
+    expect(
+      await prisma.message.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({
+      content: '{"text":"oi"}',
+      raw: '{"type":"image","image":{"id":"9"}}',
+    });
     expect(await sut.findRaw(device.deviceId, id)).toEqual({
       type: "image",
       image: { id: "9" },
     });
     expect(await sut.findRaw(randomUUID(), id)).toBeNull();
+
+    await prisma.message.update({
+      where: { id },
+      data: { raw: "v1.not-converted" },
+    });
+    expect(await sut.findRaw(device.deviceId, id)).toBeNull();
   });
 
   describe("the saved webhooks", () => {
@@ -648,6 +658,10 @@ describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
 
     it("go from pending to done, and are then left alone", async () => {
       const id = (await sut.saveEvent(randomUUID(), '{"a":1}'))!;
+      const row = await prisma.whatsapp_official_webhook_event.findUnique({
+        where: { id },
+      });
+      expect(row?.payload).toBe('{"a":1}');
       expect(await sut.findPendingEvent(id)).toMatchObject({
         payload: '{"a":1}',
       });

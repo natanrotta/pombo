@@ -14,7 +14,7 @@ export interface WebhookDeliveryDTO {
   /** The last HTTP status; `null` when there was no answer. */
   lastStatusCode: number | null;
   /** `timeout`, `network_error`, `blocked_url`, `no_url`, `unreadable`
-   *  (sealed with another key) or `http_error`. */
+   *  (what was stored, or the receiver's secret) or `http_error`. */
   lastError: string | null;
   createdAt: string;
 }

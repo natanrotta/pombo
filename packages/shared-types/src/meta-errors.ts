@@ -135,7 +135,7 @@ export const metaErrorRule = (reason: MetaErrorReason): MetaErrorRule =>
 /**
  * Why a message failed, or arrived broken. Besides Meta's reasons:
  * - `expired`: it was not sent in time.
- * - `unreadable`: it was sealed with another key.
+ * - `unreadable`: what was stored cannot be read.
  */
 export const MESSAGE_ERROR_REASONS = [
   ...META_ERROR_REASONS,

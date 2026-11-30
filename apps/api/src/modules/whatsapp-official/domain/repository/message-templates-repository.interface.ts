@@ -21,8 +21,6 @@ export interface TemplateSync {
   cursor: string | null;
 }
 
-export type TemplatePageKind = "fetch" | "save";
-
 /** The templates belong to a WABA, and so to all its devices. */
 export interface IMessageTemplatesRepository {
   // ── The caller has resolved the device, and its WABA ────────────────────
@@ -40,19 +38,22 @@ export interface IMessageTemplatesRepository {
   requestAnotherSync(officialAccountId: string): Promise<boolean>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
-  /** Null when the sync is over, or when this page is already here. */
+  /** Null when the sync is over, or when this is not its next page. */
   findPageToFetch(work: TemplatePageWork): Promise<TemplateSync | null>;
-  savePage(work: TemplatePageWork, page: MetaTemplatesPage): Promise<void>;
   /**
-   * Saves the templates of a page, once. The one that completes the sync also
-   * marks as removed what no page had, which is why a sync that stops halfway
-   * removes nothing. What a webhook said about a template since the sync
+   * Saves the templates of a page, once, and moves the sync to the next one.
+   * False when another job already did, or when the sync is over. The last page
+   * also marks as removed what no page had, which is why a sync that stops
+   * halfway removes nothing. What a webhook said about a template since the sync
    * started is newer than the page, and stays.
    */
-  applyPage(work: TemplatePageWork, now: Date): Promise<void>;
-  /** The pages that a running sync still needs. */
-  claimPendingPages(
-    kind: TemplatePageKind,
+  savePage(
+    work: TemplatePageWork,
+    page: MetaTemplatesPage,
+    now: Date,
+  ): Promise<boolean>;
+  /** The next page of each running sync. */
+  listPendingPages(
     before: Date,
     limit: number,
   ): Promise<{ work: TemplatePageWork; since: Date }[]>;

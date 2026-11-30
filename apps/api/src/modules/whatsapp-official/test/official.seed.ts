@@ -37,7 +37,7 @@ export async function seedOfficial(): Promise<
       type: "WHATSAPP_OFFICIAL",
       name: randomUUID(),
       identifier: "5511",
-      webhook_settings: { create: { signing_secret: "secret" } },
+      signing_secret: "secret",
     },
   });
   await prisma.device_whatsapp_official.create({

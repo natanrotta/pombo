@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"pingo/connector/internal/config"
-	"pingo/connector/internal/crypt"
 	"pingo/connector/internal/db"
 	"pingo/connector/internal/httpapi"
 	"pingo/connector/internal/session"
@@ -33,7 +32,11 @@ const (
 )
 
 func main() {
-	if err := run(); err != nil {
+	start := run
+	if args := os.Args[1:]; len(args) > 0 {
+		start = func() error { return runCommand(args, os.Stdout) }
+	}
+	if err := start(); err != nil {
 		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Error("connector stopped", "error", err.Error())
 		os.Exit(1)
 	}
@@ -45,10 +48,6 @@ func run() error {
 		return fmt.Errorf("invalid environment:\n%w", err)
 	}
 	log := newLogger(cfg.LogLevel)
-	box, err := crypt.New(cfg.EncryptionKey)
-	if err != nil {
-		return fmt.Errorf("MESSAGE_ENCRYPTION_KEY: %w", err)
-	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -81,9 +80,9 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
 	}
-	manager := session.NewManager(database, keys, box, cfg.Session, cfg.Pace, log)
+	manager := session.NewManager(database, keys, cfg.Session, cfg.Pace, log)
 	server := &http.Server{
-		Handler:           httpapi.New(manager, database, box, cfg.Token, log).Handler(),
+		Handler:           httpapi.New(manager, database, cfg.Token, log).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 	}

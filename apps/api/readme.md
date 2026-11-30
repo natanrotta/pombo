@@ -40,7 +40,7 @@ Path aliases: `@modules/*`, `@core/*`, `@shared/*`, `@test/*`, `@generated/*`.
 | **user** | User identity core (entity + status + repository), consumed by `auth`. No HTTP surface. |
 | **account** | The tenant (every user belongs to one) and its API tokens (`pgo_…`, stored as a SHA-256 hash): create, list, revoke. Each one has scopes and optional limits (devices, recipients). |
 | **devices** | WhatsApp numbers: register, pair (QR or code), connect, disconnect (pauses), unlink, settings, groups, connection history, webhook URLs. The live connection belongs to [`apps/connector`](../connector/README.md). |
-| **conversations** | The short-lived inbox the connector fills (encrypted): chats, messages, search, read receipts, media on demand. |
+| **conversations** | The short-lived inbox the connector fills (not encrypted): chats, messages, search, read receipts, media on demand. |
 | **events** | The per-device event log, read by cursor, with an optional wait. |
 | **messaging** | One send use case for every surface (idempotency, recipient, first-contact limit, approval), message status and the review queue. The connector does the sending and sets its pace. |
 | **replies** | The chats that wait for an answer, of both types of device (an official one has no groups, and its own rules). Every 30 s it checks the devices with an `onWaiting` URL, and calls it once (`chats.waiting`) when enough chats have new messages or one waited too long. Agents read them with the MCP tool `whatsapp_waiting_chats`, which reserves them for 10 minutes. |

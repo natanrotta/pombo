@@ -23,7 +23,7 @@ export async function seedDevice(): Promise<SeededDevice> {
       account_id: account.id,
       name: randomUUID(),
       whatsapp: { create: {} },
-      webhook_settings: { create: { signing_secret: "secret" } },
+      signing_secret: "secret",
     },
   });
   return {
@@ -58,7 +58,7 @@ export async function seedOfficialDevice(): Promise<SeededOfficialDevice> {
           display_phone_number: "+55 11 99999-0000",
         },
       },
-      webhook_settings: { create: { signing_secret: "secret" } },
+      signing_secret: "secret",
     },
   });
   return {

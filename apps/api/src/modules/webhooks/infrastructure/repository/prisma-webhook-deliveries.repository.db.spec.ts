@@ -2,14 +2,12 @@ import type { DeviceWebhooks } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
 import type { WebhookEvent } from "@modules/webhooks/domain/entity/webhook-event";
 import { noTestDatabase, seedDevice, type SeededDevice } from "@test/database";
-import { fakeContentCipher } from "@test/mocks";
 import { PrismaWebhookDeliveriesRepository } from "./prisma-webhook-deliveries.repository";
 
 describe.skipIf(noTestDatabase)(
   "PrismaWebhookDeliveriesRepository (Postgres)",
   () => {
-    const cipher = fakeContentCipher();
-    const sut = new PrismaWebhookDeliveriesRepository(cipher);
+    const sut = new PrismaWebhookDeliveriesRepository();
     const lease = () => new Date(Date.now() + 60_000);
     let device: SeededDevice;
 
@@ -90,14 +88,12 @@ describe.skipIf(noTestDatabase)(
       expect(await fanOut(0, 2, [delivery(1), delivery(2)])).toBe(true);
     });
 
-    it("keeps the content sealed", async () => {
+    it("keeps the event in clear", async () => {
       await fanOut(0, 1, [delivery(1)]);
       const row = await prisma.webhook_delivery.findFirstOrThrow({
         where: { device_id: device.deviceId },
       });
-      expect(row.payload_encrypted).toBe(
-        cipher.seal(device.deviceId, JSON.stringify(delivery(1).event)),
-      );
+      expect(row.payload).toBe(JSON.stringify(delivery(1).event));
       expect((await claim())?.event).toEqual(delivery(1).event);
     });
 
@@ -130,7 +126,7 @@ describe.skipIf(noTestDatabase)(
             event_seq: 1,
             event_type: "message.status",
             hook: "onMessageStatus",
-            payload_encrypted: "sealed with another key",
+            payload: "v1.not-converted",
           },
         });
         const retryAt = minutes(1);

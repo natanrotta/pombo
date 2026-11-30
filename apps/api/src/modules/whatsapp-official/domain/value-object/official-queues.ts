@@ -44,7 +44,9 @@ export interface TemplatePageWork {
   page: number;
 }
 
-const templatePage = {
+/** Fetches a page and saves it. One sync has one page at a time. */
+export const TEMPLATE_FETCH_QUEUE: QueueDefinition<TemplatePageWork> = {
+  name: "official-template-fetch",
   schema: z.object({ syncId: z.string(), page: z.number().int() }),
   key: ({ syncId, page }: TemplatePageWork) => `${syncId}-${page}`,
   mode: "once",
@@ -52,16 +54,6 @@ const templatePage = {
   attempts: 5,
   backoffMs: 5000,
   stuckAfterMs: 60 * 60 * 1000,
-} as const;
-
-export const TEMPLATE_FETCH_QUEUE: QueueDefinition<TemplatePageWork> = {
-  ...templatePage,
-  name: "official-template-fetch",
-};
-
-export const TEMPLATE_SAVE_QUEUE: QueueDefinition<TemplatePageWork> = {
-  ...templatePage,
-  name: "official-template-save",
 };
 
 export interface HealthWork {

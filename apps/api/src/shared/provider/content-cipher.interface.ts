@@ -1,5 +1,5 @@
 /**
- * Encrypts content at rest. `context` (an owner id) is authenticated with the
+ * Encrypts a secret at rest. `context` (an owner id) is authenticated with the
  * value: what was sealed for one owner does not open for another.
  */
 export interface IContentCipher {

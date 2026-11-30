@@ -20,7 +20,7 @@ export interface OutboxMessageProps {
   source: MessageSource;
   toJid: string;
   type: MessageType;
-  /** null when it cannot be decrypted any more. */
+  /** null when it cannot be read. */
   content: OutgoingContent | null;
   isFirstContact: boolean;
   status: MessageStatus;

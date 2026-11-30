@@ -2,6 +2,7 @@ package outbox
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.mau.fi/whatsmeow"
 
-	"pingo/connector/internal/crypt"
 	"pingo/connector/internal/db"
 	"pingo/connector/internal/wa"
 )
@@ -279,11 +280,7 @@ func TestSettle(t *testing.T) {
 	}
 }
 
-func TestSealFillsWhatIsReadWithoutOpeningIt(t *testing.T) {
-	box, err := crypt.New("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestFillAddsTheContentAndWhatIsReadWithoutIt(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		content wa.Content
@@ -295,9 +292,16 @@ func TestSealFillsWhatIsReadWithoutOpeningIt(t *testing.T) {
 		}, db.Message{HasMedia: true, MediaMime: "image/png", MediaSize: 10, ReplyToWaID: "Q"}},
 		{"reaction", wa.Content{Reaction: &wa.Reaction{TargetWaMessageID: "T"}}, db.Message{ReplyToWaID: "T"}},
 	} {
-		got, err := Seal(box, "device", db.Message{}, tc.content, []byte("raw"))
-		if err != nil || got.Content == "" || got.Raw == "" {
-			t.Fatalf("%s: %+v, %v", tc.name, got, err)
+		got, err := Fill(db.Message{}, tc.content, []byte("\n\x02oi"))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		var content wa.Content
+		if err := json.Unmarshal([]byte(got.Content), &content); err != nil || !reflect.DeepEqual(content, tc.content) {
+			t.Errorf("%s: %s, %v", tc.name, got.Content, err)
+		}
+		if raw, err := wa.DecodeRaw(got.Raw); err != nil || raw.GetConversation() != "oi" {
+			t.Errorf("%s: %s, %v", tc.name, got.Raw, err)
 		}
 		got.Content, got.Raw = "", ""
 		if *got != tc.want {
@@ -340,8 +344,35 @@ type offline struct{}
 func (offline) Client() *whatsmeow.Client { return nil }
 
 func TestAnOfflineDeviceClaimsNothing(t *testing.T) {
-	w := NewWorker("d", offline{}, nil, nil, nil, Pace{}, slog.New(slog.DiscardHandler))
+	w := NewWorker("d", offline{}, nil, nil, Pace{}, slog.New(slog.DiscardHandler))
 	if err := w.step(t.Context()); err != nil { // a nil store would panic
 		t.Fatal(err)
+	}
+}
+
+type storedMessage struct {
+	Store
+	raw string
+}
+
+func (s storedMessage) FindMessage(context.Context, string, string) (db.StoredMessage, error) {
+	return db.StoredMessage{WaID: "WA1", SenderJID: "99@lid", Raw: s.raw}, nil
+}
+
+func TestQuoteReadsBothFormsOfTheRawMessage(t *testing.T) {
+	for raw, ok := range map[string]bool{
+		`{"conversation":"oi"}`: true, "pb:CgJvaQ==": true, "v1.AAAA": false,
+	} {
+		w := &Worker{store: storedMessage{raw: raw}}
+		quote, err := w.quote(t.Context(), "id")
+		if !ok {
+			if got := ClassifyPrepare(err); got.Outcome != Permanent || got.Reason != "message_not_found" {
+				t.Errorf("%s: %+v", raw, got)
+			}
+			continue
+		}
+		if err != nil || quote.GetQuotedMessage().GetConversation() != "oi" || quote.GetStanzaID() != "WA1" {
+			t.Errorf("%s: %v, %v", raw, quote, err)
+		}
 	}
 }

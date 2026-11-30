@@ -7,13 +7,12 @@ import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/dom
 import { MetaApiError } from "@modules/whatsapp-official/domain/value-object/meta-error";
 import {
   TEMPLATE_FETCH_QUEUE,
-  TEMPLATE_SAVE_QUEUE,
   type TemplatePageWork,
 } from "@modules/whatsapp-official/domain/value-object/official-queues";
 import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
-/** Fetches one page of templates, and asks for it to be saved and for the next
- *  one. If this stops in between, the sweep finds what is missing. */
+/** Fetches one page of templates, saves it and asks for the next one. If this
+ *  stops in between, the sweep asks for the page that the sync is waiting for. */
 @injectable()
 export class FetchTemplatePageUseCase {
   constructor(
@@ -41,9 +40,8 @@ export class FetchTemplatePageUseCase {
       const page = await this.official.call(credentials, (token) =>
         this.meta.listTemplates(token, credentials.wabaId, sync.cursor),
       );
-      await this.templates.savePage(work, page);
-      await this.queues.announce(TEMPLATE_SAVE_QUEUE, work);
-      if (page.nextCursor === null) return;
+      const isSaved = await this.templates.savePage(work, page, new Date());
+      if (!isSaved || page.nextCursor === null) return;
       await this.queues.announce(TEMPLATE_FETCH_QUEUE, {
         syncId: work.syncId,
         page: work.page + 1,

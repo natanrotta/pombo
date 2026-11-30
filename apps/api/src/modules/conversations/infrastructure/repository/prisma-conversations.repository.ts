@@ -1,4 +1,4 @@
-import { inject, injectable } from "tsyringe";
+import { injectable } from "tsyringe";
 import {
   type DeliveryStatus,
   MESSAGE_ERROR_REASONS,
@@ -8,7 +8,6 @@ import {
   type StoredContent,
   type StoredMessageType,
 } from "@pingo/shared-types";
-import { DI_TOKENS } from "@core/container/tokens";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import type {
@@ -26,16 +25,16 @@ import type {
   ListChatsFilter,
   ListMessagesFilter,
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import type { IContentCipher } from "@shared/provider/content-cipher.interface";
+import { parseJson } from "@shared/util/parse-json";
 
 /** The original message, which only who received it reads. It can be large. */
-const WITHOUT_RAW = { raw_encrypted: true } as const;
+const WITHOUT_RAW = { raw: true } as const;
 /** Only the list with previews shows it. */
 const WITHOUT_LAST = { last_message: true } as const;
 const WITH_JID = { chat: { select: { jid: true } } } as const;
 
 type ChatRow = Omit<PrismaChat, keyof typeof WITHOUT_LAST>;
-type MessageRow = Omit<PrismaMessage, "raw_encrypted"> & {
+type MessageRow = Omit<PrismaMessage, "raw"> & {
   chat: { jid: string | null };
 };
 
@@ -46,7 +45,7 @@ interface StoredLastMessage {
   contentType: StoredMessageType;
   senderName: string | null;
   status: DeliveryStatus | null;
-  contentEncrypted: string;
+  content: string;
   occurredAt: string;
   errorCode: number | null;
   errorReason: string | null;
@@ -79,11 +78,6 @@ function chatsOf(deviceIds: string[], filter: ListChatsFilter) {
 
 @injectable()
 export class PrismaConversationsRepository implements IConversationsRepository {
-  constructor(
-    @inject(DI_TOKENS.ContentCipher)
-    private readonly cipher: IContentCipher,
-  ) {}
-
   private toChat(row: ChatRow): Chat {
     return new Chat({
       id: row.id,
@@ -100,12 +94,6 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     });
   }
 
-  /** null when it cannot be decrypted any more. */
-  private open(deviceId: string, sealed: string): StoredContent | null {
-    const opened = this.cipher.open(deviceId, sealed);
-    return opened === null ? null : (JSON.parse(opened) as StoredContent);
-  }
-
   private toLastMessage(row: PrismaChat): LastMessageProps | null {
     const last = row.last_message as StoredLastMessage | null;
     return (
@@ -115,7 +103,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         fromMe: last.type === "OUTBOUND",
         status: last.status,
         type: last.contentType,
-        content: this.open(row.device_id, last.contentEncrypted),
+        content: parseJson<StoredContent>(last.content),
         sentAt: new Date(last.occurredAt),
         errorReason: last.errorReason,
       }
@@ -152,7 +140,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       status: row.status as DeliveryStatus | null,
       type: row.content_type,
       hasMedia: row.has_media,
-      content: this.open(row.device_id, row.content_encrypted),
+      content: parseJson<StoredContent>(row.content),
       source: row.source,
       sentAt: row.occurred_at,
       deliveredAt: row.delivered_at,

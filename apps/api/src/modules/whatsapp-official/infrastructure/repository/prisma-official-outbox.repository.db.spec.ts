@@ -4,7 +4,6 @@ import type { EnqueueOfficialData } from "@modules/whatsapp-official/domain/repo
 import { seedOfficial } from "@modules/whatsapp-official/test/official.seed";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { noTestDatabase, seedDevice } from "@test/database";
-import { fakeContentCipher } from "@test/mocks";
 import { PrismaOfficialOutboxRepository } from "./prisma-official-outbox.repository";
 
 const at = (time: string): Date => new Date(`2026-01-01T${time}.000Z`);
@@ -12,7 +11,7 @@ const NOW = at("12:00:00");
 const LEASE = at("12:01:00");
 
 describe.skipIf(noTestDatabase)("PrismaOfficialOutboxRepository", () => {
-  const sut = new PrismaOfficialOutboxRepository(fakeContentCipher());
+  const sut = new PrismaOfficialOutboxRepository();
   let device: Awaited<ReturnType<typeof seedOfficial>>;
 
   const enqueue = (overrides: Partial<EnqueueOfficialData> = {}) =>
@@ -93,6 +92,30 @@ describe.skipIf(noTestDatabase)("PrismaOfficialOutboxRepository", () => {
       await prisma.message.count({ where: { device_id: device.deviceId } }),
     ).toBe(1);
   });
+
+  it("keeps what it sends in clear, once, in the message", async () => {
+    const outgoing = {
+      type: "text" as const,
+      text: { body: "a\u0000b", preview_url: true },
+    };
+    const { message } = await enqueue({ outgoing, content: { text: "oi" } });
+    expect(await stored(message.id)).toMatchObject({
+      content: '{"text":"oi"}',
+      raw: JSON.stringify(outgoing),
+    });
+    const claimed = await sut.claimNext(message.chatId, NOW, LEASE);
+    expect(claimed?.outgoing).toEqual(outgoing);
+  });
+
+  it.each([null, "v1.not-converted"])(
+    "claims a message whose request is %j, which cannot be read",
+    async (raw) => {
+      const { message } = await enqueue();
+      await prisma.message.update({ where: { id: message.id }, data: { raw } });
+      const claimed = await sut.claimNext(message.chatId, NOW, LEASE);
+      expect(claimed).toMatchObject({ id: message.id, outgoing: null });
+    },
+  );
 
   it("never writes in a chat of another device, or of the other type", async () => {
     const other = await seedOfficial();
@@ -353,7 +376,7 @@ describe.skipIf(noTestDatabase)("PrismaOfficialOutboxRepository", () => {
             request_hash: "h",
             to_jid: "j",
             type: "text",
-            content_encrypted: "x",
+            content: "x",
             expires_at: NOW,
           },
         }),

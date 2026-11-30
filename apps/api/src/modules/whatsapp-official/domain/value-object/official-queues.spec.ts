@@ -2,7 +2,6 @@ import {
   HEALTH_QUEUE,
   OUTBOX_QUEUE,
   TEMPLATE_FETCH_QUEUE,
-  TEMPLATE_SAVE_QUEUE,
   WEBHOOK_EVENT_QUEUE,
 } from "./official-queues";
 
@@ -11,7 +10,6 @@ describe("official queues", () => {
     [WEBHOOK_EVENT_QUEUE.key({ eventId: "e-1" }), "e-1"],
     [OUTBOX_QUEUE.key({ chatId: "c-1" }), "c-1"],
     [TEMPLATE_FETCH_QUEUE.key({ syncId: "s-1", page: 2 }), "s-1-2"],
-    [TEMPLATE_SAVE_QUEUE.key({ syncId: "s-1", page: 0 }), "s-1-0"],
     [HEALTH_QUEUE.key({ deviceId: "d-1" }), "d-1"],
   ])("the key %s identifies the work", (key, expected) => {
     expect(key).toBe(expected);
@@ -24,7 +22,6 @@ describe("official queues", () => {
       WEBHOOK_EVENT_QUEUE,
       OUTBOX_QUEUE,
       TEMPLATE_FETCH_QUEUE,
-      TEMPLATE_SAVE_QUEUE,
       HEALTH_QUEUE,
     ].map(({ name }) => name);
     expect(new Set(names).size).toBe(names.length);
@@ -37,7 +34,7 @@ describe("official queues", () => {
       TEMPLATE_FETCH_QUEUE.schema.safeParse({ syncId: "s", page: 0.5 }).success,
     ).toBe(false);
     expect(
-      TEMPLATE_SAVE_QUEUE.schema.safeParse({ syncId: "s", page: 1 }).success,
+      TEMPLATE_FETCH_QUEUE.schema.safeParse({ syncId: "s", page: 1 }).success,
     ).toBe(true);
     expect(HEALTH_QUEUE.schema.safeParse({ deviceId: 1 }).success).toBe(false);
   });

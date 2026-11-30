@@ -75,11 +75,10 @@ export interface IOfficialInboxRepository {
   // ── The webhook ─────────────────────────────────────────────────────────
   /** Null when this exact body is already here. */
   saveEvent(bodyHash: string, payload: string): Promise<string | null>;
-  /** Null when it is gone or over. `payload` is null when it was sealed with
-   *  another key. */
+  /** Null when it is gone or over. */
   findPendingEvent(
     eventId: string,
-  ): Promise<{ payload: string | null; receivedAt: Date } | null>;
+  ): Promise<{ payload: string; receivedAt: Date } | null>;
   completeEvent(eventId: string, now: Date): Promise<void>;
   claimPendingEvents(
     before: Date,

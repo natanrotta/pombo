@@ -5,10 +5,7 @@ import { CheckOfficialHealthUseCase } from "@modules/whatsapp-official/applicati
 import { SendOutboxUseCase } from "@modules/whatsapp-official/application/use-case/messages";
 import { FetchTemplatePageUseCase } from "@modules/whatsapp-official/application/use-case/templates";
 import { ProcessWebhookUseCase } from "@modules/whatsapp-official/application/use-case/webhooks";
-import type {
-  IMessageTemplatesRepository,
-  TemplatePageKind,
-} from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
+import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
 import type { IOfficialInboxRepository } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
 import type { IOfficialOutboxRepository } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
@@ -18,7 +15,6 @@ import {
   OUTBOX_QUEUE,
   type OutboxWork,
   TEMPLATE_FETCH_QUEUE,
-  TEMPLATE_SAVE_QUEUE,
   type TemplatePageWork,
   WEBHOOK_EVENT_QUEUE,
   type WebhookEventWork,
@@ -107,24 +103,19 @@ function registerTemplates(queues: IQueueProvider): void {
   const templates = container.resolve<IMessageTemplatesRepository>(
     DI_TOKENS.MessageTemplatesRepository,
   );
-  const sourceOf = (kind: TemplatePageKind): WorkSource<TemplatePageWork> => ({
+  const source: WorkSource<TemplatePageWork> = {
     claimPending: async (now, limit) =>
-      (
-        await templates.claimPendingPages(kind, before(now, OVERDUE_MS), limit)
-      ).map(({ work, since }) => ({ data: work, since })),
+      (await templates.listPendingPages(before(now, OVERDUE_MS), limit)).map(
+        ({ work, since }) => ({ data: work, since }),
+      ),
     fail: (failure) => templates.failSync(failure, new Date()),
     reopen: ({ syncId }) => templates.reopenSync(syncId, new Date()),
     stateOf: ({ syncId }) => templates.syncState(syncId),
-  });
+  };
   queues.register(
     TEMPLATE_FETCH_QUEUE,
     ({ data }) => container.resolve(FetchTemplatePageUseCase).execute(data),
-    sourceOf("fetch"),
-  );
-  queues.register(
-    TEMPLATE_SAVE_QUEUE,
-    ({ data }) => templates.applyPage(data, new Date()),
-    sourceOf("save"),
+    source,
   );
 }
 

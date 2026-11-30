@@ -45,6 +45,11 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
     expect(created.status).toBe("DISCONNECTED");
     expect(created.webhookSecret).toBe("signing");
     expect(created.waitingSince).toBeNull();
+    expect(created.waiting).toEqual({
+      maxChats: 10,
+      maxWaitMinutes: 15,
+      messagesPerChat: 15,
+    });
     expect(
       await prisma.device_whatsapp.count({ where: { device_id: created.id } }),
     ).toBe(1);
@@ -58,9 +63,7 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
       }),
     ).rejects.toMatchObject({ code: "DEVICE_NAME_TAKEN" });
     expect(
-      await prisma.device_webhook_settings.count({
-        where: { device: { account_id: device.accountId } },
-      }),
+      await prisma.device.count({ where: { account_id: device.accountId } }),
     ).toBe(2);
   });
 

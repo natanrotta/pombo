@@ -49,7 +49,7 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 		s.log.Error("could not encode a message", "error", err)
 		return true // a redelivery would fail the same way
 	}
-	message, err := outbox.Seal(s.deps.box, s.id, db.Message{
+	message, err := outbox.Fill(db.Message{
 		Chat: chat, WaID: e.Info.ID,
 		// Quotes, reactions and read receipts need the address as it arrived.
 		SenderJID:  e.Info.Sender.ToNonAD().String(),
@@ -57,7 +57,7 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 		Type: kind, IsForwarded: wa.IsForwarded(e.Message), SentAt: e.Info.Timestamp,
 	}, content, raw)
 	if err != nil {
-		s.log.Error("could not seal a message; it will be redelivered", "error", err)
+		s.log.Error("could not encode a message; it will be redelivered", "error", err)
 		return false
 	}
 	if err := s.deps.db.SaveMessage(ctx, s.id, *message); err != nil {

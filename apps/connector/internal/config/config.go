@@ -14,8 +14,7 @@ import (
 )
 
 type Config struct {
-	DatabaseURL   string
-	EncryptionKey string
+	DatabaseURL string
 	// Token authenticates the API. Address must never be public: whoever has
 	// both controls every paired number.
 	Token    string
@@ -31,11 +30,10 @@ const minTokenLength = 32
 func Load() (Config, error) {
 	env := reader{}
 	cfg := Config{
-		DatabaseURL:   env.required("DATABASE_URL"),
-		EncryptionKey: env.required("MESSAGE_ENCRYPTION_KEY"),
-		Token:         env.required("CONNECTOR_TOKEN"),
-		Address:       env.text("CONNECTOR_ADDRESS", "127.0.0.1:4455"),
-		LogLevel:      env.text("LOG_LEVEL", "info"),
+		DatabaseURL: env.required("DATABASE_URL"),
+		Token:       env.required("CONNECTOR_TOKEN"),
+		Address:     env.text("CONNECTOR_ADDRESS", "127.0.0.1:4455"),
+		LogLevel:    env.text("LOG_LEVEL", "info"),
 		Session: session.Config{
 			Limits:             policy.DefaultLimits(),
 			SilenceLimit:       env.positive("WATCHDOG_SILENCE_MINUTES", 240, time.Minute),
@@ -58,6 +56,14 @@ func Load() (Config, error) {
 		env.fail("SEND_GAP_MIN_MS must be <= SEND_GAP_MAX_MS")
 	}
 	return cfg, errors.Join(env.errs...)
+}
+
+// LoadConversion reads what `convert-content` needs: the database, and the key
+// that the stored messages were sealed with.
+func LoadConversion() (databaseURL, key string, err error) {
+	env := reader{}
+	databaseURL, key = env.required("DATABASE_URL"), env.required("MESSAGE_ENCRYPTION_KEY")
+	return databaseURL, key, errors.Join(env.errs...)
 }
 
 type reader struct{ errs []error }

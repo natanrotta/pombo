@@ -20,11 +20,10 @@ import (
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
-	"google.golang.org/protobuf/proto"
 
-	"pingo/connector/internal/crypt"
 	"pingo/connector/internal/db"
 	"pingo/connector/internal/policy"
+	"pingo/connector/internal/wa"
 )
 
 // Errors the HTTP API maps to a status.
@@ -72,7 +71,6 @@ type Config struct {
 type deps struct {
 	db   *db.DB
 	keys *sqlstore.Container
-	box  *crypt.Box
 	cfg  Config
 }
 
@@ -840,16 +838,13 @@ func (s *Session) messageForRetry(_, _ types.JID, id types.MessageID) *waE2E.Mes
 		}
 		return nil
 	}
-	raw, err := s.deps.box.Open(s.id, stored.Raw)
+	message, err := wa.DecodeRaw(stored.Raw)
 	if err != nil {
-		s.log.Error("could not open a message for a retry", "error", err)
+		// The error can quote the message.
+		s.log.Error("could not read a message for a retry")
 		return nil
 	}
-	var message waE2E.Message
-	if err := proto.Unmarshal(raw, &message); err != nil {
-		return nil
-	}
-	return &message
+	return message
 }
 
 // newHTTPClient bounds the handshake: the default client has no limit on the

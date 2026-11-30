@@ -18,13 +18,11 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
-	"pingo/connector/internal/crypt"
 	"pingo/connector/internal/db"
 	"pingo/connector/internal/outbox"
 	"pingo/connector/internal/policy"
+	"pingo/connector/internal/wa"
 )
-
-const testKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 type harness struct {
 	*Session
@@ -51,8 +49,6 @@ func newHarness(t *testing.T) *harness {
 	must(err)
 	keys, err := db.OpenKeyStore(ctx, databaseURL, waLog.Noop)
 	must(err)
-	box, err := crypt.New(testKey)
-	must(err)
 	dsn, err := db.DSN(databaseURL, "")
 	must(err)
 	conn, err := pgx.Connect(ctx, dsn)
@@ -62,7 +58,7 @@ func newHarness(t *testing.T) *harness {
 	_, err = conn.Exec(ctx, `INSERT INTO account (id, name, updated_at) VALUES ($1, 'session test', now())`, accountID)
 	must(err)
 	_, err = conn.Exec(ctx, `
-		INSERT INTO device (id, account_id, name, updated_at) VALUES ($1, $2, 'test', now())`, deviceID, accountID)
+		INSERT INTO device (id, account_id, name, signing_secret, updated_at) VALUES ($1, $2, 'test', 's', now())`, deviceID, accountID)
 	must(err)
 	_, err = conn.Exec(ctx, `
 		INSERT INTO device_whatsapp (device_id, auto_connect, wa_jid)
@@ -77,7 +73,7 @@ func newHarness(t *testing.T) *harness {
 
 	device, err := database.FindDevice(ctx, deviceID)
 	must(err)
-	s := newSession(device, deps{db: database, keys: keys, box: box, cfg: Config{
+	s := newSession(device, deps{db: database, keys: keys, cfg: Config{
 		Limits: policy.DefaultLimits(), SilenceLimit: time.Hour,
 		PhoneInactiveAfter: 240 * time.Hour, OutreachPause: time.Hour,
 	}}, slog.New(slog.DiscardHandler))
@@ -285,7 +281,7 @@ func textFrom(id string, info types.MessageSource) *events.Message {
 	}
 }
 
-func TestAMessageIsStoredSealedAndAcknowledgedOnlyThen(t *testing.T) {
+func TestAMessageIsStoredInClearAndAcknowledgedOnlyThen(t *testing.T) {
 	h := newHarness(t)
 	ana := types.NewJID("99", types.HiddenUserServer)
 	message := textFrom("WA1", types.MessageSource{
@@ -296,15 +292,17 @@ func TestAMessageIsStoredSealedAndAcknowledgedOnlyThen(t *testing.T) {
 	}
 	var content, raw, phone string
 	err := h.conn.QueryRow(t.Context(), `
-		SELECT m.content_encrypted, m.raw_encrypted, c.phone FROM message m
+		SELECT m.content, m.raw, c.phone FROM message m
 		JOIN chat c ON c.id = m.chat_id
 		WHERE m.device_id = $1`, h.id).Scan(&content, &raw, &phone)
 	if err != nil || phone != "5511888" {
 		t.Fatalf("phone %q, %v", phone, err)
 	}
-	plain, err := h.deps.box.Open(h.id, content)
-	if err != nil || string(plain) != `{"text":"segredo"}` {
-		t.Errorf("content: %s, %v", plain, err)
+	if content != `{"text":"segredo"}` {
+		t.Errorf("content: %s", content)
+	}
+	if message, err := wa.DecodeRaw(raw); err != nil || message.GetConversation() != "segredo" || raw[0] != '{' {
+		t.Errorf("raw: %s, %v", raw, err)
 	}
 
 	h.deps.db.Close()
@@ -358,7 +356,7 @@ func TestAPauseDoesNotForgetATemporaryBan(t *testing.T) {
 
 func TestResumeNeverStartsASecondSupervisor(t *testing.T) {
 	h := newHarness(t)
-	m := NewManager(h.deps.db, h.deps.keys, h.deps.box, h.deps.cfg, outbox.Pace{}, h.log)
+	m := NewManager(h.deps.db, h.deps.keys, h.deps.cfg, outbox.Pace{}, h.log)
 	defer m.Stop(t.Context())
 	first, err := m.Get(t.Context(), h.id)
 	if err != nil {
@@ -463,5 +461,26 @@ func TestAProcessThatKeepsRestartingStopsLoggingIn(t *testing.T) {
 	}
 	if alerts := h.alerts(); alerts != 1 {
 		t.Fatalf("got %d alerts", alerts)
+	}
+}
+
+func TestARetryReadsBothFormsOfTheRawMessage(t *testing.T) {
+	h := newHarness(t)
+	ana := types.NewJID("99", types.HiddenUserServer)
+	sent := textFrom("WA1", types.MessageSource{Chat: ana, Sender: ana, IsFromMe: true})
+	if !h.onEvent(h.client, sent) {
+		t.Fatal("the message was not saved")
+	}
+	retry := func() *waE2E.Message { return h.messageForRetry(ana, ana, "WA1") }
+	if got := retry(); got.GetConversation() != "segredo" {
+		t.Fatalf("got %v", got)
+	}
+	for raw, want := range map[string]string{"pb:CgJvaQ==": "oi", "v1.AAAA": ""} {
+		if _, err := h.conn.Exec(t.Context(), `UPDATE message SET raw = $2 WHERE device_id = $1`, h.id, raw); err != nil {
+			t.Fatal(err)
+		}
+		if got := retry(); got.GetConversation() != want || (want == "") != (got == nil) {
+			t.Errorf("%s: %v", raw, got)
+		}
 	}
 }

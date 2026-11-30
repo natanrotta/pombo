@@ -76,7 +76,7 @@ services:
       CONNECTOR_URL: http://connector:4455
       CONNECTOR_TOKEN: &connector-token smoke-only-connector-token-not-a-real-secret
       # `openssl rand -base64 32`, for this stack only.
-      MESSAGE_ENCRYPTION_KEY: &encryption-key c21va2Utb25seS1rZXktbm90LWEtcmVhbC1zZWNyZXQ=
+      MESSAGE_ENCRYPTION_KEY: c21va2Utb25seS1rZXktbm90LWEtcmVhbC1zZWNyZXQ=
       # So the queues, the timers and the official WhatsApp boot too.
       PROCESS_ROLE: all
       WHATSAPP_OFFICIAL_ENABLED: "true"
@@ -102,7 +102,6 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:smoke@postgres-smoke:5432/pingo_smoke?schema=public
       CONNECTOR_TOKEN: *connector-token
-      MESSAGE_ENCRYPTION_KEY: *encryption-key
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4455/healthz"]
       interval: 3s

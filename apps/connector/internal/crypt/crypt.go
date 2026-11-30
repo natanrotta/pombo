@@ -1,5 +1,6 @@
-// Package crypt seals message content with AES-256-GCM. The API has the same
-// implementation in Node; testdata/vector.json pins the two together.
+// Package crypt opens the content that was stored encrypted (AES-256-GCM), only
+// for `connector convert-content`. The API seals its secrets in the same format,
+// in Node; testdata/vector.json pins the two together.
 package crypt
 
 import (
@@ -25,7 +26,7 @@ type Box struct {
 	aead cipher.AEAD
 }
 
-// New takes the base64 key shared with the API (MESSAGE_ENCRYPTION_KEY).
+// New takes the key in base64 (MESSAGE_ENCRYPTION_KEY).
 func New(keyBase64 string) (*Box, error) {
 	key, err := base64.StdEncoding.DecodeString(keyBase64)
 	if err != nil || len(key) != keyBytes {
@@ -42,8 +43,8 @@ func New(keyBase64 string) (*Box, error) {
 	return &Box{aead: aead}, nil
 }
 
-// Seal binds the ciphertext to the device, so a value copied into another
-// device's row does not open.
+// Seal is only for tests: nothing new is encrypted here. It binds the value to
+// its device, so it does not open in another one's row.
 func (b *Box) Seal(deviceID string, plaintext []byte) (string, error) {
 	nonce := make([]byte, b.aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {

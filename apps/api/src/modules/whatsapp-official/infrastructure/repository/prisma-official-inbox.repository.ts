@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { inject, injectable } from "tsyringe";
+import { injectable } from "tsyringe";
 import { metaErrorRule } from "@pingo/shared-types";
 import type { MessageErrorDTO } from "@pingo/shared-types";
-import { DI_TOKENS } from "@core/container/tokens";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
@@ -21,7 +20,7 @@ import type {
   StoredMetaError,
 } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
 import type { WebhookEventWork } from "@modules/whatsapp-official/domain/value-object/official-queues";
-import type { IContentCipher } from "@shared/provider/content-cipher.interface";
+import { parseJson } from "@shared/util/parse-json";
 import type {
   QueueFailure,
   WorkState,
@@ -67,11 +66,6 @@ export const toErrorDTO = (error: StoredMetaError): MessageErrorDTO => ({
 
 @injectable()
 export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
-  constructor(
-    @inject(DI_TOKENS.ContentCipher)
-    private readonly cipher: IContentCipher,
-  ) {}
-
   async saveEvent(bodyHash: string, payload: string): Promise<string | null> {
     const id = randomUUID();
     try {
@@ -81,7 +75,7 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
             {
               id,
               body_sha256: bodyHash,
-              payload_encrypted: this.cipher.seal(eventContext(id), payload),
+              payload,
             },
           ],
           skipDuplicates: true,
@@ -95,17 +89,14 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
 
   async findPendingEvent(
     eventId: string,
-  ): Promise<{ payload: string | null; receivedAt: Date } | null> {
+  ): Promise<{ payload: string; receivedAt: Date } | null> {
     try {
       const row = await prisma.whatsapp_official_webhook_event.findFirst({
         where: { id: eventId, status: "PENDING" },
       });
       return (
         row && {
-          payload: this.cipher.open(
-            eventContext(eventId),
-            row.payload_encrypted,
-          ),
+          payload: row.payload,
           receivedAt: row.received_at,
         }
       );
@@ -218,8 +209,8 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
   ): Promise<void> {
     const { accountId, deviceId } = target;
     const { error, occurredAt } = message;
-    const content = this.cipher.seal(deviceId, JSON.stringify(message.content));
-    const raw = this.cipher.seal(deviceId, JSON.stringify(message.raw));
+    const content = JSON.stringify(message.content);
+    const raw = JSON.stringify(message.raw);
     try {
       await prisma.$transaction(async (tx) => {
         const chatId = await resolveChat(tx, target, message.from, {
@@ -228,7 +219,7 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
         const [saved] = await tx.$queryRaw<{ id: string; chat_id: string }[]>`
           INSERT INTO message
             (id, account_id, device_id, chat_id, type, content_type,
-             content_encrypted, raw_encrypted, has_media, media_mime_type,
+             content, raw, has_media, media_mime_type,
              wa_message_id, sender_name, reply_to_message_id, is_forwarded,
              occurred_at, error_code, error_reason, error_details)
           VALUES
@@ -426,11 +417,9 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
           device_id: deviceId,
           chat: { type: "WHATSAPP_OFFICIAL" },
         },
-        select: { raw_encrypted: true },
+        select: { raw: true },
       });
-      const raw =
-        row?.raw_encrypted && this.cipher.open(deviceId, row.raw_encrypted);
-      return raw ? (JSON.parse(raw) as unknown) : null;
+      return row?.raw ? parseJson(row.raw) : null;
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -489,5 +478,3 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
     return lockChatOf(tx, deviceId, messageId);
   }
 }
-
-const eventContext = (id: string): string => `official-webhook:${id}`;

@@ -3,10 +3,7 @@ import {
   MetaApiError,
   MetaUnreachableError,
 } from "@modules/whatsapp-official/domain/value-object/meta-error";
-import {
-  TEMPLATE_FETCH_QUEUE,
-  TEMPLATE_SAVE_QUEUE,
-} from "@modules/whatsapp-official/domain/value-object/official-queues";
+import { TEMPLATE_FETCH_QUEUE } from "@modules/whatsapp-official/domain/value-object/official-queues";
 import { mockMessageTemplatesRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
 import { makeOfficialContext } from "@modules/whatsapp-official/test/official.sut";
 import { mockQueueProvider } from "@test/mocks";
@@ -44,12 +41,13 @@ function setup() {
 }
 
 describe("FetchTemplatePageUseCase", () => {
-  it("saves the page, and then asks to apply it and for the next one", async () => {
+  it("saves the page, and only then asks for the next one", async () => {
     const { execute, meta, templates, queues, accounts } = setup();
     const page = { templates: [template], nextCursor: "cursor-3" };
     meta.answer("listTemplates", page);
     templates.savePage.mockImplementation(async () => {
       expect(queues.announce).not.toHaveBeenCalled();
+      return true;
     });
     await execute();
 
@@ -59,20 +57,35 @@ describe("FetchTemplatePageUseCase", () => {
     expect(meta.callsTo("listTemplates")).toEqual([
       ["meta-token", "100", "cursor-2"],
     ]);
-    expect(templates.savePage).toHaveBeenCalledExactlyOnceWith(work, page);
+    expect(templates.savePage).toHaveBeenCalledExactlyOnceWith(
+      work,
+      page,
+      expect.any(Date),
+    );
     expect(queues.announce.mock.calls).toEqual([
-      [TEMPLATE_SAVE_QUEUE, work],
       [TEMPLATE_FETCH_QUEUE, { syncId: "sync-1", page: 3 }],
     ]);
   });
 
   it("the last page has no next one", async () => {
-    const { execute, queues } = setup();
+    const { execute, templates, queues } = setup();
     await execute();
-    expect(queues.announce.mock.calls).toEqual([[TEMPLATE_SAVE_QUEUE, work]]);
+    expect(templates.savePage).toHaveBeenCalledOnce();
+    expect(queues.announce).not.toHaveBeenCalled();
   });
 
-  it("does not call Meta for a page that is already here", async () => {
+  it("asks for nothing when another job saved the page first", async () => {
+    const { execute, meta, templates, queues } = setup();
+    meta.answer("listTemplates", {
+      templates: [template],
+      nextCursor: "cursor-3",
+    });
+    templates.savePage.mockResolvedValue(false);
+    await execute();
+    expect(queues.announce).not.toHaveBeenCalled();
+  });
+
+  it("does not call Meta for a page that the sync is not waiting for", async () => {
     const { execute, templates, meta } = setup();
     templates.findPageToFetch.mockResolvedValue(null);
     await execute();

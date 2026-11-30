@@ -25,7 +25,6 @@ import { ErrorCodes } from "@shared/error/error-codes";
 const WITH_DETAILS = {
   whatsapp: true,
   official: { include: { official_account: true } },
-  webhook_settings: true,
   webhooks: true,
 } as const satisfies Prisma.deviceInclude;
 
@@ -47,23 +46,21 @@ const notFound = (): NotFoundError =>
 @injectable()
 export class PrismaDevicesRepository implements IDevicesRepository {
   private toBase(data: DeviceRow): BaseDeviceProps {
-    const { webhook_settings: settings } = data;
-    if (!settings) throw new InternalError(`Device ${data.id} has no details`);
     const hooks = new Map(data.webhooks.map((hook) => [hook.hook, hook]));
     return {
       id: data.id,
       accountId: data.account_id,
       name: data.name,
-      webhookSecret: settings.signing_secret,
+      webhookSecret: data.signing_secret,
       webhooks: Object.fromEntries(
         HOOKS.map((hook) => [hook, hooks.get(hook)?.url ?? null]),
       ) as unknown as DeviceWebhooks,
       sealedReceiveSecret: hooks.get("onReceive")?.secret_encrypted ?? null,
       sealedWaitingSecret: hooks.get("onWaiting")?.secret_encrypted ?? null,
       waiting: {
-        maxChats: settings.waiting_max_chats,
-        maxWaitMinutes: settings.waiting_max_wait_minutes,
-        messagesPerChat: settings.waiting_messages_per_chat,
+        maxChats: data.waiting_max_chats,
+        maxWaitMinutes: data.waiting_max_wait_minutes,
+        messagesPerChat: data.waiting_messages_per_chat,
       },
       waitingSince: hooks.get("onWaiting")?.enabled_at ?? null,
       createdAt: data.created_at,
@@ -185,7 +182,6 @@ export class PrismaDevicesRepository implements IDevicesRepository {
         },
         { official: { status: "ACTIVE" } },
       ],
-      webhook_settings: { isNot: null },
       webhooks: {
         some: {
           hook: "onWaiting",
@@ -219,7 +215,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
           name: data.name,
           // The connector only sees a device that has this row.
           whatsapp: { create: {} },
-          webhook_settings: { create: { signing_secret: data.webhookSecret } },
+          signing_secret: data.webhookSecret,
         },
         include: WITH_DETAILS,
       });
@@ -292,8 +288,8 @@ export class PrismaDevicesRepository implements IDevicesRepository {
           });
         }
         if (waiting) {
-          await tx.device_webhook_settings.updateMany({
-            where: { device_id: id },
+          await tx.device.updateMany({
+            where: { id, account_id: accountId },
             data: {
               ...(waiting.maxChats !== undefined && {
                 waiting_max_chats: waiting.maxChats,

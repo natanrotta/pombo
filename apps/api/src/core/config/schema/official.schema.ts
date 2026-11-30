@@ -16,7 +16,7 @@ export const officialSchema = z.object({
   // Any random text. Meta sends it back once, to prove who set the URL.
   META_WEBHOOK_VERIFY_TOKEN: optionalEnv(z.string().min(32)),
   // Seals the customers' tokens. It is not MESSAGE_ENCRYPTION_KEY on purpose:
-  // the connector has that one, and needs no token of Meta's.
+  // each key opens only its own kind of secret.
   OFFICIAL_CREDENTIALS_KEY: optionalEnv(
     z
       .string()

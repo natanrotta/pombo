@@ -14,7 +14,6 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 
-	"pingo/connector/internal/crypt"
 	"pingo/connector/internal/db"
 	"pingo/connector/internal/wa"
 )
@@ -58,7 +57,6 @@ type Worker struct {
 	deviceID string
 	session  Session
 	store    Store
-	box      *crypt.Box
 	fetcher  *Fetcher
 	pace     Pace
 	log      *slog.Logger
@@ -68,10 +66,10 @@ type Worker struct {
 }
 
 func NewWorker(
-	deviceID string, session Session, store Store, box *crypt.Box, fetcher *Fetcher, pace Pace, log *slog.Logger,
+	deviceID string, session Session, store Store, fetcher *Fetcher, pace Pace, log *slog.Logger,
 ) *Worker {
 	return &Worker{
-		deviceID: deviceID, session: session, store: store, box: box,
+		deviceID: deviceID, session: session, store: store,
 		fetcher: fetcher, pace: pace, log: log,
 	}
 }
@@ -129,11 +127,7 @@ func (w *Worker) send(
 	ctx context.Context, client *whatsmeow.Client, item *db.OutboxItem,
 ) (*db.Message, *Failure) {
 	var out Outgoing
-	plain, err := w.box.Open(w.deviceID, item.Content)
-	if err == nil {
-		err = json.Unmarshal(plain, &out)
-	}
-	if err != nil {
+	if err := json.Unmarshal([]byte(item.Content), &out); err != nil {
 		return nil, &Failure{Outcome: Permanent, Reason: "invalid_content"}
 	}
 	to, err := types.ParseJID(item.ToJID)
@@ -181,25 +175,20 @@ func (w *Worker) record(
 	if sender.IsEmpty() {
 		sender = client.Store.GetJID()
 	}
-	return Seal(w.box, w.deviceID, db.Message{
+	return Fill(db.Message{
 		Chat: chat, WaID: response.ID, SenderJID: sender.ToNonAD().String(),
 		FromMe: true, Type: kind, SentAt: response.Timestamp,
 	}, content, raw)
 }
 
-// Seal fills in what comes from the content of a message: its encrypted columns,
-// and what must be found without opening them.
-func Seal(box *crypt.Box, deviceID string, m db.Message, content wa.Content, raw []byte) (*db.Message, error) {
+// Fill adds what comes from the content of a message: the content itself, and
+// the columns that are read without it.
+func Fill(m db.Message, content wa.Content, raw []byte) (*db.Message, error) {
 	body, err := json.Marshal(content)
 	if err != nil {
 		return nil, err
 	}
-	if m.Content, err = box.Seal(deviceID, body); err != nil {
-		return nil, err
-	}
-	if m.Raw, err = box.Seal(deviceID, raw); err != nil {
-		return nil, err
-	}
+	m.Content, m.Raw = string(body), wa.EncodeRaw(raw)
 	if media := content.Media; media != nil {
 		m.HasMedia, m.MediaMime, m.MediaSize = true, media.MimeType, media.SizeBytes
 	}

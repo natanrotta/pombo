@@ -18,9 +18,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
-	"google.golang.org/protobuf/proto"
 
-	"pingo/connector/internal/crypt"
 	"pingo/connector/internal/db"
 	"pingo/connector/internal/session"
 	"pingo/connector/internal/wa"
@@ -37,16 +35,15 @@ const (
 type Server struct {
 	manager *session.Manager
 	db      *db.DB
-	box     *crypt.Box
 	token   [sha256.Size]byte
 	log     *slog.Logger
 	// downloads has one slot per file that may be in memory.
 	downloads chan struct{}
 }
 
-func New(manager *session.Manager, database *db.DB, box *crypt.Box, token string, log *slog.Logger) *Server {
+func New(manager *session.Manager, database *db.DB, token string, log *slog.Logger) *Server {
 	return &Server{
-		manager: manager, db: database, box: box,
+		manager: manager, db: database,
 		token: sha256.Sum256([]byte(token)), log: log,
 		downloads: make(chan struct{}, maxDownloads),
 	}
@@ -317,15 +314,12 @@ func (s *Server) media(ctx context.Context, r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := s.box.Open(r.id, stored.Raw)
+	message, err := wa.DecodeRaw(stored.Raw)
 	if err != nil {
-		return nil, err
+		// Not the original error, which can quote the message.
+		return nil, errors.New("the stored message cannot be read")
 	}
-	var message waE2E.Message
-	if err := proto.Unmarshal(raw, &message); err != nil {
-		return nil, err
-	}
-	file, mimeType, name := attachment(&message)
+	file, mimeType, name := attachment(message)
 	if file == nil {
 		return nil, db.ErrNotFound
 	}

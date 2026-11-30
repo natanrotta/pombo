@@ -34,7 +34,7 @@ func testDB(t *testing.T) (*DB, string) {
 	}
 	accountID, deviceID := uuid.NewString(), uuid.NewString()
 	exec(t, database, `INSERT INTO account (id, name, updated_at) VALUES ($1, 'connector test', now())`, accountID)
-	exec(t, database, `INSERT INTO device (id, account_id, name, updated_at) VALUES ($1, $2, 'test', now())`, deviceID, accountID)
+	exec(t, database, `INSERT INTO device (id, account_id, name, signing_secret, updated_at) VALUES ($1, $2, 'test', 's', now())`, deviceID, accountID)
 	exec(t, database, `INSERT INTO device_whatsapp (device_id) VALUES ($1)`, deviceID)
 	t.Cleanup(func() {
 		_, _ = database.pool.Exec(context.Background(), `DELETE FROM account WHERE id = $1`, accountID)
@@ -62,7 +62,7 @@ func one[T any](t *testing.T, d *DB, sql string, args ...any) T {
 func inbound(waID, chatJID, phone string) Message {
 	return Message{
 		Chat: Chat{JID: chatJID, Phone: phone, Name: "Ana"}, WaID: waID, SenderJID: chatJID,
-		Type: "text", Content: "v1.x", Raw: "v1.y", SentAt: time.Now(),
+		Type: "text", Content: `{"text":"oi"}`, Raw: `{"conversation":"oi"}`, SentAt: time.Now(),
 	}
 }
 
@@ -71,8 +71,8 @@ func enqueue(t *testing.T, d *DB, deviceID, toJID string, firstContact bool, age
 	id := uuid.NewString()
 	exec(t, d, `
 		INSERT INTO outbox_message (id, device_id, idempotency_key, request_hash, to_jid, type,
-			content_encrypted, is_first_contact, expires_at, created_at, updated_at)
-		VALUES ($1, $2, $1, 'h', $3, 'text', 'v1.x', $4, now() + interval '1 hour',
+			content, is_first_contact, expires_at, created_at, updated_at)
+		VALUES ($1, $2, $1, 'h', $3, 'text', '{}', $4, now() + interval '1 hour',
 			now() - make_interval(secs => $5), now())`,
 		id, deviceID, toJID, firstContact, age.Seconds())
 	return id
@@ -489,13 +489,13 @@ func TestAMessageKeepsWhatItAnswersAndItsMedia(t *testing.T) {
 	}
 
 	stored, err := d.FindOwnByWaID(t.Context(), deviceID, "HUGE")
-	if err != nil || stored.ChatJID != "1@lid" || stored.Raw != "v1.y" {
+	if err != nil || stored.ChatJID != "1@lid" || stored.Raw != `{"conversation":"oi"}` {
 		t.Errorf("got %+v, %v", stored, err)
 	}
 	if _, err := d.FindOwnByWaID(t.Context(), deviceID, "PHOTO"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a received message counts as ours: %v", err)
 	}
-	exec(t, d, `UPDATE message SET raw_encrypted = NULL WHERE device_id = $1`, deviceID)
+	exec(t, d, `UPDATE message SET raw = NULL WHERE device_id = $1`, deviceID)
 	if _, err := d.FindOwnByWaID(t.Context(), deviceID, "HUGE"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a message without its original: %v", err)
 	}
@@ -906,8 +906,8 @@ func TestAnOfficialDeviceDoesNotExistHere(t *testing.T) {
 	d, deviceID := testDB(t)
 	ctx, official := t.Context(), uuid.NewString()
 	exec(t, d, `
-		INSERT INTO device (id, account_id, type, name, identifier, updated_at)
-		SELECT $2, account_id, 'WHATSAPP_OFFICIAL', 'official', '5599', '2026-01-01' FROM device WHERE id = $1`,
+		INSERT INTO device (id, account_id, type, name, identifier, signing_secret, updated_at)
+		SELECT $2, account_id, 'WHATSAPP_OFFICIAL', 'official', '5599', 's', '2026-01-01' FROM device WHERE id = $1`,
 		deviceID, official)
 	exec(t, d, `
 		INSERT INTO chat (account_id, device_id, type, phone)
@@ -954,7 +954,7 @@ func TestAnOfficialDeviceDoesNotExistHere(t *testing.T) {
 	}
 	// The database does not even let it have a message to send.
 	_, err = d.pool.Exec(ctx, `
-		INSERT INTO outbox_message (id, device_id, idempotency_key, request_hash, to_jid, type, content_encrypted, expires_at, updated_at)
+		INSERT INTO outbox_message (id, device_id, idempotency_key, request_hash, to_jid, type, content, expires_at, updated_at)
 		VALUES ($1, $2, 'key', 'hash', '1@lid', 'text', 'x', now() + interval '1 hour', now())`,
 		uuid.NewString(), official)
 	var pgErr *pgconn.PgError

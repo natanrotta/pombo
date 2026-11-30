@@ -11,12 +11,12 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
-	"google.golang.org/protobuf/proto"
 
 	"pingo/connector/internal/db"
+	"pingo/connector/internal/wa"
 )
 
-// Outgoing is the content the API sealed into the row (OutgoingContent in the
+// Outgoing is the content the API put in the row (OutgoingContent in the
 // API's messaging module). Message references are Pingo ids.
 type Outgoing struct {
 	// Text is the message, or the caption of a media message.
@@ -163,18 +163,14 @@ func (w *Worker) quote(ctx context.Context, id string) (*waE2E.ContextInfo, erro
 	if err != nil {
 		return nil, err
 	}
-	raw, err := w.box.Open(w.deviceID, stored.Raw)
+	original, err := wa.DecodeRaw(stored.Raw)
 	if err != nil {
-		return nil, permanent("message_not_found")
-	}
-	var original waE2E.Message
-	if err := proto.Unmarshal(raw, &original); err != nil {
 		return nil, permanent("message_not_found")
 	}
 	return &waE2E.ContextInfo{
 		StanzaID:      &stored.WaID,
 		Participant:   &stored.SenderJID,
-		QuotedMessage: &original,
+		QuotedMessage: original,
 	}, nil
 }
 

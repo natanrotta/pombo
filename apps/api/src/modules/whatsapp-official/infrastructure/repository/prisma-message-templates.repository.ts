@@ -17,7 +17,6 @@ import type {
 import type {
   IMessageTemplatesRepository,
   TemplateChange,
-  TemplatePageKind,
   TemplateSync,
 } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type { TemplatePageWork } from "@modules/whatsapp-official/domain/value-object/official-queues";
@@ -138,19 +137,14 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
   }: TemplatePageWork): Promise<TemplateSync | null> {
     try {
       const sync = await prisma.message_template_sync.findFirst({
-        where: { id: syncId, status: "RUNNING" },
-        include: {
-          pages: {
-            where: { page: { in: [page - 1, page] } },
-            select: { page: true, next_cursor: true },
-          },
-        },
+        where: { id: syncId, status: "RUNNING", next_page: page },
       });
-      if (!sync || sync.pages.some((row) => row.page === page)) return null;
-      const { official_account_id: officialAccountId } = sync;
-      if (page === 0) return { officialAccountId, cursor: null };
-      const cursor = sync.pages[0]?.next_cursor;
-      return cursor ? { officialAccountId, cursor } : null;
+      return (
+        sync && {
+          officialAccountId: sync.official_account_id,
+          cursor: sync.next_cursor,
+        }
+      );
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -159,69 +153,31 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
   async savePage(
     { syncId, page }: TemplatePageWork,
     { templates, nextCursor }: MetaTemplatesPage,
-  ): Promise<void> {
-    try {
-      await prisma.$transaction(async (tx) => {
-        await tx.message_template_sync_page.createMany({
-          data: [
-            {
-              sync_id: syncId,
-              page,
-              templates: templates as unknown as Prisma.InputJsonArray,
-              next_cursor: nextCursor,
-            },
-          ],
-          skipDuplicates: true,
-        });
-        if (nextCursor !== null) return;
-        await tx.message_template_sync.updateMany({
-          where: { id: syncId, status: "RUNNING" },
-          data: { total_pages: page + 1 },
-        });
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async applyPage(
-    { syncId, page }: TemplatePageWork,
     now: Date,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
-      await prisma.$transaction(
+      return await prisma.$transaction(
         async (tx) => {
-          // One page at a time, so exactly one sees that it was the last.
+          // The lock makes two jobs of one page take turns: the second one finds
+          // that the sync has moved on.
           const [sync] = await tx.$queryRaw<
             {
               official_account_id: string;
-              total_pages: number | null;
               started_at: Date;
               run_again: boolean;
             }[]
           >`
-            SELECT official_account_id, total_pages, started_at, run_again
+            SELECT official_account_id, started_at, run_again
             FROM message_template_sync
-            WHERE id = ${syncId} AND status = 'RUNNING'
+            WHERE id = ${syncId} AND status = 'RUNNING' AND next_page = ${page}
             FOR UPDATE`;
-          const row = await tx.message_template_sync_page.findUnique({
-            where: { sync_id_page: { sync_id: syncId, page } },
-          });
-          if (!sync || !row || row.saved_at) return;
+          if (!sync) return false;
 
-          const templates = row.templates as unknown as MetaTemplate[];
           const { official_account_id: accountId } = sync;
           for (const template of templates) {
             await this.upsert(tx, accountId, template, syncId, sync.started_at);
           }
-          await tx.message_template_sync_page.update({
-            where: { sync_id_page: { sync_id: syncId, page } },
-            data: { saved_at: now, templates: [] },
-          });
-          const saved = await tx.message_template_sync_page.count({
-            where: { sync_id: syncId, saved_at: { not: null } },
-          });
-          const isDone = saved === sync.total_pages;
+          const isDone = nextCursor === null;
           if (isDone) {
             await tx.message_template.updateMany({
               where: {
@@ -235,11 +191,14 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
           await tx.message_template_sync.update({
             where: { id: syncId },
             data: {
+              next_page: page + 1,
+              next_cursor: nextCursor,
               saved_templates: { increment: templates.length },
               ...(isDone && { status: "DONE", finished_at: now }),
             },
           });
           if (isDone && sync.run_again) await this.next(tx, accountId, now);
+          return true;
         },
         { timeout: 30_000 },
       );
@@ -248,35 +207,20 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
     }
   }
 
-  async claimPendingPages(
-    kind: TemplatePageKind,
+  async listPendingPages(
     before: Date,
     limit: number,
   ): Promise<{ work: TemplatePageWork; since: Date }[]> {
     try {
       const rows = await prisma.message_template_sync.findMany({
         where: { status: "RUNNING", started_at: { lt: before } },
-        include: {
-          pages: {
-            select: { page: true, saved_at: true },
-            orderBy: { page: "asc" },
-          },
-        },
         orderBy: { started_at: "asc" },
         take: limit,
       });
-      return rows.flatMap(({ id, pages, total_pages, announced_at }) => {
-        const needed =
-          kind === "save"
-            ? pages.flatMap((row) => (row.saved_at ? [] : [row.page]))
-            : total_pages === null
-              ? [pages.length]
-              : [];
-        return needed.map((page) => ({
-          work: { syncId: id, page },
-          since: announced_at,
-        }));
-      });
+      return rows.map(({ id, next_page, announced_at }) => ({
+        work: { syncId: id, page: next_page },
+        since: announced_at,
+      }));
     } catch (error) {
       throw mapPrismaError(error);
     }

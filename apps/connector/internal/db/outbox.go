@@ -63,7 +63,7 @@ func (d *DB) ClaimNext(ctx context.Context, deviceID, newWaID string) (*OutboxIt
 			ORDER BY o.created_at, o.id
 			LIMIT 1
 			FOR UPDATE OF o SKIP LOCKED)
-		RETURNING id, to_jid, type::text, content_encrypted, wa_message_id, attempts`,
+		RETURNING id, to_jid, type::text, content, wa_message_id, attempts`,
 		deviceID, newWaID).
 		Scan(&item.ID, &item.ToJID, &item.Type, &item.Content, &item.WaID, &item.Attempts)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -22,7 +22,7 @@ export class UpdateDeviceWebhooksUseCase {
   constructor(
     @inject(DI_TOKENS.DevicesRepository)
     private readonly devicesRepository: IDevicesRepository,
-    @inject(DI_TOKENS.ContentCipher)
+    @inject(DI_TOKENS.SecretCipher)
     private readonly cipher: IContentCipher,
     @inject(DI_TOKENS.LoggerProvider)
     private readonly logger: ILoggerProvider,

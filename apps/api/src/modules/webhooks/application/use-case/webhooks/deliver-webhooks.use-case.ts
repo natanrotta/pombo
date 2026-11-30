@@ -34,7 +34,7 @@ export class DeliverWebhooksUseCase {
     private readonly devicesRepository: IDevicesRepository,
     @inject(DI_TOKENS.WebhookSender)
     private readonly sender: IWebhookSender,
-    @inject(DI_TOKENS.ContentCipher)
+    @inject(DI_TOKENS.SecretCipher)
     private readonly cipher: IContentCipher,
     @inject(DI_TOKENS.AppConfig)
     private readonly config: AppConfig,
@@ -76,7 +76,7 @@ export class DeliverWebhooksUseCase {
     const receiverSecret =
       sealed && this.cipher.open(sealed.context, sealed.secret);
     if (!delivery.event || (sealed && !receiverSecret)) {
-      // Sealed with another key: trying again would not help.
+      // Trying again would not help.
       await this.deliveries.markFailed(delivery.id, {
         statusCode: null,
         error: "unreadable",

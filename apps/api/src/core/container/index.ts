@@ -106,7 +106,7 @@ container.registerSingleton<ILoggerProvider>(
 );
 
 // ── WhatsApp ──
-container.register<IContentCipher>(DI_TOKENS.ContentCipher, {
+container.register<IContentCipher>(DI_TOKENS.SecretCipher, {
   useValue: new AesGcmContentCipher(env.MESSAGE_ENCRYPTION_KEY),
 });
 // Without the official API there is no key, and nothing to seal either. Any

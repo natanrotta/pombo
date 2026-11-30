@@ -93,7 +93,7 @@ export class SendOfficialMessageUseCase {
     private readonly templates: IMessageTemplatesRepository,
     @inject(DI_TOKENS.QueueProvider)
     private readonly queues: IQueueProvider,
-    @inject(DI_TOKENS.ContentCipher)
+    @inject(DI_TOKENS.SecretCipher)
     private readonly cipher: IContentCipher,
     @inject(DI_TOKENS.AppConfig)
     private readonly config: AppConfig,

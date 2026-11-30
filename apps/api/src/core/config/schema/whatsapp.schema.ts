@@ -4,7 +4,7 @@ import { envFlag } from "./primitives";
 const positiveInt = (defaultValue: number) =>
   z.coerce.number().int().positive().default(defaultValue);
 
-/** 32 bytes in padded base64, the only form the connector also accepts. */
+/** 32 bytes in padded base64. */
 const ENCRYPTION_KEY = /^[A-Za-z0-9+/]{43}=$/;
 
 /** The values of the `.env` templates, which are public. */
@@ -19,8 +19,9 @@ export const whatsAppSchema = z.object({
   // The private API of apps/connector. Never a public address.
   CONNECTOR_URL: z.string().url().default("http://127.0.0.1:4455"),
   CONNECTOR_TOKEN: z.string().min(32).optional(),
-  // Seals every message body, here and in the connector: the two MUST share the
-  // same value. Changing it makes the stored messages unreadable.
+  // Seals the receivers' webhook secrets and fingerprints the sends. Changing it
+  // makes those secrets unreadable, and a retry of an earlier send a conflict.
+  // The messages are NOT encrypted.
   MESSAGE_ENCRYPTION_KEY: z
     .string()
     .regex(ENCRYPTION_KEY, "MESSAGE_ENCRYPTION_KEY must be 32 bytes in base64"),
@@ -43,8 +44,8 @@ export const whatsAppSchema = z.object({
 
 /**
  * The connector's token guards every paired number, so it has no default. And a
- * deployed API must not boot with the public values of the templates: the stored
- * messages would be readable by anyone.
+ * deployed API must not boot with the public values of the templates: with them,
+ * anyone could open what is sealed, or use the connector.
  */
 export const refineWhatsApp = (
   cfg: Pick<
