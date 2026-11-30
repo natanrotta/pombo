@@ -71,6 +71,8 @@ export function makeOfficialDevice(
     webhookSecret: "secret-".padEnd(64, "0"),
     sealedReceiveSecret: null,
     sealedWaitingSecret: null,
+    waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
+    waitingSince: null,
     webhooks: NO_WEBHOOKS,
     createdAt: new Date("2025-01-01"),
     updatedAt: new Date("2025-01-01"),

@@ -44,6 +44,12 @@ export class DeviceDetailPage {
   readonly webhooksSavedToast: Locator;
   readonly webhookInvalidUrlError: Locator;
 
+  readonly waitingSection: Locator;
+  readonly waitingUrlInput: Locator;
+  readonly waitingMaxChatsInput: Locator;
+  readonly waitingSaveButton: Locator;
+  readonly waitingSavedToast: Locator;
+
   readonly confirmDialog: Locator;
   readonly confirmDeleteButton: Locator;
   readonly confirmCancelButton: Locator;
@@ -85,6 +91,16 @@ export class DeviceDetailPage {
     this.webhookInvalidUrlError = page.getByText(
       /use uma url http\(s\) válida|use a valid http\(s\) url/i,
     );
+
+    this.waitingSection = page.getByTestId("waiting-chats");
+    this.waitingUrlInput = this.waitingSection.getByLabel(
+      /^url do aviso$|^notification url$/i,
+    );
+    this.waitingMaxChatsInput = this.waitingSection.getByLabel(
+      /^limite de conversas$|^chat limit$/i,
+    );
+    this.waitingSaveButton = this.waitingSection.getByTestId("save-button");
+    this.waitingSavedToast = page.getByText(/aviso salvo|notification saved/i);
 
     this.confirmDialog = page.getByRole("alertdialog");
     this.confirmDeleteButton = this.confirmDialog.getByRole("button", {

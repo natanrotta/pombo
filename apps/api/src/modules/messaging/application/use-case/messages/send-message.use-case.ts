@@ -7,6 +7,10 @@ import type {
 import { DI_TOKENS } from "@core/container/tokens";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
+import {
+  hasReadLatest,
+  RECENT_MESSAGES,
+} from "@modules/conversations/domain/value-object/last-read";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { Device } from "@modules/devices/domain/entity/device.entity";
 import type { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
@@ -39,8 +43,6 @@ const HOUR_MS = 60 * 60 * 1000;
 /** The key is part of a database index, which limits its size. */
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 const FIRST_CONTACT_WINDOW_MS = 24 * HOUR_MS;
-/** How far back the last message the caller read is looked for. */
-const RECENT_MESSAGES = 20;
 
 /** A typed phone number, or a chat id of the inbox. */
 export type SendRecipient =
@@ -354,9 +356,7 @@ export class SendMessageUseCase {
           limit: RECENT_MESSAGES,
         })
       : [];
-    const position = recent.findIndex(({ id }) => id === lastMessageId);
-    const newer = recent.slice(0, Math.max(position, 0));
-    if (position >= 0 && newer.every((message) => message.isReaction)) return;
+    if (hasReadLatest(recent, lastMessageId)) return;
     throw new ConflictError(
       "The chat has newer messages: read it again before you answer",
       undefined,

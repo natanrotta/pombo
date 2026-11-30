@@ -189,6 +189,29 @@ test.describe("Official Device Detail", () => {
     });
   });
 
+  test("saves the notification of the chats that wait for an answer", async ({
+    page,
+  }) => {
+    await mockDevice(page);
+    let body: unknown;
+    await page.route(`**/api/devices/${DEVICE.id}/webhooks`, (route) => {
+      body = route.request().postDataJSON();
+      return route.fulfill({ json: { ok: true, data: DEVICE } });
+    });
+    await detailPage.goto(DEVICE.id);
+    await expect(detailPage.waitingSection).toContainText(/24 (horas|hours)/);
+
+    await detailPage.waitingUrlInput.fill("https://example.com/waiting");
+    await detailPage.waitingMaxChatsInput.fill("3");
+    await detailPage.waitingSaveButton.click();
+
+    await expect(detailPage.waitingSavedToast).toBeVisible();
+    expect(body).toEqual({
+      onWaiting: "https://example.com/waiting",
+      waiting: { ...DEVICE.waiting, maxChats: 3 },
+    });
+  });
+
   test("a new token is saved and leaves the page", async ({ page }) => {
     await mockDevice(page, {
       status: "CREDENTIALS_INVALID",

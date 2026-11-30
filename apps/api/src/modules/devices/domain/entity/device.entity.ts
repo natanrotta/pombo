@@ -21,6 +21,9 @@ export interface BaseDeviceProps {
   sealedReceiveSecret: string | null;
   /** The same, for `onWaiting`. */
   sealedWaitingSecret: string | null;
+  waiting: WaitingSettings;
+  /** When `onWaiting` was turned on; null while it is off. */
+  waitingSince: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,9 +39,6 @@ export interface DeviceProps extends BaseDeviceProps {
   phoneLastSeenAt: Date | null;
   outreachPausedUntil: Date | null;
   requireApproval: boolean;
-  waiting: WaitingSettings;
-  /** When `onWaiting` was turned on; null while it is off. */
-  waitingSince: Date | null;
   lastConnectedAt: Date | null;
 }
 
@@ -81,6 +81,14 @@ export abstract class BaseDevice<P extends BaseDeviceProps> {
     return this.props.sealedWaitingSecret;
   }
 
+  get waiting(): WaitingSettings {
+    return this.props.waiting;
+  }
+
+  get waitingSince(): Date | null {
+    return this.props.waitingSince;
+  }
+
   get createdAt(): Date {
     return this.props.createdAt;
   }
@@ -111,14 +119,6 @@ export class Device extends BaseDevice<DeviceProps> {
   isOutreachPaused(now: Date): boolean {
     const until = this.props.outreachPausedUntil;
     return until !== null && until > now;
-  }
-
-  get waiting(): WaitingSettings {
-    return this.props.waiting;
-  }
-
-  get waitingSince(): Date | null {
-    return this.props.waitingSince;
   }
 
   get lastConnectedAt(): Date | null {

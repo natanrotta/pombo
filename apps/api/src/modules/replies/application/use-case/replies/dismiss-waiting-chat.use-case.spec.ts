@@ -1,3 +1,4 @@
+import { chatIdOf } from "@modules/conversations/test/chat.factory";
 import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { mockRepliesRepository } from "@modules/replies/test/mock-replies.repository";
@@ -7,6 +8,7 @@ import { DismissWaitingChatUseCase } from "./dismiss-waiting-chat.use-case";
 describe("DismissWaitingChatUseCase", () => {
   const since = new Date("2025-01-01");
   let devices: InMemoryDevicesRepository;
+  let conversations: InMemoryConversationsRepository;
   let replies: ReturnType<typeof mockRepliesRepository>;
   let sut: DismissWaitingChatUseCase;
   let deviceId: string;
@@ -28,7 +30,7 @@ describe("DismissWaitingChatUseCase", () => {
 
   beforeEach(() => {
     devices = new InMemoryDevicesRepository();
-    const conversations = new InMemoryConversationsRepository();
+    conversations = new InMemoryConversationsRepository();
     replies = mockRepliesRepository();
     replies.dismiss.mockResolvedValue(2);
     sut = new DismissWaitingChatUseCase(devices, replies, conversations);
@@ -51,9 +53,9 @@ describe("DismissWaitingChatUseCase", () => {
     });
     expect(replies.dismiss).toHaveBeenCalledWith(
       deviceId,
-      "ana@lid",
+      chatIdOf("ana@lid"),
       lastMessageId,
-      { since, now: expect.any(Date) as Date },
+      { type: "WHATSAPP", since, now: expect.any(Date) as Date },
     );
   });
 
@@ -77,10 +79,51 @@ describe("DismissWaitingChatUseCase", () => {
     ).rejects.toMatchObject({ code: ErrorCodes.MESSAGE_NOT_FOUND });
   });
 
-  it("is only for an unofficial device", async () => {
-    deviceId = devices.seedOfficial({ accountId: "a" }).id;
-    await expect(dismiss()).rejects.toMatchObject({
-      code: ErrorCodes.DEVICE_TYPE_MISMATCH,
+  describe("in an official device", () => {
+    beforeEach(() => {
+      deviceId = devices.seedOfficial({
+        accountId: "a",
+        waitingSince: since,
+      }).id;
+      conversations.addChat({
+        id: "chat-1",
+        type: "WHATSAPP_OFFICIAL",
+        deviceId,
+        jid: null,
+        phone: "5511999990000",
+      });
+      const add = (chatId: string) =>
+        conversations.addMessage({ deviceId, chatJid: null, chatId }).id;
+      lastMessageId = add("chat-1");
+      otherChatMessageId = add("chat-2");
+    });
+
+    it.each([[["chat-1"]], [["5511999990000"]]])(
+      "takes the chat's id, for a token limited to %j",
+      async (allowed) => {
+        await dismiss({ chatJid: "chat-1", allowed });
+        expect(replies.dismiss).toHaveBeenCalledWith(
+          deviceId,
+          "chat-1",
+          lastMessageId,
+          {
+            type: "WHATSAPP_OFFICIAL",
+            since,
+            now: expect.any(Date) as Date,
+          },
+        );
+      },
+    );
+
+    it("refuses other recipients, and a message of another chat", async () => {
+      await expect(
+        dismiss({ chatJid: "chat-1", allowed: ["chat-2"] }),
+      ).rejects.toMatchObject({ code: ErrorCodes.RECIPIENT_NOT_ALLOWED });
+      // Neither of them has a jid.
+      await expect(
+        dismiss({ chatJid: "chat-1", messageId: otherChatMessageId }),
+      ).rejects.toMatchObject({ code: ErrorCodes.MESSAGE_NOT_FOUND });
+      expect(replies.dismiss).not.toHaveBeenCalled();
     });
   });
 

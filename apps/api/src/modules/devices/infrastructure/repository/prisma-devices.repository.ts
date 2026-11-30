@@ -47,25 +47,33 @@ const notFound = (): NotFoundError =>
 @injectable()
 export class PrismaDevicesRepository implements IDevicesRepository {
   private toBase(data: DeviceRow): BaseDeviceProps {
+    const { webhook_settings: settings } = data;
+    if (!settings) throw new InternalError(`Device ${data.id} has no details`);
     const hooks = new Map(data.webhooks.map((hook) => [hook.hook, hook]));
     return {
       id: data.id,
       accountId: data.account_id,
       name: data.name,
-      webhookSecret: data.webhook_settings?.signing_secret ?? null,
+      webhookSecret: settings.signing_secret,
       webhooks: Object.fromEntries(
         HOOKS.map((hook) => [hook, hooks.get(hook)?.url ?? null]),
       ) as unknown as DeviceWebhooks,
       sealedReceiveSecret: hooks.get("onReceive")?.secret_encrypted ?? null,
       sealedWaitingSecret: hooks.get("onWaiting")?.secret_encrypted ?? null,
+      waiting: {
+        maxChats: settings.waiting_max_chats,
+        maxWaitMinutes: settings.waiting_max_wait_minutes,
+        messagesPerChat: settings.waiting_messages_per_chat,
+      },
+      waitingSince: hooks.get("onWaiting")?.enabled_at ?? null,
       createdAt: data.created_at,
       updatedAt: data.updated_at,
     };
   }
 
   private toDevice(data: DeviceRow): Device {
-    const { whatsapp: session, webhook_settings: settings } = data;
-    if (!session || !settings) {
+    const { whatsapp: session } = data;
+    if (!session) {
       throw new InternalError(`Device ${data.id} has no details`);
     }
     return new Device({
@@ -79,14 +87,6 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       phoneLastSeenAt: session.phone_last_seen_at,
       outreachPausedUntil: session.outreach_paused_until,
       requireApproval: session.require_approval,
-      waiting: {
-        maxChats: settings.waiting_max_chats,
-        maxWaitMinutes: settings.waiting_max_wait_minutes,
-        messagesPerChat: settings.waiting_messages_per_chat,
-      },
-      waitingSince:
-        data.webhooks.find(({ hook }) => hook === "onWaiting")?.enabled_at ??
-        null,
       lastConnectedAt: session.last_connected_at,
     });
   }
@@ -174,12 +174,17 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     return rows.map((row) => this.toEntity(row));
   }
 
-  async listWaitingInternal(connectedBefore: Date): Promise<Device[]> {
+  async listWaitingInternal(connectedBefore: Date): Promise<AnyDevice[]> {
     const rows = await this.findMany({
-      whatsapp: {
-        status: "CONNECTED",
-        last_connected_at: { lte: connectedBefore },
-      },
+      OR: [
+        {
+          whatsapp: {
+            status: "CONNECTED",
+            last_connected_at: { lte: connectedBefore },
+          },
+        },
+        { official: { status: "ACTIVE" } },
+      ],
       webhook_settings: { isNot: null },
       webhooks: {
         some: {
@@ -189,7 +194,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
         },
       },
     });
-    return rows.map((row) => this.toDevice(row));
+    return rows.map((row) => this.toEntity(row));
   }
 
   async countInternal(): Promise<{ total: number; connected: number }> {

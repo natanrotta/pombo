@@ -83,6 +83,8 @@ export function createMockOfficialDevice<
     tokenExpiresAt: null,
     firstWebhookAt: "2026-02-01T12:00:00.000Z",
     hasReceiveSecret: false,
+    hasWaitingSecret: false,
+    waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
     webhooks: NO_WEBHOOKS,
     createdAt: "2026-02-01T12:00:00.000Z",
     updatedAt: "2026-02-01T12:00:00.000Z",

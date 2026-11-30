@@ -2,9 +2,8 @@ import { z } from "zod";
 import {
   ListChatsDTOSchema,
   ListMessagesDTOSchema,
-  MarkChatReadDTOSchema,
   SearchMessagesDTOSchema,
-  chatJidField,
+  chatRefField,
 } from "@modules/conversations/application/dto/conversation.dto";
 import { GetUpdatesQuerySchema } from "@modules/events/application/dto/device-updates.dto";
 import { textField } from "@modules/messaging/application/dto/message.dto";
@@ -26,9 +25,11 @@ export const FindContactArgsSchema = z
   .object({ deviceId, query: z.string().trim().min(1).max(100) })
   .strict();
 export const GetMessagesArgsSchema = ListMessagesDTOSchema.extend({
+  chatJid: chatRefField,
   deviceId,
 }).strict();
 export const SearchMessagesArgsSchema = SearchMessagesDTOSchema.extend({
+  chatJid: chatRefField.optional(),
   deviceId,
 }).strict();
 export const GetUpdatesArgsSchema = GetUpdatesQuerySchema.extend({
@@ -43,18 +44,20 @@ export const NoReplyNeededArgsSchema = DismissWaitingChatDTOSchema.extend({
 export const DownloadMediaArgsSchema = z
   .object({ deviceId, messageId: z.string().uuid() })
   .strict();
-export const MarkReadArgsSchema = MarkChatReadDTOSchema.extend({
-  deviceId,
-}).strict();
+export const MarkReadArgsSchema = z
+  .object({ deviceId, chatJid: chatRefField })
+  .strict();
 
 export const SendArgsSchema = z
   .object({
     deviceId,
     to: z.union([
-      chatJidField,
+      chatRefField,
       z
         .string()
-        .refine((value) => !value.includes("@"))
+        // Never a chat's id, even a mistyped one: its digits would be somebody
+        // else's number.
+        .regex(/^[\d\s()+.-]+$/)
         .transform(toDigits)
         .pipe(z.string().min(8).max(15)),
     ]),

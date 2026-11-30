@@ -13,6 +13,8 @@ import { ErrorCodes } from "@shared/error/error-codes";
 export interface OfficialMediaDownload {
   body: Readable;
   fileName: string | null;
+  /** As Meta described it when the message arrived. */
+  mimeType: string | null;
 }
 
 /** Fetches the file of a message from Meta, which keeps a received one for 7
@@ -52,10 +54,8 @@ export class DownloadOfficialMediaUseCase {
       const { body } = await this.official.call(credentials, (token) =>
         this.meta.downloadMedia(token, credentials.phoneNumberId, mediaId),
       );
-      return {
-        body,
-        fileName: message.toJSON().content?.media?.fileName ?? null,
-      };
+      const { fileName, mimeType } = message.toJSON().content?.media ?? {};
+      return { body, fileName: fileName ?? null, mimeType: mimeType ?? null };
     } catch (error) {
       // Meta answers an id that expired as if the request were wrong.
       if (

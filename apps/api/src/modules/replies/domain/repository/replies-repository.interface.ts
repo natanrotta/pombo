@@ -1,8 +1,10 @@
-import type { DeviceEventPayloads } from "@pingo/shared-types";
+import type { DeviceEventPayloads, DeviceType } from "@pingo/shared-types";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
 
-/** When to look, and from when a message counts. */
+/** When to look, and from when a message counts. Each type of device has its own
+ *  rules, so the caller says which one it is. */
 export interface WaitingWindow {
+  type: DeviceType;
   since: Date;
   now: Date;
 }
@@ -15,7 +17,8 @@ export interface UnannouncedSummary {
 }
 
 export interface ListWaitingFilter extends WaitingWindow {
-  /** Phones (digits) or chat JIDs. Empty means anyone. */
+  /** Phones (digits), or chat JIDs (ids, in an official device). Empty means
+   *  anyone. */
   allowedRecipients: string[];
   limit: number;
   messagesPerChat: number;
@@ -49,15 +52,22 @@ export interface WaitingChatsPage {
  *   left: whoever wrote it had seen nothing newer. It counts while it waits for
  *   its turn or for approval, and stops counting if it fails or expires.
  *
+ * In an official device there is no phone to type on, so only the second rule
+ * applies, over the stored messages. What somebody sends with another system
+ * on the same number is unknown. A chat whose 24 h window is closed still
+ * waits, but comes last: an agent cannot answer it with a text, and it must not
+ * hide the ones it can answer.
+ *
  * The CALLER must have resolved `deviceId` with
  * `IDevicesRepository.findById(accountId, deviceId)`, except on the
  * system-triggered methods.
  */
 export interface IRepliesRepository {
   /**
-   * The longest wait first, without the chats somebody reserved. Looking and
-   * reserving are one step, so two agents never get the same chat. What is
-   * reserved counts as announced: it already reached an agent.
+   * The longest wait first, with the closed windows last, and without the chats
+   * somebody reserved. Looking and reserving are one step, so two agents never
+   * get the same chat. What is reserved counts as announced: it already reached
+   * an agent.
    */
   listWaiting(
     deviceId: string,
@@ -67,7 +77,7 @@ export interface IRepliesRepository {
    *  many messages. */
   dismiss(
     deviceId: string,
-    chatJid: string,
+    chatId: string,
     lastMessageId: string,
     window: WaitingWindow,
   ): Promise<number>;

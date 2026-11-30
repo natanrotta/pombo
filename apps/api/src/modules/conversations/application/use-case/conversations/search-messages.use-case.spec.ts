@@ -88,6 +88,37 @@ describe("SearchMessagesUseCase", () => {
     expect(list).toHaveBeenCalledTimes(10);
   });
 
+  it("searches an official device only when asked to, by the chat's id", async () => {
+    const official = devices.seedOfficial({ accountId: "a" }).id;
+    conversations.addChat({
+      id: "chat-1",
+      type: "WHATSAPP_OFFICIAL",
+      deviceId: official,
+      jid: null,
+    });
+    const inChat = (chatId: string) =>
+      conversations.addMessage({
+        deviceId: official,
+        chatJid: null,
+        chatId,
+        content: { text: "preço" },
+      }).id;
+    const found = inChat("chat-1");
+    inChat("chat-2");
+    const search = (chatId: string) =>
+      sut.execute(
+        "a",
+        official,
+        { query: "preço", chatId, limit: 10 },
+        "WHATSAPP_OFFICIAL",
+      );
+    expect((await search("chat-1")).map(({ id }) => id)).toEqual([found]);
+    expect(await search("another")).toEqual([]);
+    await expect(
+      sut.execute("a", official, { query: "preço", limit: 10 }),
+    ).rejects.toMatchObject({ code: ErrorCodes.DEVICE_TYPE_MISMATCH });
+  });
+
   it("never searches another account's device", async () => {
     await expect(
       sut.execute("b", deviceId, { query: "oi", limit: 10 }),
