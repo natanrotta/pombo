@@ -30,6 +30,14 @@ describe("DownloadMediaUseCase", () => {
     expect(gateway.calls).toEqual([]);
   });
 
+  it("is only for an unofficial device", async () => {
+    const { id } = devices.seedOfficial({ accountId: "a" });
+    await expect(sut.execute("a", id, add(true, id))).rejects.toMatchObject({
+      code: ErrorCodes.DEVICE_TYPE_MISMATCH,
+    });
+    expect(gateway.calls).toEqual([]);
+  });
+
   it("never opens a file of another account or another device", async () => {
     for (const [account, id] of [
       ["b", add(true)],

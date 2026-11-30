@@ -25,9 +25,9 @@ If none of the above is in the diff (`git diff --name-only origin/develop...HEAD
 
 ## How migrations work here
 
-- There is **one migration today**: `apps/api/prisma/migrations/20260718005559_first/migration.sql`, a squashed baseline. The directories that existed before it, and the schema changes of the following days, were folded into it (`git log -- apps/api/prisma/migrations`). **That is over: the baseline is frozen.** Every schema change is a new directory, `apps/api/prisma/migrations/<timestamp>_<name>/migration.sql`, created with `yarn db:migrate --name <name>` (→ `prisma migrate dev --name <name>`). Add `--create-only` when the SQL needs a hand-written part.
+- There is **one migration today**: `apps/api/prisma/migrations/20261130000000_baseline/migration.sql`, a squashed baseline. It replaced every earlier migration once, for the official WhatsApp, with all databases emptied (`git log -- apps/api/prisma/migrations`). **That is over: the baseline is frozen.** Every schema change is a new directory, `apps/api/prisma/migrations/<timestamp>_<name>/migration.sql`, created with `yarn db:migrate --name <name>` (→ `prisma migrate dev --name <name>`). Add `--create-only` when the SQL needs a hand-written part.
 - Every environment applies migrations with `prisma migrate deploy`: the image entrypoint on boot (`apps/api/docker-entrypoint.sh` — a failed migration stops the boot), the e2e runner, and local dev on every start (`yarn db:prepare`, inside `yarn backend:up`, `yarn backend:up-d` and `yarn dev`). It **never re-runs a migration that a database already applied**, so an edit to an old file reaches only empty databases.
-- Some SQL exists only in the migrations, because `schema.prisma` does not model it: today, the CHECK `outbox_message_text_xor_payload_chk` at the end of the baseline. No drift check notices when it goes missing.
+- Some SQL exists only in the migrations, because `schema.prisma` does not model it: today, the CHECK `message_outbound_chk` at the end of the baseline. No drift check notices when it goes missing.
 
 **Drift checks (read-only; Prisma 7 flags — `--to-schema`, not the removed `--to-schema-datamodel`):**
 
@@ -86,7 +86,7 @@ Output a short status line:
 **Checks:**
 
 1. **Schema changed, no new migration.** If the offline diff above prints SQL and the diff adds no migration directory, flag **Critical** (drift — every environment that runs `migrate deploy` diverges from the schema the code expects).
-2. **The baseline was edited.** Any change to `20260718005559_first/migration.sql` is **Critical**: databases that already applied it never re-run it, and a regeneration also drops the hand-written CHECK.
+2. **The baseline was edited.** Any change to `20261130000000_baseline/migration.sql` is **Critical**: databases that already applied it never re-run it, and a regeneration also drops the hand-written CHECK.
 3. **An existing migration was edited.** Changing an already-merged migration directory is **Critical** for the same reason — add a new migration instead.
 4. **New SQL does not match the schema change.** Compare the new `migration.sql` with the offline diff: every added or changed model, field, index and enum maps to a statement. Extra statements must be deliberate hand-written SQL (a CHECK, a partial index, an extension, a backfill) and have a `///` note in `schema.prisma`. When a disposable Postgres is available, run the full replay; exit `2` confirms drift. If you can't run it, say so and base the verdict on the offline comparison.
 5. **Hand-written SQL lost.** If the migration recreates a table, column or enum that a hand-written constraint depends on (for `outbox_message`: `type`, `text`, `payload`), it must recreate that constraint too. Otherwise flag **Critical**.
@@ -163,7 +163,7 @@ Output exactly:
 | Status | Detail |
 |---|---|
 | ✅/⚠️/❌ | <one-line verdict: which drift check ran and its result, or "manual comparison only"> |
-| ✅/❌ | <hand-written SQL preserved (`outbox_message_text_xor_payload_chk`)> |
+| ✅/❌ | <hand-written SQL preserved (`message_outbound_chk`)> |
 
 ### Axis 2 — Rollback safety
 | Change | Risk | Verdict | Recommended action |

@@ -1,8 +1,10 @@
 import { type RequestHandler, Router } from "express";
 import { container } from "tsyringe";
 import type { z } from "zod";
+import type { ApiTokenScope } from "@pingo/shared-types";
 import { validateRequest, asyncHandler } from "@core/http/middlewares";
 import {
+  ListChatMessagesDTOSchema,
   ListChatsDTOSchema,
   ListMessagesDTOSchema,
   MarkChatReadDTOSchema,
@@ -20,6 +22,11 @@ import {
   SendVideoPublicDTOSchema,
 } from "@modules/public-api/application/dto/public-message.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
+import {
+  MarkOfficialChatReadDTOSchema,
+  SendOfficialMessageDTOSchema,
+} from "@modules/whatsapp-official/application/dto/official-message.dto";
+import { PublicOfficialController } from "../controller/public-official.controller";
 import { PublicApiController } from "../controller/public-api.controller";
 import {
   apiTokenAuthMiddleware,
@@ -148,6 +155,58 @@ send(
   "send-document",
   SendDocumentPublicDTOSchema,
   asyncHandler(controller.sendDocument),
+);
+
+// The official devices. Nothing above works with them, and the other way round.
+const official = new PublicOfficialController();
+const officialRoute = (
+  path: string,
+  scope: ApiTokenScope,
+  body: z.ZodTypeAny,
+  handler: RequestHandler,
+): void => {
+  publicApiRoutes.post(
+    `/official/devices/:deviceId/${path}`,
+    validateRequest({ params: PublicDeviceIdParamSchema, body }),
+    requireApiScope(scope),
+    handler,
+  );
+};
+officialRoute(
+  "chats/list",
+  "read",
+  ListChatsDTOSchema,
+  asyncHandler(official.listChats.bind(official)),
+);
+officialRoute(
+  "chats/messages",
+  "read",
+  ListChatMessagesDTOSchema,
+  asyncHandler(official.listMessages.bind(official)),
+);
+officialRoute(
+  "chats/read",
+  "send",
+  MarkOfficialChatReadDTOSchema,
+  asyncHandler(official.markRead.bind(official)),
+);
+officialRoute(
+  "messages",
+  "send",
+  SendOfficialMessageDTOSchema,
+  asyncHandler(official.send.bind(official)),
+);
+publicApiRoutes.get(
+  "/official/devices/:deviceId/templates",
+  validateRequest({ params: PublicDeviceIdParamSchema }),
+  requireApiScope("read"),
+  asyncHandler(official.listTemplates.bind(official)),
+);
+publicApiRoutes.get(
+  "/official/messages/:id",
+  validateRequest({ params: UuidParamSchema }),
+  requireApiScope("read"),
+  asyncHandler(official.getMessage.bind(official)),
 );
 
 export { publicApiRoutes };

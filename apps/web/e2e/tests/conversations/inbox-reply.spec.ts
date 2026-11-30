@@ -1,6 +1,11 @@
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/auth.fixture";
-import { createMockDevice } from "../../fixtures/test-data";
+import {
+  createMockChat,
+  createMockDevice,
+  createMockMessage,
+  createMockMessagesPage,
+} from "../../fixtures/test-data";
 import { InboxPage } from "../../pages/conversations/InboxPage.page";
 
 /**
@@ -11,31 +16,17 @@ import { InboxPage } from "../../pages/conversations/InboxPage.page";
  * answered here: no real-backend path can create them.
  */
 const DEVICE_ID = "e2e-inbox-device";
-const CHAT = {
-  deviceId: DEVICE_ID,
-  jid: "ana@lid",
-  phone: "5511988880000",
-  name: "Ana Souza",
-  isGroup: false,
-  lastMessageAt: "2026-03-10T13:00:00.000Z",
-  lastInboundAt: "2026-03-10T13:00:00.000Z",
-  lastMessage: null,
-};
+const CHAT = createMockChat({ id: "e2e-inbox-chat", deviceId: DEVICE_ID });
 /** Newest first, as the API answers. */
 const createMessages = (count: number) =>
   Array.from({ length: count }, (_, index) => {
     const number = count - index;
-    return {
+    return createMockMessage({
       id: `message-${number}`,
-      chatJid: CHAT.jid,
-      waMessageId: `WA${number}`,
-      senderName: CHAT.name,
-      fromMe: false,
-      status: null,
-      type: "text",
+      chatId: CHAT.id,
       content: { text: `Mensagem número ${number}` },
       sentAt: new Date(Date.UTC(2026, 2, 10, 12, number)).toISOString(),
-    };
+    });
   });
 const MESSAGES = createMessages(30);
 
@@ -51,7 +42,7 @@ async function mockInbox(page: Page, status: "CONNECTED" | "LOGGED_OUT") {
     ["**/api/chats/list", [CHAT]],
     [
       `**/api/devices/${DEVICE_ID}/chats/messages`,
-      { messages: MESSAGES, nextBefore: null },
+      createMockMessagesPage(MESSAGES),
     ],
   ];
   for (const [url, data] of routes) {
@@ -79,7 +70,7 @@ test.describe("Inbox Reply", () => {
       [...MESSAGES].reverse().map((message) => message.content.text),
     );
     await expect(
-      inboxPage.thread.getByText("Mensagem número 30"),
+      inboxPage.thread.getByText("Mensagem número 30", { exact: true }),
     ).toBeInViewport();
     await expect(
       inboxPage.thread.getByText("Mensagem número 1", { exact: true }),
@@ -94,19 +85,20 @@ test.describe("Inbox Reply", () => {
     await page.route(
       `**/api/devices/${DEVICE_ID}/chats/messages`,
       (route) => {
-        const { before, limit } = route.request().postDataJSON() as {
+        const { chatId, before, limit } = route.request().postDataJSON() as {
+          chatId: string;
           before?: string;
           limit: number;
         };
+        expect(chatId).toBe(CHAT.id);
         const start = Number(before ?? 0);
         const end = start + limit;
         return route.fulfill({
           json: {
             ok: true,
-            data: {
-              messages: messages.slice(start, end),
+            data: createMockMessagesPage(messages.slice(start, end), {
               nextBefore: end < messages.length ? String(end) : null,
-            },
+            }),
           },
         });
       },
@@ -148,14 +140,14 @@ test.describe("Inbox Reply", () => {
       };
       const data = devices
         .filter(({ id }) => !deviceId || id === deviceId)
-        .map(({ id }) => ({ ...CHAT, deviceId: id }));
+        .map(({ id }) => ({ ...CHAT, id: `chat-${id}`, deviceId: id }));
       return route.fulfill({ json: { ok: true, data } });
     });
     await inboxPage.goto();
 
     await expect(inboxPage.chatOf("Vendas")).toBeVisible();
     await expect(inboxPage.chatOf("Suporte")).toBeVisible();
-    await inboxPage.deviceFilter.selectOption({ label: "Suporte" });
+    await inboxPage.filterByDevice("Suporte");
     await expect(inboxPage.chatOf("Vendas")).toBeHidden();
     await expect(inboxPage.chatOf("Suporte")).toBeVisible();
   });

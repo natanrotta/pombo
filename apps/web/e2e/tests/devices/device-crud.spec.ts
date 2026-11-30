@@ -36,6 +36,7 @@ test.describe("Device Create", () => {
     const { name } = createUniqueDevice();
 
     await listPage.clickAdd();
+    await listPage.chooseWhatsAppType();
     await listPage.fillCreateName(name);
     await listPage.submitCreateForm();
 
@@ -53,6 +54,7 @@ test.describe("Device Create", () => {
   // ── Negative path ──────────────────────────────────────────────────────
   test("rejects an empty device name and keeps the modal open", async () => {
     await listPage.clickAdd();
+    await listPage.chooseWhatsAppType();
     await listPage.submitCreateForm();
 
     await expect(listPage.createNameError).toBeVisible();

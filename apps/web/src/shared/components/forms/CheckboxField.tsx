@@ -1,9 +1,9 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Stack, Text } from "@chakra-ui/react";
 import { Checkbox } from "@/components/ui/checkbox";
 
 interface CheckboxFieldProps {
-  label: string;
+  label: ReactNode;
   description?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;

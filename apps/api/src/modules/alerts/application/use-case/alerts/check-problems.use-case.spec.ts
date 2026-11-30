@@ -7,7 +7,9 @@ import {
   mockAppConfig,
   mockLoggerProvider,
   mockMailProvider,
+  mockQueueProvider,
 } from "@test/mocks";
+import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
 
 const TO = "operator@example.com";
 const START = new Date("2026-01-20T12:00:00Z");
@@ -19,10 +21,18 @@ describe("CheckProblemsUseCase", () => {
     const gateway = new FakeWhatsAppGateway();
     const mail = mockMailProvider();
     const logger = mockLoggerProvider();
+    const queues = mockQueueProvider();
+    const countOpen = vi
+      .fn<IDeadLettersRepository["countOpen"]>()
+      .mockResolvedValue({});
     const sut = new CheckProblemsUseCase(
       alerts,
       devices,
       gateway,
+      queues,
+      {
+        countOpen,
+      } as Partial<IDeadLettersRepository> as IDeadLettersRepository,
       mail,
       mockAppConfig({
         ALERT_EMAIL_TO: TO,
@@ -39,7 +49,17 @@ describe("CheckProblemsUseCase", () => {
       status: "CONNECTED",
       statusChangedAt: new Date(START.getTime() - 3_600_000),
     });
-    return { sut, alerts, devices, gateway, mail, logger, id };
+    return {
+      sut,
+      alerts,
+      devices,
+      gateway,
+      queues,
+      countOpen,
+      mail,
+      logger,
+      id,
+    };
   };
   const minutes = (n: number) => vi.advanceTimersByTime(n * 60_000);
 
@@ -48,16 +68,152 @@ describe("CheckProblemsUseCase", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it.each([{ ALERT_EMAIL_TO: undefined }, { WHATSAPP_ENABLED: false }])(
-    "does nothing with %j",
-    async (config) => {
-      const { sut, alerts, gateway } = setup(config);
+  it("does nothing without somebody to tell", async () => {
+    const { sut, alerts, gateway } = setup({ ALERT_EMAIL_TO: undefined });
+    gateway.health = "down";
+    await sut.execute();
+    expect(alerts.open).not.toHaveBeenCalled();
+    expect(alerts.claimDue).not.toHaveBeenCalled();
+  });
+
+  it("without the unofficial WhatsApp, it only leaves the connector out", async () => {
+    const { sut, alerts, gateway, queues } = setup({ WHATSAPP_ENABLED: false });
+    gateway.health = "down";
+    queues.getStatuses.mockResolvedValue(null);
+    await sut.execute();
+    expect(alerts.open.mock.calls.map(([{ kind }]) => kind)).toEqual([
+      "queue_down",
+    ]);
+    expect(alerts.claimDue).toHaveBeenCalled();
+  });
+
+  describe("official devices", () => {
+    it.each([
+      ["CREDENTIALS_INVALID", "official_credentials"],
+      ["BLOCKED", "official_blocked"],
+    ] as const)("%s is told at once", async (status, kind) => {
+      const { sut, alerts, devices } = setup();
+      const { id } = devices.seedOfficial({ status });
+      await sut.execute();
+      expect(alerts.open).toHaveBeenCalledWith(
+        {
+          key: `connection:${id}`,
+          deviceId: id,
+          kind,
+          urgent: true,
+          notifyAt: START,
+        },
+        START,
+      );
+    });
+
+    it.each(["ACTIVE", "PENDING_WEBHOOK"] as const)(
+      "%s ends the problem, once it lasts",
+      async (status) => {
+        const { sut, alerts, devices } = setup();
+        const since = (minutes: number) =>
+          devices.seedOfficial({
+            status,
+            statusChangedAt: new Date(START.getTime() - minutes * 60_000),
+          }).id;
+        const [old, recent] = [since(60), since(59)];
+        await sut.execute();
+        expect(alerts.open).not.toHaveBeenCalled();
+        expect(alerts.resolve).toHaveBeenCalledWith(`connection:${old}`, START);
+        expect(alerts.resolve).not.toHaveBeenCalledWith(
+          `connection:${recent}`,
+          START,
+        );
+      },
+    );
+
+    it("a red quality is an early sign", async () => {
+      const { sut, alerts, devices } = setup();
+      const { id } = devices.seedOfficial({ qualityRating: "RED" });
+      await sut.execute();
+      expect(alerts.open.mock.calls.map(([alert]) => alert)).toMatchObject([
+        { key: `quality:${id}`, kind: "official_quality" },
+      ]);
+    });
+
+    it("do not depend on the connector", async () => {
+      const { sut, alerts, devices, gateway } = setup();
       gateway.health = "down";
+      devices.seedOfficial({ status: "BLOCKED" });
+      await sut.execute();
+      expect(alerts.open.mock.calls.map(([{ kind }]) => kind)).toEqual([
+        "official_blocked",
+        "connector_down",
+      ]);
+    });
+  });
+
+  describe("queues", () => {
+    const status = {
+      name: "q",
+      waiting: 0,
+      active: 0,
+      delayed: 0,
+      failed: 0,
+      workers: 1,
+      oldestWaitingMs: null,
+    };
+
+    it.each([{ workers: 0 }, { oldestWaitingMs: 5 * 60_000 + 1 }])(
+      "%j is a stalled queue, after a while",
+      async (change) => {
+        const { sut, alerts, queues } = setup();
+        queues.getStatuses.mockResolvedValue([{ ...status, ...change }]);
+        await sut.execute();
+        expect(alerts.open).toHaveBeenCalledWith(
+          {
+            key: "queue:q",
+            deviceId: null,
+            kind: "queue_stalled",
+            urgent: false,
+            notifyAt: new Date(START.getTime() + 2 * 60_000),
+          },
+          START,
+        );
+      },
+    );
+
+    it("a working queue ends its problem", async () => {
+      const { sut, alerts, queues } = setup();
+      queues.getStatuses.mockResolvedValue([status]);
       await sut.execute();
       expect(alerts.open).not.toHaveBeenCalled();
-      expect(alerts.claimDue).not.toHaveBeenCalled();
-    },
-  );
+      expect(alerts.resolve).toHaveBeenCalledWith("queue:q", START);
+      expect(alerts.resolve).toHaveBeenCalledWith("queue-redis", START);
+    });
+
+    it("dead letters are told once per queue, and again every day", async () => {
+      const { sut, alerts, queues, countOpen, mail } = setup();
+      queues.registrations.mockReturnValue(
+        ["q", "clean"].map((name) => ({ queue: { name } })) as never,
+      );
+      countOpen.mockResolvedValue({ q: 3 });
+      alerts.claimDue.mockResolvedValue([
+        {
+          key: "dead-letters:q",
+          deviceId: null,
+          kind: "dead_letters",
+          openedAt: START,
+          resolvedAt: null,
+        },
+      ]);
+      await sut.execute();
+      expect(alerts.open.mock.calls.map(([{ key }]) => key)).toEqual([
+        "dead-letters:q",
+      ]);
+      expect(alerts.resolve).toHaveBeenCalledWith("dead-letters:clean", START);
+      expect(alerts.claimDue.mock.calls[0]![2]).toEqual({
+        kinds: ["dead_letters"],
+        toldBefore: new Date(START.getTime() - 24 * 60 * 60_000),
+      });
+      expect(mail.send.mock.calls[0]![0].subject).toContain(": q");
+    });
+  });
 
   it("a ban is told at once", async () => {
     const { sut, alerts, devices, id } = setup();

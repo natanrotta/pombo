@@ -1,12 +1,7 @@
 import type { DeviceWebhooks } from "@pingo/shared-types";
 import { WebhookDelivery } from "../entity/webhook-delivery.entity";
 import type { WebhookEvent } from "../entity/webhook-event";
-
-/** A device whose log has events that were not fanned out yet. */
-export interface PendingStream {
-  deviceId: string;
-  relayedSeq: number;
-}
+import type { DeliveryWork } from "../value-object/webhook-queues";
 
 export interface NewDelivery {
   hook: keyof DeviceWebhooks;
@@ -36,13 +31,24 @@ export interface IWebhookDeliveriesRepository {
     deviceId: string,
     limit: number,
   ): Promise<WebhookDelivery[]>;
-  /** Queues a dead delivery again; false when there is none. */
-  resend(accountId: string, deviceId: string, id: string): Promise<boolean>;
+  /** Queues a dead delivery again; null when there is none. */
+  resend(
+    accountId: string,
+    deviceId: string,
+    id: string,
+  ): Promise<DeliveryWork | null>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
-  findPendingStreams(limit: number): Promise<PendingStream[]>;
-  /** Sends a stream that failed to the end of the line. */
-  postponeStream(deviceId: string): Promise<void>;
+  /** How far the fan-out of a device got; null when it has no events. */
+  findStream(
+    deviceId: string,
+  ): Promise<{ relayedSeq: number; lastSeq: number } | null>;
+  /** Streams that nobody moved since `before`. They then count as moved. */
+  claimPendingStreams(
+    before: Date,
+    now: Date,
+    limit: number,
+  ): Promise<string[]>;
   /**
    * Creates the deliveries and moves the position, in one transaction, only if
    * the position is still `fromSeq`. That makes the fan-out exactly-once, even
@@ -50,11 +56,20 @@ export interface IWebhookDeliveriesRepository {
    */
   fanOut(batch: FanOut): Promise<boolean>;
   /**
-   * Takes deliveries that are due, counting the attempt now and hiding them
-   * until `leaseUntil`. If the process dies, they come back after the lease.
-   * At most one per device and hook, so each URL gets its events in order.
+   * Takes the oldest pending delivery of a URL, if it is due, counting the
+   * attempt now and hiding it until `leaseUntil`. If the process dies, it comes
+   * back after the lease. The ones after it wait, so each URL gets its events in
+   * order.
    */
-  claimDue(limit: number, leaseUntil: Date): Promise<WebhookDelivery[]>;
+  claimNext(
+    target: DeliveryWork,
+    leaseUntil: Date,
+  ): Promise<WebhookDelivery | null>;
+  /** When the oldest pending one can be tried; null when there is none. */
+  nextAttemptAt(target: DeliveryWork): Promise<Date | null>;
+  /** The URLs whose oldest pending delivery was due before `before`, the longest
+   *  wait first. */
+  listOverdue(before: Date, limit: number): Promise<DeliveryWork[]>;
   markDelivered(id: string, statusCode: number): Promise<void>;
   /** `retryAt: null` gives up and keeps it as dead. */
   markFailed(

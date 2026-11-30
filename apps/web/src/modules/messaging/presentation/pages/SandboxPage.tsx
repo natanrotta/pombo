@@ -7,7 +7,7 @@ import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { ListPageSkeleton } from "@/shared/components/skeletons/ListPageSkeleton";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
-import { useDevicesList } from "@/modules/devices";
+import { canSendNow, useDevicesList } from "@/modules/devices";
 import { useSandboxComposer } from "@/modules/messaging/presentation/hooks/useSandboxComposer";
 import { SandboxComposer } from "@/modules/messaging/presentation/components/SandboxComposer";
 import { SandboxQueue } from "@/modules/messaging/presentation/components/SandboxQueue";
@@ -17,11 +17,11 @@ export function SandboxPage() {
   const navigate = useNavigate();
 
   const { data: devices = [], isLoading } = useDevicesList();
-  const connectedDevices = useMemo(
-    () => devices.filter((device) => device.status === "CONNECTED"),
+  const sendableDevices = useMemo(
+    () => devices.filter(canSendNow),
     [devices],
   );
-  const composer = useSandboxComposer(connectedDevices);
+  const composer = useSandboxComposer(sendableDevices);
 
   return (
     <>
@@ -30,7 +30,7 @@ export function SandboxPage() {
         title={t("title")}
         description={t("description")}
         actions={
-          connectedDevices.length > 0 ? (
+          sendableDevices.length > 0 ? (
             <Flex
               align="center"
               gap={2}
@@ -47,7 +47,7 @@ export function SandboxPage() {
               whiteSpace="nowrap"
             >
               <Box as="span" boxSize={2} borderRadius="full" bg="status.success.solid" />
-              {t("ready", { count: connectedDevices.length })}
+              {t("ready", { count: sendableDevices.length })}
             </Flex>
           ) : undefined
         }
@@ -55,7 +55,7 @@ export function SandboxPage() {
 
       {isLoading ? (
         <ListPageSkeleton />
-      ) : connectedDevices.length === 0 ? (
+      ) : sendableDevices.length === 0 ? (
         <EmptyState
           icon={FiSend}
           title={t("empty.title")}

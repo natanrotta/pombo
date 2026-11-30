@@ -16,7 +16,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.mau.fi/whatsmeow"
 
+	"pingo/connector/internal/crypt"
 	"pingo/connector/internal/db"
+	"pingo/connector/internal/wa"
 )
 
 func TestClassifySend(t *testing.T) {
@@ -274,6 +276,33 @@ func TestSettle(t *testing.T) {
 				t.Fatalf("got %v, want %v", store.calls, tc.want)
 			}
 		})
+	}
+}
+
+func TestSealFillsWhatIsReadWithoutOpeningIt(t *testing.T) {
+	box, err := crypt.New("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		content wa.Content
+		want    db.Message
+	}{
+		{"text", wa.Content{Text: "oi"}, db.Message{}},
+		{"media that answers", wa.Content{
+			QuotedWaMessageID: "Q", Media: &wa.Media{MimeType: "image/png", SizeBytes: 10},
+		}, db.Message{HasMedia: true, MediaMime: "image/png", MediaSize: 10, ReplyToWaID: "Q"}},
+		{"reaction", wa.Content{Reaction: &wa.Reaction{TargetWaMessageID: "T"}}, db.Message{ReplyToWaID: "T"}},
+	} {
+		got, err := Seal(box, "device", db.Message{}, tc.content, []byte("raw"))
+		if err != nil || got.Content == "" || got.Raw == "" {
+			t.Fatalf("%s: %+v, %v", tc.name, got, err)
+		}
+		got.Content, got.Raw = "", ""
+		if *got != tc.want {
+			t.Errorf("%s: got %+v", tc.name, *got)
+		}
 	}
 }
 

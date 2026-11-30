@@ -49,6 +49,29 @@ func TestExtract(t *testing.T) {
 	}
 }
 
+func TestIsForwarded(t *testing.T) {
+	forwarded := &waE2E.ContextInfo{IsForwarded: new(true)}
+	for name, tc := range map[string]struct {
+		message *waE2E.Message
+		want    bool
+	}{
+		"nil":        {nil, false},
+		"plain text": {&waE2E.Message{Conversation: new("oi")}, false},
+		"reply": {&waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+			ContextInfo: &waE2E.ContextInfo{StanzaID: new("Q")},
+		}}, false},
+		"text": {&waE2E.Message{
+			MessageContextInfo:  &waE2E.MessageContextInfo{},
+			ExtendedTextMessage: &waE2E.ExtendedTextMessage{ContextInfo: forwarded},
+		}, true},
+		"image": {&waE2E.Message{ImageMessage: &waE2E.ImageMessage{ContextInfo: forwarded}}, true},
+	} {
+		if got := IsForwarded(tc.message); got != tc.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
 func TestExtractSkipsProtocolTraffic(t *testing.T) {
 	for name, message := range map[string]*waE2E.Message{
 		"nil":          nil,

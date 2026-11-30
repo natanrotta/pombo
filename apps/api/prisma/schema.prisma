@@ -22,6 +22,13 @@ enum user_status {
 
 // ── WhatsApp Gateway (pingo) enums ──────────────────────────────────────────
 
+/// Which WhatsApp a device uses: `WHATSAPP` is the unofficial one (a session of
+/// the connector), `WHATSAPP_OFFICIAL` is Meta's Cloud API. It never changes.
+enum device_type {
+  WHATSAPP
+  WHATSAPP_OFFICIAL
+}
+
 /// Lifecycle of a WhatsApp session, written by the connector. Only CONNECTED
 /// can send. LOGGED_OUT, REPLACED, BANNED, CLIENT_OUTDATED and NEEDS_OPERATOR
 /// never reconnect by themselves; TEMP_BANNED waits for `resume_at`.
@@ -50,7 +57,70 @@ enum message_status {
   SERVER_ACK
   DELIVERY_ACK
   READ
+  PLAYED
   FAILED
+}
+
+enum message_direction {
+  INBOUND
+  OUTBOUND
+}
+
+/// `system` is a notice of the provider. `unsupported` is something Pingo cannot
+/// represent.
+enum message_content_type {
+  text
+  image
+  audio
+  video
+  document
+  sticker
+  reaction
+  location
+  contact
+  template
+  interactive
+  system
+  unsupported
+}
+
+/// Where an outbound message came from. `phone` was typed on another device.
+enum message_source {
+  dashboard
+  api
+  mcp
+  phone
+}
+
+/// `PENDING_WEBHOOK` can already send, but Meta has not called Pingo yet.
+/// `CREDENTIALS_INVALID` needs a new token; `BLOCKED` is solved at Meta.
+enum official_device_status {
+  PENDING_WEBHOOK
+  ACTIVE
+  CREDENTIALS_INVALID
+  BLOCKED
+}
+
+enum official_webhook_event_status {
+  PENDING
+  DONE
+  FAILED
+}
+
+enum template_sync_status {
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// `REDRIVE_REQUESTED` waits for a worker to queue it again, and `REDRIVEN` for
+/// the result. The last two are final.
+enum dead_letter_status {
+  OPEN
+  REDRIVE_REQUESTED
+  REDRIVEN
+  RESOLVED
+  DISCARDED
 }
 
 /// The content kind of an outbox message.
@@ -94,9 +164,10 @@ model account {
   updated_at DateTime  @updatedAt
   deleted_at DateTime?
 
-  users      user[]
-  devices    device[]
-  api_tokens api_token[]
+  users             user[]
+  devices           device[]
+  api_tokens        api_token[]
+  official_accounts whatsapp_official_account[]
 
   @@map("account")
 }
@@ -219,70 +290,29 @@ model email_verification_pin {
 // DEVICE (WhatsApp Gateway)
 // ============================================================
 
-/// A registered WhatsApp device, scoped to its owning `account` (BASELINE R1).
-/// The API owns registration and settings; the connector owns the session
-/// columns (`status` … `outreach_paused_until`). Neither writes the other's.
+/// A WhatsApp number, scoped to its owning `account` (BASELINE R1). Only what
+/// both types have is here. The rest is in the table of its type, and the
+/// composite foreign keys on `(id, type)`, with a CHECK in each of those tables,
+/// make the wrong one impossible.
 model device {
-  id                            String        @id @default(uuid())
-  account_id                    String
-  name                          String
-  /// The paired phone number (digits); null until pairing.
-  identifier                    String?
-  status                        device_status @default(DISCONNECTED)
-  status_reason                 String?
-  /// WhatsApp's own code for the last change, when it sent one.
-  status_code                   Int?
-  status_changed_at             DateTime?
-  /// End of a temporary ban; the connector resumes the session after it.
-  resume_at                     DateTime?
-  /// The companion JID of the key store (schema `whatsmeow`). Written before
-  /// the keys are saved, so a crash while pairing never orphans a session.
-  wa_jid                        String?       @unique
-  /// The session should be up: the connector resumes it at boot.
-  auto_connect                  Boolean       @default(false)
-  last_connected_at             DateTime?
-  /// Last sign of life of the main phone. WhatsApp unlinks companions after
-  /// about 14 days without it.
-  phone_last_seen_at            DateTime?
-  /// While in the future, messages to people who never wrote are not sent.
-  outreach_paused_until         DateTime?
-  /// Sends from the API or MCP wait for a person.
-  require_approval              Boolean       @default(false)
-  /// One HMAC secret signs every webhook event; generated at registration,
-  /// returned exactly once. The per-event delivery URLs below are configured
-  /// separately via PATCH /devices/:id/webhooks.
-  webhook_secret                String?
-  webhook_on_connect_url        String?
-  webhook_on_disconnect_url     String?
-  webhook_on_receive_url        String?
-  /// Created by the receiver of `on_receive`, to also sign it as Standard
-  /// Webhooks (`whsec_<base64>`). Sealed, and never returned by the API.
-  webhook_on_receive_secret     String?
-  webhook_on_message_status_url String?
-  webhook_on_send_url           String?
-  webhook_on_alert_url          String?
-  /// `chats.waiting`: one call for many chats that wait for an answer.
-  webhook_on_waiting_url        String?
-  /// Like `webhook_on_receive_secret`, for that URL.
-  webhook_on_waiting_secret     String?
-  /// When that URL was set. Messages from before it never count as waiting;
-  /// null while it is off.
-  waiting_since                 DateTime?
-  /// It is called when this many chats wait, or one waits this long. The CHECK
-  /// `device_waiting_limits_chk` (not modeled by Prisma) guards the three
-  /// limits. Do not drop it.
-  waiting_max_chats             Int           @default(10)
-  waiting_max_wait_minutes      Int           @default(15)
-  /// How many messages of each chat the agent gets, new and old together.
-  waiting_messages_per_chat     Int           @default(15)
-  created_at                    DateTime      @default(now())
-  updated_at                    DateTime      @updatedAt
+  id         String      @id @default(uuid())
+  account_id String
+  type       device_type @default(WHATSAPP)
+  name       String
+  /// The phone number (digits); null until an unofficial device is paired.
+  identifier String?
+  created_at DateTime    @default(now())
+  updated_at DateTime    @updatedAt
 
-  account            account                 @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  account            account                    @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  whatsapp           device_whatsapp?
+  official           device_whatsapp_official?
+  webhook_settings   device_webhook_settings?
+  webhooks           device_webhook[]
   connection_logs    device_connection_log[]
   outbox_messages    outbox_message[]
+  official_outbox    whatsapp_official_outbox[]
   chats              chat[]
-  messages           message[]
   event_stream       device_event_stream?
   events             device_event[]
   webhook_deliveries webhook_delivery[]
@@ -291,9 +321,80 @@ model device {
 
   // Device names are unique per account, not globally (multi-tenancy).
   @@unique([account_id, name])
-  @@index([account_id])
-  @@index([status])
+  @@unique([id, type])
   @@map("device")
+}
+
+/// The session of an unofficial device. The connector owns every column but
+/// `require_approval`, and reads no other kind of device: every query of its
+/// starts here, so an official one does not exist for it.
+model device_whatsapp {
+  device_id             String        @id
+  /// Always WHATSAPP (`device_whatsapp_type_chk`, not modeled by Prisma).
+  type                  device_type   @default(WHATSAPP)
+  status                device_status @default(DISCONNECTED)
+  status_reason         String?
+  /// WhatsApp's own code for the last change, when it sent one.
+  status_code           Int?
+  status_changed_at     DateTime?
+  /// End of a temporary ban; the connector resumes the session after it.
+  resume_at             DateTime?
+  /// The companion JID of the key store (schema `whatsmeow`). Written before
+  /// the keys are saved, so a crash while pairing never orphans a session.
+  wa_jid                String?       @unique
+  /// The session should be up: the connector resumes it at boot.
+  auto_connect          Boolean       @default(false)
+  last_connected_at     DateTime?
+  /// Last sign of life of the main phone. WhatsApp unlinks companions after
+  /// about 14 days without it.
+  phone_last_seen_at    DateTime?
+  /// While in the future, messages to people who never wrote are not sent.
+  outreach_paused_until DateTime?
+  /// Sends from the API or MCP wait for a person.
+  require_approval      Boolean       @default(false)
+  updated_at            DateTime      @default(now()) @updatedAt
+
+  device device @relation(fields: [device_id, type], references: [id, type], onDelete: Cascade)
+
+  @@unique([device_id, type])
+  @@index([status])
+  @@map("device_whatsapp")
+}
+
+/// One HMAC secret signs every webhook of the device: generated at registration
+/// and returned exactly once. The limits are the ones of `onWaiting`: it is
+/// called when this many chats wait, or one waits this long. The CHECK
+/// `device_webhook_settings_limits_chk` (not modeled by Prisma) guards them.
+model device_webhook_settings {
+  device_id                 String @id
+  signing_secret            String
+  waiting_max_chats         Int    @default(10)
+  waiting_max_wait_minutes  Int    @default(15)
+  /// How many messages of each chat the agent gets, new and old together.
+  waiting_messages_per_chat Int    @default(15)
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@map("device_webhook_settings")
+}
+
+/// Where one kind of event is delivered. `hook` is a key of `DeviceWebhooks`
+/// (@pingo/shared-types). Without a URL it is off, but it keeps its secret.
+model device_webhook {
+  device_id        String
+  hook             String
+  url              String?
+  /// Created by the receiver, to also sign it as Standard Webhooks
+  /// (`whsec_<base64>`). Sealed, and never returned by the API.
+  secret_encrypted String?
+  /// When the URL was set; null while it is off. For `onWaiting`, messages from
+  /// before it never count as waiting.
+  enabled_at       DateTime?
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@id([device_id, hook])
+  @@map("device_webhook")
 }
 
 /// Every status change of a session, with its cause. Append-only, written by
@@ -354,72 +455,135 @@ model device_event {
 // CONVERSATIONS (short-lived, encrypted message store)
 // ============================================================
 
-/// A conversation. `jid` is the canonical id (LID for a person when known,
-/// `@g.us` for a group). Survives the message purge: `last_inbound_at` is how
-/// the first-contact limit knows that a person has already written.
+/// A conversation, which is also all that Pingo knows about a person: there is
+/// no contact. It survives the message purge.
+///
+/// An unofficial one is identified by `jid` (the LID of a person when known,
+/// `@g.us` for a group). An official one, by `bsuid`, by `phone` or by both,
+/// because Meta can send either alone. All of them are opaque: never read a
+/// phone out of a LID or a BSUID. Not modeled by Prisma: the CHECK
+/// `chat_identity_chk`, and the unique index `chat_official_phone_key`, on
+/// (device_id, phone) of the official ones.
 model chat {
-  device_id       String
-  jid             String
-  /// The person's phone (digits), when WhatsApp revealed it.
-  phone           String?
-  name            String?
-  is_group        Boolean   @default(false)
-  last_message_at DateTime?
-  last_inbound_at DateTime?
+  id         String      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  account_id String
+  device_id  String
+  type       device_type @default(WHATSAPP)
 
-  /// A copy of the newest stored message, so the list of chats never reads
-  /// `message`. Only the trigger `message_sync_chat` writes it; null when no
-  /// message is stored. A migration that renames or drops one of these columns,
-  /// or the ones copied from `message`, must also replace its function.
-  /// `last_message_at` is not part of it: it also counts the history from before
-  /// the pairing.
-  last_message_id                String?
-  last_message_type              String?
-  last_message_from_me           Boolean?
-  last_message_sender_name       String?
-  last_message_status            message_status?
-  last_message_content_encrypted String?
-  last_message_sent_at           DateTime?
+  /// The person's phone (digits), when WhatsApp revealed it.
+  phone    String?
+  jid      String?
+  bsuid    String?
+  username String?
+  name     String?
+  is_group Boolean @default(false)
+
+  /// Only the trigger `message_sync_chat` writes these two. `last_message` is a
+  /// copy of the newest stored message (`StoredLastMessage`, in the
+  /// conversations repository), so the list of chats never reads `message`; null
+  /// when none is stored. A migration that renames or drops a column of
+  /// `message` that it copies must also replace its function.
+  unread_count Int   @default(0)
+  last_message Json?
+
+  /// Not part of the copy: it also counts the history from before the pairing.
+  last_message_at DateTime?
+  /// How the first-contact limit knows that a person has already written.
+  last_inbound_at DateTime?
+  /// End of the 24 h window of an official chat, counted from Meta's time of the
+  /// last message of the person. It is open while this is in the future. Always
+  /// null in an unofficial one.
+  close_window_at DateTime?
 
   created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  updated_at DateTime @default(now()) @updatedAt
 
-  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  device   device                     @relation(fields: [device_id, type], references: [id, type], onDelete: Cascade)
+  messages message[]
+  outbox   whatsapp_official_outbox[]
 
-  @@id([device_id, jid])
+  @@unique([device_id, jid])
+  @@unique([device_id, bsuid])
   @@index([device_id, phone])
   @@index([device_id, last_message_at])
+  @@index([account_id, last_message_at])
   @@map("chat")
 }
 
-/// A message of either direction, purged after MESSAGE_RETENTION_DAYS.
-/// `content_encrypted` is the normalized content; `raw_encrypted` is the
-/// WhatsApp protobuf, needed to quote, to answer a retry and to fetch media.
+/// A message of either direction, purged after MESSAGE_RETENTION_DAYS. Whatever
+/// can identify somebody, or is something they wrote, is in `content_encrypted`
+/// (`StoredContent`). The rest is in clear to filter, sort and show its state.
+///
+/// An unofficial message exists once WhatsApp has it. An official one that Pingo
+/// sends exists from the moment it is accepted, so the chat also shows the ones
+/// that failed. Its id is the id of its row in the queue.
+///
+/// Not modeled by Prisma: `message_outbound_chk`, `message_error_chk` and
+/// `message_template_chk`.
 model message {
-  id                String    @id @default(uuid())
-  device_id         String
-  chat_jid          String
-  wa_message_id     String
-  sender_jid        String
-  sender_name       String?
-  from_me           Boolean
-  type              String
-  has_media         Boolean   @default(false)
+  id         String @id @default(dbgenerated("(gen_random_uuid())::text"))
+  account_id String
+  device_id  String
+  chat_id    String
+
+  type              message_direction
+  content_type      message_content_type
   content_encrypted String
-  raw_encrypted     String
-  /// How far a message we sent got; null for a received one, and when nobody
-  /// knows. Only SERVER_ACK, DELIVERY_ACK and READ (`message_status_chk`).
-  status            message_status?
-  sent_at           DateTime
-  read_at           DateTime?
-  created_at        DateTime  @default(now())
+  /// What the provider sent: the protobuf of WhatsApp, which the connector needs
+  /// to quote, to answer a retry and to fetch media; or the item of Meta's webhook.
+  raw_encrypted     String?
+  has_media         Boolean              @default(false)
+  media_mime_type   String?
+  media_size        Int?
 
-  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  /// The provider's id; null until Meta accepts an official one.
+  wa_message_id   String?
+  /// Unofficial only: the address as it arrived.
+  sender_jid      String?
+  sender_name     String?
+  /// Null in a received one.
+  source          message_source?
+  /// The user who sent it from the dashboard.
+  sent_by_user_id String?
 
-  // The dedupe key: WhatsApp redelivers whatever was not acknowledged.
-  @@unique([device_id, chat_jid, wa_message_id])
-  @@index([device_id, chat_jid, sent_at])
+  /// What it answers or reacts to, when that is stored. No foreign key: the
+  /// other message can be purged first.
+  reply_to_message_id String?
+  is_forwarded        Boolean @default(false)
+  /// No foreign key: a template can be removed at Meta.
+  template_id         String?
+
+  /// How far a message we sent got, and only forward. Null for a received one,
+  /// and when nobody knows.
+  status       message_status?
+  /// When it happened at the provider, which is the order of the conversation.
+  occurred_at  DateTime
+  delivered_at DateTime?
+  /// Outbound: the person read it. Inbound: we marked it as read.
+  read_at      DateTime?
+  played_at    DateTime?
+  failed_at    DateTime?
+
+  /// Meta's code, our reason for it (`META_ERROR_REASONS`) and Meta's text, cut.
+  error_code    Int?
+  error_reason  String?
+  error_details String?
+
+  /// What Meta says it charges for this message.
+  pricing_category String?
+  pricing_type     String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  chat chat @relation(fields: [chat_id], references: [id], onDelete: Cascade)
+
+  // The dedupe key: the provider redelivers whatever was not acknowledged.
+  @@unique([chat_id, wa_message_id])
+  @@index([chat_id, occurred_at, id])
+  @@index([device_id, occurred_at, id])
   @@index([device_id, wa_message_id])
+  @@index([account_id])
   @@index([created_at])
   @@map("message")
 }
@@ -454,7 +618,8 @@ model reply_notice {
 // OUTBOX (the send queue)
 // ============================================================
 
-/// The send queue: the API writes it, the connector claims it. The unique
+/// The send queue of the unofficial devices: the API writes it, the connector
+/// claims it. The unique
 /// (device_id, idempotency_key) is the guard against a double send by the
 /// caller; `request_hash` tells a replay from a reused key.
 ///
@@ -466,6 +631,8 @@ model outbox_message {
   idempotency_key   String
   request_hash      String
   source            outbox_source       @default(dashboard)
+  /// The user who sent it from the dashboard.
+  sent_by_user_id   String?
   to_jid            String
   type              outbox_message_type
   content_encrypted String
@@ -518,7 +685,8 @@ model webhook_delivery {
   device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
 
   @@unique([device_id, event_seq, hook])
-  @@index([status, next_attempt_at])
+  // The oldest pending one of a URL.
+  @@index([status, device_id, hook, event_seq])
   @@index([device_id, status, created_at])
   @@index([created_at])
   @@map("webhook_delivery")
@@ -543,6 +711,8 @@ model alert {
   told_kind   String?
   /// It ended, and the operator is still to be told.
   resolved_at DateTime?
+  /// When the operator was last told that it is still open.
+  told_at     DateTime?
   /// When the e-mail may be tried (again). A claim moves it ahead, so a crash in
   /// the middle of a send only delays the e-mail.
   attempt_at  DateTime  @default(now())
@@ -551,4 +721,210 @@ model alert {
 
   @@index([device_id])
   @@map("alert")
+}
+
+// ============================================================
+// WHATSAPP OFFICIAL (Meta Cloud API)
+// ============================================================
+
+/// A WhatsApp Business Account (WABA). Its numbers share the token and the
+/// templates.
+model whatsapp_official_account {
+  id               String    @id @default(uuid())
+  account_id       String
+  waba_id          String    @unique
+  /// Sealed with OFFICIAL_CREDENTIALS_KEY, for this row only. Never returned.
+  token_encrypted  String
+  /// Null when it does not expire.
+  token_expires_at DateTime?
+  token_checked_at DateTime
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  account   account                    @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  devices   device_whatsapp_official[]
+  templates message_template[]
+  syncs     message_template_sync[]
+
+  @@index([account_id])
+  @@map("whatsapp_official_account")
+}
+
+/// The number of an official device.
+model device_whatsapp_official {
+  device_id            String                 @id
+  /// Always WHATSAPP_OFFICIAL (`device_whatsapp_official_type_chk`, not modeled
+  /// by Prisma).
+  type                 device_type            @default(WHATSAPP_OFFICIAL)
+  official_account_id  String
+  phone_number_id      String                 @unique
+  display_phone_number String
+  verified_name        String?
+  quality_rating       String?
+  status               official_device_status @default(PENDING_WEBHOOK)
+  /// A `META_ERROR_REASONS` value, or what the health check said.
+  status_reason        String?
+  status_changed_at    DateTime               @default(now())
+  first_webhook_at     DateTime?
+  health_checked_at    DateTime?
+  updated_at           DateTime               @updatedAt
+
+  device           device                    @relation(fields: [device_id, type], references: [id, type], onDelete: Cascade)
+  // Checked at the end of the statement, so deleting an account still works.
+  official_account whatsapp_official_account @relation(fields: [official_account_id], references: [id], onDelete: NoAction)
+
+  @@unique([device_id, type])
+  @@index([official_account_id])
+  @@index([health_checked_at])
+  @@map("device_whatsapp_official")
+}
+
+/// What Meta POSTed, saved before the 200. The body can have up to 1000 updates
+/// of many numbers. `body_sha256` drops an identical redelivery; the messages
+/// and statuses inside have their own keys.
+model whatsapp_official_webhook_event {
+  id                String                        @id @default(uuid())
+  body_sha256       String                        @unique
+  payload_encrypted String
+  status            official_webhook_event_status @default(PENDING)
+  /// When a worker was last told about it.
+  announced_at      DateTime                      @default(now())
+  received_at       DateTime                      @default(now())
+  processed_at      DateTime?
+
+  @@index([status, announced_at])
+  @@index([received_at])
+  @@map("whatsapp_official_webhook_event")
+}
+
+/// The send queue of the official devices. The id is the message's, which has the
+/// content. Meta has no idempotency key, so a row that was claimed and has no
+/// result is UNCERTAIN, and never sent again by itself.
+model whatsapp_official_outbox {
+  id                String         @id
+  device_id         String
+  chat_id           String
+  idempotency_key   String
+  request_hash      String
+  /// What goes to Meta, sealed (`OfficialOutgoing`).
+  request_encrypted String
+  status            message_status @default(PENDING)
+  attempts          Int            @default(0)
+  send_after        DateTime       @default(now())
+  /// A worker owns it until then.
+  lease_until       DateTime?
+  /// Not sent by then → FAILED. Without a template, never after the window.
+  expires_at        DateTime
+  created_at        DateTime       @default(now())
+  updated_at        DateTime       @updatedAt
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  chat   chat   @relation(fields: [chat_id], references: [id], onDelete: Cascade)
+
+  @@unique([device_id, idempotency_key])
+  // `whatsapp_official_outbox_open_idx` (partial, not modeled by Prisma) finds the
+  // ones that still wait.
+  @@index([chat_id])
+  @@index([status, send_after])
+  @@index([created_at])
+  @@map("whatsapp_official_outbox")
+}
+
+/// A template of a WABA, as Meta has it.
+model message_template {
+  id                  String    @id @default(uuid())
+  official_account_id String
+  meta_template_id    String
+  name                String
+  language            String
+  /// Meta's own values, which can grow: text, not enums.
+  category            String
+  status              String
+  quality             String?
+  rejected_reason     String?
+  /// `POSITIONAL` or `NAMED`.
+  parameter_format    String
+  components          Json
+  last_sync_id        String?
+  /// It is not at Meta any more.
+  removed_at          DateTime?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  official_account whatsapp_official_account @relation(fields: [official_account_id], references: [id], onDelete: Cascade)
+
+  @@unique([official_account_id, meta_template_id])
+  @@index([official_account_id, name, language])
+  @@map("message_template")
+}
+
+/// One import of the templates of a WABA. Only one runs at a time
+/// (`message_template_sync_running_key`, a partial unique index that Prisma does
+/// not model). Nothing is marked as removed before every page is saved.
+model message_template_sync {
+  id                  String               @id @default(uuid())
+  official_account_id String
+  status              template_sync_status @default(RUNNING)
+  /// Known once the last page was fetched.
+  total_pages         Int?
+  saved_templates     Int                  @default(0)
+  error_reason        String?
+  announced_at        DateTime             @default(now())
+  started_at          DateTime             @default(now())
+  finished_at         DateTime?
+
+  official_account whatsapp_official_account    @relation(fields: [official_account_id], references: [id], onDelete: Cascade)
+  pages            message_template_sync_page[]
+
+  @@index([official_account_id, started_at])
+  @@index([status, announced_at])
+  @@map("message_template_sync")
+}
+
+/// A fetched page. It keeps the templates until they are saved, so that a job
+/// only carries ids.
+model message_template_sync_page {
+  sync_id     String
+  page        Int
+  templates   Json
+  /// Where the next page starts; null on the last one.
+  next_cursor String?
+  saved_at    DateTime?
+
+  sync message_template_sync @relation(fields: [sync_id], references: [id], onDelete: Cascade)
+
+  @@id([sync_id, page])
+  @@map("message_template_sync_page")
+}
+
+// ============================================================
+// QUEUES (what could not be processed)
+// ============================================================
+
+/// A job that ran out of attempts. Together with the rows that the jobs point
+/// to, it is why nothing is lost: every job ends done or here. `data` has ids
+/// only, and `error_message` never has content. The CHECK
+/// `queue_dead_letter_note_chk` (not modeled by Prisma) asks for the reason of a
+/// discard.
+model queue_dead_letter {
+  id              String             @id @default(uuid())
+  queue           String
+  job_id          String
+  data            Json
+  /// The error's class or code, to redrive everything that failed the same way.
+  error_kind      String
+  error_message   String
+  attempts        Int
+  status          dead_letter_status @default(OPEN)
+  redrive_count   Int                @default(0)
+  first_failed_at DateTime
+  /// Also what tells a new failure from one that is already here.
+  last_failed_at  DateTime
+  redriven_at     DateTime?
+  resolved_at     DateTime?
+  resolution_note String?
+
+  @@unique([queue, job_id])
+  @@index([status, queue, last_failed_at])
+  @@map("queue_dead_letter")
 }

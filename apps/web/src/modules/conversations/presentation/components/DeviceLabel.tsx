@@ -1,9 +1,15 @@
-import { chakra, Flex, Icon, Text } from "@chakra-ui/react";
+import { chakra, Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { FiSmartphone } from "@/shared/components/icons";
+import type { DeviceType } from "@pingo/shared-types";
+import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 
-/** Which of the devices a conversation belongs to. */
-export function DeviceLabel({ name }: { name: string }) {
+interface DeviceLabelProps {
+  name: string;
+  type: DeviceType;
+}
+
+/** Which of the devices a conversation belongs to, and of which type. */
+export function DeviceLabel({ name, type }: DeviceLabelProps) {
   const { t } = useTranslation("conversations");
   return (
     <Flex
@@ -14,9 +20,7 @@ export function DeviceLabel({ name }: { name: string }) {
       fontSize="2xs"
       color="text.muted"
     >
-      <Icon boxSize={3} flexShrink={0} aria-hidden="true">
-        <FiSmartphone />
-      </Icon>
+      <DeviceTypeIcon type={type} boxSize={3.5} />
       <chakra.span srOnly>{`${t("device")}: `}</chakra.span>
       <Text as="span" lineClamp={1} wordBreak="break-all">
         {name}

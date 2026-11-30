@@ -18,6 +18,11 @@ test.describe("Shell Navigation", () => {
         heading: /^conversas$|^inbox$/i,
       },
       {
+        name: /^modelos$|^templates$/i,
+        url: /\/templates$/,
+        heading: /^modelos$|^templates$/i,
+      },
+      {
         name: /^aprovações$|^approvals$/i,
         url: /\/approvals$/,
         heading: /^aprovações$|^approvals$/i,
@@ -119,6 +124,14 @@ test.describe("Shell Navigation", () => {
 
       await expect(page).toHaveURL(/\/sandbox$/);
       await expect(page.getByRole("heading", { level: 1, name: /^sandbox$/i })).toBeVisible();
+    });
+
+    test("shows every item, inside the bar", async () => {
+      const links = shell.mainNav.getByRole("link");
+      await expect(links).toHaveCount(7);
+      for (const link of await links.all()) {
+        await expect(link).toBeInViewport({ ratio: 1 });
+      }
     });
   });
 });

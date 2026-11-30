@@ -1,22 +1,27 @@
+import { useCallback } from "react";
 import { Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { FormField } from "@/shared/components/forms/FormField";
 import { TextAreaField } from "@/shared/components/forms/TextAreaField";
+import { MediaUploadField, type OfficialMedia } from "@/modules/official";
+import { SandboxTemplateField } from "@/modules/messaging/presentation/components/SandboxTemplateField";
 import {
   isMediaType,
+  uploadsMedia,
   type SandboxForm,
 } from "@/modules/messaging/presentation/utils/sandboxForm";
-
-type ContentField = "text" | "mediaUrl" | "fileName" | "caption";
 
 interface SandboxMessageFieldsProps {
   formData: SandboxForm;
   errors: Partial<Record<keyof SandboxForm, string>>;
-  onChange: (field: ContentField, value: string) => void;
+  onChange: (
+    field: keyof SandboxForm,
+    value: SandboxForm[keyof SandboxForm],
+  ) => void;
 }
 
 /** The content fields of the selected message type: the text for text/group
- *  sends; the media string, plus file name (document) and caption (not audio),
+ *  sends; the template; the uploaded file or the media string, plus file name (document) and caption (not audio),
  *  for media sends. */
 export function SandboxMessageFields({
   formData,
@@ -24,7 +29,11 @@ export function SandboxMessageFields({
   onChange,
 }: SandboxMessageFieldsProps) {
   const { t } = useTranslation("sandbox");
-  const { messageType } = formData;
+  const { messageType, deviceId } = formData;
+  const handleMediaChange = useCallback(
+    (media: OfficialMedia | null) => onChange("media", media),
+    [onChange],
+  );
 
   if (messageType === "text" || messageType === "group") {
     return (
@@ -46,18 +55,42 @@ export function SandboxMessageFields({
     );
   }
 
+  if (messageType === "template") {
+    return (
+      <SandboxTemplateField
+        // A template belongs to one account.
+        key={deviceId}
+        deviceId={deviceId}
+        value={formData.template}
+        onChange={(template) => onChange("template", template)}
+        error={errors.template ? t("errors.templateRequired") : undefined}
+      />
+    );
+  }
+
   if (!isMediaType(messageType)) return null;
 
   return (
     <>
-      <FormField
-        label={t(`fields.media.${messageType}`)}
-        placeholder={t("fields.mediaPlaceholder")}
-        helperText={t("fields.mediaHelper")}
-        value={formData.mediaUrl}
-        onChange={(value) => onChange("mediaUrl", value)}
-        error={errors.mediaUrl ? t("errors.mediaRequired") : undefined}
-      />
+      {uploadsMedia(formData) && messageType !== "video" ? (
+        <MediaUploadField
+          key={`${deviceId}:${messageType}`}
+          deviceId={deviceId}
+          type={messageType}
+          label={t(`type.${messageType}`)}
+          onChange={handleMediaChange}
+          error={errors.media ? t("errors.fileRequired") : undefined}
+        />
+      ) : (
+        <FormField
+          label={t(`fields.media.${messageType}`)}
+          placeholder={t("fields.mediaPlaceholder")}
+          helperText={t("fields.mediaHelper")}
+          value={formData.mediaUrl}
+          onChange={(value) => onChange("mediaUrl", value)}
+          error={errors.mediaUrl ? t("errors.mediaRequired") : undefined}
+        />
+      )}
       {messageType === "document" && (
         <FormField
           label={t("fields.fileName")}

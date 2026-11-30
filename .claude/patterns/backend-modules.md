@@ -14,7 +14,8 @@
 apps/api/
   prisma/          schema.prisma, migrations/, seed.ts, check-local-database.ts
   src/
-    main.ts        bootstrap only: error reporter → shutdown plan → background jobs → listen
+    main.ts        bootstrap only: error reporter → shutdown plan → queues → background jobs → listen
+    dlq.ts         the CLI of the dead letters, for who operates Pingo (`make dlq-*`)
     modules/       what Pingo does: one module per area, all at the same level
     core/          what makes the app run: the chassis, no business rule
     shared/        what everyone uses and nobody owns: the pure kernel
@@ -92,7 +93,7 @@ reuses the use cases of `messaging` and `devices`). The reference module is `dev
 | `application/service/` | logic shared by use cases, or a builder/template they call (flat) |
 | `infrastructure/provider/` | the module implements one of its own ports |
 | `infrastructure/middleware/` | the module owns an HTTP guard no other module uses (`public-api`, and `auth` for the local-only routes) |
-| `infrastructure/job/` | the module has periodic work: a timer today, a BullMQ processor when one appears |
+| `infrastructure/job/` | the module has periodic work, or a queue: its handlers and its `WorkSource`s |
 | `infrastructure/health/` | the module reports to `GET /api/health` |
 | `constant/` | there is a fixed value with a business name |
 | `util/` | there is a pure function with a business name (no module has one yet) |
@@ -181,9 +182,11 @@ places, and the port always lives with whoever needs it:
 | WhatsApp, through the connector's internal HTTP API | `modules/devices/infrastructure/provider/` | `devices` |
 | MCP (`@modelcontextprotocol/server`), which serves agents | `modules/public-api/infrastructure/provider/` | no port: it is an entry point, like Express |
 | The cipher of the stored messages (`node:crypto`) | `core/provider/cipher/` | `shared` |
+| Meta's Cloud API (HTTP) | `modules/whatsapp-official/infrastructure/provider/` | `whatsapp-official` |
+| Postgres `LISTEN` (`pg`), which Prisma cannot do | `modules/events/infrastructure/provider/` | `events` |
 | The customer's webhook URLs (HTTP) | `modules/webhooks/infrastructure/provider/` | `webhooks` |
 | Redis: cache and pub/sub | `core/provider/cache/`, `core/provider/event-bus/` | `shared` |
-| BullMQ: queues and flows | `core/provider/queue/` | `shared` |
+| BullMQ: queues | `core/provider/queue/` | `shared` |
 | S3 | `core/provider/storage/` | `shared` |
 | E-mail: Resend, plus a console stand-in | `core/provider/mail/` | `shared` |
 | GitHub Actions: CI runs | `core/provider/ci/` | `shared` |
@@ -216,8 +219,8 @@ core/
 ```
 
 **Composition roots** — the only files allowed to import modules freely:
-`core/container/index.ts`, `core/http/routes/index.ts`, `core/http/app.ts`,
-`core/service/background/background-jobs.ts` and each module's `<module>.module.ts`.
+`core/container/index.ts`, `core/http/routes/index.ts`, `core/http/app.ts`, `src/dlq.ts`,
+`core/service/background/{background-jobs,queues}.ts` and each module's `<module>.module.ts`.
 
 **DI: always register with an explicit token.** The dev runtime (`tsx`/esbuild) does
 not emit `design:paramtypes`, so a constructor parameter typed only by its class,
@@ -264,10 +267,11 @@ any layer    ->  @pingo/shared-types (type-only in domain/, except re-exporting 
 the module graph has no cycle
 ```
 
-Today's graph is `alerts → devices`, `auth → user`, `conversations → devices`, `events → conversations,
-devices`, `messaging → conversations, devices`, `webhooks → conversations, devices,
-events`, `replies → conversations, devices`, and `public-api → account, conversations, devices, events,
-messaging, replies`. Keep it
+Today's graph is `alerts → devices, queues`, `auth → user`, `conversations → devices`, `events → conversations,
+devices`, `messaging → conversations, devices`, `webhooks → conversations, devices, events,
+queues`, `replies → conversations, devices`, `whatsapp-official → conversations, devices, queues`, and
+`public-api → account, conversations, devices, events, messaging, replies, whatsapp-official`.
+`messaging` and `whatsapp-official` never import each other: the two ways to send have nothing in common. Keep it
 acyclic. When the arrow would have to point back:
 
 - **To react to something that happened on WhatsApp**, read the device's event log
@@ -296,12 +300,14 @@ dashboard, the public token API, MCP and signed outbound webhooks.
 | `account` | the tenant's API tokens: named, hashed at rest, each with its scopes, devices and allowed recipients | `account`, `api_token` |
 | `auth` | sign-in / sign-up / Google / refresh / sign-out, password reset, e-mail verification PIN, profile and avatar, account deletion, JWT scopes, the local-only quick login (`dev.routes.ts` + `localOnlyMiddleware` + `IDevUserRepository`) | `password_reset_token`, `email_verification_pin` |
 | `user` | the user entity and port, the cached repository, the sign-up transaction (which creates `account` + `user` together) | `user` |
-| `devices` | the WhatsApp number: register, pairing (QR or code), connect, disconnect (pauses), unlink, settings, webhook URLs, groups, connection history; the gateway port and its connector adapter | `device`, `device_connection_log` |
-| `conversations` | the short-lived inbox: chats, messages (encrypted), search, read receipts and media on demand. The connector writes it | `chat`, `message` |
+| `devices` | both types of device, as everybody reads them. `findById` only knows the unofficial ones, `findOfficial` the official ones, and only what serves both uses `findAny`. For the unofficial number: register, pairing (QR or code), connect, disconnect (pauses), unlink, settings, webhook URLs, groups, connection history; the gateway port and its connector adapter | `device`, `device_whatsapp`, `device_webhook`, `device_webhook_settings`, `device_connection_log` |
+| `conversations` | the short-lived inbox of both types: chats, messages (encrypted) and search, plus the read receipts and the media of the unofficial ones. The connector and `whatsapp-official` write it. There is no contact: the chat is all we know about a person | `chat`, `message` |
 | `events` | the read side of the per-device event log: cursor, gaps and long poll. The connector writes it, and `messaging` (review decisions) and `replies` (chats that wait) append to it (`core/database/append-device-event.ts`) | `device_event_stream`, `device_event` |
-| `messaging` | admission to the outbox: one send use case for every surface (idempotency, recipient, first-contact limit, approval), status and review. The connector sends and sets the pace | `outbox_message` |
+| `messaging` | the sends of the **unofficial** devices: admission to the outbox: one send use case for every surface (idempotency, recipient, first-contact limit, approval), status and review. The connector sends and sets the pace | `outbox_message` |
 | `alerts` | internal problem e-mails to who operates this Pingo: the state of every paired device, the connector and the database, checked every 30 s; one e-mail per problem, and one when a connection or service is back | `alert` |
 | `replies` | the chats that wait for an answer: who waits (one SQL query over `chat`, `message` and `outbox_message`, which it only reads), the event that calls an agent once for many of them, the reservation and the dismissal. Its rules are in `IRepliesRepository` | `reply_notice` |
+| `queues` | the dead letters of every queue: reconcile, sweep, redrive, close (`MaintainQueuesUseCase`) | `queue_dead_letter` |
+| `whatsapp-official` | Meta's Cloud API, from end to end: credentials and health, the signed webhook, who is on the other side, the 24 h window, its own send queue, media and templates | `whatsapp_official_account`, `device_whatsapp_official`, `whatsapp_official_webhook_event`, `whatsapp_official_outbox`, `message_template`, `message_template_sync`, `message_template_sync_page` |
 | `webhooks` | outbound delivery to the customer's URLs: fan-out from the event log, HMAC-SHA256 signature, durable retries in Postgres, dead letters and resend | `webhook_delivery` |
 | `public-api` | the token surfaces: REST (`/api/v1/*`) and MCP (`/api/mcp`), with one `pgo_` guard, per-token rate limit and public DTOs | none |
 
@@ -309,12 +315,13 @@ A new model belongs to exactly one module, and goes in that module's block of
 `schema.prisma`.
 
 **Migrations.** An applied migration is never edited or regenerated, and that includes
-the baseline (`20260718005559_first`). `prisma migrate deploy` runs on every local start
+the baseline (`20261130000000_baseline`). `prisma migrate deploy` runs on every local start
 (`yarn db:prepare`) and on every production boot, and it never re-runs a file it has
 already applied. An edited one would leave existing databases silently out of date. Every
 schema change is a new migration (`yarn db:migrate --name <name>`). A rule Prisma cannot
 express, such as a CHECK (`api_token_scopes_chk`) or a partial unique
-index, is written by hand in a migration created with `--create-only`. A `///` note in
+index, is written by hand in a migration created with `--create-only`. (The baseline was replaced
+once, for the official WhatsApp, with every database emptied: `infra/RUNBOOK.md`.) A `///` note in
 `schema.prisma` records it, because no later diff will recreate it.
 
 ## 10. Comments

@@ -5,10 +5,13 @@
 
 import type { ChatMessageDTO, StoredMessageType } from "./conversations.js";
 import type { DeviceStatus } from "./devices.js";
+import type { MessageErrorDTO } from "./meta-errors.js";
 import type { MessageStatus } from "./messaging.js";
+import type { OfficialDeviceStatus } from "./official.js";
 
 export const DEVICE_EVENT_TYPES = [
   "session.status",
+  "official.status",
   "message.received",
   "message.sent",
   "message.status",
@@ -36,7 +39,9 @@ export type DeviceAlertKind = (typeof DEVICE_ALERT_KINDS)[number];
 
 interface StoredMessageRef {
   messageId: string;
-  chatJid: string;
+  chatId: string;
+  /** `null` in an official device. */
+  chatJid: string | null;
   messageType: StoredMessageType;
 }
 
@@ -48,6 +53,8 @@ export interface DeviceEventPayloads {
     code?: number;
     identifier?: string;
   };
+  /** An official device started or stopped working. */
+  "official.status": { status: OfficialDeviceStatus; reason?: string };
   "message.received": StoredMessageRef;
   /** `origin: "phone"` is what the owner typed on another device. `outboxId` is
    *  the `messageId` returned by the send. */
@@ -59,6 +66,8 @@ export interface DeviceEventPayloads {
     outboxId: string;
     status: MessageStatus;
     reason?: string;
+    /** Official only, when it failed. */
+    error?: MessageErrorDTO;
   };
   "device.alert": {
     kind: DeviceAlertKind;

@@ -1,6 +1,7 @@
 import type {
   Chat,
   ChatMessagesPage,
+  ChatRef,
   MarkChatReadResult,
 } from "@/modules/conversations/domain/entities/Conversation";
 
@@ -15,12 +16,15 @@ export interface ConversationRepository {
    *  `nextBefore`. */
   listMessages(
     deviceId: string,
-    chatJid: string,
+    chatId: string,
     before: string | null,
     signal?: AbortSignal,
   ): Promise<ChatMessagesPage>;
   /** Sends the read receipts of the conversation. */
-  markRead(deviceId: string, chatJid: string): Promise<MarkChatReadResult>;
+  markRead(chat: ChatRef): Promise<MarkChatReadResult>;
   /** Fetches the file from WhatsApp. */
-  downloadMedia(deviceId: string, messageId: string): Promise<Blob>;
+  downloadMedia(
+    chat: Pick<ChatRef, "deviceId" | "type">,
+    messageId: string,
+  ): Promise<Blob>;
 }

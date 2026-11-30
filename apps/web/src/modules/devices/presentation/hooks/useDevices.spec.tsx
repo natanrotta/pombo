@@ -7,11 +7,13 @@ import {
   QueryClientProvider,
   type DefaultOptions,
 } from "@tanstack/react-query";
+import { makeWhatsAppDevice } from "@/test/factories";
 import { queryKeys } from "@/core/query/queryKeys";
 import type {
   Device,
   DeviceGroup,
   DeviceQr,
+  WhatsAppDevice,
 } from "@/modules/devices/domain/entities/Device";
 import type { DeviceRepository } from "@/modules/devices/domain/repositories/DeviceRepository";
 import {
@@ -53,37 +55,13 @@ vi.mock("@/core/query/useErrorHandler", () => ({
   useErrorHandler: () => ({ handleError: handleErrorMock }),
 }));
 
-function makeDevice(id: string, overrides: Partial<Device> = {}): Device {
-  return {
+const makeDevice = (id: string, overrides: Partial<WhatsAppDevice> = {}) =>
+  makeWhatsAppDevice({
     id,
     name: `Device ${id}`,
-    identifier: null,
     status: "DISCONNECTED",
-    statusReason: null,
-    statusCode: null,
-    statusChangedAt: null,
-    resumeAt: null,
-    phoneLastSeenAt: null,
-    outreachPausedUntil: null,
-    requireApproval: false,
-    hasReceiveSecret: false,
-    hasWaitingSecret: false,
-    waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
-    webhooks: {
-      onConnect: null,
-      onDisconnect: null,
-      onReceive: null,
-      onMessageStatus: null,
-      onSend: null,
-      onAlert: null,
-      onWaiting: null,
-    },
-    lastConnectedAt: null,
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
-  };
-}
+  });
 
 const deviceA = makeDevice("a");
 const deviceB = makeDevice("b");
@@ -193,7 +171,7 @@ describe("useDevicesList", () => {
       );
       await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
 
-      act(() => result.current.remove.mutate("a"));
+      act(() => result.current.remove.mutate(deviceA));
       await act(() => vi.advanceTimersByTimeAsync(60_000));
       expect(devicesRepository.list).toHaveBeenCalledTimes(1);
       expect(result.current.list.data).toEqual([deviceB]);
@@ -255,7 +233,7 @@ describe("useCreateDevice", () => {
     expect(handleErrorMock).not.toHaveBeenCalled();
   });
 
-  it("routes a failure to the error handler without touching the list", async () => {
+  it("routes a failure to the error handler, and refreshes the list: it may exist", async () => {
     queryClient.setQueryData(queryKeys.devices.list(), [deviceA]);
     const failure = new Error("DEVICE_NAME_TAKEN");
     devicesRepository.create.mockRejectedValue(failure);
@@ -268,7 +246,7 @@ describe("useCreateDevice", () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(handleErrorMock).toHaveBeenCalledWith(failure);
-    expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(false);
+    expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(true);
   });
 });
 
@@ -369,10 +347,10 @@ describe("useDeleteDevice", () => {
       wrapper: createWrapper(queryClient),
     });
 
-    act(() => result.current.mutate("b"));
+    act(() => result.current.mutate(deviceB));
 
     await waitFor(() => expect(listIds(queryClient)).toEqual(["a", "c"]));
-    expect(devicesRepository.delete).toHaveBeenCalledWith("b");
+    expect(devicesRepository.delete).toHaveBeenCalledWith(deviceB);
     expect(result.current.isPending).toBe(true);
 
     await act(async () => pending.resolve());
@@ -403,7 +381,7 @@ describe("useDeleteDevice", () => {
       ).toBe(1),
     );
 
-    act(() => result.current.remove.mutate("b"));
+    act(() => result.current.remove.mutate(deviceB));
     await waitFor(() => expect(listIds(queryClient)).toEqual(["a", "c"]));
 
     await act(async () => staleRefetch.resolve([deviceA, deviceB, deviceC]));
@@ -424,7 +402,7 @@ describe("useDeleteDevice", () => {
       wrapper: createWrapper(queryClient),
     });
 
-    act(() => result.current.mutate("b"));
+    act(() => result.current.mutate(deviceB));
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(queryClient.getQueryData(queryKeys.devices.list())).toEqual([
@@ -447,7 +425,7 @@ describe("useDeleteDevice", () => {
     ]);
     const deleteA = deferred<void>();
     const deleteB = deferred<void>();
-    devicesRepository.delete.mockImplementation((id: string) =>
+    devicesRepository.delete.mockImplementation(({ id }) =>
       id === "a" ? deleteA.promise : deleteB.promise,
     );
 
@@ -456,10 +434,10 @@ describe("useDeleteDevice", () => {
       { wrapper: createWrapper(queryClient) },
     );
 
-    act(() => result.current.first.mutate("a"));
+    act(() => result.current.first.mutate(deviceA));
     await waitFor(() => expect(listIds(queryClient)).toEqual(["b", "c", "d"]));
 
-    act(() => result.current.second.mutate("b"));
+    act(() => result.current.second.mutate(deviceB));
     await waitFor(() => expect(listIds(queryClient)).toEqual(["c", "d"]));
 
     await act(async () => deleteB.resolve());
@@ -487,7 +465,7 @@ describe("useDeleteDevice", () => {
       wrapper: createWrapper(queryClient),
     });
 
-    act(() => result.current.mutate("b"));
+    act(() => result.current.mutate(deviceB));
     await waitFor(() => expect(listIds(queryClient)).toEqual(["a", "c"]));
 
     // A device arrives at the front while the delete is in flight.
@@ -513,7 +491,7 @@ describe("useDeleteDevice", () => {
       wrapper: createWrapper(queryClient),
     });
 
-    act(() => result.current.mutate("b"));
+    act(() => result.current.mutate(deviceB));
     await waitFor(() => expect(listIds(queryClient)).toEqual(["a"]));
 
     act(() => {
@@ -541,17 +519,28 @@ describe("useDeleteDevice", () => {
       status: "QR_PENDING",
       qr: "qr-a",
     });
+    queryClient.setQueryData(queryKeys.conversations.chats("b", ""), []);
+    queryClient.setQueryData(queryKeys.conversations.chats("", ""), []);
+    queryClient.setQueryData(queryKeys.templates.list("b"), {});
+    queryClient.setQueryData(queryKeys.templates.list("a"), {});
     devicesRepository.delete.mockResolvedValue(undefined);
 
     const { result } = renderHook(() => useDeleteDevice(), {
       wrapper: createWrapper(queryClient),
     });
 
-    await act(() => result.current.mutateAsync("b"));
+    await act(() => result.current.mutateAsync(deviceB));
 
     expect(hasQuery(queryClient, queryKeys.devices.detail("b"))).toBe(false);
     expect(hasQuery(queryClient, queryKeys.devices.qr("b", 1))).toBe(false);
     expect(hasQuery(queryClient, queryKeys.devices.groups("b"))).toBe(false);
+    for (const deviceId of ["b", ""]) {
+      expect(
+        hasQuery(queryClient, queryKeys.conversations.chats(deviceId, "")),
+      ).toBe(false);
+    }
+    expect(hasQuery(queryClient, queryKeys.templates.list("b"))).toBe(false);
+    expect(hasQuery(queryClient, queryKeys.templates.list("a"))).toBe(true);
     expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toEqual(
       deviceA,
     );
@@ -573,7 +562,7 @@ describe("useDeleteDevice", () => {
     );
     await waitFor(() => expect(result.current.detail.data).toEqual(deviceB));
 
-    await act(() => result.current.remove.mutateAsync("b"));
+    await act(() => result.current.remove.mutateAsync(deviceB));
 
     expect(hasQuery(queryClient, queryKeys.devices.detail("b"))).toBe(true);
     expect(result.current.detail.data).toEqual(deviceB);
@@ -592,7 +581,7 @@ describe("useDeleteDevice", () => {
       wrapper: createWrapper(queryClient),
     });
 
-    act(() => result.current.mutate("b"));
+    act(() => result.current.mutate(deviceB));
     await waitFor(() => expect(result.current.isError).toBe(true));
 
     expect(queryClient.getQueryData(queryKeys.devices.detail("b"))).toEqual(
@@ -611,7 +600,7 @@ describe("useDeleteDevice", () => {
       wrapper: createWrapper(queryClient),
     });
 
-    await act(() => result.current.mutateAsync("a"));
+    await act(() => result.current.mutateAsync(deviceA));
     expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(true);
 
     // Reset the flag so the failure path has to set it again.
@@ -620,7 +609,7 @@ describe("useDeleteDevice", () => {
     });
     expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(false);
 
-    act(() => result.current.mutate("b"));
+    act(() => result.current.mutate(deviceB));
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(true);
     expect(listIds(queryClient)).toEqual(["b"]);
@@ -647,8 +636,8 @@ describe("useDeleteDevice", () => {
       { wrapper: createWrapper(queryClient) },
     );
 
-    act(() => result.current.first.mutate("a"));
-    act(() => result.current.second.mutate("b"));
+    act(() => result.current.first.mutate(deviceA));
+    act(() => result.current.second.mutate(deviceB));
     await waitFor(() => expect(listIds(queryClient)).toEqual(["c"]));
 
     // B settles first while A is still in flight: no refetch yet, or a stale
@@ -674,7 +663,7 @@ describe("useDeleteDevice", () => {
     );
     await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
 
-    await act(() => result.current.remove.mutateAsync("b"));
+    await act(() => result.current.remove.mutateAsync(deviceB));
 
     await waitFor(() =>
       expect(devicesRepository.list).toHaveBeenCalledTimes(2),

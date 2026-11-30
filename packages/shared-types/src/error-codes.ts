@@ -60,9 +60,6 @@ export const ErrorCodes = {
    *  use-case layer still owns the per-resource brute-force guard. */
   PUBLIC_RATE_LIMIT: "PUBLIC_RATE_LIMIT",
 
-  // Infrastructure
-  QUEUE_NOT_FOUND: "QUEUE_NOT_FOUND",
-
   // WhatsApp Gateway — devices
   DEVICE_NOT_FOUND: "DEVICE_NOT_FOUND",
   /** Registration with a name another device of the account already owns. */
@@ -78,10 +75,35 @@ export const ErrorCodes = {
   DEVICE_ALREADY_PAIRED: "DEVICE_ALREADY_PAIRED",
   /** WhatsApp did not start the pairing in time: try again. */
   PAIRING_UNAVAILABLE: "PAIRING_UNAVAILABLE",
+  /** An operation of one type of device, on a device of the other type. */
+  DEVICE_TYPE_MISMATCH: "DEVICE_TYPE_MISMATCH",
   /** The service that owns the sessions did not answer. */
   CONNECTOR_UNAVAILABLE: "CONNECTOR_UNAVAILABLE",
   /** WhatsApp refused or failed the operation. */
   WHATSAPP_REQUEST_FAILED: "WHATSAPP_REQUEST_FAILED",
+
+  // WhatsApp Official (Meta)
+  /** This Pingo has no Meta app configured. */
+  OFFICIAL_DISABLED: "OFFICIAL_DISABLED",
+  /** Meta does not accept the token, or it belongs to another app. */
+  OFFICIAL_TOKEN_INVALID: "OFFICIAL_TOKEN_INVALID",
+  /** The token cannot manage and send for this WhatsApp Business Account. */
+  OFFICIAL_TOKEN_NO_ACCESS: "OFFICIAL_TOKEN_NO_ACCESS",
+  /** The number does not belong to the WhatsApp Business Account. */
+  OFFICIAL_PHONE_NOT_FOUND: "OFFICIAL_PHONE_NOT_FOUND",
+  /** The number, or its business account, is already in use. */
+  OFFICIAL_ALREADY_REGISTERED: "OFFICIAL_ALREADY_REGISTERED",
+  /** Meta did not answer, or failed. */
+  META_UNAVAILABLE: "META_UNAVAILABLE",
+  /** Meta refused the operation. */
+  META_REQUEST_FAILED: "META_REQUEST_FAILED",
+  /** Outside of the 24 h window, only a template can be sent. */
+  WINDOW_CLOSED: "WINDOW_CLOSED",
+  TEMPLATE_NOT_FOUND: "TEMPLATE_NOT_FOUND",
+  /** It is not approved, or it has a part that Pingo cannot send. */
+  TEMPLATE_NOT_SENDABLE: "TEMPLATE_NOT_SENDABLE",
+  /** A variable or the file of the header is missing, or is one too many. */
+  TEMPLATE_VARIABLES_INVALID: "TEMPLATE_VARIABLES_INVALID",
 
   // WhatsApp Gateway — messaging
   MESSAGE_NOT_FOUND: "MESSAGE_NOT_FOUND",

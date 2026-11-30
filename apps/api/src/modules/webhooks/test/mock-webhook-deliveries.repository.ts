@@ -4,15 +4,19 @@ import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repo
 export const mockWebhookDeliveriesRepository = () => ({
   listDead: vi.fn<IWebhookDeliveriesRepository["listDead"]>(),
   resend: vi.fn<IWebhookDeliveriesRepository["resend"]>(),
-  findPendingStreams:
-    vi.fn<IWebhookDeliveriesRepository["findPendingStreams"]>(),
-  postponeStream: vi
-    .fn<IWebhookDeliveriesRepository["postponeStream"]>()
-    .mockResolvedValue(undefined),
+  findStream: vi.fn<IWebhookDeliveriesRepository["findStream"]>(),
+  claimPendingStreams:
+    vi.fn<IWebhookDeliveriesRepository["claimPendingStreams"]>(),
   fanOut: vi
     .fn<IWebhookDeliveriesRepository["fanOut"]>()
     .mockResolvedValue(true),
-  claimDue: vi.fn<IWebhookDeliveriesRepository["claimDue"]>(),
+  claimNext: vi
+    .fn<IWebhookDeliveriesRepository["claimNext"]>()
+    .mockResolvedValue(null),
+  nextAttemptAt: vi
+    .fn<IWebhookDeliveriesRepository["nextAttemptAt"]>()
+    .mockResolvedValue(null),
+  listOverdue: vi.fn<IWebhookDeliveriesRepository["listOverdue"]>(),
   markDelivered: vi
     .fn<IWebhookDeliveriesRepository["markDelivered"]>()
     .mockResolvedValue(undefined),

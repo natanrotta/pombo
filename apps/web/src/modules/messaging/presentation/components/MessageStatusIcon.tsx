@@ -18,6 +18,7 @@ const MARKS: Record<MessageStatus, { icon: IconType; color: string }> = {
   SERVER_ACK: { icon: FiCheck, color: "text.muted" },
   DELIVERY_ACK: { icon: FiCheckCheck, color: "text.muted" },
   READ: { icon: FiCheckCheck, color: "status.info.fg" },
+  PLAYED: { icon: FiCheckCheck, color: "status.info.fg" },
   UNCERTAIN: { icon: FiAlertCircle, color: "status.warning.fg" },
   FAILED: { icon: FiAlertCircle, color: "status.error.fg" },
 };

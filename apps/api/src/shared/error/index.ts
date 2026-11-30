@@ -13,5 +13,6 @@ export {
   ServiceUnavailableError,
 } from "./app-error";
 
+export { PermanentError } from "./permanent-error";
 export { ErrorCodes } from "./error-codes";
 export type { ErrorCode } from "./error-codes";

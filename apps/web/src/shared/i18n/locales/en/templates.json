@@ -1,0 +1,90 @@
+{
+  "title": "Templates",
+  "description": "The message templates that Meta approved.",
+  "device": "Official device",
+  "searchPlaceholder": "Search by name or text...",
+  "filter": {
+    "status": "Filter by status",
+    "language": "Filter by language",
+    "category": "Filter by category",
+    "any": {
+      "status": "Any status",
+      "language": "Any language",
+      "category": "Any category"
+    }
+  },
+  "status": {
+    "APPROVED": "Approved",
+    "PENDING": "In review",
+    "REJECTED": "Rejected",
+    "PAUSED": "Paused",
+    "DISABLED": "Disabled",
+    "IN_APPEAL": "In appeal",
+    "PENDING_DELETION": "Being deleted",
+    "DELETED": "Deleted",
+    "LIMIT_EXCEEDED": "Limit reached",
+    "ARCHIVED": "Archived"
+  },
+  "category": {
+    "MARKETING": "Marketing",
+    "UTILITY": "Utility",
+    "AUTHENTICATION": "Authentication"
+  },
+  "quality": {
+    "GREEN": "high",
+    "YELLOW": "medium",
+    "RED": "low"
+  },
+  "qualityValue": "Quality: {{quality}}",
+  "headerMedia": {
+    "image": "Image",
+    "document": "Document"
+  },
+  "rejectedReason": "Why it was rejected: {{reason}}",
+  "notSupported": "Approved, but it has a part that Pingo cannot send yet.",
+  "showMore": "Show more ({{count}})",
+  "sync": {
+    "action": "Update templates",
+    "running_one": "Importing from Meta: {{count}} template saved so far.",
+    "running_other": "Importing from Meta: {{count}} templates saved so far.",
+    "done": "Updated on {{date}}.",
+    "failed": "The update failed",
+    "failedDescription": "The templates that were already here were kept. Try again in a moment."
+  },
+  "empty": {
+    "title": "No templates here",
+    "description": "Click Update templates to import the templates of your Meta account.",
+    "syncing": "They show up here as they are imported."
+  },
+  "noResults": {
+    "title": "No results",
+    "description": "No template matches the search or the filters."
+  },
+  "error": {
+    "title": "It could not be loaded",
+    "description": "Try again in a moment."
+  },
+  "noDevice": {
+    "title": "No official device",
+    "description": "Templates belong to the official WhatsApp API. Add a device of that type to see yours.",
+    "action": "Go to devices"
+  },
+  "picker": {
+    "title": "Choose a template",
+    "empty": {
+      "title": "No template ready to send",
+      "description": "Only approved templates show up here. Update the list if you have just created one.",
+      "action": "Go to templates"
+    },
+    "nothingToFill": "This template has nothing to fill in.",
+    "headerFile": "Header file",
+    "required": "Fill this in to send.",
+    "example": "E.g. {{example}}",
+    "preview": "Preview",
+    "variable": {
+      "header": "Header: {{label}}",
+      "body": "Text: {{label}}",
+      "button": "End of the link of the \"{{label}}\" button"
+    }
+  }
+}

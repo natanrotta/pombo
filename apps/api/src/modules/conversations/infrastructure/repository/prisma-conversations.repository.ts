@@ -1,8 +1,12 @@
 import { inject, injectable } from "tsyringe";
-import type {
-  DeliveryStatus,
-  StoredContent,
-  StoredMessageType,
+import {
+  type DeliveryStatus,
+  MESSAGE_ERROR_REASONS,
+  type MessageErrorDTO,
+  metaErrorReason,
+  metaErrorRule,
+  type StoredContent,
+  type StoredMessageType,
 } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import { prisma } from "@core/database/prisma/prisma-client";
@@ -24,12 +28,32 @@ import type {
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
 
-/** The original message, which only the connector reads. It can be large. */
+/** The original message, which only who received it reads. It can be large. */
 const WITHOUT_RAW = { raw_encrypted: true } as const;
 /** Only the list with previews shows it. */
-const WITHOUT_LAST_CONTENT = { last_message_content_encrypted: true } as const;
+const WITHOUT_LAST = { last_message: true } as const;
+const WITH_JID = { chat: { select: { jid: true } } } as const;
 
-type ChatRow = Omit<PrismaChat, keyof typeof WITHOUT_LAST_CONTENT>;
+type ChatRow = Omit<PrismaChat, keyof typeof WITHOUT_LAST>;
+type MessageRow = Omit<PrismaMessage, "raw_encrypted"> & {
+  chat: { jid: string | null };
+};
+
+/** `chat.last_message`, as the trigger `message_sync_chat` writes it. */
+interface StoredLastMessage {
+  id: string;
+  type: "INBOUND" | "OUTBOUND";
+  contentType: StoredMessageType;
+  senderName: string | null;
+  status: DeliveryStatus | null;
+  contentEncrypted: string;
+  occurredAt: string;
+  errorCode: number | null;
+  errorReason: string | null;
+}
+
+/** Little enough to delete in a moment: a long delete holds back who writes. */
+const PURGE_BATCH = 2000;
 
 function chatsOf(deviceIds: string[], filter: ListChatsFilter) {
   const search = filter.search?.trim();
@@ -62,6 +86,8 @@ export class PrismaConversationsRepository implements IConversationsRepository {
 
   private toChat(row: ChatRow): Chat {
     return new Chat({
+      id: row.id,
+      type: row.type,
       deviceId: row.device_id,
       jid: row.jid,
       phone: row.phone,
@@ -69,6 +95,8 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       isGroup: row.is_group,
       lastMessageAt: row.last_message_at,
       lastInboundAt: row.last_inbound_at,
+      unreadCount: row.unread_count,
+      windowClosesAt: row.close_window_at,
     });
   }
 
@@ -79,48 +107,66 @@ export class PrismaConversationsRepository implements IConversationsRepository {
   }
 
   private toLastMessage(row: PrismaChat): LastMessageProps | null {
-    // The trigger writes all of them together, or none.
-    if (
-      row.last_message_id === null ||
-      row.last_message_type === null ||
-      row.last_message_from_me === null ||
-      row.last_message_content_encrypted === null ||
-      row.last_message_sent_at === null
-    ) {
-      return null;
-    }
+    const last = row.last_message as StoredLastMessage | null;
+    return (
+      last && {
+        id: last.id,
+        senderName: last.senderName,
+        fromMe: last.type === "OUTBOUND",
+        status: last.status,
+        type: last.contentType,
+        content: this.open(row.device_id, last.contentEncrypted),
+        sentAt: new Date(last.occurredAt),
+        errorReason: last.errorReason,
+      }
+    );
+  }
+
+  private toError(row: MessageRow): MessageErrorDTO | null {
+    const { error_code: code, error_reason } = row;
+    if (code === null && error_reason === null) return null;
+    const reason = MESSAGE_ERROR_REASONS.find(
+      (known) => known === error_reason,
+    );
     return {
-      id: row.last_message_id,
-      senderName: row.last_message_sender_name,
-      fromMe: row.last_message_from_me,
-      status: row.last_message_status as DeliveryStatus | null,
-      type: row.last_message_type as StoredMessageType,
-      content: this.open(row.device_id, row.last_message_content_encrypted),
-      sentAt: row.last_message_sent_at,
+      reason: reason ?? metaErrorReason(code),
+      code,
+      details: row.error_details,
+      action:
+        reason === "expired" || reason === "unreadable"
+          ? null
+          : (metaErrorRule(reason ?? metaErrorReason(code)).action ?? null),
     };
   }
 
-  private toMessage(row: Omit<PrismaMessage, "raw_encrypted">): ChatMessage {
+  private toMessage(row: MessageRow): ChatMessage {
     return new ChatMessage({
       id: row.id,
       deviceId: row.device_id,
-      chatJid: row.chat_jid,
+      chatId: row.chat_id,
+      chatJid: row.chat.jid,
       waMessageId: row.wa_message_id,
       senderName: row.sender_name,
-      fromMe: row.from_me,
-      // The CHECK of the table allows only these.
+      fromMe: row.type === "OUTBOUND",
+      // The CHECK of the table refuses the one that is missing here.
       status: row.status as DeliveryStatus | null,
-      type: row.type as StoredMessageType,
+      type: row.content_type,
       hasMedia: row.has_media,
       content: this.open(row.device_id, row.content_encrypted),
-      sentAt: row.sent_at,
+      source: row.source,
+      sentAt: row.occurred_at,
+      deliveredAt: row.delivered_at,
+      readAt: row.read_at,
+      playedAt: row.played_at,
+      failedAt: row.failed_at,
+      error: this.toError(row),
     });
   }
 
   async findChat(deviceId: string, jid: string): Promise<Chat | null> {
     try {
       const row = await prisma.chat.findUnique({
-        omit: WITHOUT_LAST_CONTENT,
+        omit: WITHOUT_LAST,
         where: { device_id_jid: { device_id: deviceId, jid } },
       });
       return row ? this.toChat(row) : null;
@@ -129,10 +175,27 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     }
   }
 
+  async findChatById(deviceId: string, id: string): Promise<Chat | null> {
+    return (await this.findChatsById(deviceId, [id]))[0] ?? null;
+  }
+
+  async findChatsById(deviceId: string, ids: string[]): Promise<Chat[]> {
+    if (ids.length === 0) return [];
+    try {
+      const rows = await prisma.chat.findMany({
+        omit: WITHOUT_LAST,
+        where: { device_id: deviceId, id: { in: ids } },
+      });
+      return rows.map((row) => this.toChat(row));
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async findChatByPhone(deviceId: string, phone: string): Promise<Chat | null> {
     try {
       const row = await prisma.chat.findFirst({
-        omit: WITHOUT_LAST_CONTENT,
+        omit: WITHOUT_LAST,
         where: { device_id: deviceId, phone, is_group: false },
         // Two rows for one phone are possible only until the connector merges
         // them. The one where the person wrote is the one that counts.
@@ -148,7 +211,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     try {
       const rows = await prisma.chat.findMany({
         ...chatsOf([deviceId], filter),
-        omit: WITHOUT_LAST_CONTENT,
+        omit: WITHOUT_LAST,
       });
       return rows.map((row) => this.toChat(row));
     } catch (error) {
@@ -180,6 +243,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     try {
       const rows = await prisma.message.findMany({
         omit: WITHOUT_RAW,
+        include: WITH_JID,
         where: { device_id: deviceId, id: { in: ids } },
       });
       return rows.map((row) => this.toMessage(row));
@@ -190,27 +254,28 @@ export class PrismaConversationsRepository implements IConversationsRepository {
 
   async listMessages(
     deviceId: string,
-    { chatJid, before, limit }: ListMessagesFilter,
+    { chatId, before, limit }: ListMessagesFilter,
   ): Promise<ChatMessage[]> {
     try {
       const rows = await prisma.message.findMany({
         omit: WITHOUT_RAW,
+        include: WITH_JID,
         where: {
           device_id: deviceId,
-          ...(chatJid === undefined ? {} : { chat_jid: chatJid }),
+          ...(chatId === undefined ? {} : { chat_id: chatId }),
           ...(before
             ? {
                 // The OR alone cannot use the index: each older page would
                 // read again everything newer than it.
-                sent_at: { lte: before.sentAt },
+                occurred_at: { lte: before.sentAt },
                 OR: [
-                  { sent_at: { lt: before.sentAt } },
-                  { sent_at: before.sentAt, id: { lt: before.id } },
+                  { occurred_at: { lt: before.sentAt } },
+                  { occurred_at: before.sentAt, id: { lt: before.id } },
                 ],
               }
             : {}),
         },
-        orderBy: [{ sent_at: "desc" }, { id: "desc" }],
+        orderBy: [{ occurred_at: "desc" }, { id: "desc" }],
         take: limit,
       });
       return rows.map((row) => this.toMessage(row));
@@ -220,33 +285,38 @@ export class PrismaConversationsRepository implements IConversationsRepository {
   }
 
   async purgeMessages(before: Date): Promise<number> {
+    let total = 0;
+    for (;;) {
+      const deleted = await this.purgeBatch(before);
+      // A smaller batch is not the last one: part of it can be in use.
+      if (deleted === 0) return total;
+      total += deleted;
+    }
+  }
+
+  private async purgeBatch(before: Date): Promise<number> {
     try {
-      // The connector locks a chat and then its messages. Deleting the newest
-      // message locks them in the other order (by the trigger), so both could
-      // wait for each other, and a save that fails makes the connector
-      // reconnect. So this never waits: it takes first the chats whose newest
-      // message expired, and whatever is busy stays for the next run.
+      // Whoever saves a message locks its chat and then the message. Deleting
+      // locks them in the other order (by the trigger), so both could wait for
+      // each other, and a save that fails makes the connector reconnect. So this
+      // never waits: it takes first the chats that the trigger will change, and
+      // whatever is busy stays for the next run.
       return await prisma.$executeRaw`
-        WITH idle AS MATERIALIZED (
-          SELECT c.device_id, c.jid
-          FROM chat c
-          JOIN message newest ON newest.id = c.last_message_id
-          WHERE newest.created_at < ${before}
+        WITH old AS MATERIALIZED (
+          SELECT id, chat_id FROM message
+          WHERE created_at < ${before}
+          ORDER BY created_at
+          LIMIT ${PURGE_BATCH}
+        ),
+        idle AS MATERIALIZED (
+          SELECT c.id FROM chat c
+          WHERE c.id IN (SELECT chat_id FROM old)
           FOR UPDATE OF c SKIP LOCKED
         ),
         expired AS MATERIALIZED (
-          SELECT m.id
-          FROM message m
-          WHERE m.created_at < ${before}
-            AND NOT EXISTS (
-              SELECT 1 FROM chat c
-              WHERE c.device_id = m.device_id
-                AND c.jid = m.chat_jid
-                AND c.last_message_id = m.id
-                AND (c.device_id, c.jid) NOT IN (
-                  SELECT device_id, jid FROM idle
-                )
-            )
+          SELECT m.id FROM message m
+          WHERE m.id IN (SELECT id FROM old)
+            AND m.chat_id IN (SELECT id FROM idle)
           FOR UPDATE OF m SKIP LOCKED
         )
         DELETE FROM message USING expired WHERE message.id = expired.id`;

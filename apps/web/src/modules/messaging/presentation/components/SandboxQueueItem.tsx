@@ -2,24 +2,20 @@ import { memo, useState } from "react";
 import { Box, Flex, Spinner, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { MessageStatusBadge } from "@/modules/messaging/presentation/components/MessageStatusBadge";
-import { useMessageStatus } from "@/modules/messaging/presentation/hooks/useSendMessage";
-import type {
-  MessageStatus,
-  SendMessageResult,
-} from "@/modules/messaging/domain/entities/Message";
-
-/** One enqueued send tracked by the Sandbox queue — the 202 body kept in memory. */
-export type SandboxQueueEntry = SendMessageResult;
+import { useSandboxSendStatus } from "@/modules/messaging/presentation/hooks/useSandboxSendStatus";
+import type { SandboxSend } from "@/modules/messaging/domain/entities/Message";
 
 /** How long a row may sit PENDING before we explain the pacer's queue. */
 const LONG_PENDING_MS = 15_000;
 
+/** Nothing comes after these. */
+const SETTLED = new Set<SandboxSend["status"]>(["READ", "PLAYED", "FAILED"]);
+
 interface SandboxQueueItemProps {
-  messageId: string;
+  /** The answer of the send, whose status shows until the first poll lands. */
+  send: SandboxSend;
   index: number;
   total: number;
-  /** The 202's PENDING status, shown until the first poll lands. */
-  initialStatus: MessageStatus;
 }
 
 /** A single row of the Sandbox send queue. Owns its OWN live-status poll (stops
@@ -28,25 +24,25 @@ interface SandboxQueueItemProps {
  *  to SERVER_ACK/READ while later ones sit PENDING, spaced out by the drain's
  *  typing window and long pauses. */
 export const SandboxQueueItem = memo(function SandboxQueueItem({
-  messageId,
+  send,
   index,
   total,
-  initialStatus,
 }: SandboxQueueItemProps) {
   const { t } = useTranslation("sandbox");
 
-  const statusQuery = useMessageStatus(messageId, true);
-  const status: MessageStatus = statusQuery.data?.status ?? initialStatus;
-  const failureReason = statusQuery.data?.failureReason ?? null;
-  const isError = statusQuery.isError;
-  const isPolling = status !== "READ" && status !== "FAILED" && !isError;
+  const { status, failure, isError, updatedAt } = useSandboxSendStatus(send);
+  const isPolling = !SETTLED.has(status) && !isError;
 
   // Client clock only: when the row first rendered vs. its latest poll. The
   // 2s poll re-renders the row, so no timer of its own is needed.
   const [shownAt] = useState(() => Date.now());
-  const waitedMs = statusQuery.dataUpdatedAt - shownAt;
+  const waitedMs = updatedAt - shownAt;
   const showPacingHint =
-    status === "PENDING" && !isError && waitedMs > LONG_PENDING_MS;
+    // Only the unofficial sends are paced.
+    send.deviceType === "WHATSAPP" &&
+    status === "PENDING" &&
+    !isError &&
+    waitedMs > LONG_PENDING_MS;
 
   return (
     <Box
@@ -73,18 +69,16 @@ export const SandboxQueueItem = memo(function SandboxQueueItem({
           color="text.primary"
           lineClamp={1}
         >
-          {messageId}
+          {send.messageId}
         </Text>
         {/* Only what the badge does NOT already say. */}
-        {(failureReason || showPacingHint) && (
+        {(failure || showPacingHint) && (
           <Text
             textStyle="caption"
-            color={failureReason ? "status.error.fg" : "text.muted"}
+            color={failure ? "status.error.fg" : "text.muted"}
             lineClamp={2}
           >
-            {failureReason
-              ? t(`failure.${failureReason}`, { defaultValue: failureReason })
-              : t("queue.pacingPending")}
+            {failure ?? t("queue.pacingPending")}
           </Text>
         )}
       </Flex>

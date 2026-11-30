@@ -19,7 +19,7 @@ Every backend skill (`/backend`, `/fullstack`, `/ai-backend`, `/architect`, `/co
 - **DB:** PostgreSQL + Prisma 7 (`@prisma/adapter-pg`)
 - **DI:** tsyringe, always with explicit `DI_TOKENS`
 - **Validation:** Zod 3
-- **Queue:** BullMQ 5 + Redis (the port and the adapter exist; no queue is registered yet)
+- **Queue:** BullMQ 5 + its own Redis, over rows in Postgres (§ Queues)
 - **WhatsApp:** the Go connector (`apps/connector`, `connector.md`) behind `IWhatsAppGateway`, off unless `WHATSAPP_ENABLED=true`
 - **Logger:** Pino through `ILoggerProvider` — never `console.*`
 - **Errors:** `AppError` hierarchy; reporting through the error-reporter facade (Bugsnag behind it, see `bugsnag.md`)
@@ -335,25 +335,33 @@ Every list is bounded: the device list is per-account and small, and the rest ha
 
 ### Queues / Jobs (BullMQ)
 
-**No queue is registered today.** `IQueueProvider` and `IFlowProducer` are wired to BullMQ, but the periodic work (webhook relay and delivery, retention) runs on timers: `startRepeating` in `core/service/background/`, which never overlaps two runs and finishes the current one on shutdown. The webhook queue is a Postgres table on purpose: its fan-out commits together with the event cursor, so no event is lost or repeated between two systems. `core/service/scheduler/cron.service.ts` is ready for the first cron job. The first queue follows this shape: the processor lives in `modules/<m>/infrastructure/job/`, and a module function registers it and is called from `main.ts`:
+**Postgres keeps the work, and BullMQ only wakes a worker.** A job carries ids. The work is a row that was committed before, so losing the whole Redis loses nothing. It is tested: see `modules/whatsapp-official/infrastructure/job/official.e2e.redis.spec.ts`.
 
-```typescript
-export function startWebhookQueue(): void {
-  const queueProvider = container.resolve<IQueueProvider>(DI_TOKENS.QueueProvider);
-  queueProvider.createQueue("webhook-delivery");
-  queueProvider.registerProcessor(
-    "webhook-delivery",
-    createDispatchWebhookProcessor(/* injected deps */),
-    /* concurrency */ 3,
-  );
-}
-```
+Every queue has three parts, registered together in the owner's `infrastructure/job/` and listed in `core/service/background/queues.ts`:
 
-Defaults: 3 attempts, exponential backoff (1s base), `removeOnComplete: 100`, `removeOnFail: 1000`. Job IDs should be deterministic when duplicate prevention matters (`jobId: ${entityType}:${entityId}`). A new producer or worker also needs a step in `core/service/lifecycle/shutdown-plan.ts`.
+1. **A `QueueDefinition`** (`domain/value-object/`): name, Zod schema of the data, key, concurrency, attempts and backoff. The `mode` decides what a repeated call means:
+   - `once`: one job per key, for a row that is processed once. Never use it for "there is something new": a call made while the job runs would be dropped.
+   - `wake`: "look at this key". Calls close together become one job, and one made during a job runs after it. Two jobs of a key can overlap, so the work claims its rows (CAS or a lease). It keeps the order of a chat or of a URL, and a slow one does not hold the others: work in a time slice, and then announce the key again.
+2. **A handler**, which can be repeated at any point and changes nothing the second time. Throw `PermanentError` when trying again is useless.
+3. **A `WorkSource`** over its rows: which ones nobody was told about (`claimPending`), how one fails, how it is reopened, and its state.
+
+Rules:
+
+- **Commit first, then `announce`** (never `add`) from a request: it never rejects, and the sweep covers a Redis that is down.
+- **A purge runs in batches** (`deleteInBatches`): a long delete holds back who writes.
+- **Everything ends done or in `queue_dead_letter`.** A last failure, a job that stalled too often and a row that waited longer than `stuckAfterMs` all go there. `fail` calls `recordDeadLetter(tx, …)` and marks its row in the same transaction, only when it returns true and `failure.work` is not null (the data of the job did not fit the queue: there is no row to point to, and Prisma ignores an `undefined` filter, so it would mark **every** row). Never build the `where` of an `updateMany` or a `deleteMany` from data that was not parsed. A failed job leaves Redis once that is saved. `MaintainQueuesUseCase` reconciles the rest, sweeps, redrives and closes what is over.
+- **A business failure is not a dead letter.** A message that Meta refused is `FAILED` with its reason, and a customer's URL that is down is `DEAD`. Both have their own screen.
+- **Work that must never be skipped** (an event log, a URL in order) has no failed state: `fail` only records it, the sweep keeps trying, and the dead letter closes by itself.
+- **An error is stored without its message**, unless it is an `AppError`: a library's message can quote its input (`describeError`).
+- Never rely on `jobId` to avoid doing something twice: it only works while the job exists. The database does, with a constraint or a claim.
+
+`PROCESS_ROLE` says what a process does: `web` answers requests, `worker` runs the queues and the timers, and `all` (the default) does both. Every role registers the queues and looks for problems, because a worker that is gone cannot tell. `QUEUE_CONCURRENCY` changes the concurrency of some queues. The sweep and the rest of the periodic work use `startRepeating`, which never overlaps two runs.
+
+A spec that needs the real thing is named `*.db.spec.ts` (`API_TEST_DATABASE_URL`) or `*.redis.spec.ts` (and `API_TEST_REDIS=host:port`). Both must be **disposable**.
 
 ### Process lifecycle
 
-`core/service/lifecycle/` owns SIGTERM, SIGINT, `uncaughtException` and `unhandledRejection`. It runs the teardown in stages: stop accepting HTTP requests, close the WhatsApp sockets (`close()`, never `logout()`, which would unpair the number), stop the queues, flows and event bus, then close the remaining Redis clients. Then it exits. `SHUTDOWN_TIMEOUT_MS` bounds the whole teardown. The plan resolves providers at shutdown time, so building it at boot opens no connection. The signal only arrives because `apps/api/docker-entrypoint.sh` ends with `exec node`: a shell as PID 1 swallows SIGTERM.
+`core/service/lifecycle/` owns SIGTERM, SIGINT, `uncaughtException` and `unhandledRejection`. It runs the teardown in stages: stop accepting HTTP requests, stop the timers and the event listener, wait for the jobs in progress (and for their failures to be saved), then close the remaining Redis clients. Then it exits. `SHUTDOWN_TIMEOUT_MS` bounds the whole teardown. The plan resolves providers at shutdown time, so building it at boot opens no connection. The signal only arrives because `apps/api/docker-entrypoint.sh` ends with `exec node`: a shell as PID 1 swallows SIGTERM.
 
 ### When to queue vs sync (decision)
 
@@ -362,7 +370,8 @@ Defaults: 3 attempts, exponential backoff (1s base), `removeOnComplete: 100`, `r
 | Sending email/SMS/notification | **Yes** | External, can fail, retry |
 | Bulk delete (>10) | **Yes** | Risk of timeout; needs retry per item |
 | Heavy file ops (S3 cleanup, media processing) | **Yes** | Slow, user shouldn't wait |
-| Webhook delivery to the customer's URL | **Not yet** — fire-and-forget with bounded in-process retries (`HttpWebhookSender`) | External, can fail, must not block the send path; an undelivered event is lost on restart |
+| Webhook delivery to the customer's URL | **Yes** — `webhook-delivery`, one job per URL | External, slow, can fail; each URL keeps its order |
+| A webhook of a provider | **Yes** — save the raw body, answer, then process | The provider must not wait, and repeats what is not answered |
 | LLM call / embedding generation | **Yes** | Expensive, slow, must retry |
 | Simple CRUD (create/get/update/list) | **No** | Fast; user expects immediate feedback |
 
@@ -407,7 +416,11 @@ Before creating anything new, check this table.
 | `HashProvider` | `IHashProvider` | `core/provider/hash` (bcrypt) | Password hashing — never import `bcrypt` directly |
 | `CacheProvider` | `ICacheProvider` | `core/provider/cache` (Redis) | Generic caching |
 | `StorageProvider` | `IStorageProvider` | `core/provider/storage` (S3) | Upload / delete / signed URL |
-| `QueueProvider` / `FlowProducer` | `IQueueProvider` / `IFlowProducer` | `core/provider/queue` (BullMQ) | Queues with retry/backoff, parent/child jobs (no queue yet) |
+| `QueueProvider` | `IQueueProvider` | `core/provider/queue` (BullMQ) | Jobs over rows in Postgres (§ Queues) |
+| `DeadLettersRepository` | port in `modules/queues/domain/repository` | Prisma | What ran out of attempts |
+| `DeviceEventsListener` | port in `modules/events/domain/provider` | `PgDeviceEventsListener` | `LISTEN`: a device has new events, whoever wrote them |
+| `MetaCloudApi` | port in `modules/whatsapp-official/domain/provider` | `GraphMetaCloudApi` | Meta's Cloud API. Call it through `OfficialMetaService.call`, which saves what an error says about the device |
+| `CredentialsCipher` | `IContentCipher` | `core/provider/cipher` | Seals Meta's tokens, with a key that only the API has |
 | `LoggerProvider` | `ILoggerProvider` | `core/provider/logger` (Pino) | Structured logging; every line is also a Bugsnag breadcrumb |
 | `MailProvider` | `IMailProvider` | `core/provider/mail` (Resend, or the console without `RESEND_API_KEY`) | Transactional e-mail |
 | `EventBus` | `IEventBus` | `core/provider/event-bus` (Redis pub/sub) | Cross-process events (nothing publishes yet) |

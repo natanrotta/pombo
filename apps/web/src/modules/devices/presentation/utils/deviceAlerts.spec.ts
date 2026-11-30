@@ -1,23 +1,19 @@
 import { describe, expect, it } from "vitest";
-import type { Device } from "@/modules/devices/domain/entities/Device";
+import {
+  makeOfficialDevice,
+  makeWhatsAppDevice,
+} from "@/test/factories";
+import type { WhatsAppDevice } from "@/modules/devices/domain/entities/Device";
 import { deviceAlerts, mustWaitToConnect } from "./deviceAlerts";
 
 const NOW = Date.parse("2026-01-20T12:00:00Z");
 const daysAgo = (days: number) =>
   new Date(NOW - days * 24 * 60 * 60 * 1000).toISOString();
 
-function device(overrides: Partial<Device>): Device {
-  return {
-    status: "CONNECTED",
-    statusReason: null,
-    resumeAt: null,
-    phoneLastSeenAt: daysAgo(0),
-    outreachPausedUntil: null,
-    ...overrides,
-  } as Device;
-}
+const device = (overrides: Partial<WhatsAppDevice>) =>
+  makeWhatsAppDevice({ phoneLastSeenAt: daysAgo(0), ...overrides });
 
-const keys = (overrides: Partial<Device>) =>
+const keys = (overrides: Partial<WhatsAppDevice>) =>
   deviceAlerts(device(overrides), NOW).map((alert) => alert.key);
 
 describe("deviceAlerts", () => {
@@ -64,8 +60,27 @@ describe("deviceAlerts", () => {
   });
 });
 
+describe("deviceAlerts of an official device", () => {
+  const alerts = (
+    status: ReturnType<typeof makeOfficialDevice>["status"],
+    statusReason: string | null = null,
+  ) => deviceAlerts(makeOfficialDevice({ status, statusReason }), NOW);
+
+  it("is silent while it can send", () => {
+    expect(alerts("ACTIVE")).toEqual([]);
+    expect(alerts("PENDING_WEBHOOK")).toEqual([]);
+  });
+
+  it("says that it stopped, and why", () => {
+    expect(alerts("BLOCKED", "payment_issue")).toEqual([
+      { key: "BLOCKED", tone: "error", at: null, reason: "payment_issue" },
+    ]);
+    expect(alerts("CREDENTIALS_INVALID")[0]?.key).toBe("CREDENTIALS_INVALID");
+  });
+});
+
 describe("mustWaitToConnect", () => {
-  const waits = (overrides: Partial<Device>) =>
+  const waits = (overrides: Partial<WhatsAppDevice>) =>
     mustWaitToConnect(device(overrides), NOW);
 
   it("only until a temporary ban ends", () => {

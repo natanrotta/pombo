@@ -26,6 +26,16 @@ describe("GetDeviceUseCase", () => {
     expect(result).not.toHaveProperty("webhookSecret");
   });
 
+  it("returns an official device as what it is", async () => {
+    const { id } = devices.seedOfficial({ accountId: ACCOUNT_A });
+
+    const result = await new GetDeviceUseCase(devices).execute(ACCOUNT_A, id);
+
+    expect(result).toMatchObject({ id, type: "WHATSAPP_OFFICIAL" });
+    expect(result).not.toHaveProperty("webhookSecret");
+    expect(result).not.toHaveProperty("officialAccountId");
+  });
+
   it("throws DEVICE_NOT_FOUND for an unknown id", async () => {
     const sut = new GetDeviceUseCase(devices);
 

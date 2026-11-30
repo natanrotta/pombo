@@ -10,6 +10,7 @@ import {
   Text,
   useDisclosure,
 } from "@chakra-ui/react";
+import { DEVICE_TYPES } from "@pingo/shared-types";
 import { buttonRecipe, semanticTokens, textStyles } from "@pingo/theme";
 import { PingoMascot, type PingoSize, type PingoState } from "@pingo/theme/mascot";
 import {
@@ -27,6 +28,9 @@ import { ViewToggle } from "@/shared/components/ui/ViewToggle";
 import { InfoRow } from "@/shared/components/ui/InfoRow";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { FilterBar } from "@/shared/components/ui/FilterBar";
+import { InlineSelect } from "@/shared/components/ui/InlineSelect";
+import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
+import { ProgressBar } from "@/shared/components/ui/ProgressBar";
 import { ActionMenu } from "@/shared/components/ui/ActionMenu";
 import { Notice } from "@/shared/components/ui/Notice";
 import { CopyButton } from "@/shared/components/ui/CopyButton";
@@ -230,6 +234,14 @@ function BadgeSection() {
           <StatusBadge key={status} status={status} label={status} />
         ))}
       </Flex>
+      <Flex gap={4} wrap="wrap" align="center" mt={4}>
+        {DEVICE_TYPES.map((type) => (
+          <DeviceTypeIcon key={type} type={type} showLabel />
+        ))}
+        {DEVICE_TYPES.map((type) => (
+          <DeviceTypeIcon key={type} type={type} boxSize={8} />
+        ))}
+      </Flex>
     </Section>
   );
 }
@@ -378,10 +390,37 @@ function StateSection() {
 
 function ControlSection() {
   const [search, setSearch] = useState("");
+  const [device, setDevice] = useState("official");
   return (
     <Section id="controls" title="Controles">
       <Stack gap={6}>
         <FilterBar searchValue={search} onSearchChange={setSearch} />
+        <FilterBar
+          searchValue=""
+          onSearchChange={() => {}}
+          trailing={
+            <InlineSelect
+              variant="menu"
+              ariaLabel="Dispositivo"
+              value={device}
+              onChange={setDevice}
+              options={[
+                { value: "all", label: "Todos" },
+                {
+                  value: "sales",
+                  label: "Vendas",
+                  icon: <DeviceTypeIcon type="WHATSAPP" />,
+                },
+                {
+                  value: "official",
+                  label: "Atendimento",
+                  icon: <DeviceTypeIcon type="WHATSAPP_OFFICIAL" />,
+                },
+              ]}
+            />
+          }
+        />
+        <ProgressBar value={0.4} ariaLabel="Progresso" />
         <Flex gap={4} align="center" wrap="wrap">
           <ActionMenu items={[{ label: "Editar", icon: FiEdit2, onClick: () => {} }]} />
           <CopyButton value="valor" ariaLabel="Copiar valor" />

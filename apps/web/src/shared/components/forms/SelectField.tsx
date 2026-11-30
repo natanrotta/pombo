@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Field } from "@/components/ui/field";
 import {
   NativeSelectField,
@@ -15,7 +15,7 @@ interface SelectFieldProps extends Omit<
   NativeSelect.FieldProps,
   "onChange" | "value"
 > {
-  label?: string;
+  label?: ReactNode;
   options: SelectOption[];
   value: string;
   error?: string;

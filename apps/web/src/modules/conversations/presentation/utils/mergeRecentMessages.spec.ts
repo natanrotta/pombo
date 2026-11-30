@@ -1,32 +1,38 @@
 import { describe, expect, it } from "vitest";
-import type { ChatMessage } from "@/modules/conversations/domain/entities/Conversation";
+import { makeMessage } from "@/test/factories";
+import type {
+  ChatMessage,
+  ChatMessagesPage,
+} from "@/modules/conversations/domain/entities/Conversation";
 import { mergeRecentMessages } from "./mergeRecentMessages";
 
 const message = (
   number: number,
   overrides: Partial<ChatMessage> = {},
-): ChatMessage => ({
-  id: `m${number}`,
-  chatJid: "ana@lid",
-  waMessageId: `WA${number}`,
-  senderName: null,
-  fromMe: true,
-  status: "SERVER_ACK",
-  type: "text",
-  content: { text: String(number) },
-  sentAt: new Date(Date.UTC(2026, 0, 1, 12, number)).toISOString(),
-  ...overrides,
-});
+): ChatMessage =>
+  makeMessage({
+    id: `m${number}`,
+    fromMe: true,
+    status: "SERVER_ACK",
+    content: { text: String(number) },
+    sentAt: new Date(Date.UTC(2026, 0, 1, 12, number)).toISOString(),
+    ...overrides,
+  });
+const CLOCK = {
+  windowClosesAt: null,
+  serverTime: "2026-01-01T12:00:00.000Z",
+};
 /** Newest first. */
 const page = (
   from: number,
   to: number,
   nextBefore: string | null = `before-${to}`,
-) => ({
+): ChatMessagesPage => ({
   messages: Array.from({ length: from - to + 1 }, (_, index) =>
     message(from - index),
   ),
   nextBefore,
+  ...CLOCK,
 });
 const ids = ({ messages }: { messages: ChatMessage[] }) =>
   messages.map(({ id }) => id);
@@ -44,6 +50,16 @@ describe("mergeRecentMessages", () => {
     expect(mergeRecentMessages(page(5, 1), read).messages[0]?.status).toBe(
       "READ",
     );
+  });
+
+  it("always has the newest window and the newest clock", () => {
+    const newer = {
+      windowClosesAt: "2026-01-02T12:00:00.000Z",
+      serverTime: "2026-01-01T13:00:00.000Z",
+    };
+    expect(
+      mergeRecentMessages(page(5, 1), { ...page(7, 3), ...newer }),
+    ).toMatchObject(newer);
   });
 
   it("keeps everything after many polls", () => {
@@ -65,8 +81,8 @@ describe("mergeRecentMessages", () => {
     const sentAt = "2026-01-01T12:00:00.000Z";
     const [a, b, c] = [1, 2, 3].map((n) => message(n, { sentAt }));
     const merged = mergeRecentMessages(
-      { messages: [b!, a!], nextBefore: "start" },
-      { messages: [c!, b!], nextBefore: "other" },
+      { messages: [b!, a!], nextBefore: "start", ...CLOCK },
+      { messages: [c!, b!], nextBefore: "other", ...CLOCK },
     );
     expect(ids(merged)).toEqual(["m3", "m2", "m1"]);
   });
@@ -74,7 +90,7 @@ describe("mergeRecentMessages", () => {
   it("uses the newest page when there is nothing before it, or it is empty", () => {
     const latest = page(3, 1, null);
     expect(mergeRecentMessages(undefined, latest)).toBe(latest);
-    const empty = { messages: [], nextBefore: null };
+    const empty = { messages: [], nextBefore: null, ...CLOCK };
     expect(mergeRecentMessages(latest, empty)).toBe(empty);
   });
 });

@@ -1,6 +1,11 @@
 import type { Page, Route } from "@playwright/test";
 import { test, expect } from "../../fixtures/auth.fixture";
-import { createMockDevice } from "../../fixtures/test-data";
+import {
+  createMockChat,
+  createMockDevice,
+  createMockMessage,
+  createMockMessagesPage,
+} from "../../fixtures/test-data";
 import { waitForSettledUi } from "../../fixtures/visual";
 
 /**
@@ -60,17 +65,16 @@ const API_TOKENS = [
 ];
 
 const CHATS = [
-  {
+  createMockChat({
+    id: "visual-chat-1",
     deviceId: DEVICES[0].id,
     jid: "beatriz@lid",
-    phone: "5511988880000",
     name: "Beatriz Lima",
-    isGroup: false,
     lastMessageAt: "2026-03-10T13:30:00.000Z",
     lastInboundAt: "2026-03-10T13:29:00.000Z",
-    lastMessage: null,
-  },
-  {
+  }),
+  createMockChat({
+    id: "visual-chat-2",
     deviceId: DEVICES[0].id,
     jid: "120363000000000000@g.us",
     phone: null,
@@ -78,32 +82,26 @@ const CHATS = [
     isGroup: true,
     lastMessageAt: "2026-03-10T11:00:00.000Z",
     lastInboundAt: "2026-03-10T11:00:00.000Z",
-    lastMessage: null,
-  },
+  }),
 ];
 
 /** Newest first, as the API answers. */
 const MESSAGES = [
-  {
+  createMockMessage({
     id: "visual-message-2",
-    chatJid: CHATS[0].jid,
-    waMessageId: "WA2",
+    chatId: CHATS[0].id,
     senderName: null,
     fromMe: true,
-    type: "text",
     content: { text: "Abrimos sim, das 9h às 13h." },
     sentAt: "2026-03-10T13:30:00.000Z",
-  },
-  {
+  }),
+  createMockMessage({
     id: "visual-message-1",
-    chatJid: CHATS[0].jid,
-    waMessageId: "WA1",
+    chatId: CHATS[0].id,
     senderName: "Beatriz Lima",
-    fromMe: false,
-    type: "text",
     content: { text: "Oi! Vocês abrem no sábado?" },
     sentAt: "2026-03-10T13:29:00.000Z",
-  },
+  }),
 ];
 
 const REVIEW_MESSAGES = [
@@ -242,7 +240,7 @@ for (const scheme of SCHEMES) {
         fulfillData(route, CHATS),
       );
       await page.route(`${chats}/messages`, (route) =>
-        fulfillData(route, { messages: MESSAGES, nextBefore: null }),
+        fulfillData(route, createMockMessagesPage(MESSAGES)),
       );
       await openSettled(page, "/inbox", /^conversas$/i);
       await page.getByRole("button", { name: "Beatriz Lima" }).click();

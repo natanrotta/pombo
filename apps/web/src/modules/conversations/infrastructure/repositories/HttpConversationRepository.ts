@@ -3,6 +3,7 @@ import type { ConversationRepository } from "@/modules/conversations/domain/repo
 import type {
   Chat,
   ChatMessagesPage,
+  ChatRef,
   MarkChatReadResult,
 } from "@/modules/conversations/domain/entities/Conversation";
 
@@ -24,14 +25,14 @@ export class HttpConversationRepository implements ConversationRepository {
 
   listMessages(
     deviceId: string,
-    chatJid: string,
+    chatId: string,
     before: string | null,
     signal?: AbortSignal,
   ): Promise<ChatMessagesPage> {
     return httpClient.post<never, ChatMessagesPage>(
       `/devices/${deviceId}/chats/messages`,
       {
-        chatJid,
+        chatId,
         limit: MESSAGES_PAGE_SIZE,
         ...(before ? { before } : {}),
       },
@@ -39,16 +40,26 @@ export class HttpConversationRepository implements ConversationRepository {
     );
   }
 
-  markRead(deviceId: string, chatJid: string): Promise<MarkChatReadResult> {
-    return httpClient.post<never, MarkChatReadResult>(
-      `/devices/${deviceId}/chats/read`,
-      { chatJid },
-    );
+  markRead({ id, deviceId, type, jid }: ChatRef): Promise<MarkChatReadResult> {
+    return type === "WHATSAPP_OFFICIAL"
+      ? httpClient.post<never, MarkChatReadResult>(
+          `/official/devices/${deviceId}/chats/read`,
+          { chatId: id },
+        )
+      : httpClient.post<never, MarkChatReadResult>(
+          `/devices/${deviceId}/chats/read`,
+          { chatJid: jid },
+        );
   }
 
-  downloadMedia(deviceId: string, messageId: string): Promise<Blob> {
+  downloadMedia(
+    { deviceId, type }: Pick<ChatRef, "deviceId" | "type">,
+    messageId: string,
+  ): Promise<Blob> {
     return httpClient.get<never, Blob>(
-      `/devices/${deviceId}/chats/media/${messageId}`,
+      type === "WHATSAPP_OFFICIAL"
+        ? `/official/devices/${deviceId}/media/${messageId}`
+        : `/devices/${deviceId}/chats/media/${messageId}`,
       // WhatsApp can take longer than a normal request to deliver a file.
       { responseType: "blob", timeout: 90_000 },
     );

@@ -48,12 +48,12 @@ func (d *DB) ClaimNext(ctx context.Context, deviceID, newWaID string) (*OutboxIt
 			updated_at = now()
 		WHERE id = (
 			SELECT o.id FROM outbox_message o
-			JOIN device d ON d.id = o.device_id
+			JOIN device_whatsapp w ON w.device_id = o.device_id
 			WHERE o.device_id = $1
 			  AND o.status = 'PENDING'
 			  AND o.send_after <= now()
 			  AND o.expires_at > now()
-			  AND NOT (o.is_first_contact AND COALESCE(d.outreach_paused_until > now(), false))
+			  AND NOT (o.is_first_contact AND COALESCE(w.outreach_paused_until > now(), false))
 			  AND NOT EXISTS (
 				SELECT 1 FROM outbox_message earlier
 				WHERE earlier.device_id = o.device_id
@@ -85,16 +85,17 @@ func (d *DB) CompleteSend(ctx context.Context, deviceID, outboxID string, m Mess
 			outboxID, deviceID); err != nil {
 			return err
 		}
-		if err := upsertChat(ctx, tx, deviceID, m.Chat, m.SentAt, true); err != nil {
+		chat, err := upsertChat(ctx, tx, deviceID, m.Chat, m.SentAt, true)
+		if err != nil {
 			return err
 		}
-		inserted, err := insertMessage(ctx, tx, deviceID, &m)
+		inserted, err := insertMessage(ctx, tx, deviceID, chat, &m)
 		if err != nil || !inserted {
 			return err
 		}
 		return appendEvent(ctx, tx, deviceID, EventMessageSent, messageSent{
 			messageReceived: messageReceived{
-				MessageID: m.ID, ChatJID: m.Chat.JID, MessageType: m.Type,
+				MessageID: m.ID, ChatID: chat.ID, ChatJID: m.Chat.JID, MessageType: m.Type,
 			},
 			Origin: "pingo", OutboxID: outboxID,
 		})
@@ -159,18 +160,21 @@ func endSends(ctx context.Context, tx pgx.Tx, status, reason, where string, args
 
 // ApplyReceipt raises the status of what we sent. It only moves forward, and it
 // also settles an UNCERTAIN send: the receipt proves it left. (A FAILED one
-// stays: WhatsApp rejected it, so no receipt can belong to it.)
-func (d *DB) ApplyReceipt(ctx context.Context, deviceID string, waIDs []string, status string) error {
+// stays: WhatsApp rejected it, so no receipt can belong to it.) `at` is when the
+// person received or read it.
+func (d *DB) ApplyReceipt(ctx context.Context, deviceID string, waIDs []string, status string, at time.Time) error {
 	from := []string{"SENDING", OutboxUncertain, "SERVER_ACK"}
 	if status == OutboxRead {
 		from = append(from, OutboxDelivered)
 	}
 	return ignoreGone(d.inTx(ctx, func(tx pgx.Tx) error {
-		return endReceipts(ctx, tx, deviceID, waIDs, status, from)
+		return endReceipts(ctx, tx, deviceID, waIDs, status, at, from)
 	}))
 }
 
-func endReceipts(ctx context.Context, tx pgx.Tx, deviceID string, waIDs []string, status string, from []string) error {
+func endReceipts(
+	ctx context.Context, tx pgx.Tx, deviceID string, waIDs []string, status string, at time.Time, from []string,
+) error {
 	rows, err := tx.Query(ctx, `
 		UPDATE outbox_message SET status = $3::message_status, failure_reason = NULL, updated_at = now()
 		WHERE device_id = $1 AND wa_message_id = ANY($2) AND status::text = ANY($4)
@@ -184,10 +188,14 @@ func endReceipts(ctx context.Context, tx pgx.Tx, deviceID string, waIDs []string
 	}
 	// Also what the owner typed on the phone, which has no row in the queue.
 	if _, err := tx.Exec(ctx, `
-		UPDATE message SET status = $3::message_status
-		WHERE device_id = $1 AND wa_message_id = ANY($2) AND from_me
+		UPDATE message SET
+			status = $3::message_status,
+			delivered_at = COALESCE(delivered_at, $5),
+			read_at = CASE WHEN $3 = 'READ' THEN COALESCE(read_at, $5) ELSE read_at END,
+			updated_at = now()
+		WHERE device_id = $1 AND wa_message_id = ANY($2) AND type = 'OUTBOUND'
 		  AND (status IS NULL OR status::text = ANY($4))`,
-		deviceID, waIDs, status, from); err != nil {
+		deviceID, waIDs, status, from, utc(at)); err != nil {
 		return err
 	}
 	for _, id := range ids {

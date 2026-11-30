@@ -39,9 +39,9 @@ export class ListMessagesUseCase {
   async execute(
     accountId: string,
     deviceId: string,
-    { chatJid, before, limit }: ListMessagesDTO,
+    { before, limit, ...target }: ListMessagesDTO,
   ): Promise<ChatMessagesPageDTO> {
-    const device = await this.devicesRepository.findById(accountId, deviceId);
+    const device = await this.devicesRepository.findAny(accountId, deviceId);
     if (!device) {
       throw new NotFoundError(
         "Device not found",
@@ -49,7 +49,10 @@ export class ListMessagesUseCase {
         ErrorCodes.DEVICE_NOT_FOUND,
       );
     }
-    const chat = await this.conversations.findChat(device.id, chatJid);
+    const chat =
+      "chatId" in target
+        ? await this.conversations.findChatById(device.id, target.chatId)
+        : await this.conversations.findChat(device.id, target.chatJid);
     if (!chat) {
       throw new NotFoundError(
         "Chat not found",
@@ -60,7 +63,7 @@ export class ListMessagesUseCase {
 
     // One extra row tells whether there is another page.
     const found = await this.conversations.listMessages(device.id, {
-      chatJid: chat.jid,
+      chatId: chat.id,
       before: before === undefined ? undefined : decode(before),
       limit: limit + 1,
     });
@@ -69,6 +72,8 @@ export class ListMessagesUseCase {
     return {
       messages: page.map((message) => message.toJSON()),
       nextBefore: found.length > limit && last ? encode(last) : null,
+      windowClosesAt: chat.windowClosesAt?.toISOString() ?? null,
+      serverTime: new Date().toISOString(),
     };
   }
 }

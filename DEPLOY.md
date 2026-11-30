@@ -56,7 +56,7 @@ Nothing builds or ships the API on push — cutting and shipping a version is al
   Banco     host de DATA 203.0.113.20 · via SSH
   ● NO AR
      status      aceitando conexões
-     migração    20260718005559_first  1 aplicadas · 0 pendentes
+     migração    20261130000000_baseline  1 aplicadas · 0 pendentes
      versão      PostgreSQL 15.8
 
   App       app.your-domain.tld

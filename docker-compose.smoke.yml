@@ -77,6 +77,13 @@ services:
       CONNECTOR_TOKEN: &connector-token smoke-only-connector-token-not-a-real-secret
       # `openssl rand -base64 32`, for this stack only.
       MESSAGE_ENCRYPTION_KEY: &encryption-key c21va2Utb25seS1rZXktbm90LWEtcmVhbC1zZWNyZXQ=
+      # So the queues, the timers and the official WhatsApp boot too.
+      PROCESS_ROLE: all
+      WHATSAPP_OFFICIAL_ENABLED: "true"
+      META_APP_ID: "1"
+      META_APP_SECRET: smoke-only-app-secret
+      META_WEBHOOK_VERIFY_TOKEN: smoke-only-verify-token
+      OFFICIAL_CREDENTIALS_KEY: c21va2Utb25seS1vZmZpY2lhbC1rZXktbm90LXJlYWw=
     # /healthz is plain text and does NOT touch the DB. start_period covers
     # `prisma migrate deploy` + the container boot.
     healthcheck:

@@ -5,15 +5,32 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { ErrorCodes } from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
 import { repositories } from "@/core/di/repositories";
 import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
 import { mergeRecentMessages } from "@/modules/conversations/presentation/utils/mergeRecentMessages";
-import type { ChatMessagesPage } from "@/modules/conversations/domain/entities/Conversation";
+import type {
+  ChatMessagesPage,
+  ChatRef,
+} from "@/modules/conversations/domain/entities/Conversation";
 
 const CHATS_POLL_INTERVAL_MS = 5_000;
 const MESSAGES_POLL_INTERVAL_MS = 4_000;
+
+const GONE_CODES = new Set<string>([
+  ErrorCodes.CHAT_NOT_FOUND,
+  ErrorCodes.DEVICE_NOT_FOUND,
+]);
+
+/** The API says that the conversation does not exist. Not any 404: one from a
+ *  proxy, during a deploy, says nothing about it. */
+const isGone = (error: unknown): boolean =>
+  error instanceof AppError &&
+  error.statusCode === 404 &&
+  GONE_CODES.has(error.code);
 
 /** The conversations of one device, or of all of them when `deviceId` is empty,
  *  most recent first. Polled: this is the inbox. */
@@ -42,16 +59,23 @@ export function useChats(deviceId: string, search: string, enabled = true) {
  * and are forgotten when the conversation closes. So what changes outside the
  * newest page (a status, or a message that arrives very late) shows up only when
  * the conversation opens again.
+ *
+ * @param isPaused stops the polling, while a load could show a message that is
+ *   also on screen as a pending reply (see `useOfficialReplies`).
  */
-export function useChatMessages(deviceId: string, chatJid: string) {
+export function useChatMessages(
+  deviceId: string,
+  chatId: string,
+  isPaused = false,
+) {
   const queryClient = useQueryClient();
-  const recentKey = queryKeys.conversations.messages(deviceId, chatJid);
+  const recentKey = queryKeys.conversations.messages(chatId);
   const recent = useQuery({
     queryKey: recentKey,
     queryFn: async ({ signal }) => {
       const latest = await repositories.conversations.listMessages(
         deviceId,
-        chatJid,
+        chatId,
         null,
         signal,
       );
@@ -61,16 +85,17 @@ export function useChatMessages(deviceId: string, chatJid: string) {
       );
     },
     staleTime: STALE_TIMES.volatile,
-    refetchInterval: MESSAGES_POLL_INTERVAL_MS,
+    refetchInterval: ({ state }) =>
+      isPaused || isGone(state.error) ? false : MESSAGES_POLL_INTERVAL_MS,
   });
 
   const start = recent.data?.nextBefore ?? null;
   const older = useInfiniteQuery({
-    queryKey: queryKeys.conversations.olderMessages(deviceId, chatJid, start),
+    queryKey: queryKeys.conversations.olderMessages(chatId, start),
     queryFn: ({ pageParam, signal }) =>
       repositories.conversations.listMessages(
         deviceId,
-        chatJid,
+        chatId,
         pageParam,
         signal,
       ),
@@ -83,54 +108,83 @@ export function useChatMessages(deviceId: string, chatJid: string) {
 
   const { fetchNextPage } = older;
   const loadOlder = useCallback(() => void fetchNextPage(), [fetchNextPage]);
+  // Not `recent.data`: it also has the clock, which changes with each poll.
+  const recentMessages = recent.data?.messages;
   const messages = useMemo(
     () =>
       [
-        ...(recent.data?.messages ?? []),
+        ...(recentMessages ?? []),
         ...(older.data?.pages.flatMap((page) => page.messages) ?? []),
       ].reverse(),
-    [recent.data, older.data],
+    [recentMessages, older.data],
   );
 
   return {
     messages,
     isLoading: recent.isLoading,
     isError: recent.isError,
+    isGone: isGone(recent.error),
     hasOlder: older.data ? older.hasNextPage : start !== null,
     isLoadingOlder: older.isFetching,
     isOlderError: older.isError,
     loadOlder,
+    windowClosesAt: recent.data?.windowClosesAt ?? null,
+    /** When this was loaded, by the clock of the browser; 0 until then. */
+    updatedAt: recent.dataUpdatedAt,
+    /** How much the server's clock is ahead of the browser's. */
+    clockOffset: recent.data
+      ? Date.parse(recent.data.serverTime) - recent.dataUpdatedAt
+      : 0,
   };
 }
 
+export type ChatMessagesState = ReturnType<typeof useChatMessages>;
+
 /** Loads a conversation now, when the caller knows it changed, and its line in
  *  the list. Waits only for the conversation. */
-export function useRefreshChatMessages(deviceId: string, chatJid: string) {
+export function useRefreshChatMessages(chatId: string) {
   const queryClient = useQueryClient();
   return useCallback(() => {
     void queryClient.invalidateQueries({
       queryKey: queryKeys.conversations.allChats(),
     });
     return queryClient.invalidateQueries({
-      queryKey: queryKeys.conversations.messages(deviceId, chatJid),
+      queryKey: queryKeys.conversations.messages(chatId),
     });
-  }, [queryClient, deviceId, chatJid]);
+  }, [queryClient, chatId]);
 }
 
-export function useMarkChatRead(deviceId: string) {
+/** Drops a load of the conversation that is on its way. */
+export function useCancelChatMessages(chatId: string) {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () =>
+      queryClient.cancelQueries({
+        queryKey: queryKeys.conversations.messages(chatId),
+      }),
+    [queryClient, chatId],
+  );
+}
+
+export function useMarkChatRead() {
+  const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   return useMutation({
-    mutationFn: (chatJid: string) =>
-      repositories.conversations.markRead(deviceId, chatJid),
+    mutationFn: (chat: ChatRef) => repositories.conversations.markRead(chat),
+    // Their unread counters.
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.conversations.allChats(),
+      }),
     onError: (error) => handleError(error),
   });
 }
 
-export function useDownloadMedia(deviceId: string) {
+export function useDownloadMedia(chat: Pick<ChatRef, "deviceId" | "type">) {
   const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (messageId: string) =>
-      repositories.conversations.downloadMedia(deviceId, messageId),
+      repositories.conversations.downloadMedia(chat, messageId),
     onError: (error) => handleError(error),
   });
 }

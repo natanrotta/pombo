@@ -3,10 +3,10 @@ import { useTranslation } from "react-i18next";
 import { CheckboxField } from "@/shared/components/forms/CheckboxField";
 import { SectionCard } from "@/shared/components/ui/SectionCard";
 import { useUpdateDeviceSettings } from "@/modules/devices/presentation/hooks/useDevices";
-import type { Device } from "@/modules/devices/domain/entities/Device";
+import type { WhatsAppDevice } from "@/modules/devices/domain/entities/Device";
 
 interface DeviceSettingsSectionProps {
-  device: Device;
+  device: WhatsAppDevice;
 }
 
 /** How much agents may do on their own with this number. */

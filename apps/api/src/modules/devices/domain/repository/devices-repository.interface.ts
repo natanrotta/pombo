@@ -3,6 +3,10 @@ import type {
   WaitingSettings,
 } from "@pingo/shared-types";
 import { Device, type DeviceWebhooks } from "../entity/device.entity";
+import type {
+  AnyDevice,
+  OfficialDevice,
+} from "../entity/official-device.entity";
 
 export interface CreateDeviceData {
   accountId: string;
@@ -24,7 +28,13 @@ export interface UpdateDeviceSettingsData {
 }
 
 /**
- * Registration and settings of a device. The session columns (`status` and
+ * Registration and settings of a device.
+ *
+ * Nothing finds a device of the other type by accident. `findById` only knows
+ * the unofficial ones and `findOfficial` the official ones: on the other type
+ * they raise `DEVICE_TYPE_MISMATCH`. Only what really serves both uses `findAny`.
+ *
+ * The session columns (`status` and
  * what explains it) are written only by the connector: there is no method to
  * change them here, and no cache, because a cached status would be stale the
  * moment the connector wrote a new one.
@@ -40,8 +50,11 @@ export interface UpdateDeviceSettingsData {
 export interface IDevicesRepository {
   // ── Tenant-scoped (request-driven, R1) ──────────────────────────────────
   findById(accountId: string, id: string): Promise<Device | null>;
-  findByName(accountId: string, name: string): Promise<Device | null>;
-  list(accountId: string): Promise<Device[]>;
+  findOfficial(accountId: string, id: string): Promise<OfficialDevice | null>;
+  findAny(accountId: string, id: string): Promise<AnyDevice | null>;
+  findByName(accountId: string, name: string): Promise<AnyDevice | null>;
+  list(accountId: string): Promise<AnyDevice[]>;
+  /** An unofficial one. `IOfficialAccountsRepository` creates the others. */
   create(data: CreateDeviceData): Promise<Device>;
   /** Setting `onWaiting` when it had no URL also starts `waitingSince`, and
    *  clearing it ends it. */
@@ -49,7 +62,7 @@ export interface IDevicesRepository {
     accountId: string,
     id: string,
     webhooks: UpdateDeviceWebhooksData,
-  ): Promise<Device>;
+  ): Promise<AnyDevice>;
   updateSettings(
     accountId: string,
     id: string,
@@ -65,14 +78,14 @@ export interface IDevicesRepository {
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** For the webhook jobs, which only know the device id. */
-  findByIdInternal(id: string): Promise<Device | null>;
-  /** The devices of every account that were paired at least once or are banned,
-   *  for the alerts. */
-  listForAlertsInternal(): Promise<Device[]>;
-  /** The connected devices with `onWaiting`, if they connected before
+  findByIdInternal(id: string): Promise<AnyDevice | null>;
+  /** For the alerts, of every account: the official devices, and the
+   *  unofficial ones that were paired at least once or are banned. */
+  listForAlertsInternal(): Promise<AnyDevice[]>;
+  /** The connected unofficial devices with `onWaiting`, if they connected before
    *  `connectedBefore`. */
   listWaitingInternal(connectedBefore: Date): Promise<Device[]>;
-  /** The devices of every account, only counted, for `/health`. */
+  /** The unofficial devices of every account, only counted, for `/health`. */
   countInternal(): Promise<{ total: number; connected: number }>;
   /** Purges the timeline across every account. Returns how many rows left. */
   purgeConnectionLog(before: Date): Promise<number>;

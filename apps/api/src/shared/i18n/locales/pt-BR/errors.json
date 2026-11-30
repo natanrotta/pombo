@@ -25,7 +25,6 @@
   "MAIL_SEND_FAILED": "Falha ao enviar e-mail. Tente novamente em alguns minutos",
   "AUTH_RATE_LIMIT": "Muitas tentativas de autenticação. Tente novamente mais tarde",
   "PUBLIC_RATE_LIMIT": "Muitas requisições. Aguarde alguns minutos e tente novamente",
-  "QUEUE_NOT_FOUND": "Fila de processamento não encontrada",
   "DEVICE_NOT_FOUND": "Dispositivo não encontrado",
   "DEVICE_NAME_TAKEN": "Já existe um dispositivo com este nome",
   "DEVICE_ALREADY_CONNECTED": "O dispositivo já está conectado",
@@ -63,5 +62,17 @@
   "TOO_MANY_REQUESTS": "Muitas requisições. Tente novamente mais tarde",
   "RATE_LIMIT": "Muitas requisições. Tente novamente em alguns minutos",
   "INTERNAL_ERROR": "Ocorreu um erro inesperado",
-  "SERVICE_UNAVAILABLE": "Serviço temporariamente indisponível"
+  "SERVICE_UNAVAILABLE": "Serviço temporariamente indisponível",
+  "DEVICE_TYPE_MISMATCH": "Esta operação não existe para este tipo de dispositivo",
+  "OFFICIAL_DISABLED": "A API oficial do WhatsApp não está configurada neste ambiente",
+  "OFFICIAL_TOKEN_INVALID": "A Meta não aceitou o token. Confira se ele está válido e se foi gerado no aplicativo do Pingo",
+  "OFFICIAL_TOKEN_NO_ACCESS": "O token não tem acesso a esta conta do WhatsApp. Ele precisa das permissões whatsapp_business_management e whatsapp_business_messaging",
+  "OFFICIAL_PHONE_NOT_FOUND": "Este número não pertence à conta do WhatsApp informada",
+  "OFFICIAL_ALREADY_REGISTERED": "Este número ou esta conta do WhatsApp já está em uso",
+  "META_UNAVAILABLE": "A Meta não respondeu. Tente de novo em instantes",
+  "META_REQUEST_FAILED": "A Meta recusou a operação",
+  "WINDOW_CLOSED": "A janela de 24 horas fechou. Só é possível enviar um modelo",
+  "TEMPLATE_NOT_FOUND": "Modelo não encontrado",
+  "TEMPLATE_NOT_SENDABLE": "Este modelo não pode ser enviado",
+  "TEMPLATE_VARIABLES_INVALID": "Os dados preenchidos não combinam com o modelo"
 }

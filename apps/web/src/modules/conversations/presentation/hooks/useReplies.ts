@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { newIdempotencyKey } from "@/shared/utils/idempotencyKey";
 import { useSendMessage, type MessageStatus } from "@/modules/messaging";
+import type { ChatRef } from "@/modules/conversations/domain/entities/Conversation";
 import { useRefreshChatMessages } from "@/modules/conversations/presentation/hooks/useConversations";
 
 /** A message typed here, from the moment it is sent until it is stored. */
@@ -16,13 +17,19 @@ export interface Reply {
 }
 
 /**
- * The replies of one conversation. Each one shows up at once, with a clock, and
+ * The replies of one unofficial conversation. Each one shows up at once, with a clock, and
  * goes to the API in the order it was typed. One the API did not accept stays
  * on screen, to be tried again.
  */
-export function useReplies(deviceId: string, chatJid: string) {
+export function useReplies({
+  id: chatId,
+  deviceId,
+  jid,
+}: Pick<ChatRef, "id" | "deviceId" | "jid">) {
+  // An unofficial chat always has it.
+  const chatJid = jid ?? "";
   const { mutateAsync: sendMessage } = useSendMessage();
-  const refreshMessages = useRefreshChatMessages(deviceId, chatJid);
+  const refreshMessages = useRefreshChatMessages(chatId);
   const [replies, setReplies] = useState<Reply[]>([]);
   // One at a time: two requests at once could arrive in the other order.
   const queueRef = useRef<Promise<void>>(Promise.resolve());

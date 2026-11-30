@@ -2,6 +2,15 @@
 // Devices — `/api/devices/*` wire contract. Dates are ISO-8601 strings.
 // ------------------------------------------------------------------
 
+import type { OfficialDeviceStatus } from "./official.js";
+
+/** `WHATSAPP` is the unofficial one, a session of the connector.
+ *  `WHATSAPP_OFFICIAL` is Meta's Cloud API. It never changes. Mirrors the Prisma
+ *  `device_type` enum. */
+export const DEVICE_TYPES = ["WHATSAPP", "WHATSAPP_OFFICIAL"] as const;
+
+export type DeviceType = (typeof DEVICE_TYPES)[number];
+
 /** Lifecycle of a WhatsApp session, written by the connector. Mirrors the
  *  Prisma `device_status` enum. Only `CONNECTED` can send. */
 export const DEVICE_STATUSES = [
@@ -60,11 +69,21 @@ export const WAITING_LIMITS = {
   { min: number; max: number }
 >;
 
-/** `GET /devices`, `GET /devices/:id` and the PATCHes. Never carries the
- *  `webhookSecret`. */
-export interface DeviceResponseDTO {
+/** What both types have. */
+interface DeviceBaseDTO {
   id: string;
   name: string;
+  webhooks: DeviceWebhooks;
+  /** `onReceive` is also signed with the receiver's secret. The secret itself is
+   *  never returned. */
+  hasReceiveSecret: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** An unofficial device. */
+export interface WhatsAppDeviceDTO extends DeviceBaseDTO {
+  type: "WHATSAPP";
   /** The paired WhatsApp number — `null` until pairing. */
   identifier: string | null;
   status: DeviceStatus;
@@ -83,19 +102,40 @@ export interface DeviceResponseDTO {
   outreachPausedUntil: string | null;
   /** Sends from the API and MCP wait for a person. */
   requireApproval: boolean;
-  webhooks: DeviceWebhooks;
-  /** `onReceive` is also signed with the receiver's secret. The secret itself is
-   *  never returned. */
-  hasReceiveSecret: boolean;
-  /** The same, for `onWaiting`. */
+  /** Like `hasReceiveSecret`, for `onWaiting`. */
   hasWaitingSecret: boolean;
   waiting: WaitingSettings;
   lastConnectedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
 }
 
-/** `POST /devices` body. */
+/** An official device. It has no session, so it is never connected or
+ *  disconnected, and nothing of Meta's token is ever returned. */
+export interface OfficialDeviceDTO extends DeviceBaseDTO {
+  type: "WHATSAPP_OFFICIAL";
+  /** The number (digits). */
+  identifier: string;
+  status: OfficialDeviceStatus;
+  /** A `MetaErrorReason`, or what Meta's health check said. New values can
+   *  appear. */
+  statusReason: string | null;
+  statusChangedAt: string;
+  wabaId: string;
+  phoneNumberId: string;
+  /** The number as Meta writes it. */
+  displayPhoneNumber: string;
+  verifiedName: string | null;
+  /** `GREEN`, `YELLOW`, `RED` or another value of Meta. */
+  qualityRating: string | null;
+  /** `null` when the token does not expire. */
+  tokenExpiresAt: string | null;
+  firstWebhookAt: string | null;
+}
+
+/** `GET /devices`, `GET /devices/:id` and the PATCHes. Never carries the
+ *  `webhookSecret`. */
+export type DeviceResponseDTO = WhatsAppDeviceDTO | OfficialDeviceDTO;
+
+/** `POST /devices` body: an unofficial device. */
 export interface RegisterDeviceRequestDTO {
   /** 1–100 chars, unique within the account (`DEVICE_NAME_TAKEN`). */
   name: string;

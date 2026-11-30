@@ -1,6 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import type { QueueSummaryResponseDTO } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
+import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
@@ -226,6 +227,7 @@ export class PrismaOutboxRepository implements IOutboxRepository {
             idempotency_key: data.idempotencyKey,
             request_hash: data.requestHash,
             source: data.source,
+            sent_by_user_id: data.sentByUserId,
             to_jid: data.toJid,
             type: data.type,
             content_encrypted: this.cipher.seal(
@@ -246,10 +248,12 @@ export class PrismaOutboxRepository implements IOutboxRepository {
 
   async purge(before: Date): Promise<number> {
     try {
-      const { count } = await prisma.outbox_message.deleteMany({
-        where: { created_at: { lt: before }, status: { in: SETTLED } },
-      });
-      return count;
+      return await deleteInBatches((limit) =>
+        prisma.outbox_message.deleteMany({
+          where: { created_at: { lt: before }, status: { in: SETTLED } },
+          limit,
+        }),
+      );
     } catch (error) {
       throw mapPrismaError(error);
     }

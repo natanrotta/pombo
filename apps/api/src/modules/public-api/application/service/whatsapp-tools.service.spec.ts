@@ -1,7 +1,10 @@
 import type { ApiAccess } from "@modules/account/domain/entity/api-token.entity";
 import { DownloadMediaUseCase } from "@modules/conversations/application/use-case/conversations";
 import { ListDevicesUseCase } from "@modules/devices/application/use-case/devices";
-import { makeDevice } from "@modules/devices/test/device.factory";
+import {
+  makeDevice,
+  makeOfficialDevice,
+} from "@modules/devices/test/device.factory";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { WHATSAPP_TOOLS, type ToolContent } from "./whatsapp-tools.service";
 
@@ -105,6 +108,16 @@ describe("WHATSAPP_TOOLS", () => {
       );
       await call("whatsapp_list_chats", {}, { deviceIds: [D2] });
       expect(deviceUsed()).toBe(D2);
+    });
+
+    it("is never an official one", async () => {
+      listDevices.mockResolvedValue([
+        makeDevice({ id: D1 }).toJSON(),
+        makeOfficialDevice({ id: D2 }).toJSON(),
+      ]);
+      await call("whatsapp_list_chats", {});
+      expect(deviceUsed()).toBe(D1);
+      expect(textOf(await call("whatsapp_status", {}))).not.toContain(D2);
     });
 
     it("must be named when there are several", async () => {

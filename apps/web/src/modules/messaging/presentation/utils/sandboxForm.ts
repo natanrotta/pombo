@@ -1,20 +1,15 @@
 import type { ValidationSchema } from "@/shared/hooks/useFormState";
-import { unformatPhone } from "@/shared/utils/phone";
+import type { DeviceType } from "@pingo/shared-types";
+import { toInternationalDigits, unformatPhone } from "@/shared/utils/phone";
+import { DEVICE_CAPABILITIES } from "@/modules/devices";
+import type { OfficialMedia, OfficialMessageContent } from "@/modules/official";
+import { toTemplateContent, type FilledTemplate } from "@/modules/templates";
 import type { SandboxMessageType } from "@/modules/messaging/domain/entities/Message";
 import type { SendMessageArgs } from "@/modules/messaging/presentation/hooks/useSendMessage";
 
 /** Burst ceiling — enough to watch the queue drain with pacing, without letting
  *  a stray value fire hundreds of real WhatsApp sends. */
 export const MAX_BURST = 20;
-
-export const SANDBOX_MESSAGE_TYPES: readonly SandboxMessageType[] = [
-  "text",
-  "image",
-  "audio",
-  "video",
-  "document",
-  "group",
-];
 
 export type MediaMessageType = "image" | "audio" | "video" | "document";
 
@@ -38,6 +33,8 @@ export const clampCount = (value: number): number =>
 
 export type SandboxForm = {
   deviceId: string;
+  /** Always the one of `deviceId`. */
+  deviceType: DeviceType;
   messageType: SandboxMessageType;
   phone: string;
   /** Group recipient JID (`<id>@g.us`) — active only for the "group" type. */
@@ -47,10 +44,19 @@ export type SandboxForm = {
   mediaUrl: string;
   caption: string;
   fileName: string;
+  /** The uploaded file, for the devices that take files this way. */
+  media: OfficialMedia | null;
+  template: FilledTemplate | null;
   /** How many messages to enqueue in one send — the burst that exercises the
    *  drain's humanized pacing (typing + jitter + long pauses). */
   count: number;
 };
+
+/** Files are uploaded instead of linked. */
+export const uploadsMedia = ({
+  deviceType,
+}: Pick<SandboxForm, "deviceType">): boolean =>
+  DEVICE_CAPABILITIES[deviceType].uploadsMedia;
 
 /** The fields that belong to one message type; reset (via the initial form)
  *  on every type switch so a stale value can never ride along on a send. */
@@ -60,10 +66,13 @@ const EMPTY_TYPE_FIELDS = {
   mediaUrl: "",
   caption: "",
   fileName: "",
+  media: null,
+  template: null,
 } satisfies Partial<SandboxForm>;
 
 export const INITIAL_SANDBOX_FORM: SandboxForm = {
   deviceId: "",
+  deviceType: "WHATSAPP",
   messageType: "text",
   phone: "",
   count: 1,
@@ -86,12 +95,25 @@ export const sandboxValidators: ValidationSchema<SandboxForm> = {
       ? null
       : "required",
   mediaUrl: (value, form) =>
-    !isMediaType(form.messageType) || value.trim() ? null : "required",
+    !isMediaType(form.messageType) || uploadsMedia(form) || value.trim()
+      ? null
+      : "required",
+  media: (value, form) =>
+    !isMediaType(form.messageType) || !uploadsMedia(form) || value
+      ? null
+      : "required",
+  template: (value, form) =>
+    form.messageType !== "template" || value ? null : "required",
   count: (value) => (value >= 1 && value <= MAX_BURST ? null : "invalid"),
 };
 
+/** In a burst, so that the messages can be told apart and their typing time
+ *  varies. */
+const burstText = (text: string, index: number, total: number): string =>
+  text.trim() + (total > 1 ? ` (${index}/${total})` : "");
+
 /**
- * Send args for message `index` of a burst of `total`. Text and group sends get
+ * Send args, for an unofficial device, of message `index` of a burst of `total`. Text and group sends get
  * an `(i/N)` suffix in a real burst, so the messages are distinguishable AND
  * their typing windows vary by length; media payloads ride unchanged.
  */
@@ -99,11 +121,11 @@ export function buildSendArgs(
   form: SandboxForm,
   index: number,
   total: number,
-): SendMessageArgs {
+): SendMessageArgs | null {
   const { deviceId } = form;
   const phone = unformatPhone(form.phone);
   const caption = form.caption.trim() || undefined;
-  const text = form.text.trim() + (total > 1 ? ` (${index}/${total})` : "");
+  const text = burstText(form.text, index, total);
   const media = form.mediaUrl.trim();
 
   switch (form.messageType) {
@@ -128,5 +150,52 @@ export function buildSendArgs(
           caption,
         },
       };
+    case "template":
+      return null;
   }
 }
+
+/** The same for an official device. `null` when the form is not complete, or is
+ *  of a type that these devices do not send: the validation refused it. */
+export function buildOfficialContent(
+  form: SandboxForm,
+  index: number,
+  total: number,
+): OfficialMessageContent | null {
+  const { messageType, media, template } = form;
+  const text = form.caption.trim();
+  const caption = text ? { caption: text } : {};
+
+  switch (messageType) {
+    case "text":
+      return { type: "text", text: burstText(form.text, index, total) };
+    case "template":
+      return template && toTemplateContent(template);
+    case "image":
+      return (
+        media && {
+          type: "image",
+          media: { mediaId: media.mediaId },
+          ...caption,
+        }
+      );
+    case "audio":
+      return media && { type: "audio", media: { mediaId: media.mediaId } };
+    case "document":
+      return (
+        media && {
+          type: "document",
+          media: { mediaId: media.mediaId },
+          fileName: form.fileName.trim() || media.fileName,
+          ...caption,
+        }
+      );
+    case "video":
+    case "group":
+      return null;
+  }
+}
+
+/** Meta does not complete a number: without its country, it is another one. */
+export const officialPhone = (form: SandboxForm): string =>
+  toInternationalDigits(form.phone);

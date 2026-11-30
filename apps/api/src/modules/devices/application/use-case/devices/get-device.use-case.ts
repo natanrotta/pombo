@@ -14,7 +14,7 @@ export class GetDeviceUseCase {
   ) {}
 
   async execute(accountId: string, id: string): Promise<DeviceResponseDTO> {
-    const device = await this.devicesRepository.findById(accountId, id);
+    const device = await this.devicesRepository.findAny(accountId, id);
     if (!device) {
       throw new NotFoundError(
         "Device not found",

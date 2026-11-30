@@ -1,4 +1,8 @@
-import { PHONE_SILENT_DAYS, type DeviceResponseDTO } from "@pingo/shared-types";
+import {
+  type OfficialDeviceDTO,
+  PHONE_SILENT_DAYS,
+  type WhatsAppDeviceDTO,
+} from "@pingo/shared-types";
 
 /** What the operator is told about. */
 export const PROBLEM_KINDS = [
@@ -12,8 +16,14 @@ export const PROBLEM_KINDS = [
   "disconnected",
   "phone_silent",
   "outreach_paused",
+  "official_credentials",
+  "official_blocked",
+  "official_quality",
   "connector_down",
   "database_down",
+  "queue_down",
+  "queue_stalled",
+  "dead_letters",
 ] as const;
 
 export type ProblemKind = (typeof PROBLEM_KINDS)[number];
@@ -41,7 +51,7 @@ const BY_A_PERSON = new Set([
 ]);
 
 /** A number can be banned at its first login, before we know which one it is. */
-const isBanned = (status: DeviceResponseDTO["status"]): boolean =>
+const isBanned = (status: WhatsAppDeviceDTO["status"]): boolean =>
   status === "BANNED" || status === "TEMP_BANNED";
 
 const urgent = (kind: ProblemKind): ConnectionState => ({
@@ -56,7 +66,7 @@ const drop: ConnectionState = {
 };
 
 type DeviceState = Pick<
-  DeviceResponseDTO,
+  WhatsAppDeviceDTO,
   | "status"
   | "statusReason"
   | "identifier"
@@ -104,6 +114,31 @@ export function connectionState(device: DeviceState): ConnectionState {
         : urgent("needs_operator");
   }
 }
+
+/** Null when it works. A number that only waits for its first webhook is being
+ *  set up by somebody. */
+export function officialProblem({
+  status,
+}: Pick<OfficialDeviceDTO, "status">): ProblemKind | null {
+  switch (status) {
+    case "CREDENTIALS_INVALID":
+      return "official_credentials";
+    case "BLOCKED":
+      return "official_blocked";
+    case "ACTIVE":
+    case "PENDING_WEBHOOK":
+      return null;
+  }
+}
+
+/** Nobody takes its jobs, or they take too long. */
+export const isQueueStalled = (
+  {
+    workers,
+    oldestWaitingMs,
+  }: { workers: number; oldestWaitingMs: number | null },
+  limitMs: number,
+): boolean => workers === 0 || (oldestWaitingMs ?? 0) > limitMs;
 
 /** The phone stopped showing up, and WhatsApp unlinks a device without it. */
 export const isPhoneSilent = (

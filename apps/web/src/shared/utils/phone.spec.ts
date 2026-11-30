@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { maskPhoneBr, formatPhoneDisplay, unformatPhone } from "./phone";
+import {
+  compactPhone,
+  formatFullPhone,
+  formatPhoneDisplay,
+  maskPhone,
+  maskPhoneBr,
+  toInternationalDigits,
+  unformatPhone,
+} from "./phone";
 
 describe("unformatPhone", () => {
   it("strips every non-digit character", () => {
@@ -44,4 +52,51 @@ describe("formatPhoneDisplay", () => {
   it("returns an empty string for empty input", () => {
     expect(formatPhoneDisplay("")).toBe("");
   });
+});
+
+describe("toInternationalDigits", () => {
+  it.each([
+    ["(11) 99999-8888", "5511999998888"],
+    ["(21) 2555-0123", "552125550123"],
+    // The area code 55, from Brazil.
+    ["(55) 99999-8888", "5555999998888"],
+    ["+55 (11) 99999-8888", "5511999998888"],
+    ["5511999998888", "5511999998888"],
+  ])("reads %s as Brazilian", (typed, digits) => {
+    expect(toInternationalDigits(typed)).toBe(digits);
+  });
+
+  it.each([
+    // Without the +, each of these fits a Brazilian number.
+    ["+34 912 345 678", "34912345678"],
+    [" +47 22 34 56 78", "4722345678"],
+    ["+1 (212) 555-0123", "12125550123"],
+  ])("a leading + always means international: %s", (typed, digits) => {
+    expect(toInternationalDigits(typed)).toBe(digits);
+    // Also after it was saved and chosen again.
+    expect(toInternationalDigits(maskPhone(compactPhone(typed)))).toBe(digits);
+  });
+});
+
+describe("formatFullPhone", () => {
+  it("keeps the look of the Brazilian numbers", () => {
+    for (const digits of ["5511987654321", "551133334444"]) {
+      expect(formatFullPhone(digits)).toBe(formatPhoneDisplay(digits));
+    }
+    expect(formatFullPhone("5511987654321")).toBe("+55 (11) 98765-4321");
+  });
+
+  it("never reads another country as Brazil", () => {
+    expect(formatFullPhone("12125550123")).toBe("+1 212 555 0123");
+    expect(formatFullPhone("34912345678")).toBe("+34 912 34 56 78");
+    expect(formatPhoneDisplay("+34912345678")).toBe("+34 912 34 56 78");
+    // Not a country: still never masked.
+    expect(formatFullPhone("99999999999")).toMatch(/^\+999/);
+    expect(formatFullPhone("")).toBe("");
+  });
+});
+
+it("maskPhone leaves what starts with + as it was typed", () => {
+  expect(maskPhone("+1 212")).toBe("+1 212");
+  expect(maskPhone("11987654321")).toBe(maskPhoneBr("11987654321"));
 });

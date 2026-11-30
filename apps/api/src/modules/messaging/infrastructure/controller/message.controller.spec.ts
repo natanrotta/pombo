@@ -99,6 +99,7 @@ describe("MessageController", () => {
       deviceId: "d1",
       idempotencyKey: "key-1",
       source: "dashboard",
+      userId: "u-1",
       ...expected,
     });
     expect(status).toHaveBeenCalledWith(202);

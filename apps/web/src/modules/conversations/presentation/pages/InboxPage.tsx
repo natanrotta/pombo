@@ -7,6 +7,7 @@ import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { FilterBar } from "@/shared/components/ui/FilterBar";
 import { InlineSelect } from "@/shared/components/ui/InlineSelect";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
+import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { ListPageSkeleton } from "@/shared/components/skeletons/ListPageSkeleton";
 import { SectionCardSkeleton } from "@/shared/components/skeletons/SectionCardSkeleton";
 import { useDebounce } from "@/shared/hooks/useDebounce";
@@ -15,7 +16,6 @@ import { useDevicesList } from "@/modules/devices";
 import { ChatList } from "@/modules/conversations/presentation/components/ChatList";
 import { ChatThread } from "@/modules/conversations/presentation/components/ChatThread";
 import { useChats } from "@/modules/conversations/presentation/hooks/useConversations";
-import { chatKey } from "@/modules/conversations/presentation/utils/chatKey";
 import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
 
 const ALL_DEVICES = "";
@@ -48,10 +48,19 @@ export function InboxPage() {
   // out from the number the person wrote to. It closes if that device is gone.
   const openDevice = devices.find(({ id }) => id === selected?.deviceId);
   // The list is polled, so it has the current name of the open chat.
-  const openChat =
-    selected && openDevice
-      ? (chats.find((chat) => chatKey(chat) === chatKey(selected)) ?? selected)
-      : null;
+  const listedChat = chats.find(({ id }) => id === selected?.id);
+  const openChat = openDevice ? (listedChat ?? selected) : null;
+  const deviceOptions = useMemo(
+    () => [
+      { value: ALL_DEVICES, label: t("allDevices") },
+      ...devices.map(({ id, name, type }) => ({
+        value: id,
+        label: name,
+        icon: <DeviceTypeIcon type={type} />,
+      })),
+    ],
+    [devices, t],
+  );
 
   const handleDeviceChange = useCallback((id: string) => {
     setChosenDeviceId(id);
@@ -116,16 +125,11 @@ export function InboxPage() {
                 searchPlaceholder={t("searchPlaceholder")}
                 trailing={
                   <InlineSelect
+                    variant="menu"
                     ariaLabel={t("filterDevice")}
                     value={deviceId}
                     onChange={handleDeviceChange}
-                    options={[
-                      { value: ALL_DEVICES, label: t("allDevices") },
-                      ...devices.map(({ id, name }) => ({
-                        value: id,
-                        label: name,
-                      })),
-                    ]}
+                    options={deviceOptions}
                   />
                 }
               />
@@ -157,7 +161,7 @@ export function InboxPage() {
                 <ChatList
                   chats={chats}
                   deviceNames={deviceNames}
-                  selectedKey={openChat ? chatKey(openChat) : null}
+                  selectedId={openChat?.id ?? null}
                   onSelect={setSelected}
                 />
               )}
@@ -171,11 +175,10 @@ export function InboxPage() {
           >
             {openChat && openDevice ? (
               <ChatThread
-                key={chatKey(openChat)}
-                deviceId={openDevice.id}
-                deviceName={openDevice.name}
-                deviceStatus={openDevice.status}
+                key={openChat.id}
+                device={openDevice}
                 chat={openChat}
+                chatUpdatedAt={listedChat ? chatsQuery.dataUpdatedAt : 0}
                 onBack={handleBack}
               />
             ) : (

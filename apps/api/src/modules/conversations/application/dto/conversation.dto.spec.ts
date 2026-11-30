@@ -1,5 +1,6 @@
 import {
   chatJidField,
+  ListChatMessagesDTOSchema,
   ListChatPreviewsDTOSchema,
   ListChatsDTOSchema,
   ListMessagesDTOSchema,
@@ -41,6 +42,24 @@ describe("conversation DTOs", () => {
     });
     for (const input of [{ deviceId: "x" }, { accountId: deviceId }]) {
       expect(ListChatPreviewsDTOSchema.safeParse(input).success).toBe(false);
+    }
+  });
+
+  it("the dashboard reads a chat by its id, and never by its jid", () => {
+    const chatId = "7d1e3a52-64f2-4a2c-8d0e-0f7b6a1c2d3e";
+    expect(ListChatMessagesDTOSchema.parse({ chatId })).toEqual({
+      chatId,
+      limit: 50,
+    });
+    for (const input of [
+      {},
+      { chatId: "9@lid" },
+      { chatJid: "9@lid" },
+      { chatId, chatJid: "9@lid" },
+      { chatId, before: "1".repeat(101) },
+      { chatId, limit: 101 },
+    ]) {
+      expect(ListChatMessagesDTOSchema.safeParse(input).success).toBe(false);
     }
   });
 

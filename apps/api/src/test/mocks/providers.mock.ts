@@ -66,22 +66,14 @@ export function mockStorageProvider(): MockOf<IStorageProvider> {
 
 export function mockQueueProvider(): MockOf<IQueueProvider> {
   return {
-    createQueue: vi.fn(),
-    addJob: vi.fn(),
-    registerProcessor: vi.fn(),
-    removeJob: vi.fn().mockResolvedValue(true),
-    getFailedJobs: vi.fn().mockResolvedValue([]),
-    getQueueHealth: vi.fn().mockResolvedValue({
-      queueName: "test",
-      waiting: 0,
-      active: 0,
-      delayed: 0,
-      completed: 0,
-      failed: 0,
-      oldestWaitingMs: null,
-      sampledAt: new Date(),
-    }),
-    getAllQueueStatuses: vi.fn().mockResolvedValue([]),
+    register: vi.fn(),
+    registrations: vi.fn().mockReturnValue([]),
+    startWorkers: vi.fn(),
+    add: vi.fn(),
+    announce: vi.fn(),
+    listFailed: vi.fn().mockResolvedValue([]),
+    forgetFailed: vi.fn(),
+    getStatuses: vi.fn().mockResolvedValue([]),
     shutdown: vi.fn(),
   };
 }
@@ -148,6 +140,8 @@ export function mockAppConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     WEBHOOK_TIMEOUT_MS: 5000,
     WEBHOOK_MAX_ATTEMPTS: 4,
     WEBHOOK_RETRY_BASE_DELAY_MS: 1000,
+    WHATSAPP_OFFICIAL_ENABLED: false,
+    API_PUBLIC_URL: "https://api.test",
     CACHE_ENTITY_TTL_SECONDS: 60,
     CACHE_API_TOKEN_TTL_SECONDS: 60,
     ...overrides,

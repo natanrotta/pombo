@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { DeviceEventPayloads, MessageStatus } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
+import type { Prisma } from "@generated/prisma/client";
 import type { UnannouncedSummary } from "@modules/replies/domain/repository/replies-repository.interface";
-import { noTestDatabase, seedDevice } from "@test/database";
+import { noTestDatabase, seedDevice, type SeededDevice } from "@test/database";
 import { PrismaRepliesRepository } from "./prisma-replies.repository";
 
 const MINUTE = 60_000;
@@ -12,11 +13,12 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
   const now = new Date(Math.floor(Date.now() / 1000) * 1000);
   const ago = (minutes: number) => new Date(now.getTime() - minutes * MINUTE);
   const window = { since: ago(600), now };
-  let device: Awaited<ReturnType<typeof seedDevice>>;
+  let device: SeededDevice;
 
   const addChat = (jid: string, phone: string | null = null) =>
     prisma.chat.create({
       data: {
+        account_id: device.accountId,
         device_id: device.deviceId,
         jid,
         phone,
@@ -27,24 +29,25 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
   const addMessage = async (
     chatJid: string,
     minutesAgo: number,
-    data: {
-      from_me?: boolean;
-      type?: string;
-      wa_message_id?: string;
-      created_at?: Date;
-    } = {},
+    data: Partial<Prisma.messageUncheckedCreateInput> = {},
   ): Promise<string> => {
+    const chat = await prisma.chat.findUniqueOrThrow({
+      where: {
+        device_id_jid: { device_id: device.deviceId, jid: chatJid },
+      },
+    });
     const { id } = await prisma.message.create({
       data: {
+        account_id: device.accountId,
         device_id: device.deviceId,
-        chat_jid: chatJid,
+        chat_id: chat.id,
         wa_message_id: randomUUID(),
         sender_jid: "x@lid",
-        from_me: false,
-        type: "text",
+        type: "INBOUND",
+        content_type: "text",
         content_encrypted: "c",
         raw_encrypted: "r",
-        sent_at: ago(minutesAgo),
+        occurred_at: ago(minutesAgo),
         created_at: ago(minutesAgo),
         ...data,
       },
@@ -84,7 +87,7 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
     });
   const waiting = async (
     overrides: Parameters<typeof list>[0] = {},
-  ): Promise<string[]> =>
+  ): Promise<(string | null)[]> =>
     (await list(overrides)).chats.map(({ chat }) => chat.jid);
   const always = ({
     chats,
@@ -124,7 +127,7 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
     it("not after an answer typed on the phone, until they write again", async () => {
       await addChat("ana@lid");
       await addMessage("ana@lid", 20);
-      await addMessage("ana@lid", 15, { from_me: true });
+      await addMessage("ana@lid", 15, { type: "OUTBOUND" });
       expect(await waiting()).toEqual([]);
 
       const again = await addMessage("ana@lid", 10);
@@ -139,15 +142,15 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
 
     it("not because of a reaction, theirs or after an answer", async () => {
       await addChat("ana@lid");
-      await addMessage("ana@lid", 20, { from_me: true });
-      await addMessage("ana@lid", 10, { type: "reaction" });
+      await addMessage("ana@lid", 20, { type: "OUTBOUND" });
+      await addMessage("ana@lid", 10, { content_type: "reaction" });
       expect(await waiting()).toEqual([]);
     });
 
     it("a reaction after a question does not hide the question", async () => {
       await addChat("ana@lid");
       const question = await addMessage("ana@lid", 20);
-      await addMessage("ana@lid", 10, { type: "reaction" });
+      await addMessage("ana@lid", 10, { content_type: "reaction" });
       expect((await list()).chats[0]).toMatchObject({
         messageIds: [question],
         newMessageIds: [question],
@@ -182,7 +185,7 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
       await addSend("ana@lid", 20, "READ", { wa_message_id: "WA-1" });
       const missed = await addMessage("ana@lid", 15);
       await addMessage("ana@lid", 10, {
-        from_me: true,
+        type: "OUTBOUND",
         wa_message_id: "WA-1",
       });
       expect((await list()).chats[0]).toMatchObject({
@@ -220,6 +223,15 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
       try {
         await addChat("ana@lid");
         await addMessage("ana@lid", 10);
+        // The same person also has a chat there, with nothing in it.
+        await prisma.chat.create({
+          data: {
+            account_id: other.accountId,
+            device_id: other.deviceId,
+            jid: "ana@lid",
+            last_inbound_at: now,
+          },
+        });
         expect(
           await sut.listWaiting(other.deviceId, {
             ...window,
@@ -302,6 +314,13 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
       const dismiss = (chatJid: string) =>
         sut.dismiss(device.deviceId, chatJid, read, window);
       expect(await dismiss("other@lid")).toBe(0);
+      await addChat("bia@lid");
+      await addMessage("bia@lid", 30);
+      // What was read is in another chat.
+      expect(await dismiss("bia@lid")).toBe(0);
+      await prisma.message.deleteMany({
+        where: { chat: { device_id: device.deviceId, jid: "bia@lid" } },
+      });
 
       const unread = await addMessage("ana@lid", 10);
       expect(await dismiss("ana@lid")).toBe(2);

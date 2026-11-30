@@ -1,0 +1,90 @@
+{
+  "title": "Plantillas",
+  "description": "Las plantillas de mensaje aprobadas por Meta.",
+  "device": "Dispositivo oficial",
+  "searchPlaceholder": "Buscar por nombre o texto...",
+  "filter": {
+    "status": "Filtrar por estado",
+    "language": "Filtrar por idioma",
+    "category": "Filtrar por categoría",
+    "any": {
+      "status": "Todos los estados",
+      "language": "Todos los idiomas",
+      "category": "Todas las categorías"
+    }
+  },
+  "status": {
+    "APPROVED": "Aprobada",
+    "PENDING": "En revisión",
+    "REJECTED": "Rechazada",
+    "PAUSED": "Pausada",
+    "DISABLED": "Desactivada",
+    "IN_APPEAL": "En apelación",
+    "PENDING_DELETION": "Eliminándose",
+    "DELETED": "Eliminada",
+    "LIMIT_EXCEEDED": "Límite alcanzado",
+    "ARCHIVED": "Archivada"
+  },
+  "category": {
+    "MARKETING": "Marketing",
+    "UTILITY": "Utilidad",
+    "AUTHENTICATION": "Autenticación"
+  },
+  "quality": {
+    "GREEN": "alta",
+    "YELLOW": "media",
+    "RED": "baja"
+  },
+  "qualityValue": "Calidad {{quality}}",
+  "headerMedia": {
+    "image": "Imagen",
+    "document": "Documento"
+  },
+  "rejectedReason": "Motivo del rechazo: {{reason}}",
+  "notSupported": "Aprobada, pero tiene una parte que Pingo aún no puede enviar.",
+  "showMore": "Mostrar más ({{count}})",
+  "sync": {
+    "action": "Actualizar plantillas",
+    "running_one": "Importando de Meta: {{count}} plantilla guardada hasta ahora.",
+    "running_other": "Importando de Meta: {{count}} plantillas guardadas hasta ahora.",
+    "done": "Actualizado el {{date}}.",
+    "failed": "La actualización falló",
+    "failedDescription": "Se conservaron las plantillas que ya estaban aquí. Inténtalo de nuevo en un momento."
+  },
+  "empty": {
+    "title": "No hay plantillas aquí",
+    "description": "Haz clic en Actualizar plantillas para importar las de tu cuenta de Meta.",
+    "syncing": "Aparecen aquí a medida que se importan."
+  },
+  "noResults": {
+    "title": "Sin resultados",
+    "description": "Ninguna plantilla coincide con la búsqueda o los filtros."
+  },
+  "error": {
+    "title": "No se pudo cargar",
+    "description": "Inténtalo de nuevo en un momento."
+  },
+  "noDevice": {
+    "title": "Ningún dispositivo oficial",
+    "description": "Las plantillas son de la API oficial de WhatsApp. Agrega un dispositivo de ese tipo para ver las tuyas.",
+    "action": "Ir a dispositivos"
+  },
+  "picker": {
+    "title": "Elegir plantilla",
+    "empty": {
+      "title": "Ninguna plantilla lista para enviar",
+      "description": "Aquí solo aparecen las plantillas aprobadas. Actualiza la lista si acabas de crear una.",
+      "action": "Ir a plantillas"
+    },
+    "nothingToFill": "Esta plantilla no tiene nada que completar.",
+    "headerFile": "Archivo del encabezado",
+    "required": "Complétalo para enviar.",
+    "example": "Ej.: {{example}}",
+    "preview": "Vista previa",
+    "variable": {
+      "header": "Encabezado: {{label}}",
+      "body": "Texto: {{label}}",
+      "button": "Final del enlace del botón \"{{label}}\""
+    }
+  }
+}

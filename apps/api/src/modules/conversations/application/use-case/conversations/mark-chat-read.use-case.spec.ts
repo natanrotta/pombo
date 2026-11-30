@@ -31,6 +31,14 @@ describe("MarkChatReadUseCase", () => {
     ).resolves.toBeDefined();
   });
 
+  it("is only for an unofficial device", async () => {
+    const { id } = devices.seedOfficial({ accountId: "a" });
+    await expect(sut.execute("a", id, "1@lid")).rejects.toMatchObject({
+      code: ErrorCodes.DEVICE_TYPE_MISMATCH,
+    });
+    expect(gateway.calls).toEqual([]);
+  });
+
   it("sends no receipt for an unknown chat or another account", async () => {
     await expect(sut.execute("a", device.id, "2@lid")).rejects.toMatchObject({
       code: ErrorCodes.CHAT_NOT_FOUND,

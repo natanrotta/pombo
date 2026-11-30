@@ -6,8 +6,10 @@ import { accountRoutes } from "@modules/account/infrastructure/route/account.rou
 import { deviceRoutes } from "@modules/devices/infrastructure/route/device.routes";
 import { conversationRoutes } from "@modules/conversations/infrastructure/route/conversation.routes";
 import { webhookDeliveryRoutes } from "@modules/webhooks/infrastructure/route/webhook-delivery.routes";
+import { officialRoutes } from "@modules/whatsapp-official/infrastructure/route/official.routes";
 import { messageRoutes } from "@modules/messaging/infrastructure/route/message.routes";
 import { getGatewayHealth } from "@modules/devices/infrastructure/health/gateway-health";
+import { getQueuesHealth } from "@modules/queues/infrastructure/health/queues-health";
 import { userRateLimit } from "../middlewares";
 import { logger } from "../logger";
 import { container, DI_TOKENS } from "@core/container";
@@ -24,12 +26,16 @@ const apiVersion = container.resolve<string>(DI_TOKENS.ApiVersion);
 // are connected as INFORMATION: a disconnected one does NOT flip this to 503.
 // Container liveness is the separate always-200 `/healthz`.
 router.get("/health", async (_req, res) => {
-  const gateway = await getGatewayHealth();
+  const [gateway, queues] = await Promise.all([
+    getGatewayHealth(),
+    getQueuesHealth(),
+  ]);
   return res.status(200).json({
     ok: true,
     version: apiVersion,
     uptimeSeconds: Math.round(process.uptime()),
     ...(gateway ? { gateway } : {}),
+    ...(queues ? { queues } : {}),
   });
 });
 
@@ -52,6 +58,7 @@ router.use("/account", accountRoutes);
 // WhatsApp. Every router guards its own routes with the session. The last three
 // hold paths under both /devices/:id and elsewhere, so they mount at the root.
 router.use("/devices", deviceRoutes);
+router.use("/official", officialRoutes);
 router.use(conversationRoutes);
 router.use(webhookDeliveryRoutes);
 // Last: its guard applies to every path that reaches it.

@@ -54,7 +54,7 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 		// Quotes, reactions and read receipts need the address as it arrived.
 		SenderJID:  e.Info.Sender.ToNonAD().String(),
 		SenderName: e.Info.PushName, FromMe: e.Info.IsFromMe,
-		Type: kind, HasMedia: content.Media != nil, SentAt: e.Info.Timestamp,
+		Type: kind, IsForwarded: wa.IsForwarded(e.Message), SentAt: e.Info.Timestamp,
 	}, content, raw)
 	if err != nil {
 		s.log.Error("could not seal a message; it will be redelivered", "error", err)
@@ -92,7 +92,7 @@ func (s *Session) onReceipt(e *events.Receipt) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), dbTimeout)
 	defer cancel()
-	if err := s.deps.db.ApplyReceipt(ctx, s.id, e.MessageIDs, status); err != nil && !db.IsPermanent(err) {
+	if err := s.deps.db.ApplyReceipt(ctx, s.id, e.MessageIDs, status, e.Timestamp); err != nil && !db.IsPermanent(err) {
 		s.log.Error("could not apply a receipt; it will be redelivered", "error", err)
 		return false
 	}

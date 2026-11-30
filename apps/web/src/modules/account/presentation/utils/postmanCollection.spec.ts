@@ -67,4 +67,28 @@ describe("buildPostmanCollection", () => {
       .find((entry) => entry.name === "Send text");
     expect(sendText?.request?.body?.raw).toContain("{{phone}}");
   });
+
+  it("has the requests of the official devices, with their own paths", () => {
+    const folder = collection.item.find(({ name }) => name === "Official");
+    const requests = (folder?.item ?? []).map(
+      ({ request }) => `${request?.method} ${request?.url.path.join("/")}`,
+    );
+    const device = "official/devices/{{deviceId}}";
+    expect(requests).toEqual([
+      `GET ${device}/templates`,
+      `POST ${device}/messages`,
+      `POST ${device}/messages`,
+      "GET official/messages/{{messageId}}",
+      `POST ${device}/chats/list`,
+      `POST ${device}/chats/messages`,
+      `POST ${device}/chats/read`,
+    ]);
+    const sends = folder?.item?.filter(({ name }) => name.startsWith("Send"));
+    for (const send of sends ?? []) {
+      expect(send.request?.header).toContainEqual({
+        key: "Idempotency-Key",
+        value: "{{$guid}}",
+      });
+    }
+  });
 });

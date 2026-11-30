@@ -1,16 +1,16 @@
-import { useCallback, useState } from "react";
-import { Box, Flex, Text } from "@chakra-ui/react";
+import { useCallback } from "react";
+import { Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { AppModal } from "@/shared/components/ui/AppModal";
-import { Notice } from "@/shared/components/ui/Notice";
-import { CopyButton } from "@/shared/components/ui/CopyButton";
 import { FormField } from "@/shared/components/forms/FormField";
-import { useFormState } from "@/shared/hooks/useFormState";
-import { useNotify } from "@/shared/hooks/useNotify";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
-import { useCreateDevice } from "@/modules/devices/presentation/hooks/useDevices";
-import type { CreatedDevice } from "@/modules/devices/domain/entities/Device";
+import { DeviceTypePicker } from "@/modules/devices/presentation/components/DeviceTypePicker";
+import { OfficialDeviceFields } from "@/modules/devices/presentation/components/OfficialDeviceFields";
+import { OfficialSetupChecklist } from "@/modules/devices/presentation/components/OfficialSetupChecklist";
+import { WebhookSecretReveal } from "@/modules/devices/presentation/components/WebhookSecretReveal";
+import { useCreateDeviceFlow } from "@/modules/devices/presentation/hooks/useCreateDeviceFlow";
+import { useOfficialSetup } from "@/modules/devices/presentation/hooks/useOfficialDevices";
 
 interface CreateDeviceModalProps {
   isOpen: boolean;
@@ -18,41 +18,24 @@ interface CreateDeviceModalProps {
 }
 
 /**
- * Two-step create flow: (1) name form → (2) one-time webhookSecret reveal, then
- * navigate to the new device's detail page. The secret is shown exactly once —
- * the modal never re-fetches it.
+ * Three steps: (1) the type → (2) its data → (3) the one-time webhookSecret
+ * (and, for an official device, what is left to do in Meta's console), then the
+ * new device's detail page. The secret is shown exactly once — the modal never
+ * re-fetches it.
  */
 export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
   const { t } = useTranslation("devices");
+  const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
-  const { showSuccess } = useNotify();
-  const createDevice = useCreateDevice();
-
-  const [created, setCreated] = useState<CreatedDevice | null>(null);
-  const form = useFormState<{ name: string }>(
-    { name: "" },
-    { name: (value) => (value.trim() === "" ? "required" : null) },
-  );
+  const setupQuery = useOfficialSetup(isOpen);
+  const flow = useCreateDeviceFlow();
+  const { type, created, close, nameForm, officialForm } = flow;
+  const isOfficial = type === "WHATSAPP_OFFICIAL";
 
   const handleClose = useCallback(() => {
-    setCreated(null);
-    createDevice.reset(); // It also holds the secret.
-    form.reset({ name: "" });
+    close();
     onClose();
-  }, [createDevice, form, onClose]);
-
-  const handleCreate = useCallback(async () => {
-    if (!form.validate()) return;
-    try {
-      const result = await createDevice.mutateAsync({
-        name: form.formData.name.trim(),
-      });
-      setCreated(result);
-      showSuccess(t("create.success"));
-    } catch {
-      // Error surfaced by the mutation's onError toast.
-    }
-  }, [form, createDevice, showSuccess, t]);
+  }, [close, onClose]);
 
   const handleGoToDevice = useCallback(() => {
     if (!created) return;
@@ -69,29 +52,31 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
         title={t("secret.title")}
         primaryActionLabel={t("secret.goToDevice")}
         onPrimaryAction={handleGoToDevice}
+        scrollBehavior="inside"
       >
-        <Flex direction="column" gap={4}>
-          <Notice>{t("secret.warning")}</Notice>
+        <Stack gap={6}>
+          <WebhookSecretReveal secret={created.webhookSecret} />
+          {isOfficial && <OfficialSetupChecklist />}
+        </Stack>
+      </AppModal>
+    );
+  }
 
-          <Box>
-            <Text fontSize="xs" color="text.secondary" mb={1}>
-              {t("secret.label")}
-            </Text>
-            <Flex align="center" gap={2}>
-              <FormField
-                aria-label={t("secret.label")}
-                value={created.webhookSecret}
-                onChange={() => undefined}
-                readOnly
-                fontSize="sm"
-              />
-              <CopyButton
-                value={created.webhookSecret}
-                ariaLabel={t("secret.copy")}
-              />
-            </Flex>
-          </Box>
-        </Flex>
+  if (!type) {
+    return (
+      <AppModal
+        isOpen={isOpen}
+        onClose={handleClose}
+        title={t("create.title")}
+        scrollBehavior="inside"
+      >
+        <DeviceTypePicker
+          // If the check fails, the registration itself says what is wrong.
+          isOfficialEnabled={
+            setupQuery.data?.enabled ?? (setupQuery.isError || undefined)
+          }
+          onSelect={flow.chooseType}
+        />
       </AppModal>
     );
   }
@@ -100,20 +85,32 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
     <AppModal
       isOpen={isOpen}
       onClose={handleClose}
-      title={t("create.title")}
+      title={t(isOfficial ? "create.officialTitle" : "create.title")}
       primaryActionLabel={t("create.submit")}
-      onPrimaryAction={handleCreate}
-      isPrimaryLoading={createDevice.isPending}
-      onCancelAction={handleClose}
+      onPrimaryAction={() => void flow.submit()}
+      isPrimaryLoading={flow.isSubmitting}
+      // The answer has the secret, which nothing can show or create again.
+      isLocked={flow.isSubmitting}
+      onCancelAction={flow.goBack}
+      cancelActionLabel={tc("actions.back")}
+      scrollBehavior="inside"
     >
-      <FormField
-        label={t("create.nameLabel")}
-        placeholder={t("create.namePlaceholder")}
-        value={form.formData.name}
-        onChange={(value) => form.setField("name", value)}
-        error={form.errors.name ? t("create.errors.required") : undefined}
-        autoFocus
-      />
+      {isOfficial ? (
+        <OfficialDeviceFields
+          formData={officialForm.formData}
+          errors={officialForm.errors}
+          onChange={officialForm.setField}
+        />
+      ) : (
+        <FormField
+          label={t("create.nameLabel")}
+          placeholder={t("create.namePlaceholder")}
+          value={nameForm.formData.name}
+          onChange={(value) => nameForm.setField("name", value)}
+          error={nameForm.errors.name ? t("create.errors.required") : undefined}
+          autoFocus
+        />
+      )}
     </AppModal>
   );
 }

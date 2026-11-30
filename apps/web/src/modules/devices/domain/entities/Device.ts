@@ -9,17 +9,36 @@ import type {
   DeviceGroupDTO,
   DeviceQrResponseDTO,
   DeviceResponseDTO,
+  OfficialDeviceDTO,
+  OfficialSetupDTO,
   PairingCodeResponseDTO,
   RegisterDeviceRequestDTO,
   RegisterDeviceResponseDTO,
+  RegisterOfficialDeviceRequestDTO,
   UpdateDeviceSettingsRequestDTO,
   UpdateDeviceWebhooksRequestDTO,
   WebhookDeliveryDTO,
+  WhatsAppDeviceDTO,
 } from "@pingo/shared-types";
 
-export type { DeviceStatus, DeviceWebhooks } from "@pingo/shared-types";
+export type {
+  DeviceStatus,
+  DeviceType,
+  DeviceWebhooks,
+  OfficialDeviceStatus,
+} from "@pingo/shared-types";
 
+/** Of any type. */
 export type Device = DeviceResponseDTO;
+/** An unofficial device: a session of the connector. */
+export type WhatsAppDevice = WhatsAppDeviceDTO;
+/** A number of Meta's Cloud API. */
+export type OfficialDevice = OfficialDeviceDTO;
+/** Enough to know which route acts on it. */
+export type DeviceRef = Pick<Device, "id" | "type">;
+/** What to paste in Meta's console. */
+export type OfficialSetup = OfficialSetupDTO;
+export type RegisterOfficialDeviceInput = RegisterOfficialDeviceRequestDTO;
 export type CreateDeviceInput = RegisterDeviceRequestDTO;
 /** Returned once at registration — carries the one-time webhookSecret. */
 export type CreatedDevice = RegisterDeviceResponseDTO;

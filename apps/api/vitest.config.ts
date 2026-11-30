@@ -14,6 +14,9 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
+    // With a real database, one file at a time: the spec that runs the workers
+    // would process what the other ones create.
+    fileParallelism: !process.env["API_TEST_DATABASE_URL"],
     setupFiles: ["reflect-metadata", "./src/test/setup-env.ts"],
     coverage: {
       provider: "v8",

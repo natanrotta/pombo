@@ -22,7 +22,8 @@ export type MessageType = (typeof MESSAGE_TYPES)[number];
  *
  * `HELD` waits for a person. `UNCERTAIN` was interrupted and may have left: it
  * is never sent again without a person, and a later receipt settles it.
- * `FAILED` was not sent.
+ * `FAILED` was not sent, or (official only) not delivered. `PLAYED` is a voice
+ * message that was heard (official only).
  */
 export const MESSAGE_STATUSES = [
   "HELD",
@@ -32,6 +33,7 @@ export const MESSAGE_STATUSES = [
   "SERVER_ACK",
   "DELIVERY_ACK",
   "READ",
+  "PLAYED",
   "FAILED",
 ] as const;
 

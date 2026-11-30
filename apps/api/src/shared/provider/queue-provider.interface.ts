@@ -1,127 +1,131 @@
-export interface JobOptions {
-  delay?: number;
-  attempts?: number;
-  backoff?: { type: "fixed" | "exponential"; delay: number };
-  priority?: number;
-  removeOnComplete?: boolean | number;
-  removeOnFail?: boolean | number;
-  /** Unique job ID — BullMQ ignores duplicate jobs with the same ID. */
-  jobId?: string;
+import type { ZodType, ZodTypeDef } from "zod";
+
+/**
+ * A queue. Its jobs only carry ids: the work itself is a row in Postgres, and
+ * the job just tells a worker about it. Losing every job loses nothing.
+ */
+export interface QueueDefinition<T> {
+  name: string;
+  schema: ZodType<T, ZodTypeDef, unknown>;
+  /** Identifies the work, whatever job carries it. It cannot have a ":". */
+  key: (data: T) => string;
   /**
-   * Collapses duplicate enqueues while a job with the same id is still
-   * pending/active. Unlike `jobId`, a finished (completed OR failed) job
-   * frees the id immediately, so legit re-runs and retries are never
-   * blocked by retention windows.
+   * - `once`: one job per key. A second one is ignored until the first is done.
+   * - `wake`: "there is something new at this key". Calls close together become
+   *   one job, and one that comes while a job runs is never lost. Two jobs of
+   *   one key can run at once, so the work has to allow it.
    */
-  deduplicationId?: string;
+  mode: "once" | "wake";
+  /** Jobs at once, in each worker. `QUEUE_CONCURRENCY` can change it. */
+  concurrency: number;
+  attempts: number;
+  /** The wait before the second attempt. It doubles each time, up to 10 minutes. */
+  backoffMs: number;
+  /** For all the workers together. */
+  limiter?: { max: number; durationMs: number };
+  /** Work that waits longer than this failed, even without an error. */
+  stuckAfterMs?: number;
 }
 
-export interface JobData<T = unknown> {
-  id: string;
-  name: string;
+export interface QueueJob<T> {
   data: T;
-  progress: number;
-  /**
-   * Zero-based count of attempts already made BEFORE this invocation.
-   * Optional in the type (existing tests construct minimal `JobData`
-   * literals); the BullMQ provider always populates it in production. Treat
-   * `undefined` as "no retry information available — assume terminal".
-   */
-  attemptsMade?: number;
-  /** Maximum attempts this job is configured for, including the first try. */
-  maxAttempts?: number;
 }
 
-export type JobProcessor<T = unknown, R = void> = (
-  job: JobData<T>,
-) => Promise<R>;
+export type QueueHandler<T> = (job: QueueJob<T>) => Promise<void>;
 
-export interface FailedJobSnapshot {
-  id: string;
-  name: string;
+/** Work that will not be tried again by itself. */
+export interface QueueFailure<T = unknown> {
+  queue: string;
+  /** Null when no job failed: the work only waited for too long. */
+  jobId: string | null;
+  key: string;
+  /** As the job has it. Only for the dead letters. */
   data: unknown;
-  attemptsMade: number;
-  failedReason: string | null;
-  stacktrace: string[];
-  failedAt: Date | null;
+  /** Null when `data` does not fit the queue: then there is no row to change.
+   *  Prisma ignores an `undefined` filter, so using it would change them all. */
+  work: T | null;
+  /** The code or the class of the error. */
+  errorKind: string;
+  /** Never has anything that a person wrote. */
+  errorMessage: string;
+  attempts: number;
+  failedAt: Date;
 }
 
-/**
- * Snapshot of a queue's runtime health. The `oldestWaitingMs` field is the
- * single most useful metric for "is the worker keeping up?": when it grows
- * beyond a few minutes the queue is backing up, regardless of total count.
- */
-export interface QueueHealthSnapshot {
-  queueName: string;
-  waiting: number;
-  active: number;
-  delayed: number;
-  completed: number;
-  failed: number;
-  /** Age (ms) of the oldest job currently in `waiting`. `null` when empty. */
-  oldestWaitingMs: number | null;
-  /** Wall-clock instant when the snapshot was taken. */
-  sampledAt: Date;
+export interface PendingWork<T> {
+  data: T;
+  /** Since when it waits; null when waiting is normal. */
+  since: Date | null;
 }
 
+/** `gone`: the row does not exist any more. */
+export type WorkState = "pending" | "failed" | "done" | "gone";
+
 /**
- * Per-queue job snapshot for the admin status panel, across every registered
- * queue. Carries the same counters as {@link QueueHealthSnapshot} (minus the
- * sample instant) so the panel can show backlog/throughput at a glance and
- * flag a backing-up queue via `oldestWaitingMs`.
+ * The rows behind a queue. They are what makes it durable: whatever happens to
+ * Redis, each one ends done, or in the dead letters.
  */
-export interface QueueStatusSnapshot {
+export interface WorkSource<T> {
+  /** The rows that no worker was told about lately. They then count as told. */
+  claimPending(now: Date, limit: number): Promise<PendingWork<T>[]>;
+  /** Saves the failure in the dead letters (`recordDeadLetter`) and, only when
+   *  it was new, marks a pending row as failed, in the same transaction. */
+  fail(failure: QueueFailure<T>): Promise<void>;
+  /** Makes a failed row pending again. True for one that already is; false when
+   *  it must not be processed again. */
+  reopen(data: T): Promise<boolean>;
+  stateOf(data: T): Promise<WorkState>;
+}
+
+export interface QueueRegistration<T = unknown> {
+  queue: QueueDefinition<T>;
+  source: WorkSource<T>;
+}
+
+export interface QueueStatus {
   name: string;
   waiting: number;
   active: number;
   delayed: number;
-  completed: number;
   failed: number;
-  /** Age (ms) of the oldest job still in `waiting`. `null` when empty. */
+  workers: number;
+  /** Age of the oldest job that waits; null when none does. */
   oldestWaitingMs: number | null;
 }
 
 export interface IQueueProvider {
-  createQueue(name: string): void;
-  addJob<T = unknown>(
-    queueName: string,
-    jobName: string,
-    data: T,
-    options?: JobOptions,
-  ): Promise<string>;
-  registerProcessor<T = unknown, R = void>(
-    queueName: string,
-    processor: JobProcessor<T, R>,
-    concurrency?: number,
+  /** Every process registers every queue; only a worker processes them. */
+  register<T>(
+    queue: QueueDefinition<T>,
+    handler: QueueHandler<T>,
+    source: WorkSource<T>,
   ): void;
-  /**
-   * Best-effort removal of a single queued job by id. Returns `false` when the
-   * queue or job is absent, or when the job is locked/active (BullMQ refuses to
-   * remove a job a worker currently holds). Used by import cancellation to clear
-   * still-pending work from Redis; the processors' cancel-aware guards stop
-   * whatever is already mid-flight. Never throws — cleanup must not break cancel.
-   */
-  removeJob(queueName: string, jobId: string): Promise<boolean>;
-  /**
-   * Dead-letter inspection. Returns jobs that exhausted all retries and
-   * still failed. BullMQ keeps them in the `failed` set — this method is a
-   * typed view over that. Useful for on-call dashboards and manual retries.
-   */
-  getFailedJobs(
-    queueName: string,
-    limit?: number,
-  ): Promise<FailedJobSnapshot[]>;
-  /**
-   * Snapshot of the queue's current state for monitoring/alerting. Cheap
-   * enough to call from a health endpoint — uses BullMQ's pre-computed
-   * counters and a single `getWaiting(0, 0)` for the oldest job.
-   */
-  getQueueHealth(queueName: string): Promise<QueueHealthSnapshot>;
-  /**
-   * Job counts (waiting / active / failed) for every registered queue, for
-   * the admin status panel. Never throws: an unreachable Redis yields zeroed
-   * counts per queue so the endpoint still responds.
-   */
-  getAllQueueStatuses(): Promise<QueueStatusSnapshot[]>;
+  registrations(): QueueRegistration[];
+  /** Starts to process the registered queues. */
+  startWorkers(): void;
+
+  /** Rejects soon when Redis is down. It may have been added even so. */
+  add<T>(queue: QueueDefinition<T>, data: T, delayMs?: number): Promise<void>;
+  /** The same, for work that is already saved: a failure is only logged,
+   *  because the sweep finds it. It never rejects. */
+  announce<T>(
+    queue: QueueDefinition<T>,
+    data: T,
+    delayMs?: number,
+  ): Promise<void>;
+
+  /** The failed jobs that Redis still has. Each one leaves it as soon as its
+   *  failure is saved, so these are the ones that were not. */
+  listFailed<T>(
+    queue: QueueDefinition<T>,
+    offset: number,
+    limit: number,
+  ): Promise<QueueFailure<T>[]>;
+  /** Until it is forgotten, a new job with its id is ignored. In a `once`
+   *  queue, the id is the key. */
+  forgetFailed(queueName: string, jobId: string): Promise<void>;
+  /** Null when Redis does not answer. */
+  getStatuses(): Promise<QueueStatus[] | null>;
+  /** Waits for the jobs in progress. */
   shutdown(): Promise<void>;
 }

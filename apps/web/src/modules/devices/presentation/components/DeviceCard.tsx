@@ -2,6 +2,7 @@ import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { FiClock, FiPause, FiTrash2 } from "@/shared/components/icons";
 import type { ActionMenuItem } from "@/shared/components/ui/ActionMenu";
+import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { EntityCard } from "@/shared/components/ui/EntityCard";
 import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
 import { useDeviceSummary } from "@/modules/devices/presentation/hooks/useDeviceSummary";
@@ -63,7 +64,10 @@ export const DeviceCard = memo(function DeviceCard({
     <EntityCard
       title={device.name}
       subtitle={subtitle}
-      badges={[<DeviceStatusBadge key="status" status={device.status} />]}
+      badges={[
+        <DeviceStatusBadge key="status" status={device.status} />,
+        <DeviceTypeIcon key="type" type={device.type} showLabel />,
+      ]}
       metaItems={[{ icon: FiClock, label: meta }]}
       hoverAction={hoverAction}
       isLive={isLive}

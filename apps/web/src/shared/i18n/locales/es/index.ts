@@ -7,6 +7,8 @@ import devices from "./devices.json";
 import conversations from "./conversations.json";
 import approvals from "./approvals.json";
 import sandbox from "./sandbox.json";
+import official from "./official.json";
+import templates from "./templates.json";
 
 export default {
   common: common,
@@ -16,4 +18,6 @@ export default {
   conversations: conversations,
   approvals: approvals,
   sandbox: sandbox,
+  official: official,
+  templates: templates,
 } as const;

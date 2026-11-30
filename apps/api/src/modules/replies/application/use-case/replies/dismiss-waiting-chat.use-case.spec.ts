@@ -77,6 +77,13 @@ describe("DismissWaitingChatUseCase", () => {
     ).rejects.toMatchObject({ code: ErrorCodes.MESSAGE_NOT_FOUND });
   });
 
+  it("is only for an unofficial device", async () => {
+    deviceId = devices.seedOfficial({ accountId: "a" }).id;
+    await expect(dismiss()).rejects.toMatchObject({
+      code: ErrorCodes.DEVICE_TYPE_MISMATCH,
+    });
+  });
+
   it("does nothing while it is off", async () => {
     devices.patch(deviceId, { waitingSince: null });
     expect(await dismiss()).toEqual({ dismissed: 0 });

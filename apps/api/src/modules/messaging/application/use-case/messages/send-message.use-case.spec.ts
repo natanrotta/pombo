@@ -76,6 +76,23 @@ describe("SendMessageUseCase", () => {
     expect(row!.expiresAt.getTime()).toBeGreaterThanOrEqual(before + 3_600_000);
   });
 
+  it("says which user sent it from the dashboard", async () => {
+    await send({ source: "dashboard", userId: "user-1" });
+    await send();
+    expect(outbox.all()).toMatchObject([
+      { source: "dashboard", sentByUserId: "user-1" },
+      { source: "mcp", sentByUserId: null },
+    ]);
+  });
+
+  it("never sends through an official device", async () => {
+    const official = devices.seedOfficial({ accountId: "a" });
+    await expect(send({ deviceId: official.id })).rejects.toMatchObject({
+      code: ErrorCodes.DEVICE_TYPE_MISMATCH,
+    });
+    expect(outbox.all()).toEqual([]);
+  });
+
   it("never sends through another account's device", async () => {
     await expect(send({ accountId: "b" })).rejects.toMatchObject({
       code: ErrorCodes.DEVICE_NOT_FOUND,
@@ -383,6 +400,16 @@ describe("SendMessageUseCase", () => {
           code: ErrorCodes.CHAT_CHANGED,
         });
       }
+    });
+
+    it("refuses it for who has no chat yet", async () => {
+      const { id } = say();
+      const phone = "5511988887777";
+      gateway.recipients.set(phone, { jid: "new@lid", phone });
+      await expect(
+        send({ recipient: { phone }, lastMessageId: id }),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHAT_CHANGED });
+      expect(outbox.all()).toEqual([]);
     });
 
     it("a replay works even if the chat changed", async () => {

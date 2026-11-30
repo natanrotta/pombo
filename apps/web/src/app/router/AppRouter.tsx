@@ -59,6 +59,11 @@ const InboxPage = lazyWithRetry(() =>
     default: m.InboxPage,
   }))
 );
+const TemplatesPage = lazyWithRetry(() =>
+  import("@/modules/templates/presentation/pages/TemplatesPage").then((m) => ({
+    default: m.TemplatesPage,
+  }))
+);
 const ApprovalsPage = lazyWithRetry(() =>
   import("@/modules/messaging/presentation/pages/ApprovalsPage").then((m) => ({
     default: m.ApprovalsPage,
@@ -169,6 +174,7 @@ export function AppRouter() {
         />
 
         <Route path={ROUTE_PATHS.inbox} element={<InboxPage />} />
+        <Route path={ROUTE_PATHS.templates} element={<TemplatesPage />} />
         <Route path={ROUTE_PATHS.approvals} element={<ApprovalsPage />} />
         <Route path={ROUTE_PATHS.sandbox} element={<SandboxPage />} />
 

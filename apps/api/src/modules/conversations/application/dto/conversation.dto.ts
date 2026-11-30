@@ -26,13 +26,20 @@ export const ListChatPreviewsDTOSchema = ListChatsDTOSchema.extend({
   deviceId: z.string().uuid().optional(),
 }).strict();
 
+const pageFields = {
+  /** `nextBefore` of the previous page. */
+  before: z.string().max(100).optional(),
+  limit: limitField,
+};
+
+/** The token surfaces of the unofficial devices. */
 export const ListMessagesDTOSchema = z
-  .object({
-    chatJid: chatJidField,
-    /** `nextBefore` of the previous page. */
-    before: z.string().max(100).optional(),
-    limit: limitField,
-  })
+  .object({ chatJid: chatJidField, ...pageFields })
+  .strict();
+
+/** The dashboard and the official devices: any type of chat. */
+export const ListChatMessagesDTOSchema = z
+  .object({ chatId: z.string().uuid(), ...pageFields })
   .strict();
 
 export const SearchMessagesDTOSchema = z
@@ -49,5 +56,7 @@ export const MarkChatReadDTOSchema = z
 
 export type ListChatsDTO = z.infer<typeof ListChatsDTOSchema>;
 export type ListChatPreviewsDTO = z.infer<typeof ListChatPreviewsDTOSchema>;
-export type ListMessagesDTO = z.infer<typeof ListMessagesDTOSchema>;
+export type ListMessagesDTO =
+  | z.infer<typeof ListMessagesDTOSchema>
+  | z.infer<typeof ListChatMessagesDTOSchema>;
 export type SearchMessagesDTO = z.infer<typeof SearchMessagesDTOSchema>;

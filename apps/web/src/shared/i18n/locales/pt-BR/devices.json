@@ -9,7 +9,11 @@
     "TEMP_BANNED": "Bloqueio temporário",
     "BANNED": "Banido",
     "CLIENT_OUTDATED": "Precisa atualizar",
-    "NEEDS_OPERATOR": "Precisa de atenção"
+    "NEEDS_OPERATOR": "Precisa de atenção",
+    "PENDING_WEBHOOK": "Aguardando o primeiro webhook",
+    "ACTIVE": "Ativo",
+    "CREDENTIALS_INVALID": "Token inválido",
+    "BLOCKED": "Bloqueado pela Meta"
   },
   "list": {
     "title": "Dispositivos",
@@ -36,7 +40,7 @@
       "connected": "Conectados",
       "disconnected": "Desconectados",
       "label": "Filtrar por status",
-      "pairing": "Pareando"
+      "pairing": "Em configuração"
     },
     "empty": {
       "title": "Nenhum dispositivo ainda",
@@ -48,7 +52,10 @@
     },
     "deleteConfirm": {
       "title": "Excluir dispositivo",
-      "description": "O dispositivo será desconectado e removido permanentemente. Esta ação não pode ser desfeita."
+      "description": {
+        "WHATSAPP": "O dispositivo será desconectado e removido permanentemente. Esta ação não pode ser desfeita.",
+        "WHATSAPP_OFFICIAL": "O dispositivo e as conversas dele saem do Pingo. O número continua na sua conta da Meta. Esta ação não pode ser desfeita."
+      }
     },
     "disconnectConfirm": {
       "title": "Desconectar dispositivo",
@@ -64,7 +71,7 @@
     },
     "connect": {
       "title": "Conectar número",
-      "hint": "Escaneie o QR no WhatsApp"
+      "hint": "WhatsApp ou API oficial"
     },
     "meta": {
       "since": "Ativo desde {{date}}",
@@ -74,7 +81,8 @@
     "action": {
       "open": "Abrir",
       "reconnect": "Reconectar",
-      "qr": "Ver QR code"
+      "qr": "Ver QR code",
+      "fix": "Ver o que falta"
     }
   },
   "create": {
@@ -84,8 +92,29 @@
     "nameLabel": "Nome do dispositivo",
     "namePlaceholder": "Ex.: Atendimento",
     "errors": {
-      "required": "Informe um nome."
-    }
+      "required": "Informe um nome.",
+      "notAnId": "Use só números, como aparece no console da Meta.",
+      "fieldRequired": "Preencha este campo."
+    },
+    "officialTitle": "Novo dispositivo oficial",
+    "chooseType": "Tipo do dispositivo",
+    "type": {
+      "WHATSAPP": {
+        "title": "WhatsApp",
+        "description": "Conecte um número com o QR Code, como no WhatsApp Web. Não é a API oficial."
+      },
+      "WHATSAPP_OFFICIAL": {
+        "title": "WhatsApp Oficial (API oficial)",
+        "description": "Use a API da Meta, com modelos e janela de 24h. Precisa de uma conta no WhatsApp Business."
+      }
+    },
+    "officialDisabled": "Não está configurado neste servidor. Quem administra o Pingo precisa cadastrar o app da Meta nas variáveis de ambiente.",
+    "tokenLabel": "Token de acesso",
+    "tokenHelper": "De preferência, o token permanente de um usuário do sistema. Ele não aparece mais depois de salvo.",
+    "businessIdLabel": "ID da conta do WhatsApp Business (WABA)",
+    "businessIdHelper": "Não é o ID do portfólio empresarial.",
+    "phoneIdLabel": "ID do número de telefone",
+    "phoneIdHelper": "Não é o número em si. Fica ao lado do ID da conta, no console da Meta."
   },
   "secret": {
     "title": "Guarde o segredo do webhook",
@@ -139,7 +168,10 @@
     "deleted": "Dispositivo excluído.",
     "deleteConfirm": {
       "title": "Excluir dispositivo",
-      "description": "O dispositivo será desconectado e removido permanentemente. Esta ação não pode ser desfeita."
+      "description": {
+        "WHATSAPP": "O dispositivo será desconectado e removido permanentemente. Esta ação não pode ser desfeita.",
+        "WHATSAPP_OFFICIAL": "O dispositivo e as conversas dele saem do Pingo. O número continua na sua conta da Meta. Esta ação não pode ser desfeita."
+      }
     },
     "disconnectConfirm": {
       "title": "Desconectar dispositivo",
@@ -217,6 +249,14 @@
     "phoneSilent": {
       "title": "O celular está sem aparecer",
       "description": "Último sinal em {{date}}. Abra o WhatsApp no celular deste número: depois de cerca de 14 dias sem ele, o WhatsApp desvincula o Pingo."
+    },
+    "CREDENTIALS_INVALID": {
+      "title": "O Pingo perdeu o acesso à Meta",
+      "description": "Cole um token novo em Credenciais, nesta página. Até lá, nada é enviado."
+    },
+    "BLOCKED": {
+      "title": "A Meta bloqueou os envios deste número",
+      "description": "Resolva no Gerenciador do WhatsApp, na Meta. O Pingo verifica de novo sozinho."
     }
   },
   "pairingCode": {
@@ -288,5 +328,47 @@
     "secretTitle": "Segredo do aviso de conversas",
     "secretDescription": "Opcional, para quem exige uma assinatura no padrão Standard Webhooks, como uma rotina do OpenBot. Cole o segredo criado na rotina que recebe esta URL. Depois de salvo, ele não aparece mais.",
     "url": "URL do aviso"
+  },
+  "setup": {
+    "title": "Falta configurar o webhook na Meta",
+    "description": "O dispositivo já pode enviar. Para receber mensagens e confirmações, siga estes passos no console da Meta (developers.facebook.com).",
+    "error": "Não foi possível carregar os dados do webhook.",
+    "steps": {
+      "webhook": "No app da Meta, abra WhatsApp > Configuração e cole estes dois valores em Webhook.",
+      "fields": "Assine estes campos do webhook:",
+      "live": "O app precisa estar no modo Ao vivo (Live). No modo de desenvolvimento, a Meta não envia todos os webhooks.",
+      "test": "Envie uma mensagem do seu celular para o número. O dispositivo fica ativo quando ela chegar."
+    },
+    "callbackUrl": "URL de retorno de chamada",
+    "verifyToken": "Token de verificação",
+    "copyCallbackUrl": "Copiar a URL",
+    "copyVerifyToken": "Copiar o token de verificação"
+  },
+  "credentials": {
+    "title": "Credenciais",
+    "description": "Troque o token quando ele expirar ou perder permissões. Ele vale para todos os dispositivos da mesma conta do WhatsApp Business.",
+    "newToken": "Novo token de acesso",
+    "save": "Trocar token",
+    "saved": "Token trocado."
+  },
+  "official": {
+    "description": "Saúde, credenciais e webhooks do número na API oficial.",
+    "reason": "Informado pela Meta: {{reason}}",
+    "verifiedName": "Nome de exibição",
+    "quality": "Qualidade",
+    "qualityRating": {
+      "GREEN": "Alta",
+      "YELLOW": "Média",
+      "RED": "Baixa",
+      "UNKNOWN": "Ainda sem avaliação"
+    },
+    "tokenExpiresAt": "Validade do token",
+    "tokenNeverExpires": "Não expira",
+    "wabaId": "ID da conta (WABA)",
+    "copyWabaId": "Copiar o ID da conta",
+    "phoneNumberId": "ID do número",
+    "copyPhoneNumberId": "Copiar o ID do número",
+    "firstWebhookAt": "Primeiro webhook",
+    "noWebhookYet": "Ainda não chegou"
   }
 }

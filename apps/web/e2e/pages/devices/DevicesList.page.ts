@@ -1,7 +1,7 @@
 import { type Page, type Locator, expect } from "@playwright/test";
 
 /** The `/devices` list: stats, search, the device grid, the create modal
- *  (two-step: name form → one-time secret reveal) and the delete confirm
+ *  (three steps: type → form → one-time secret reveal) and the delete confirm
  *  dialog. */
 export class DevicesListPage {
   readonly page: Page;
@@ -13,7 +13,13 @@ export class DevicesListPage {
   readonly deviceCards: Locator;
 
   readonly modal: Locator;
+  readonly whatsAppTypeOption: Locator;
+  readonly officialTypeOption: Locator;
+  readonly officialDisabledText: Locator;
   readonly createNameInput: Locator;
+  readonly tokenInput: Locator;
+  readonly wabaIdInput: Locator;
+  readonly phoneIdInput: Locator;
   readonly createSubmitButton: Locator;
   readonly createNameError: Locator;
   readonly secretValueField: Locator;
@@ -37,6 +43,21 @@ export class DevicesListPage {
     this.deviceCards = page.getByTestId("entity-card");
 
     this.modal = page.getByTestId("app-modal");
+    // The whole card is the button, so its description is part of its name.
+    this.whatsAppTypeOption = this.modal.getByRole("button", {
+      name: /^whatsapp (conecte|connect)/i,
+    });
+    this.officialTypeOption = this.modal.getByRole("button", {
+      name: /^whatsapp (oficial|official)/i,
+    });
+    this.officialDisabledText = this.modal.getByText(
+      /não está configurado neste servidor|it is not set up on this server/i,
+    );
+    this.tokenInput = this.modal.getByLabel(/^token de acesso$|^access token$/i);
+    this.wabaIdInput = this.modal.getByLabel(/\(waba\)/i);
+    this.phoneIdInput = this.modal.getByLabel(
+      /^id do número de telefone$|^phone number id$/i,
+    );
     this.createNameInput = this.modal.getByLabel(/nome do dispositivo|device name/i);
     this.createSubmitButton = this.modal.getByRole("button", { name: /^criar$|^create$/i });
     this.createNameError = this.modal.getByText(/informe um nome|enter a name/i);
@@ -73,6 +94,26 @@ export class DevicesListPage {
 
   async clickAdd(): Promise<void> {
     await this.addButton.click();
+  }
+
+  async chooseWhatsAppType(): Promise<void> {
+    await this.whatsAppTypeOption.click();
+  }
+
+  async chooseOfficialType(): Promise<void> {
+    await this.officialTypeOption.click();
+  }
+
+  async fillOfficialForm(form: {
+    name: string;
+    token: string;
+    wabaId: string;
+    phoneId: string;
+  }): Promise<void> {
+    await this.createNameInput.fill(form.name);
+    await this.tokenInput.fill(form.token);
+    await this.wabaIdInput.fill(form.wabaId);
+    await this.phoneIdInput.fill(form.phoneId);
   }
 
   async fillCreateName(name: string): Promise<void> {

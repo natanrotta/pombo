@@ -2,10 +2,11 @@ import { Box, Button, Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { FiActivity } from "@/shared/components/icons";
-import { SandboxQueueItem, type SandboxQueueEntry } from "./SandboxQueueItem";
+import type { SandboxSend } from "@/modules/messaging/domain/entities/Message";
+import { SandboxQueueItem } from "./SandboxQueueItem";
 
 interface SandboxQueueProps {
-  items: SandboxQueueEntry[];
+  items: SandboxSend[];
   /** Empties the panel without touching the composed message. */
   onClear: () => void;
 }
@@ -68,10 +69,9 @@ export function SandboxQueue({ items, onClear }: SandboxQueueProps) {
           {items.map((item, i) => (
             <SandboxQueueItem
               key={item.messageId}
-              messageId={item.messageId}
+              send={item}
               index={i + 1}
               total={total}
-              initialStatus={item.status}
             />
           ))}
         </Box>
