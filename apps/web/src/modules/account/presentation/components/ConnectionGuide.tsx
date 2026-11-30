@@ -30,7 +30,7 @@ function GuideValue({ field }: { field: GuideField }) {
           flex="1"
           minW={0}
           whiteSpace="pre-wrap"
-          wordBreak="break-all"
+          overflowWrap="anywhere"
         >
           {field.value}
         </Code>

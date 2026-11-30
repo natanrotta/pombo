@@ -32,6 +32,22 @@ describe("ConnectionGuide", () => {
     expect(screen.queryByText("Authorization")).not.toBeInTheDocument();
   });
 
+  it("takes Executor users to an app made from scratch", async () => {
+    renderWithProviders(<ConnectionGuide token="pgo_new" />);
+    await userEvent.click(screen.getByRole("button", { name: /Executor/ }));
+    expect(screen.getByText(/publicado com HTTPS.*Full access/)).toBeVisible();
+    expect(
+      screen.getByText(/From scratch.*Não use From an MCP server/),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Copiar: Texto para o Executor" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/mcpRouter/)).not.toHaveTextContent("pgo_");
+    expect(screen.getByText("pgo_new")).toBeInTheDocument();
+    expect(screen.getByText(/nunca no chat/)).toBeVisible();
+    expect(screen.queryByText("Authorization")).not.toBeInTheDocument();
+  });
+
   it("warns that a local address only works on this computer", () => {
     renderWithProviders(<ConnectionGuide />);
     expect(

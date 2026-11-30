@@ -43,6 +43,22 @@ describe("guideSteps", () => {
     );
   });
 
+  it("asks Executor for an app that gets the token outside the prompt", () => {
+    const fields = valuesOf("executor", API, "pgo_new");
+    const prompt = fields.find(({ id }) => id === "prompt")?.value;
+    for (const text of [
+      `${API}/mcp`,
+      "mcpRouter",
+      "bearer(token)",
+      "Require approval for every tool that is not marked read-only",
+    ]) {
+      expect(prompt).toContain(text);
+    }
+    expect(prompt).not.toContain("pgo_");
+    // Executor adds "Bearer" itself.
+    expect(fields.find(({ id }) => id === "token")?.value).toBe("pgo_new");
+  });
+
   it("has every text in every language", () => {
     for (const language of ["pt-BR", "en", "es"]) {
       const t = i18n.getFixedT(language, "settings") as (key: string) => string;
