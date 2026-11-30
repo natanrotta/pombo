@@ -312,6 +312,7 @@ model device {
   connection_logs    device_connection_log[]
   outbox_messages    outbox_message[]
   official_outbox    whatsapp_official_outbox[]
+  official_media     whatsapp_official_media[]
   chats              chat[]
   event_stream       device_event_stream?
   events             device_event[]
@@ -322,6 +323,8 @@ model device {
   // Device names are unique per account, not globally (multi-tenancy).
   @@unique([account_id, name])
   @@unique([id, type])
+  // For the foreign keys that also keep the account of the device.
+  @@unique([id, type, account_id])
   @@map("device")
 }
 
@@ -354,7 +357,8 @@ model device_whatsapp {
   require_approval      Boolean       @default(false)
   updated_at            DateTime      @default(now()) @updatedAt
 
-  device device @relation(fields: [device_id, type], references: [id, type], onDelete: Cascade)
+  outbox_messages outbox_message[]
+  device          device           @relation(fields: [device_id, type], references: [id, type], onDelete: Cascade)
 
   @@unique([device_id, type])
   @@index([status])
@@ -498,15 +502,19 @@ model chat {
   created_at DateTime @default(now())
   updated_at DateTime @default(now()) @updatedAt
 
-  device   device                     @relation(fields: [device_id, type], references: [id, type], onDelete: Cascade)
+  device   device                     @relation(fields: [device_id, type, account_id], references: [id, type, account_id], onDelete: Cascade)
   messages message[]
   outbox   whatsapp_official_outbox[]
 
+  // For the foreign keys that keep a row in the device and the account of its
+  // chat.
+  @@unique([id, device_id])
+  @@unique([id, device_id, account_id])
   @@unique([device_id, jid])
   @@unique([device_id, bsuid])
   @@index([device_id, phone])
   @@index([device_id, last_message_at])
-  @@index([account_id, last_message_at])
+  @@index([device_id, last_inbound_at])
   @@map("chat")
 }
 
@@ -576,14 +584,14 @@ model message {
   created_at DateTime @default(now())
   updated_at DateTime @default(now()) @updatedAt
 
-  chat chat @relation(fields: [chat_id], references: [id], onDelete: Cascade)
+  chat            chat                      @relation(fields: [chat_id, device_id, account_id], references: [id, device_id, account_id], onDelete: Cascade)
+  official_outbox whatsapp_official_outbox?
 
   // The dedupe key: the provider redelivers whatever was not acknowledged.
   @@unique([chat_id, wa_message_id])
   @@index([chat_id, occurred_at, id])
   @@index([device_id, occurred_at, id])
   @@index([device_id, wa_message_id])
-  @@index([account_id])
   @@index([created_at])
   @@map("message")
 }
@@ -648,8 +656,12 @@ model outbox_message {
   created_at        DateTime            @default(now())
   updated_at        DateTime            @updatedAt
 
-  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  device   device          @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  // Only an unofficial device has one.
+  whatsapp device_whatsapp @relation(fields: [device_id], references: [device_id], onDelete: Cascade, map: "outbox_message_whatsapp_fkey")
 
+  // `outbox_message_open_idx` (partial, not modeled by Prisma) finds the ones
+  // that still wait for a person.
   @@unique([device_id, idempotency_key])
   @@index([device_id, status, send_after])
   @@index([device_id, to_jid, created_at])
@@ -746,6 +758,7 @@ model whatsapp_official_account {
   templates message_template[]
   syncs     message_template_sync[]
 
+  @@unique([id, account_id])
   @@index([account_id])
   @@map("whatsapp_official_account")
 }
@@ -756,6 +769,8 @@ model device_whatsapp_official {
   /// Always WHATSAPP_OFFICIAL (`device_whatsapp_official_type_chk`, not modeled
   /// by Prisma).
   type                 device_type            @default(WHATSAPP_OFFICIAL)
+  /// The same for the device and for its WABA.
+  account_id           String
   official_account_id  String
   phone_number_id      String                 @unique
   display_phone_number String
@@ -769,11 +784,13 @@ model device_whatsapp_official {
   health_checked_at    DateTime?
   updated_at           DateTime               @updatedAt
 
-  device           device                    @relation(fields: [device_id, type], references: [id, type], onDelete: Cascade)
+  device           device                    @relation(fields: [device_id, type, account_id], references: [id, type, account_id], onDelete: Cascade)
   // Checked at the end of the statement, so deleting an account still works.
-  official_account whatsapp_official_account @relation(fields: [official_account_id], references: [id], onDelete: NoAction)
+  official_account whatsapp_official_account @relation(fields: [official_account_id, account_id], references: [id, account_id], onDelete: NoAction)
 
-  @@unique([device_id, type])
+  outbox whatsapp_official_outbox[]
+
+  @@unique([device_id, type, account_id])
   @@index([official_account_id])
   @@index([health_checked_at])
   @@map("device_whatsapp_official")
@@ -801,6 +818,7 @@ model whatsapp_official_webhook_event {
 /// content. Meta has no idempotency key, so a row that was claimed and has no
 /// result is UNCERTAIN, and never sent again by itself.
 model whatsapp_official_outbox {
+  /// The id of its message, and it goes away with it.
   id                String         @id
   device_id         String
   chat_id           String
@@ -818,8 +836,11 @@ model whatsapp_official_outbox {
   created_at        DateTime       @default(now())
   updated_at        DateTime       @updatedAt
 
-  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
-  chat   chat   @relation(fields: [chat_id], references: [id], onDelete: Cascade)
+  device   device                   @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  // Only an official device has one.
+  official device_whatsapp_official @relation(fields: [device_id], references: [device_id], onDelete: Cascade, map: "whatsapp_official_outbox_official_fkey")
+  chat     chat                     @relation(fields: [chat_id, device_id], references: [id, device_id], onDelete: Cascade)
+  message  message                  @relation(fields: [id], references: [id], onDelete: Cascade)
 
   @@unique([device_id, idempotency_key])
   // `whatsapp_official_outbox_open_idx` (partial, not modeled by Prisma) finds the
@@ -828,6 +849,20 @@ model whatsapp_official_outbox {
   @@index([status, send_after])
   @@index([created_at])
   @@map("whatsapp_official_outbox")
+}
+
+/// The files that a device uploaded. Meta keeps them for 30 days, and its ids are
+/// not ours: this is what keeps a device from using the file of another one.
+model whatsapp_official_media {
+  device_id  String
+  media_id   String
+  created_at DateTime @default(now())
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@id([device_id, media_id])
+  @@index([created_at])
+  @@map("whatsapp_official_media")
 }
 
 /// A template of a WABA, as Meta has it.
@@ -845,6 +880,8 @@ model message_template {
   /// `POSITIONAL` or `NAMED`.
   parameter_format    String
   components          Json
+  /// When a webhook last changed it: a page fetched before then is older.
+  changed_at          DateTime?
   last_sync_id        String?
   /// It is not at Meta any more.
   removed_at          DateTime?
@@ -868,6 +905,8 @@ model message_template_sync {
   /// Known once the last page was fetched.
   total_pages         Int?
   saved_templates     Int                  @default(0)
+  /// Something changed while it was running, so another one starts after it.
+  run_again           Boolean              @default(false)
   error_reason        String?
   announced_at        DateTime             @default(now())
   started_at          DateTime             @default(now())

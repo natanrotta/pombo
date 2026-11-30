@@ -9,7 +9,7 @@ import { ErrorCodes } from "@shared/error/error-codes";
 /** Enough for who investigates. */
 const MAX_DETAILS = 500;
 
-/** Meta answered with an error, so it did not do what was asked. Its message is
+/** Meta answered with an error. Its message is
  *  ours: `details` can quote what was sent, and never goes to a log. */
 export class MetaApiError extends AppError {
   readonly metaCode: number | null;
@@ -29,8 +29,14 @@ export class MetaApiError extends AppError {
     return metaErrorReason(this.metaCode);
   }
 
+  /** Asking again is worth it. To repeat a send, see `mayHaveArrived` too. */
   get canRetry(): boolean {
     return metaErrorRule(this.reason).retry === true;
+  }
+
+  /** It may have done what was asked, even so. */
+  get mayHaveArrived(): boolean {
+    return metaErrorRule(this.reason).isDoubtful === true;
   }
 }
 

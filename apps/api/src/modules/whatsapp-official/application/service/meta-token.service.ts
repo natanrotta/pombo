@@ -32,6 +32,8 @@ export class MetaTokenService {
     if (!info.isValid || info.appId !== this.config.META_APP_ID) {
       throw invalidToken();
     }
+    // Meta only lists the accounts when the token is limited to some. Whoever
+    // calls this then asks Meta for the account itself, which is the real check.
     const canReach = REQUIRED_SCOPES.every(
       (scope) =>
         info.scopes.includes(scope) &&

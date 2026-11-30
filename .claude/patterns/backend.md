@@ -341,7 +341,7 @@ Every queue has three parts, registered together in the owner's `infrastructure/
 
 1. **A `QueueDefinition`** (`domain/value-object/`): name, Zod schema of the data, key, concurrency, attempts and backoff. The `mode` decides what a repeated call means:
    - `once`: one job per key, for a row that is processed once. Never use it for "there is something new": a call made while the job runs would be dropped.
-   - `wake`: "look at this key". Calls close together become one job, and one made during a job runs after it. Two jobs of a key can overlap, so the work claims its rows (CAS or a lease). It keeps the order of a chat or of a URL, and a slow one does not hold the others: work in a time slice, and then announce the key again.
+   - `wake`: "look at this key". Calls close together become one job, and one made during a job runs after it. So do the calls for the same later second. The sweep uses `addMissing`, which has at most one job per key: a plain `add`, repeated while the queue is behind, would fill the Redis. Two jobs of a key can overlap, so the work claims its rows (CAS or a lease). It keeps the order of a chat or of a URL, and a slow one does not hold the others: work in a time slice, and then announce the key again.
 2. **A handler**, which can be repeated at any point and changes nothing the second time. Throw `PermanentError` when trying again is useless.
 3. **A `WorkSource`** over its rows: which ones nobody was told about (`claimPending`), how one fails, how it is reopened, and its state.
 

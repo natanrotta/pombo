@@ -12,6 +12,7 @@ import type {
   SendMessageResult,
 } from "@/modules/messaging/domain/entities/Message";
 import type { SendMessageArgs } from "@/modules/messaging/presentation/hooks/useSendMessage";
+import type { UnconfirmedSend } from "@/modules/messaging/presentation/utils/sandboxRows";
 import { SAMPLE_MEDIA } from "@/modules/messaging/presentation/utils/sampleMedia";
 import {
   INITIAL_SANDBOX_FORM,
@@ -72,6 +73,8 @@ const row = (n: number): SendMessageResult => ({
   status: "PENDING",
   recipient: { jid: "1@lid", phone: null, name: null },
 });
+
+const unofficialRow = () => row(1);
 
 /** The same one, in the queue. */
 const queued = (n: number): SandboxSend => ({
@@ -623,7 +626,7 @@ describe("useSandboxComposer", () => {
         },
       });
       expect(calls[1].idempotencyKey).not.toBe(calls[0].idempotencyKey);
-      expect(result.current.sends).toEqual([
+      expect(result.current.sends).toMatchObject([
         {
           messageId: "o-1",
           status: "PENDING",
@@ -635,6 +638,418 @@ describe("useSandboxComposer", () => {
           deviceType: "WHATSAPP_OFFICIAL",
         },
       ]);
+    });
+  });
+
+  describe("an official send with no answer", () => {
+    const official = makeOfficialDevice({ id: "dev-o" });
+    const noAnswer = () => new AppError("Sem conexão", "NETWORK_ERROR", 0);
+    const accepted = (messageId: string) => ({ messageId, status: "PENDING" });
+    const requests = () => sendOfficialMock.mock.calls.map(([args]) => args);
+    const texts = () => requests().map(({ input }) => input.message.text);
+    const row = (messageId: string) => ({
+      messageId,
+      status: "PENDING",
+      deviceType: "WHATSAPP_OFFICIAL",
+    });
+    const unknown = (request: unknown) => ({ request, phase: "unknown" });
+
+    beforeEach(() => {
+      sendOfficialMock.mockReset();
+    });
+
+    it("keeps its request, and checks it with the same key and content", async () => {
+      sendOfficialMock
+        .mockRejectedValueOnce(noAnswer())
+        .mockResolvedValueOnce(accepted("o-1"));
+      const { result } = renderComposer([official]);
+      fillTextForm(result);
+      await send(result);
+
+      const [request] = requests();
+      const [unconfirmed] = result.current.sends as UnconfirmedSend[];
+      expect(unconfirmed).toMatchObject(unknown(request));
+      expect(showSuccessMock).not.toHaveBeenCalled();
+
+      // Whatever is in the form by now.
+      act(() => result.current.setField("text", "Outra"));
+      await act(() => result.current.checkSend(unconfirmed));
+      expect(requests()).toEqual([request, request]);
+      expect(result.current.sends).toMatchObject([row("o-1")]);
+      expect(result.current.isSending).toBe(false);
+    });
+
+    it("is what Send repeats while its content does not change", async () => {
+      sendOfficialMock
+        .mockRejectedValueOnce(noAnswer())
+        // This one comes before the API looks for the key: it proves nothing.
+        .mockRejectedValueOnce(new AppError("x", ErrorCodes.RATE_LIMIT, 429))
+        .mockResolvedValueOnce(accepted("o-1"))
+        .mockResolvedValueOnce(accepted("o-2"));
+      const { result } = renderComposer([official]);
+      fillTextForm(result);
+      await send(result);
+      const [request] = requests();
+
+      await send(result);
+      expect(result.current.sends).toMatchObject([unknown(request)]);
+
+      await send(result);
+      expect(requests()).toEqual([request, request, request]);
+      expect(result.current.sends).toMatchObject([row("o-1")]);
+
+      // It is known now, so this is another message.
+      await send(result);
+      expect(requests()[3].input).toEqual(request.input);
+      expect(requests()[3].idempotencyKey).not.toBe(request.idempotencyKey);
+      expect(result.current.sends).toMatchObject([row("o-2")]);
+    });
+
+    it("stays next to a changed message, which is a new send", async () => {
+      sendOfficialMock
+        .mockRejectedValueOnce(noAnswer())
+        .mockResolvedValueOnce(accepted("o-2"))
+        .mockResolvedValueOnce(accepted("o-1"));
+      const { result } = renderComposer([official]);
+      fillTextForm(result);
+      await send(result);
+      const [request] = requests();
+
+      act(() => result.current.setField("text", "Outra"));
+      await send(result);
+      expect(requests()[1].input.message.text).toBe("Outra");
+      expect(requests()[1].idempotencyKey).not.toBe(request.idempotencyKey);
+      expect(result.current.sends).toMatchObject([
+        unknown(request),
+        row("o-2"),
+      ]);
+
+      // Back to the first one, also after both ways to clear.
+      act(() => result.current.clearSends());
+      act(() => result.current.handleReset());
+      fillTextForm(result);
+      await send(result);
+      expect(requests()[2]).toEqual(request);
+      expect(result.current.sends).toMatchObject([row("o-1")]);
+    });
+
+    it.each([
+      [
+        "phone",
+        (result: Composer) =>
+          result.current.setField("phone", "(11) 97777-6666"),
+      ],
+      ["device", (result: Composer) => result.current.handleDeviceChange("p")],
+    ])("is not the same send for another %s", async (_name, change) => {
+      sendOfficialMock
+        .mockRejectedValueOnce(noAnswer())
+        .mockResolvedValueOnce(accepted("o-2"));
+      const { result } = renderComposer([
+        official,
+        makeOfficialDevice({ id: "p" }),
+      ]);
+      fillTextForm(result);
+      await send(result);
+      act(() => change(result));
+      await send(result);
+
+      const [first, second] = requests();
+      expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
+      expect(result.current.sends).toHaveLength(2);
+    });
+
+    it("a burst goes on from it, and repeats nothing that was sent", async () => {
+      sendOfficialMock
+        .mockResolvedValueOnce(accepted("o-1"))
+        .mockRejectedValueOnce(noAnswer())
+        .mockResolvedValueOnce(accepted("o-2"))
+        .mockResolvedValueOnce(accepted("o-3"));
+      const { result } = renderComposer([official]);
+      fillTextForm(result, 3);
+      await send(result);
+      expect(sendOfficialMock).toHaveBeenCalledTimes(2);
+
+      await send(result);
+      expect(texts()).toEqual([
+        "Olá (1/3)",
+        "Olá (2/3)",
+        "Olá (2/3)",
+        "Olá (3/3)",
+      ]);
+      expect(requests()[2]).toEqual(requests()[1]);
+      expect(result.current.sends).toMatchObject(
+        ["o-1", "o-2", "o-3"].map(row),
+      );
+    });
+
+    it("also in a shorter burst, when all of its messages are the same", async () => {
+      sendOfficialMock
+        .mockResolvedValueOnce(accepted("o-1"))
+        .mockRejectedValueOnce(noAnswer())
+        .mockResolvedValueOnce(accepted("o-2"));
+      const { result } = renderComposer([official]);
+      fillTextForm(result, 3);
+      act(() => result.current.handleTypeChange("image"));
+      act(() =>
+        result.current.setField("media", {
+          mediaId: "123",
+          type: "image",
+          mimeType: "image/png",
+          fileName: "a.png",
+          sizeBytes: 1,
+        }),
+      );
+      await send(result);
+
+      act(() => result.current.setField("count", 1));
+      await send(result);
+      expect(sendOfficialMock).toHaveBeenCalledTimes(3);
+      expect(requests()[2]).toEqual(requests()[1]);
+    });
+
+    it("says when a later answer proves that it was not sent", async () => {
+      sendOfficialMock
+        .mockRejectedValueOnce(noAnswer())
+        .mockRejectedValueOnce(
+          new AppError("x", ErrorCodes.MEDIA_UNAVAILABLE, 410),
+        )
+        .mockResolvedValueOnce(accepted("o-1"));
+      const { result } = renderComposer([official]);
+      fillTextForm(result);
+      await send(result);
+      await send(result);
+      const [request] = requests();
+      expect(result.current.sends).toMatchObject([
+        { request, phase: "refused" },
+      ]);
+
+      await send(result);
+      expect(requests()[2].idempotencyKey).not.toBe(request.idempotencyKey);
+      expect(result.current.sends).toMatchObject([row("o-1")]);
+    });
+
+    describe("a burst that stopped", () => {
+      const refused = () =>
+        new AppError("x", ErrorCodes.MEDIA_UNAVAILABLE, 410);
+      const image = {
+        mediaId: "123",
+        type: "image" as const,
+        mimeType: "image/png",
+        fileName: "a.png",
+        sizeBytes: 1,
+      };
+      /** All of its messages are the same. */
+      function fillImageForm(result: Composer, count = 3) {
+        fillTextForm(result, count);
+        act(() => result.current.handleTypeChange("image"));
+        act(() => result.current.setField("media", image));
+      }
+      const keys = () => requests().map((one) => one.idempotencyKey);
+
+      it("goes on from a send that was refused after no answer", async () => {
+        sendOfficialMock
+          .mockResolvedValueOnce(accepted("o-1"))
+          .mockRejectedValueOnce(noAnswer())
+          .mockRejectedValueOnce(refused())
+          .mockResolvedValueOnce(accepted("o-2"))
+          .mockResolvedValueOnce(accepted("o-3"))
+          .mockResolvedValue(accepted("again"));
+        const { result } = renderComposer([official]);
+        fillImageForm(result);
+        await send(result);
+        await send(result);
+        expect(result.current.sends).toMatchObject([
+          row("o-1"),
+          { phase: "refused" },
+        ]);
+
+        await send(result);
+        expect(result.current.sends).toMatchObject(
+          ["o-1", "o-2", "o-3"].map(row),
+        );
+        const [first, second, retried, third, fourth] = keys();
+        expect(retried).toBe(second);
+        expect(new Set([first, second, third, fourth]).size).toBe(4);
+        expect(keys()).toHaveLength(5);
+
+        // It is complete, so it starts again.
+        await send(result);
+        expect(keys()).toHaveLength(8);
+      });
+
+      it("goes on from one that was refused at once", async () => {
+        sendOfficialMock
+          .mockResolvedValueOnce(accepted("o-1"))
+          .mockRejectedValueOnce(refused())
+          .mockRejectedValueOnce(refused())
+          .mockResolvedValueOnce(accepted("o-2"))
+          .mockResolvedValueOnce(accepted("o-3"));
+        const { result } = renderComposer([official]);
+        fillTextForm(result, 3);
+        await send(result);
+        await send(result);
+        // Only one row for the same message.
+        expect(result.current.sends).toHaveLength(2);
+        await send(result);
+        expect(texts()).toEqual([
+          "Olá (1/3)",
+          "Olá (2/3)",
+          "Olá (2/3)",
+          "Olá (2/3)",
+          "Olá (3/3)",
+        ]);
+        expect(new Set(keys()).size).toBe(5);
+        expect(result.current.sends).toMatchObject(
+          ["o-1", "o-2", "o-3"].map(row),
+        );
+      });
+
+      it("goes on after one that was checked, and was sent", async () => {
+        sendOfficialMock
+          .mockResolvedValueOnce(accepted("o-1"))
+          .mockRejectedValueOnce(noAnswer())
+          .mockResolvedValueOnce(accepted("o-2"))
+          .mockResolvedValueOnce(accepted("o-3"));
+        const { result } = renderComposer([official]);
+        fillTextForm(result, 3);
+        await send(result);
+        await act(() =>
+          result.current.checkSend(result.current.sends[1] as UnconfirmedSend),
+        );
+        await send(result);
+        expect(texts().slice(3)).toEqual(["Olá (3/3)"]);
+      });
+
+      it("can be dismissed when checking proves nothing, and goes on from there", async () => {
+        sendOfficialMock
+          .mockResolvedValueOnce(accepted("o-1"))
+          .mockRejectedValueOnce(noAnswer())
+          .mockRejectedValueOnce(
+            new AppError("x", ErrorCodes.DEVICE_NOT_FOUND, 404),
+          )
+          .mockResolvedValue(accepted("o-2"));
+        const { result } = renderComposer([official]);
+        fillTextForm(result, 2);
+        await send(result);
+        const [, unconfirmed] = result.current.sends as UnconfirmedSend[];
+        await act(() => result.current.checkSend(unconfirmed));
+        expect(result.current.sends[1]).toEqual(unconfirmed);
+
+        act(() =>
+          result.current.dismissSend(unconfirmed.request.idempotencyKey),
+        );
+        expect(result.current.sends).toMatchObject([row("o-1")]);
+        await send(result);
+        expect(texts().slice(3)).toEqual(["Olá (2/2)"]);
+        expect(keys()[3]).not.toBe(keys()[1]);
+      });
+
+      it.each<[string, (result: Composer) => void]>([
+        ["text", (result) => result.current.setField("text", "Outra")],
+        ["count", (result) => result.current.setField("count", 2)],
+        [
+          "phone",
+          (result) => result.current.setField("phone", "(11) 97777-6666"),
+        ],
+        ["device", (result) => result.current.handleDeviceChange("p")],
+      ])("starts again with another %s", async (_name, change) => {
+        sendOfficialMock
+          .mockResolvedValueOnce(accepted("o-1"))
+          .mockRejectedValueOnce(refused())
+          .mockResolvedValueOnce(accepted("n-1"))
+          .mockRejectedValueOnce(refused());
+        const { result } = renderComposer([
+          official,
+          makeOfficialDevice({ id: "p" }),
+        ]);
+        fillTextForm(result, 3);
+        await send(result);
+        act(() => change(result));
+        await send(result);
+        expect(texts()[2]).toMatch(/ \(1\/\d\)$/);
+        expect(result.current.sends).toMatchObject([
+          row("n-1"),
+          { phase: "refused" },
+        ]);
+      });
+
+      it("is over when a burst of another size uses its send", async () => {
+        sendOfficialMock
+          .mockResolvedValueOnce(accepted("o-1"))
+          .mockRejectedValueOnce(noAnswer())
+          .mockResolvedValueOnce(accepted("o-2"))
+          .mockResolvedValue(accepted("new"));
+        const { result } = renderComposer([official]);
+        fillImageForm(result);
+        await send(result);
+        act(() => result.current.setField("count", 1));
+        await send(result);
+        expect(result.current.sends).toMatchObject([row("o-2")]);
+        expect(keys()).toHaveLength(3);
+
+        act(() => result.current.setField("count", 3));
+        await send(result);
+        expect(keys()).toHaveLength(6);
+      });
+
+      it("an unofficial one always starts again", async () => {
+        sendMock
+          .mockResolvedValueOnce(unofficialRow())
+          .mockRejectedValueOnce(noAnswer())
+          .mockResolvedValueOnce(unofficialRow());
+        const { result } = renderComposer([deviceA]);
+        fillTextForm(result, 2);
+        await send(result);
+        sendMock.mockRejectedValueOnce(noAnswer());
+        await send(result);
+        expect(sendMock.mock.calls[2][0]).toEqual(sendMock.mock.calls[0][0]);
+      });
+    });
+
+    it("one refused at once says so, and can be cleared", async () => {
+      sendOfficialMock.mockRejectedValueOnce(
+        new AppError("x", ErrorCodes.WINDOW_CLOSED, 409),
+      );
+      const { result } = renderComposer([official]);
+      fillTextForm(result);
+      await send(result);
+      expect(result.current.sends).toMatchObject([{ phase: "refused" }]);
+      act(() => result.current.clearSends());
+      expect(result.current.sends).toEqual([]);
+    });
+
+    it("a running send cannot be dismissed", async () => {
+      const answer = deferred<ReturnType<typeof accepted>>();
+      sendOfficialMock
+        .mockRejectedValueOnce(noAnswer())
+        .mockReturnValueOnce(answer.promise);
+      const { result } = renderComposer([official]);
+      fillTextForm(result);
+      await send(result);
+      const [unconfirmed] = result.current.sends as UnconfirmedSend[];
+      let checking!: Promise<void>;
+      act(() => {
+        checking = result.current.checkSend(unconfirmed);
+      });
+      act(() => result.current.dismissSend(unconfirmed.request.idempotencyKey));
+      expect(result.current.sends).toEqual([unconfirmed]);
+      await act(async () => {
+        answer.resolve(accepted("o-1"));
+        await checking;
+      });
+      expect(result.current.sends).toMatchObject([row("o-1")]);
+    });
+
+    it("changes nothing in an unofficial send", async () => {
+      sendMock
+        .mockRejectedValueOnce(noAnswer())
+        .mockResolvedValueOnce({ ...queued(1), recipient: null } as never);
+      const { result } = renderComposer([deviceA]);
+      fillTextForm(result);
+      await send(result);
+      expect(result.current.sends).toEqual([]);
+      await send(result);
+      expect(result.current.sends).toEqual([queued(1)]);
     });
   });
 

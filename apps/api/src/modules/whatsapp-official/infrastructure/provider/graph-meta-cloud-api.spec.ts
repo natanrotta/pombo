@@ -256,13 +256,22 @@ describe("GraphMetaCloudApi", () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
-    it("with a code it was refused, even when Meta is down", async () => {
+    it("a failure of theirs is not a refusal, even with a code", async () => {
       meta.answer(503, { error: { code: 131016, message: "Service down" } });
       expect(await failure(send())).toMatchObject({
         reason: "meta_unavailable",
         canRetry: true,
+        mayHaveArrived: true,
       });
     });
+
+    it.each([{ code: 999999 }, {}])(
+      "nor is one that the catalog does not know: %j",
+      async (error) => {
+        meta.answer(500, { error });
+        expect(await failure(send())).toMatchObject({ mayHaveArrived: true });
+      },
+    );
 
     it("may not have a code", async () => {
       meta.answer(400, { error: { message: "Something" } });
@@ -658,13 +667,14 @@ describe("GraphMetaCloudApi", () => {
     ])("never sends the token to %s", async (url) => {
       meta.answer(200, { url });
       const fetch = vi.spyOn(globalThis, "fetch");
-      expect(await failure(download())).toBeInstanceOf(MetaApiError);
+      expect(await failure(download())).toBeInstanceOf(MetaUnreachableError);
+      expect(logger.error).toHaveBeenCalledOnce();
       expect(fetch).toHaveBeenCalledOnce(); // only to ask where it is
     });
 
     it("nor to another port of the same machine", async () => {
       meta.answer(200, { url: `${elsewhere.origin}/x` });
-      expect(await failure(download())).toBeInstanceOf(MetaApiError);
+      expect(await failure(download())).toBeInstanceOf(MetaUnreachableError);
       expect(elsewhere.received).toEqual([]);
     });
 
@@ -722,6 +732,15 @@ describe("GraphMetaCloudApi", () => {
       expect(error).toBeInstanceOf(MetaApiError);
       expect(error).toMatchObject({ metaCode: null });
     });
+
+    it.each([429, 500, 503])(
+      "%i does not say that it is gone",
+      async (status) => {
+        meta.answer(200, { url: `${meta.origin}/files/900` });
+        meta.next((_req, res) => void res.writeHead(status).end("later"));
+        expect(await failure(download())).toBeInstanceOf(MetaUnreachableError);
+      },
+    );
 
     it("fails when the file stops halfway", async () => {
       meta.answer(200, { url: `${meta.origin}/files/900` });

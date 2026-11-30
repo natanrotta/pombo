@@ -43,6 +43,7 @@ export async function seedOfficial(): Promise<
   await prisma.device_whatsapp_official.create({
     data: {
       device_id: device.id,
+      account_id: account.id,
       official_account_id: officialAccountId,
       phone_number_id: phoneNumberId,
       display_phone_number: "+55 11",

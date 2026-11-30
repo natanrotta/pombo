@@ -120,6 +120,14 @@ describe("readWebhookBody", () => {
     await vi.waitFor(async () => expect(await post("{}")).toBe(200));
   });
 
+  it("one address cannot take every place", async () => {
+    await start({ maxReading: 10, maxPerIp: 1 });
+    const caller = await stall();
+    await vi.waitFor(async () => expect(await post("{}")).toBe(503));
+    caller.destroy();
+    await vi.waitFor(async () => expect(await post("{}")).toBe(200));
+  });
+
   it("cuts who takes too long, which frees its place", async () => {
     await start({ maxReading: 1, timeoutMs: 100 });
     const caller = await stall();

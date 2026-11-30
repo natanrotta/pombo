@@ -196,6 +196,18 @@ officialRoute(
   SendOfficialMessageDTOSchema,
   asyncHandler(official.send.bind(official)),
 );
+publicApiRoutes.post(
+  "/official/devices/:deviceId/media",
+  validateRequest({ params: PublicDeviceIdParamSchema }),
+  requireApiScope("send"),
+  asyncHandler(official.uploadMedia.bind(official)),
+);
+publicApiRoutes.get(
+  "/official/devices/:deviceId/media/:messageId",
+  validateRequest({ params: PublicMediaParamSchema }),
+  requireApiScope("read"),
+  asyncHandler(official.downloadMedia.bind(official)),
+);
 publicApiRoutes.get(
   "/official/devices/:deviceId/templates",
   validateRequest({ params: PublicDeviceIdParamSchema }),

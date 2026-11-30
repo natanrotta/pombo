@@ -7,11 +7,9 @@ import { useNotify } from "@/shared/hooks/useNotify";
 import { newIdempotencyKey } from "@/shared/utils/idempotencyKey";
 import { formatFullPhone, maskPhone, maskPhoneBr } from "@/shared/utils/phone";
 import { DEVICE_CAPABILITIES, type Device } from "@/modules/devices";
-import { useSendOfficialMessage } from "@/modules/official";
-import type {
-  SandboxMessageType,
-  SandboxSend,
-} from "@/modules/messaging/domain/entities/Message";
+import type { SandboxMessageType } from "@/modules/messaging/domain/entities/Message";
+import { useSandboxSends } from "@/modules/messaging/presentation/hooks/useSandboxSends";
+import type { UnconfirmedSend } from "@/modules/messaging/presentation/utils/sandboxRows";
 import { useSendMessage } from "@/modules/messaging/presentation/hooks/useSendMessage";
 import { useRecentRecipients } from "@/modules/messaging/presentation/hooks/useRecentRecipients";
 import {
@@ -23,9 +21,11 @@ import {
 import {
   INITIAL_SANDBOX_FORM,
   PHONE_NOT_ON_WHATSAPP,
-  buildOfficialContent,
+  buildOfficialRequest,
   buildSendArgs,
-  isPhone,
+  burstOf,
+  findResume,
+  hasPhone,
   officialPhone,
   sandboxValidators,
   uploadsMedia,
@@ -42,10 +42,10 @@ export function useSandboxComposer(sendableDevices: Device[]) {
   const { showSuccess } = useNotify();
   const { t: tc } = useTranslation("common");
   const { mutateAsync: send } = useSendMessage();
-  const { mutateAsync: sendOfficial } = useSendOfficialMessage();
   const { recents, addRecipient, removeRecipient } = useRecentRecipients();
 
-  const [sends, setSends] = useState<SandboxSend[]>([]);
+  const { sends, putSend, clearSends, removeSend, deliverOfficial } =
+    useSandboxSends();
   const [isSending, setIsSending] = useState(false);
 
   const form = useFormState<SandboxForm>(
@@ -184,11 +184,8 @@ export function useSandboxComposer(sendableDevices: Device[]) {
   /** Remembers the typed number before any send, so that leaving the page or a
    *  failed send does not lose it. */
   const rememberPhone = useCallback(() => {
-    if (isPhone(phone)) addRecipient(phone);
-  }, [phone, addRecipient]);
-
-  /** Empties the queue panel without touching the composed message. */
-  const clearSends = useCallback(() => setSends([]), []);
+    if (hasPhone({ deviceType, phone })) addRecipient(phone);
+  }, [deviceType, phone, addRecipient]);
 
   const handleReset = useCallback(() => {
     reset({
@@ -197,45 +194,76 @@ export function useSandboxComposer(sendableDevices: Device[]) {
       deviceType,
       ...firstReadyContent(INITIAL_SANDBOX_FORM.messageType, t),
     });
-    setSends([]);
-  }, [reset, deviceId, deviceType, t]);
+    clearSends();
+  }, [reset, deviceId, deviceType, t, clearSends]);
 
+  /** Whether there was something to send. */
   const sendOne = useCallback(
-    async (index: number, total: number): Promise<SandboxSend | null> => {
+    async (index: number, total: number): Promise<boolean> => {
       if (deviceType === "WHATSAPP_OFFICIAL") {
-        const message = buildOfficialContent(formData, index, total);
-        if (!message) return null;
-        const { messageId, status } = await sendOfficial({
-          deviceId,
-          input: { to: { phone: officialPhone(formData) }, message },
-          idempotencyKey: newIdempotencyKey(),
-        });
-        return { messageId, status, deviceType };
+        const content = buildOfficialRequest(formData, index, total);
+        if (!content) return false;
+        const request = { ...content, idempotencyKey: newIdempotencyKey() };
+        const place = { burst: burstOf(formData), index };
+        await deliverOfficial({ request, place }, false);
+        return true;
       }
       const args = buildSendArgs(formData, index, total);
-      if (!args) return null;
+      if (!args) return false;
       const { messageId, status } = await send(args);
-      return { messageId, status, deviceType };
+      putSend(messageId, { messageId, status, deviceType });
+      return true;
     },
-    [formData, deviceId, deviceType, send, sendOfficial],
+    [formData, deviceType, send, putSend, deliverOfficial],
+  );
+
+  /** Repeats a send with no answer, as it was. It cannot send it twice. */
+  const checkSend = useCallback(
+    async (unconfirmed: UnconfirmedSend) => {
+      setIsSending(true);
+      try {
+        await deliverOfficial(unconfirmed, true);
+      } catch {
+        // Already toasted by the mutation, and its row says what is known.
+      } finally {
+        setIsSending(false);
+      }
+    },
+    [deliverOfficial],
+  );
+
+  /** Gives up on a send with no answer. Not while it may be running. */
+  const dismissSend = useCallback(
+    (key: string) => {
+      if (!isSending) removeSend(key);
+    },
+    [isSending, removeSend],
   );
 
   // Enqueue the burst SEQUENTIALLY, revealing each row as it lands so the queue
   // grows live. Abort on the first failure: every message targets the same
   // device/recipient, so a failure (offline, not on WhatsApp) repeats — one
   // toast (the mutation's onError) beats N. The drain does the real pacing.
+  // An official one goes on from where it stopped, without sending again what
+  // was sent.
   const handleSend = useCallback(async () => {
     if (!validate()) return;
     const total = formData.count;
-    setSends([]);
+    const resume = findResume(sends, formData);
+    const burst = burstOf(formData);
+    // Also when only the count changed: the rest of that burst is over.
+    if (!resume || (resume.unknown && resume.unknown.place.burst !== burst)) {
+      clearSends();
+    }
     setIsSending(true);
-    const collected: SandboxSend[] = [];
+    let queued = 0;
     try {
-      for (let index = 1; index <= total; index++) {
-        const sent = await sendOne(index, total);
-        if (!sent) break;
-        collected.push(sent);
-        setSends([...collected]);
+      for (let index = resume?.index ?? 1; index <= total; index++) {
+        if (resume?.unknown && index === resume.index) {
+          const { request } = resume.unknown;
+          await deliverOfficial({ request, place: { burst, index } }, true);
+        } else if (!(await sendOne(index, total))) break;
+        queued++;
       }
     } catch (error) {
       // Already toasted by the mutation; also pin the rejected recipient on
@@ -250,12 +278,23 @@ export function useSandboxComposer(sendableDevices: Device[]) {
     } finally {
       setIsSending(false);
     }
-    if (collected.length > 0) {
+    if (queued > 0) {
       // Recents are phone-keyed — a group send has no phone to remember.
       if (formData.messageType !== "group") addRecipient(formData.phone);
-      showSuccess(t("success", { total: collected.length }));
+      showSuccess(t("success", { total: queued }));
     }
-  }, [validate, formData, sendOne, setError, addRecipient, showSuccess, t]);
+  }, [
+    validate,
+    sends,
+    formData,
+    clearSends,
+    deliverOfficial,
+    sendOne,
+    setError,
+    addRecipient,
+    showSuccess,
+    t,
+  ]);
 
   return {
     formData,
@@ -268,7 +307,7 @@ export function useSandboxComposer(sendableDevices: Device[]) {
      *  WhatsApp itself finds the number, and the code is optional. */
     finalPhone: !needsCountry
       ? null
-      : isPhone(phone)
+      : hasPhone(formData)
         ? formatFullPhone(officialPhone(formData))
         : "",
     typeOptions,
@@ -284,6 +323,8 @@ export function useSandboxComposer(sendableDevices: Device[]) {
     handleTypeChange,
     handleReset,
     handleSend,
+    checkSend,
+    dismissSend,
     clearSends,
   };
 }

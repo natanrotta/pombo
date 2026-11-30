@@ -315,6 +315,84 @@ describe.skipIf(noTestDatabase)("PrismaOfficialOutboxRepository", () => {
     expect(await sut.listOverdue(NOW, 10_000)).not.toContain(waiting.chatId);
   });
 
+  it("goes away with its message, and does not hold the chat", async () => {
+    const gone = (await enqueue()).message;
+    const next = (await enqueue()).message;
+    await prisma.message.delete({ where: { id: gone.id } });
+    expect(await sut.findById(device.accountId, gone.id)).toBeNull();
+    expect((await sut.claimNext(next.chatId, NOW, LEASE))?.id).toBe(next.id);
+  });
+
+  it("the database refuses what mixes devices, accounts or types", async () => {
+    const { message } = await enqueue();
+    const other = await seedOfficial();
+    const unofficial = await seedDevice();
+    const id = message.id;
+    try {
+      const refused = [
+        prisma.message.update({
+          where: { id },
+          data: { account_id: other.accountId },
+        }),
+        prisma.message.update({
+          where: { id },
+          data: { device_id: other.deviceId },
+        }),
+        prisma.whatsapp_official_outbox.update({
+          where: { id },
+          data: { device_id: other.deviceId },
+        }),
+        prisma.device_whatsapp_official.update({
+          where: { device_id: device.deviceId },
+          data: { official_account_id: other.officialAccountId },
+        }),
+        prisma.outbox_message.create({
+          data: {
+            device_id: device.deviceId,
+            idempotency_key: "k",
+            request_hash: "h",
+            to_jid: "j",
+            type: "text",
+            content_encrypted: "x",
+            expires_at: NOW,
+          },
+        }),
+        prisma.whatsapp_official_outbox.update({
+          where: { id },
+          data: { device_id: unofficial.deviceId },
+        }),
+      ];
+      for (const result of await Promise.allSettled(refused)) {
+        expect(result).toMatchObject({
+          status: "rejected",
+          reason: { code: "P2003" },
+        });
+      }
+    } finally {
+      await other.remove();
+      await unofficial.remove();
+    }
+  });
+
+  it("knows which device uploaded a file, and when", async () => {
+    const other = await seedOfficial();
+    try {
+      await sut.saveMedia(device.deviceId, "900", at("10:00:00"));
+      const has = (id: string, since: Date) => sut.hasMedia(id, "900", since);
+      expect(await has(device.deviceId, at("10:00:00"))).toBe(true);
+      expect(await has(device.deviceId, at("10:00:01"))).toBe(false);
+      expect(await has(other.deviceId, at("10:00:00"))).toBe(false);
+
+      await sut.saveMedia(device.deviceId, "900", at("11:00:00"));
+      await sut.purgeMedia(at("11:00:00"));
+      expect(await has(device.deviceId, at("11:00:00"))).toBe(true);
+      await sut.purgeMedia(at("11:00:01"));
+      expect(await has(device.deviceId, at("10:00:00"))).toBe(false);
+    } finally {
+      await other.remove();
+    }
+  });
+
   it("the purge never takes what still waits", async () => {
     const done = (await enqueue()).message;
     const claimed = await sut.claimNext(done.chatId, NOW, LEASE);

@@ -77,6 +77,35 @@ describe("TemplatesPage", () => {
     expect(screen.getByText("pedido_enviado")).toBeInTheDocument();
   });
 
+  it("starts again with few of them after a filter or another device", async () => {
+    templates.list.mockResolvedValue({
+      templates: Array.from({ length: 30 }, (_, index) =>
+        makeTemplate({ id: `t${index}`, name: `modelo_${index}` }),
+      ),
+      sync: sync(),
+    });
+    render();
+    const showMore = () =>
+      screen.findByRole("button", { name: "Mostrar mais (6)" });
+    const showAll = async () => {
+      await userEvent.click(await showMore());
+      expect(screen.getAllByText(/^modelo_/)).toHaveLength(30);
+    };
+
+    await showAll();
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Filtrar por status" }),
+      "Aprovado",
+    );
+    await showAll();
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Dispositivo oficial" }),
+      "o2",
+    );
+    expect(await showMore()).toBeInTheDocument();
+    expect(screen.getAllByText(/^modelo_/)).toHaveLength(24);
+  });
+
   it("follows an import until it ends", async () => {
     templates.sync.mockResolvedValue(
       sync({ status: "RUNNING", finishedAt: null }),

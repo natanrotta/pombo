@@ -186,7 +186,9 @@ export class CheckProblemsUseCase {
         now,
       );
     }
-    const open = await this.deadLetters.countOpen();
+    // The rest of the check must not depend on this one.
+    const open = await this.deadLetters.countOpen().catch(() => null);
+    if (!open) return;
     for (const { queue } of this.queues.registrations()) {
       await this.checkService(
         deadLettersKey(queue.name),
@@ -330,6 +332,8 @@ export class CheckProblemsUseCase {
   }
 
   private async databaseFailed(now: Date): Promise<void> {
+    // The database is what keeps two processes from telling the same problem.
+    if (this.config.PROCESS_ROLE === "worker") return;
     const time = now.getTime();
     const outage = (this.databaseOutage ??= {
       openedAt: now,

@@ -12,7 +12,9 @@ import { PermanentError } from "@shared/error";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
 /** How long something that Pingo does not know yet is waited for: a number being
- *  registered, or a message whose id from Meta is still being saved. */
+ *  registered, a message whose id from Meta is still being saved, or a change of
+ *  id before the one it continues. Most of them are never known, such as what
+ *  another system sends from the same number, so it is short. */
 const UNKNOWN_WAIT_MS = 2 * 60 * 1000;
 
 type Outcome = "done" | "unknown" | "invalid";
@@ -101,7 +103,7 @@ export class ProcessWebhookUseCase {
 
       case "template-content": {
         const id = await this.accounts.findAccountByWabaInternal(item.wabaId);
-        if (id) await this.sync.start(id);
+        if (id) await this.sync.startAfter(id);
         return "done";
       }
 
@@ -128,8 +130,9 @@ export class ProcessWebhookUseCase {
         await this.inbox.saveInbound(target, item.message);
         return "done";
       case "identity":
-        await this.inbox.changeIdentity(target.deviceId, item.change);
-        return "done";
+        return (await this.inbox.changeIdentity(target.deviceId, item.change))
+          ? "done"
+          : "unknown";
       case "status":
         return (await this.inbox.applyStatus(target.deviceId, item.update))
           ? "done"

@@ -67,7 +67,13 @@ export function SandboxPage() {
         <SimpleGrid columns={{ base: 1, lg: 2 }} gap={5} alignItems="start">
           <SandboxComposer composer={composer} />
           {/* Response — the live send queue of the last burst */}
-          <SandboxQueue items={composer.sends} onClear={composer.clearSends} />
+          <SandboxQueue
+            items={composer.sends}
+            isSending={composer.isSending}
+            onCheck={composer.checkSend}
+            onDismiss={composer.dismissSend}
+            onClear={composer.clearSends}
+          />
         </SimpleGrid>
       )}
     </>

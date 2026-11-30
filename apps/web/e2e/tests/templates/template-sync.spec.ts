@@ -15,7 +15,7 @@ import { TemplatesPage } from "../../pages/templates/TemplatesPage.page";
  * them.
  */
 const DEVICE = createMockOfficialDevice({
-  id: "e2e-templates-device",
+  id: "0e2e0000-0000-4000-8000-000000000005",
   name: "Loja",
 });
 const TEMPLATES = [

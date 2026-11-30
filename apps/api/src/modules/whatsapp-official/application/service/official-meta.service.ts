@@ -41,6 +41,14 @@ export class OfficialMetaService {
     deviceId: string,
   ): Promise<OfficialCredentials> {
     this.assertEnabled();
+    return this.find(accountId, deviceId);
+  }
+
+  /** Even when the official API is off. */
+  async find(
+    accountId: string,
+    deviceId: string,
+  ): Promise<OfficialCredentials> {
     const credentials = await this.accounts.findCredentials(
       accountId,
       deviceId,

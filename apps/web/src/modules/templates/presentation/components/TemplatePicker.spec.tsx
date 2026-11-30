@@ -96,6 +96,26 @@ describe("TemplatePicker", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("says at once when a value is too long, and does not send it", async () => {
+    repositories.templates.list.mockResolvedValue({
+      templates: [makeTemplate()],
+      sync: null,
+    });
+    render();
+    await choose(/pedido_enviado/);
+    const field = await screen.findByRole("textbox", { name: "Texto: 1" });
+    await userEvent.click(field);
+    await userEvent.paste("a".repeat(1025));
+    expect(screen.getByText("Use até 1024 caracteres.")).toBeInTheDocument();
+    await choose(/^Enviar modelo$/);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await userEvent.type(field, "{Backspace}");
+    expect(screen.queryByText(/Use até/)).not.toBeInTheDocument();
+    await choose(/^Enviar modelo$/);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it("uploads the file of the header", async () => {
     repositories.templates.list.mockResolvedValue({
       templates: [makeTemplate({ headerMedia: "image", variables: [] })],

@@ -5,10 +5,9 @@ import { SectionCard } from "@/shared/components/ui/SectionCard";
 import { useFormState } from "@/shared/hooks/useFormState";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { useUpdateOfficialToken } from "@/modules/devices/presentation/hooks/useOfficialDevices";
+import { validateToken } from "@/modules/devices/presentation/utils/officialDeviceForm";
 
-const validators = {
-  token: (value: string) => (value.trim() ? null : "required"),
-};
+const validators = { token: validateToken };
 
 /** Replaces Meta's token. The current one never reaches the browser, and the
  *  new one leaves it as soon as it is saved. */
@@ -50,7 +49,12 @@ export function OfficialTokenSection({ deviceId }: { deviceId: string }) {
             value={form.formData.token}
             onChange={(value) => form.setField("token", value)}
             error={
-              form.errors.token ? t("create.errors.fieldRequired") : undefined
+              form.errors.token &&
+              t(
+                form.errors.token === "required"
+                  ? "create.errors.fieldRequired"
+                  : "create.errors.notAToken",
+              )
             }
           />
         </Box>

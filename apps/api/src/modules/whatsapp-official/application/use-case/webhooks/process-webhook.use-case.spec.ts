@@ -144,6 +144,19 @@ describe("ProcessWebhookUseCase", () => {
     expect(inbox.completeEvent).toHaveBeenCalledOnce();
   });
 
+  it("during an import, asks for another one instead", async () => {
+    const { execute, templates, inbox } = setup(
+      payload({ field: "message_template_components_update", value: {} }),
+    );
+    templates.requestAnotherSync.mockResolvedValue(true);
+    await execute();
+    expect(templates.requestAnotherSync).toHaveBeenCalledWith(
+      "official-account-1",
+    );
+    expect(templates.startSync).not.toHaveBeenCalled();
+    expect(inbox.completeEvent).toHaveBeenCalledOnce();
+  });
+
   it("ignores the templates of an account that is not here", async () => {
     const { execute, inbox, accounts, templates } = setup(
       payload({ field: "message_template_components_update", value: {} }),

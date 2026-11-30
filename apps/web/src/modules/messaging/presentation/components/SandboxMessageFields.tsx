@@ -1,12 +1,15 @@
 import { useCallback } from "react";
 import { Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
+import { OFFICIAL_CAPTION_MAX } from "@pingo/shared-types";
 import { FormField } from "@/shared/components/forms/FormField";
 import { TextAreaField } from "@/shared/components/forms/TextAreaField";
 import { MediaUploadField, type OfficialMedia } from "@/modules/official";
 import { SandboxTemplateField } from "@/modules/messaging/presentation/components/SandboxTemplateField";
 import {
+  OFFICIAL_FILE_NAME_MAX,
   isMediaType,
+  officialTextMax,
   uploadsMedia,
   type SandboxForm,
 } from "@/modules/messaging/presentation/utils/sandboxForm";
@@ -49,7 +52,11 @@ export function SandboxMessageFields({
         placeholder={t("fields.textPlaceholder")}
         value={formData.text}
         onChange={(value) => onChange("text", value)}
-        error={errors.text ? t("errors.textRequired") : undefined}
+        error={
+          errors.text === "tooLong"
+            ? t("errors.tooLong", { max: officialTextMax(formData.count) })
+            : errors.text && t("errors.textRequired")
+        }
         rows={6}
       />
     );
@@ -97,6 +104,10 @@ export function SandboxMessageFields({
           placeholder={t("fields.fileNamePlaceholder")}
           value={formData.fileName}
           onChange={(value) => onChange("fileName", value)}
+          error={
+            errors.fileName &&
+            t("errors.tooLong", { max: OFFICIAL_FILE_NAME_MAX })
+          }
         />
       )}
       {messageType !== "audio" && (
@@ -105,6 +116,9 @@ export function SandboxMessageFields({
           placeholder={t("fields.captionPlaceholder")}
           value={formData.caption}
           onChange={(value) => onChange("caption", value)}
+          error={
+            errors.caption && t("errors.tooLong", { max: OFFICIAL_CAPTION_MAX })
+          }
         />
       )}
     </>

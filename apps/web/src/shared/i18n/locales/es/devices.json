@@ -93,8 +93,14 @@
     "namePlaceholder": "Ej.: Atención",
     "errors": {
       "required": "Ingresa un nombre.",
-      "notAnId": "Usa solo números, como aparece en la consola de Meta.",
+      "notAnId": "Usa solo números (de 5 a 25 dígitos), como aparece en la consola de Meta.",
+      "nameTooLong": "Usa hasta 100 caracteres.",
+      "notAToken": "Pega el token completo: de 20 a 1000 caracteres, sin espacios.",
       "fieldRequired": "Completa este campo."
+    },
+    "mayExist": {
+      "title": "No sabemos si se creó el dispositivo",
+      "description": "El registro no se confirmó, pero es posible que el dispositivo se haya creado. Cierra esta ventana, espera unos segundos y revisa la lista. Si no está allí, regístralo de nuevo. Si está, elimínalo y regístralo de nuevo: el secreto del webhook solo se muestra durante el registro y no se puede ver después."
     },
     "officialTitle": "Nuevo dispositivo oficial",
     "chooseType": "Tipo de dispositivo",

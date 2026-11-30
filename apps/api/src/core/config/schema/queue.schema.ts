@@ -30,8 +30,8 @@ export const queueSchema = z.object({
   // The Redis of the queues. It must never evict a key (`noeviction`), so in
   // production it is not the one of the cache. Each one that is absent comes
   // from its REDIS_* equal.
-  QUEUE_REDIS_HOST: z.string().optional(),
-  QUEUE_REDIS_PORT: z.coerce.number().optional(),
+  QUEUE_REDIS_HOST: z.string().min(1).optional(),
+  QUEUE_REDIS_PORT: z.coerce.number().int().positive().optional(),
   QUEUE_REDIS_PASSWORD: z.string().optional(),
   QUEUE_REDIS_DB: z.coerce.number().optional(),
 });

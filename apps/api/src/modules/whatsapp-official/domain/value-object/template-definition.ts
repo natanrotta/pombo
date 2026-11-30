@@ -56,7 +56,7 @@ interface Button {
 }
 
 /** What is inside the components of a template. */
-export interface TemplateParts {
+interface TemplateParts {
   header: string | null;
   headerMedia: TemplateHeaderMedia | null;
   body: string;
@@ -181,7 +181,7 @@ export interface TemplateToSend {
   parts: TemplateParts;
 }
 
-export interface TemplateFill {
+interface TemplateFill {
   /** By `TemplateVariable.key`. */
   values: Record<string, string>;
   headerMedia?: OfficialMediaSource | undefined;

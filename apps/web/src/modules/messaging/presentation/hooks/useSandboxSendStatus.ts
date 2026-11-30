@@ -1,5 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { messageErrorText, useOfficialMessageStatus } from "@/modules/official";
+import {
+  isMessageGone,
+  messageErrorText,
+  useOfficialMessageStatus,
+} from "@/modules/official";
 import { useMessageStatus } from "@/modules/messaging/presentation/hooks/useSendMessage";
 import type { SandboxSend } from "@/modules/messaging/domain/entities/Message";
 
@@ -26,7 +30,9 @@ export function useSandboxSendStatus({
       : reason
         ? t(`failure.${reason}`, { defaultValue: reason })
         : null,
-    isError: query.isError,
+    /** Nothing else will be checked: another error of an official message is
+     *  tried again. */
+    isError: isOfficial ? isMessageGone(official.error) : unofficial.isError,
     /** When it was last checked. */
     updatedAt: query.dataUpdatedAt,
   };

@@ -369,6 +369,10 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
     );
     if (!response.ok || !response.body) {
       await response.body?.cancel();
+      // Only for now: the file may still be there.
+      if (response.status >= 500 || response.status === 429) {
+        throw new MetaUnreachableError(true);
+      }
       throw new MetaApiError(null, `HTTP ${response.status}`);
     }
     return {
@@ -457,7 +461,15 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
       const parsed = errorSchema.safeParse(body);
       if (!parsed.success) throw new MetaUnreachableError(true);
       const { code = null, message, error_data } = parsed.data.error;
-      throw new MetaApiError(code, error_data?.details ?? message ?? null);
+      const error = new MetaApiError(
+        code,
+        error_data?.details ?? message ?? null,
+      );
+      // A failure of theirs that the catalog does not know is not a refusal.
+      if (response.status >= 500 && error.reason === "unknown_error") {
+        throw new MetaUnreachableError(true);
+      }
+      throw error;
     }
     const parsed = schema.safeParse(body);
     if (!parsed.success) throw new MetaUnreachableError(true);
@@ -489,6 +501,8 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
     const isMeta =
       protocol === "https:" &&
       MEDIA_HOSTS.some((host) => hostname.endsWith(host));
-    if (!isMeta) throw new MetaApiError(null, "Unexpected media host");
+    if (isMeta) return;
+    this.logger.error({ hostname }, "Meta gave the URL of an unknown host");
+    throw new MetaUnreachableError(true);
   }
 }

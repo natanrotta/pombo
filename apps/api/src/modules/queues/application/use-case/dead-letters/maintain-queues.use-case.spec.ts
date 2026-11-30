@@ -136,7 +136,7 @@ describe("MaintainQueuesUseCase", () => {
       ]);
       await sut.execute();
       expect(source.claimPending).toHaveBeenCalledWith(now, expect.any(Number));
-      expect(queues.add.mock.calls).toEqual([
+      expect(queues.addMissing.mock.calls).toEqual([
         [queue, { id: "a" }],
         [queue, { id: "b" }],
       ]);
@@ -167,10 +167,9 @@ describe("MaintainQueuesUseCase", () => {
           },
         ],
       ]);
-      expect(queues.add.mock.calls.map(([, data]) => data as Data)).toEqual([
-        { id: "recent" },
-        { id: "normal" },
-      ]);
+      expect(
+        queues.addMissing.mock.calls.map(([, data]) => data as Data),
+      ).toEqual([{ id: "recent" }, { id: "normal" }]);
     });
 
     it("a stuck one that cannot be saved does not hold back the others", async () => {
@@ -182,7 +181,7 @@ describe("MaintainQueuesUseCase", () => {
       ]);
       source.fail.mockRejectedValue(new Error("broken row"));
       await sut.execute();
-      expect(queues.add).toHaveBeenCalledWith(limited, { id: "normal" });
+      expect(queues.addMissing).toHaveBeenCalledWith(limited, { id: "normal" });
       expect(logger.error).toHaveBeenCalledTimes(1);
     });
 
@@ -190,9 +189,9 @@ describe("MaintainQueuesUseCase", () => {
       source.claimPending.mockResolvedValue(
         ["a", "b"].map((id) => ({ data: { id }, since: null })),
       );
-      queues.add.mockRejectedValue(new Error("Redis did not answer"));
+      queues.addMissing.mockRejectedValue(new Error("Redis did not answer"));
       await sut.execute();
-      expect(queues.add).toHaveBeenCalledTimes(1);
+      expect(queues.addMissing).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -376,7 +375,7 @@ describe("MaintainQueuesUseCase", () => {
     await expect(sut.execute()).resolves.toBeUndefined();
 
     expect(source.claimPending).toHaveBeenCalled();
-    expect(queues.add).toHaveBeenCalledWith(other, { id: "a" });
+    expect(queues.addMissing).toHaveBeenCalledWith(other, { id: "a" });
     expect(deadLetters.listUnsettled).toHaveBeenCalled();
     expect(
       logger.error.mock.calls.map(([fields]) => fields as object),

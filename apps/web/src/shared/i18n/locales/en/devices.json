@@ -93,8 +93,14 @@
     "namePlaceholder": "e.g. Support",
     "errors": {
       "required": "Enter a name.",
-      "notAnId": "Use only digits, as shown in Meta's console.",
+      "notAnId": "Use only digits (5 to 25 of them), as shown in Meta's console.",
+      "nameTooLong": "Use up to 100 characters.",
+      "notAToken": "Paste the whole token: 20 to 1000 characters, with no spaces.",
       "fieldRequired": "Fill in this field."
+    },
+    "mayExist": {
+      "title": "We don't know if the device was created",
+      "description": "The registration was not confirmed, but the device may have been created. Close this window, wait a few seconds and check the list. If it is not there, register it again. If it is, delete it and register it again: the webhook secret is only shown during registration, and it can't be seen later."
     },
     "officialTitle": "New official device",
     "chooseType": "Type of device",

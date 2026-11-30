@@ -79,6 +79,7 @@
     "nothingToFill": "This template has nothing to fill in.",
     "headerFile": "Header file",
     "required": "Fill this in to send.",
+    "tooLong": "Use up to {{max}} characters.",
     "example": "E.g. {{example}}",
     "preview": "Preview",
     "variable": {

@@ -6,6 +6,7 @@ import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { TemplateCard } from "@/modules/templates/presentation/components/TemplateCard";
 import { TemplateFiltersBar } from "@/modules/templates/presentation/components/TemplateFiltersBar";
 import { useTemplateFilters } from "@/modules/templates/presentation/hooks/useTemplateFilters";
+import type { TemplateFilters } from "@/modules/templates/presentation/utils/filterTemplates";
 import type { MessageTemplate } from "@/modules/templates/domain/entities/Template";
 
 /** An account can have hundreds, and each one has a preview. */
@@ -15,17 +16,23 @@ interface TemplateListProps {
   templates: MessageTemplate[];
 }
 
+/** Mount it with the device as `key`, to start again with each one. */
 export function TemplateList({ templates }: TemplateListProps) {
   const { t } = useTranslation("templates");
   const { filters, setFilters, options, filtered } =
     useTemplateFilters(templates);
   const [limit, setLimit] = useState(PAGE_SIZE);
 
+  const handleFiltersChange = (next: TemplateFilters) => {
+    setFilters(next);
+    setLimit(PAGE_SIZE);
+  };
+
   return (
     <Flex direction="column" gap={4}>
       <TemplateFiltersBar
         filters={filters}
-        onChange={setFilters}
+        onChange={handleFiltersChange}
         options={options}
       />
       {filtered.length === 0 ? (

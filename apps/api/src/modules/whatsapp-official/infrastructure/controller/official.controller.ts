@@ -1,6 +1,6 @@
-import { pipeline } from "node:stream/promises";
 import { Request, Response } from "express";
 import { container } from "tsyringe";
+import { readUpload, streamDownload } from "@core/http/helpers/file-transfer";
 import {
   DeleteOfficialDeviceUseCase,
   GetOfficialSetupUseCase,
@@ -11,7 +11,6 @@ import {
   DownloadOfficialMediaUseCase,
   GetOfficialMessageUseCase,
   MarkOfficialChatReadUseCase,
-  type OfficialMediaDownload,
   SendOfficialMessageUseCase,
   UploadOfficialMediaUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
@@ -90,7 +89,9 @@ export class OfficialController {
 
   async uploadMedia(req: Request, res: Response): Promise<Response> {
     const { id } = req.params as { id: string };
-    const data = await uploadFrom(req, req.auth.accountId, id);
+    const data = await container
+      .resolve(UploadOfficialMediaUseCase)
+      .execute(req.auth.accountId, id, readUpload(req));
     return res.status(201).json({ ok: true, data });
   }
 
@@ -99,7 +100,7 @@ export class OfficialController {
     const media = await container
       .resolve(DownloadOfficialMediaUseCase)
       .execute(req.auth.accountId, id, messageId);
-    await streamMedia(res, media);
+    await streamDownload(res, media);
   }
 
   async listTemplates(req: Request, res: Response): Promise<Response> {
@@ -116,48 +117,5 @@ export class OfficialController {
       .resolve(SyncTemplatesUseCase)
       .execute(req.auth.accountId, id);
     return res.status(202).json({ ok: true, data });
-  }
-}
-
-/** The body is the file itself, which goes straight to Meta. */
-export const uploadFrom = (req: Request, accountId: string, deviceId: string) =>
-  container.resolve(UploadOfficialMediaUseCase).execute(accountId, deviceId, {
-    body: req,
-    contentType: req.header("content-type") ?? "",
-    fileName: readFileName(req.header("x-file-name")),
-    sizeBytes: Number(req.header("content-length") ?? 0),
-  });
-
-function readFileName(header: string | undefined): string {
-  try {
-    // By character: half of an emoji cannot be encoded again.
-    return (
-      [...decodeURIComponent(header ?? "")].slice(0, 240).join("") || "file"
-    );
-  } catch {
-    throw new BadRequestError("The X-File-Name header must be URL-encoded");
-  }
-}
-
-/**
- * Writes a file that a stranger sent. The browser must never interpret it as a
- * page of ours: it is always a download, whatever it claims to be.
- */
-export async function streamMedia(
-  res: Response,
-  { body, fileName }: OfficialMediaDownload,
-): Promise<void> {
-  res.status(200).set({
-    "Content-Type": "application/octet-stream",
-    "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName ?? "media")}`,
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "private, no-store",
-  });
-  try {
-    await pipeline(body, res);
-  } catch {
-    // The headers are gone, so there is no error to answer with: the connection
-    // is cut, and whoever downloads sees that it is not complete.
-    res.destroy();
   }
 }

@@ -78,7 +78,7 @@ export const mockOfficialInboxRepository = () => ({
     .mockResolvedValue(true),
   changeIdentity: vi
     .fn<IOfficialInboxRepository["changeIdentity"]>()
-    .mockResolvedValue(undefined),
+    .mockResolvedValue(true),
   findLastUnread: vi
     .fn<IOfficialInboxRepository["findLastUnread"]>()
     .mockResolvedValue(null),
@@ -113,6 +113,13 @@ export const mockOfficialOutboxRepository = () => ({
   settleStale: vi.fn<IOfficialOutboxRepository["settleStale"]>(),
   listOverdue: vi.fn<IOfficialOutboxRepository["listOverdue"]>(),
   purge: vi.fn<IOfficialOutboxRepository["purge"]>(),
+  saveMedia: vi
+    .fn<IOfficialOutboxRepository["saveMedia"]>()
+    .mockResolvedValue(undefined),
+  hasMedia: vi
+    .fn<IOfficialOutboxRepository["hasMedia"]>()
+    .mockResolvedValue(true),
+  purgeMedia: vi.fn<IOfficialOutboxRepository["purgeMedia"]>(),
 });
 
 export const mockMessageTemplatesRepository = () => ({
@@ -122,6 +129,8 @@ export const mockMessageTemplatesRepository = () => ({
     .fn<IMessageTemplatesRepository["lastSync"]>()
     .mockResolvedValue(null),
   startSync: vi.fn<IMessageTemplatesRepository["startSync"]>(),
+  requestAnotherSync:
+    vi.fn<IMessageTemplatesRepository["requestAnotherSync"]>(),
   findPageToFetch: vi
     .fn<IMessageTemplatesRepository["findPageToFetch"]>()
     .mockResolvedValue(null),

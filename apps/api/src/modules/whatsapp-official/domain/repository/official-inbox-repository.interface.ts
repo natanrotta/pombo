@@ -44,7 +44,7 @@ export interface InboundMessage {
   opensWindow: boolean;
 }
 
-export const OFFICIAL_RECEIPTS = [
+const OFFICIAL_RECEIPTS = [
   "SERVER_ACK",
   "DELIVERY_ACK",
   "READ",
@@ -101,8 +101,9 @@ export interface IOfficialInboxRepository {
   saveInbound(target: OfficialTarget, message: InboundMessage): Promise<void>;
   /** Only moves forward, in any order. False when there is no such message. */
   applyStatus(deviceId: string, update: StatusUpdate): Promise<boolean>;
-  /** The person changed their number or their id. The chat stays. */
-  changeIdentity(deviceId: string, change: IdentityChange): Promise<void>;
+  /** The person changed their number or their id. The chat stays. False when
+   *  nobody has either id. */
+  changeIdentity(deviceId: string, change: IdentityChange): Promise<boolean>;
 
   // ── For the dashboard and the tokens. The caller has resolved the device ──
   /** The newest message that was not marked as read. */

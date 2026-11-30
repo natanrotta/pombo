@@ -3,6 +3,7 @@ import { Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { AppModal } from "@/shared/components/ui/AppModal";
+import { Notice } from "@/shared/components/ui/Notice";
 import { FormField } from "@/shared/components/forms/FormField";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { DeviceTypePicker } from "@/modules/devices/presentation/components/DeviceTypePicker";
@@ -96,11 +97,18 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
       scrollBehavior="inside"
     >
       {isOfficial ? (
-        <OfficialDeviceFields
-          formData={officialForm.formData}
-          errors={officialForm.errors}
-          onChange={officialForm.setField}
-        />
+        <Stack gap={4}>
+          <OfficialDeviceFields
+            formData={officialForm.formData}
+            errors={officialForm.errors}
+            onChange={officialForm.setField}
+          />
+          {flow.mayExist && (
+            <Notice title={t("create.mayExist.title")}>
+              {t("create.mayExist.description")}
+            </Notice>
+          )}
+        </Stack>
       ) : (
         <FormField
           label={t("create.nameLabel")}

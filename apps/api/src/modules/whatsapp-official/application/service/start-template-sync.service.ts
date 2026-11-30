@@ -25,4 +25,11 @@ export class StartTemplateSyncService {
     }
     return sync;
   }
+
+  /** One that sees everything until now: the one that is running may already
+   *  have fetched what changed. */
+  async startAfter(officialAccountId: string): Promise<void> {
+    if (await this.templates.requestAnotherSync(officialAccountId)) return;
+    await this.start(officialAccountId);
+  }
 }

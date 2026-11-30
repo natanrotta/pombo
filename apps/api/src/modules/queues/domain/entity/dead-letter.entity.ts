@@ -1,4 +1,4 @@
-export const DEAD_LETTER_STATUSES = [
+const DEAD_LETTER_STATUSES = [
   "OPEN",
   "REDRIVE_REQUESTED",
   "REDRIVEN",
@@ -6,7 +6,7 @@ export const DEAD_LETTER_STATUSES = [
   "DISCARDED",
 ] as const;
 
-export type DeadLetterStatus = (typeof DEAD_LETTER_STATUSES)[number];
+type DeadLetterStatus = (typeof DEAD_LETTER_STATUSES)[number];
 
 export interface DeadLetterProps {
   id: string;

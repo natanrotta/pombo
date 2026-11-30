@@ -33,6 +33,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  GoneError,
   NotFoundError,
 } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
@@ -40,6 +41,8 @@ import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
 import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
+/** How long Meta keeps an uploaded file. */
+const MEDIA_DAYS = 30;
 const HOUR_MS = 60 * 60 * 1000;
 /** The key is part of a database index, which limits its size. */
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
@@ -119,6 +122,7 @@ export class SendOfficialMessageUseCase {
     if (previous) return this.replay(previous, requestHash);
 
     const now = new Date();
+    await this.assertOwnMedia(input, now);
     const windowClosesAt = chat?.windowClosesAt ?? null;
     const isTemplate = message.type === "template";
     if (!isTemplate && !hasWindow(windowClosesAt, now)) {
@@ -234,6 +238,22 @@ export class SendOfficialMessageUseCase {
       "This token may not send files from a URL",
       undefined,
       ErrorCodes.MEDIA_URL_NOT_ALLOWED,
+    );
+  }
+
+  /** Every account uses the same Meta app, and its ids are just numbers. */
+  private async assertOwnMedia(
+    { deviceId, message }: SendOfficialMessageInput,
+    now: Date,
+  ): Promise<void> {
+    const mediaId = mediaOf(message)?.mediaId;
+    if (mediaId === undefined) return;
+    const since = new Date(now.getTime() - MEDIA_DAYS * 24 * HOUR_MS);
+    if (await this.outbox.hasMedia(deviceId, mediaId, since)) return;
+    throw new GoneError(
+      "The media is no longer available",
+      undefined,
+      ErrorCodes.MEDIA_UNAVAILABLE,
     );
   }
 

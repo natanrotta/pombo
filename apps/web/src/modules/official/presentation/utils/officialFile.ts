@@ -49,7 +49,7 @@ const MB = 1024 * 1024;
 const isAccepted = (type: OfficialMediaType, mimeType: string): boolean =>
   (OFFICIAL_MEDIA[type].mimeTypes as readonly string[]).includes(mimeType);
 
-export type CheckedFile =
+type CheckedFile =
   | { type: OfficialMediaType; mimeType: string; problem?: never }
   | { problem: "type" }
   | { problem: "empty" }

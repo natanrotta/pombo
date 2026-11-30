@@ -1,11 +1,25 @@
 import type { ValidationSchema } from "@/shared/hooks/useFormState";
-import type { DeviceType } from "@pingo/shared-types";
+import {
+  OFFICIAL_CAPTION_MAX,
+  OFFICIAL_TEXT_MAX,
+  type DeviceType,
+} from "@pingo/shared-types";
 import { toInternationalDigits, unformatPhone } from "@/shared/utils/phone";
 import { DEVICE_CAPABILITIES } from "@/modules/devices";
-import type { OfficialMedia, OfficialMessageContent } from "@/modules/official";
+import type {
+  OfficialMedia,
+  OfficialMessageContent,
+  SendOfficialArgs,
+} from "@/modules/official";
 import { toTemplateContent, type FilledTemplate } from "@/modules/templates";
 import type { SandboxMessageType } from "@/modules/messaging/domain/entities/Message";
 import type { SendMessageArgs } from "@/modules/messaging/presentation/hooks/useSendMessage";
+import {
+  isUnconfirmed,
+  isUnknown,
+  type SandboxRow,
+  type UnconfirmedSend,
+} from "@/modules/messaging/presentation/utils/sandboxRows";
 
 /** Burst ceiling — enough to watch the queue drain with pacing, without letting
  *  a stray value fire hundreds of real WhatsApp sends. */
@@ -25,7 +39,7 @@ export const isMediaType = (
 ): type is MediaMessageType => MEDIA_TYPES.has(type);
 
 /** Enough digits to be a phone: an area code and a number. */
-export const isPhone = (value: string): boolean =>
+const isPhone = (value: string): boolean =>
   unformatPhone(value).length >= 10;
 
 export const clampCount = (value: number): number =>
@@ -58,6 +72,21 @@ export const uploadsMedia = ({
 }: Pick<SandboxForm, "deviceType">): boolean =>
   DEVICE_CAPABILITIES[deviceType].uploadsMedia;
 
+const isOfficial = ({ deviceType }: Pick<SandboxForm, "deviceType">) =>
+  deviceType === "WHATSAPP_OFFICIAL";
+
+/** Meta does not complete a number: without its country, it is another one. */
+export const officialPhone = (form: Pick<SandboxForm, "phone">): string =>
+  toInternationalDigits(form.phone);
+
+/** Whether the form has a phone that its device can send to. */
+export const hasPhone = (
+  form: Pick<SandboxForm, "deviceType" | "phone">,
+): boolean =>
+  isOfficial(form)
+    ? /^\d{8,15}$/.test(officialPhone(form))
+    : isPhone(form.phone);
+
 /** The fields that belong to one message type; reset (via the initial form)
  *  on every type switch so a stale value can never ride along on a send. */
 const EMPTY_TYPE_FIELDS = {
@@ -79,21 +108,53 @@ export const INITIAL_SANDBOX_FORM: SandboxForm = {
   ...EMPTY_TYPE_FIELDS,
 };
 
+/** In a burst, so that the messages can be told apart and their typing time
+ *  varies. */
+const burstText = (text: string, index: number, total: number): string =>
+  text.trim() + (total > 1 ? ` (${index}/${total})` : "");
+
+// The limits of the official API, which ignores the spaces around.
+export const OFFICIAL_FILE_NAME_MAX = 240;
+/** What is left for the text, after the longest suffix of the burst. */
+export const officialTextMax = (count: number): number =>
+  OFFICIAL_TEXT_MAX - burstText("", count, count).length;
+
+const isLonger = (value: string, max: number) => value.trim().length > max;
+/** Empty means the name of the file itself. */
+const documentName = ({ fileName, media }: SandboxForm): string =>
+  fileName.trim() || (media?.fileName ?? "");
+
 /** Error code set on `phone` when the API says the number isn't on WhatsApp. */
 export const PHONE_NOT_ON_WHATSAPP = "notOnWhatsApp";
 
 export const sandboxValidators: ValidationSchema<SandboxForm> = {
   deviceId: (value) => (value ? null : "required"),
   // A group send has no phone (it targets `groupJid`).
-  phone: (value, form) =>
-    form.messageType === "group" || isPhone(value) ? null : "invalid",
+  phone: (_value, form) =>
+    form.messageType === "group" || hasPhone(form) ? null : "invalid",
   groupJid: (value, form) =>
     form.messageType !== "group" || value ? null : "required",
-  text: (value, form) =>
-    (form.messageType !== "text" && form.messageType !== "group") ||
-    value.trim()
-      ? null
-      : "required",
+  text: (value, form) => {
+    if (form.messageType !== "text" && form.messageType !== "group") {
+      return null;
+    }
+    if (!value.trim()) return "required";
+    return isOfficial(form) && isLonger(value, officialTextMax(form.count))
+      ? "tooLong"
+      : null;
+  },
+  caption: (value, form) =>
+    isOfficial(form) &&
+    (form.messageType === "image" || form.messageType === "document") &&
+    isLonger(value, OFFICIAL_CAPTION_MAX)
+      ? "tooLong"
+      : null,
+  fileName: (_value, form) =>
+    isOfficial(form) &&
+    form.messageType === "document" &&
+    isLonger(documentName(form), OFFICIAL_FILE_NAME_MAX)
+      ? "tooLong"
+      : null,
   mediaUrl: (value, form) =>
     !isMediaType(form.messageType) || uploadsMedia(form) || value.trim()
       ? null
@@ -106,11 +167,6 @@ export const sandboxValidators: ValidationSchema<SandboxForm> = {
     form.messageType !== "template" || value ? null : "required",
   count: (value) => (value >= 1 && value <= MAX_BURST ? null : "invalid"),
 };
-
-/** In a burst, so that the messages can be told apart and their typing time
- *  varies. */
-const burstText = (text: string, index: number, total: number): string =>
-  text.trim() + (total > 1 ? ` (${index}/${total})` : "");
 
 /**
  * Send args, for an unofficial device, of message `index` of a burst of `total`. Text and group sends get
@@ -186,7 +242,7 @@ export function buildOfficialContent(
         media && {
           type: "document",
           media: { mediaId: media.mediaId },
-          fileName: form.fileName.trim() || media.fileName,
+          fileName: documentName(form),
           ...caption,
         }
       );
@@ -196,6 +252,56 @@ export function buildOfficialContent(
   }
 }
 
-/** Meta does not complete a number: without its country, it is another one. */
-export const officialPhone = (form: SandboxForm): string =>
-  toInternationalDigits(form.phone);
+type OfficialRequest = Omit<SendOfficialArgs, "idempotencyKey">;
+
+/** All of a send to an official device, but its key. */
+export function buildOfficialRequest(
+  form: SandboxForm,
+  index: number,
+  total: number,
+): OfficialRequest | null {
+  const message = buildOfficialContent(form, index, total);
+  return (
+    message && {
+      deviceId: form.deviceId,
+      input: { to: { phone: officialPhone(form) }, message },
+    }
+  );
+}
+
+const contentOf = ({ deviceId, input }: OfficialRequest): string =>
+  JSON.stringify([deviceId, input]);
+
+/** The same for the same device, recipient, content and count. */
+export const burstOf = (form: SandboxForm): string => {
+  const first = buildOfficialRequest(form, 1, form.count);
+  return JSON.stringify([form.count, first && contentOf(first)]);
+};
+
+/**
+ * Where the burst of the form has to start, so that nothing that was sent is
+ * sent again. `unknown` is the send to repeat there, with its own key. Without
+ * it, the message there gets a new one. `null` when it starts from the
+ * beginning: it is new, or its last time is complete.
+ */
+export function findResume(
+  rows: SandboxRow[],
+  form: SandboxForm,
+): { index: number; unknown?: UnconfirmedSend } | null {
+  if (!isOfficial(form)) return null;
+  // Also one of a burst of another size, when its content is the same.
+  const unknown = rows.filter(isUnknown).find(({ request, place }) => {
+    const index = Math.min(place.index, form.count);
+    const next = buildOfficialRequest(form, index, form.count);
+    return next && contentOf(next) === contentOf(request);
+  });
+  if (unknown) {
+    return { index: Math.min(unknown.place.index, form.count), unknown };
+  }
+  const burst = burstOf(form);
+  // A burst stops at the first one that fails, so the last says it all.
+  const last = rows.filter(({ place }) => place?.burst === burst).pop();
+  if (!last?.place) return null;
+  const index = last.place.index + (isUnconfirmed(last) ? 0 : 1);
+  return index <= form.count ? { index } : null;
+}

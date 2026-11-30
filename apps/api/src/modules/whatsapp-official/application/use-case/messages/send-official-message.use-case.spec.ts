@@ -340,6 +340,53 @@ describe("SendOfficialMessageUseCase", () => {
     });
   });
 
+  describe("an uploaded file", () => {
+    const image = {
+      type: "image" as const,
+      media: { mediaId: "900" },
+    };
+
+    it("is only for the device that uploaded it, for 30 days", async () => {
+      const { execute, addChat, outbox } = setup();
+      addChat(inHours(2));
+      outbox.hasMedia.mockResolvedValue(false);
+      await expect(execute({ message: image })).rejects.toMatchObject({
+        statusCode: 410,
+        code: ErrorCodes.MEDIA_UNAVAILABLE,
+      });
+      expect(outbox.hasMedia).toHaveBeenCalledWith(
+        "device-1",
+        "900",
+        inHours(-30 * 24),
+      );
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("can be gone when the same request is repeated", async () => {
+      const { execute, addChat, outbox } = setup();
+      addChat(inHours(2));
+      const first = await execute({ message: image });
+      outbox.hasMedia.mockResolvedValue(false);
+      expect(await execute({ message: image })).toEqual(first);
+    });
+
+    it("is also checked in the header of a template", async () => {
+      const { execute, outbox } = setup();
+      outbox.hasMedia.mockResolvedValue(false);
+      await expect(
+        execute({
+          to: { phone: PHONE },
+          message: {
+            type: "template",
+            templateId: "template-1",
+            variables: {},
+            headerMedia: { mediaId: "900" },
+          },
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_UNAVAILABLE });
+    });
+  });
+
   describe("the 24-hour window", () => {
     it.each([
       ["never opened", null],

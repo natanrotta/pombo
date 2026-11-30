@@ -6,7 +6,7 @@ import {
 
 export type DeviceFilter = "all" | DevicePhase;
 
-export interface DeviceStats {
+interface DeviceStats {
   total: number;
   online: number;
   /** Includes the ones that are almost there. */

@@ -241,6 +241,39 @@ describe.skipIf(!process.env["API_TEST_REDIS"])("BullMQQueueProvider", () => {
     expect(inCycle(2)).toBe(1);
   }, 10_000);
 
+  it("wake: sweeping a queue that is behind adds nothing twice", async () => {
+    queue = { ...queue, mode: "wake" };
+    const provider = create();
+    provider.register(queue, vi.fn(), source);
+    for (let sweep = 0; sweep < 3; sweep++) {
+      await provider.addMissing(queue, { id: "a" });
+      await provider.addMissing(queue, { id: "b" });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    const [status] = (await provider.getStatuses())!;
+    expect(status!.waiting + status!.delayed).toBe(2);
+    // It never takes the place of a real call.
+    await provider.add(queue, { id: "a" });
+    const [after] = (await provider.getStatuses())!;
+    expect(after!.waiting + after!.delayed).toBe(3);
+  });
+
+  it("wake: what waits for the same later moment is one job", async () => {
+    queue = { ...queue, mode: "wake" };
+    const provider = create();
+    provider.register(queue, vi.fn(), source);
+    // In the middle of a second, far from where it changes.
+    const at = Math.ceil(Date.now() / 1000) * 1000 + 60_500;
+    for (let call = 0; call < 4; call++) {
+      await provider.add(queue, { id: "a" }, at - Date.now());
+      await new Promise((resolve) => setTimeout(resolve, 130));
+    }
+    expect((await provider.getStatuses())![0]!.delayed).toBe(1);
+    // Another moment is another job: an earlier one must not wait for it.
+    await provider.add(queue, { id: "a" }, 10_000);
+    expect((await provider.getStatuses())![0]!.delayed).toBe(2);
+  });
+
   it("wake: calls together are one job, and one during a job is not lost", async () => {
     queue = { ...queue, mode: "wake" };
     const provider = create();

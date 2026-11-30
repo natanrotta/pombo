@@ -18,6 +18,7 @@ export class DevicesListPage {
   readonly officialDisabledText: Locator;
   readonly createNameInput: Locator;
   readonly tokenInput: Locator;
+  readonly tokenFormatError: Locator;
   readonly wabaIdInput: Locator;
   readonly phoneIdInput: Locator;
   readonly createSubmitButton: Locator;
@@ -54,6 +55,9 @@ export class DevicesListPage {
       /não está configurado neste servidor|it is not set up on this server/i,
     );
     this.tokenInput = this.modal.getByLabel(/^token de acesso$|^access token$/i);
+    this.tokenFormatError = this.modal.getByText(
+      /de 20 a 1000 caracteres|20 to 1000 characters/i,
+    );
     this.wabaIdInput = this.modal.getByLabel(/\(waba\)/i);
     this.phoneIdInput = this.modal.getByLabel(
       /^id do número de telefone$|^phone number id$/i,

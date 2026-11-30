@@ -7,7 +7,7 @@ import { container } from "tsyringe";
 const { SECRET, VERIFY } = vi.hoisted(() => {
   const values = {
     SECRET: "the-secret-of-the-meta-app",
-    VERIFY: "the-verify-token-of-the-app",
+    VERIFY: "the-verify-token-of-the-app-for-specs",
   };
   Object.assign(process.env, {
     WHATSAPP_OFFICIAL_ENABLED: "true",

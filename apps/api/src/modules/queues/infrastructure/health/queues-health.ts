@@ -2,9 +2,9 @@ import { container } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
 
-export interface QueuesHealth {
-  /** By queue, only where there are any. */
-  deadLetters: Record<string, number>;
+interface QueuesHealth {
+  /** Of all the queues. Anybody can read it, so it does not say which fail. */
+  deadLetters: number;
 }
 
 /** The route is public, so its work must not grow with the requests. */
@@ -21,7 +21,9 @@ export function getQueuesHealth(): Promise<QueuesHealth | null> {
       result: container
         .resolve<IDeadLettersRepository>(DI_TOKENS.DeadLettersRepository)
         .countOpen()
-        .then((deadLetters) => ({ deadLetters }))
+        .then((open) => ({
+          deadLetters: Object.values(open).reduce((sum, n) => sum + n, 0),
+        }))
         .catch(() => null),
     };
   }

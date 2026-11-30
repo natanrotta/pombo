@@ -412,7 +412,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
    - `default: 60_000` — entidades transacionais (device, api token). Match com o `queryClient` default; passar é opcional.
    - `reference: 5*60_000` — reference data (lookups, enums, settings). Mudam raramente, evita refetch agressivo.
    - `volatile: 15_000` — dados muito dinâmicos: o contador da fila e os grupos do device, que dependem do socket ao vivo (`retry: false` + estado de erro próprio).
-   - `subscription: 30_000` — checagem periódica de status (entre default e volatile; sem uso hoje). O poll de status de mensagem e o do QR usam `refetchInterval` próprio: o de mensagem para (`return false`) em status terminal ou erro; o do QR, quando o modal fecha.
+   - `subscription: 30_000` — checagem periódica de status (entre default e volatile; sem uso hoje). O poll de status de mensagem e o do QR usam `refetchInterval` próprio: o de mensagem para (`return false`) em status terminal ou erro; o oficial só para no terminal ou em `MESSAGE_NOT_FOUND`, e um envio sem resposta guarda a chave e o conteúdo para repetir o mesmo pedido; o do QR, quando o modal fecha.
    O hook do módulo escolhe o tier explicitamente via `staleTime`.
 
 6. **`gcTime` ≥ 3× `staleTime` (`GC_TIMES` em `staleTimes.ts`):** o `queryClient` default define `gcTime: 15min` enquanto o maior `staleTime` (`reference`) é `5min`. Por que importa: `gcTime` controla quando uma query INATIVA sai da memória. Se igualar ao `staleTime`, o cache é evictado no instante que vira stale — navegação away-and-back sempre refetcha. Use `GC_TIMES.x` quando um hook precisar sobrescrever ambos juntos. Anti-pattern `F-H23`.

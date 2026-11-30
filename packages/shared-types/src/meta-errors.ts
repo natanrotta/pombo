@@ -11,9 +11,11 @@ export type MetaErrorAction =
 
 interface MetaErrorRule {
   codes: readonly number[];
-  /** A refused send is tried again later. Safe, because an answer with a code
-   *  means that Meta did not accept it. */
+  /** Worth another try later. */
   retry?: true;
+  /** Meta failed, and did not refuse it. Nothing says that it did not do what
+   *  was asked, so a message is never sent again: its status settles it. */
+  isDoubtful?: true;
   /** What it says about the number. */
   device?: "CREDENTIALS_INVALID" | "BLOCKED";
   action?: MetaErrorAction;
@@ -34,7 +36,11 @@ export const META_ERROR_CATALOG = {
     retry: true,
   },
   maintenance: { codes: [131057, 2494100], retry: true },
-  meta_unavailable: { codes: [1, 2, 131000, 131016, 133004], retry: true },
+  meta_unavailable: {
+    codes: [1, 2, 131000, 131016, 133004],
+    retry: true,
+    isDoubtful: true,
+  },
   sending_restricted: {
     codes: [130497, 131048, 131064],
     action: "open_device",

@@ -103,4 +103,9 @@ export interface IOfficialOutboxRepository {
   listOverdue(before: Date, limit: number): Promise<string[]>;
   /** Purges the ones that are over. The messages have their own purge. */
   purge(before: Date): Promise<number>;
+
+  // ── The files a device uploaded, which only it can send ─────────────────
+  saveMedia(deviceId: string, mediaId: string, now: Date): Promise<void>;
+  hasMedia(deviceId: string, mediaId: string, since: Date): Promise<boolean>;
+  purgeMedia(before: Date): Promise<number>;
 }

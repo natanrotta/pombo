@@ -92,7 +92,7 @@ reuses the use cases of `messaging` and `devices`). The reference module is `dev
 | `domain/provider/` | the module owns a port that is not a repository (the WhatsApp gateway, the webhook sender) |
 | `application/service/` | logic shared by use cases, or a builder/template they call (flat) |
 | `infrastructure/provider/` | the module implements one of its own ports |
-| `infrastructure/middleware/` | the module owns an HTTP guard no other module uses (`public-api`, and `auth` for the local-only routes) |
+| `infrastructure/middleware/` | the module owns an HTTP guard no other module uses (`public-api`, `whatsapp-official`, and `auth` for the local-only routes) |
 | `infrastructure/job/` | the module has periodic work, or a queue: its handlers and its `WorkSource`s |
 | `infrastructure/health/` | the module reports to `GET /api/health` |
 | `constant/` | there is a fixed value with a business name |

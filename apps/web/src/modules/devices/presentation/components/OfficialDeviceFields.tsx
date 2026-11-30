@@ -6,7 +6,7 @@ import type { OfficialDeviceForm } from "@/modules/devices/presentation/utils/of
 
 interface OfficialDeviceFieldsProps {
   formData: OfficialDeviceForm;
-  /** `required`, `notAnId` or a text of the API. */
+  /** A code of the validators, or a text of the API. */
   errors: Partial<Record<keyof OfficialDeviceForm, string>>;
   onChange: (field: keyof OfficialDeviceForm, value: string) => void;
 }
@@ -20,16 +20,21 @@ export function OfficialDeviceFields({
   const { t } = useTranslation("devices");
   const errorOf = (field: keyof OfficialDeviceForm) => {
     const error = errors[field];
-    if (error === "notAnId") return t("create.errors.notAnId");
-    if (error === "required") {
-      return t(
-        field === "name"
-          ? "create.errors.required"
-          : "create.errors.fieldRequired",
-      );
+    switch (error) {
+      case "nameTooLong":
+      case "notAToken":
+      case "notAnId":
+        return t(`create.errors.${error}`);
+      case "required":
+        return t(
+          field === "name"
+            ? "create.errors.required"
+            : "create.errors.fieldRequired",
+        );
+      default:
+        // The answer of the API, as it came.
+        return error;
     }
-    // The answer of the API, as it came.
-    return error;
   };
 
   return (

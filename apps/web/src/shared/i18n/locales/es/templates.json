@@ -79,6 +79,7 @@
     "nothingToFill": "Esta plantilla no tiene nada que completar.",
     "headerFile": "Archivo del encabezado",
     "required": "Complétalo para enviar.",
+    "tooLong": "Usa hasta {{max}} caracteres.",
     "example": "Ej.: {{example}}",
     "preview": "Vista previa",
     "variable": {

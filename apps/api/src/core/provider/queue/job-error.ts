@@ -2,7 +2,7 @@ import { AppError } from "@shared/error";
 
 const MAX_LENGTH = 300;
 
-export interface JobError {
+interface JobError {
   kind: string;
   message: string;
 }

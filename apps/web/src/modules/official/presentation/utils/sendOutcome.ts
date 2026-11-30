@@ -9,10 +9,11 @@ const REFUSED_AFTER_KEY = new Set<string>([
   ErrorCodes.TEMPLATE_NOT_FOUND,
   ErrorCodes.TEMPLATE_NOT_SENDABLE,
   ErrorCodes.TEMPLATE_VARIABLES_INVALID,
+  ErrorCodes.MEDIA_UNAVAILABLE,
 ]);
 
-/** The API may have accepted it: a timeout, no network, or a failure that can
- *  come after the message was stored. */
+/** Nobody knows whether it was done: a timeout, no network, or a failure that
+ *  can come after the API did it. */
 export const hadNoAnswer = (error: unknown): boolean =>
   !(error instanceof AppError) ||
   error.statusCode === 0 ||

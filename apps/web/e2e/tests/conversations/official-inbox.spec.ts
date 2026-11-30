@@ -18,11 +18,11 @@ import { InboxPage } from "../../pages/conversations/InboxPage.page";
  * them.
  */
 const DEVICE = createMockOfficialDevice({
-  id: "e2e-official-inbox",
+  id: "0e2e0000-0000-4000-8000-000000000002",
   name: "Loja Oficial",
 });
 const CHAT = createMockChat({
-  id: "e2e-official-chat",
+  id: "0e2e0000-0000-4000-8000-000000000003",
   deviceId: DEVICE.id,
   type: "WHATSAPP_OFFICIAL",
   jid: null,
@@ -34,6 +34,9 @@ const INBOUND = createMockMessage({
   chatJid: null,
   content: { text: "Meu pedido já saiu?" },
 });
+// A send carries these, so they look like the real ones.
+const TEMPLATE_ID = "0e2e0000-0000-4000-8000-000000000004";
+const MEDIA_ID = "100000000000001";
 const MINUTE_MS = 60_000;
 const minutesFromNow = (minutes: number) =>
   new Date(Date.now() + minutes * MINUTE_MS).toISOString();
@@ -69,7 +72,9 @@ async function mockOfficialChat(
     [
       `**/api/official/devices/${DEVICE.id}/templates`,
       () => ({
-        templates: [createMockTemplate({ id: "t1", name: "pedido_enviado" })],
+        templates: [
+          createMockTemplate({ id: TEMPLATE_ID, name: "pedido_enviado" }),
+        ],
         sync: null,
       }),
     ],
@@ -166,7 +171,7 @@ test.describe("Official Inbox", () => {
         json: {
           ok: true,
           data: {
-            mediaId: "media-1",
+            mediaId: MEDIA_ID,
             type: "document",
             mimeType: "application/pdf",
             fileName: "nota março.pdf",
@@ -192,7 +197,7 @@ test.describe("Official Inbox", () => {
     await expect.poll(() => sends.length).toBe(1);
     expect(sends[0].body.message).toEqual({
       type: "document",
-      media: { mediaId: "media-1" },
+      media: { mediaId: MEDIA_ID },
       fileName: "nota março.pdf",
       caption: "Sua nota",
     });
@@ -261,7 +266,7 @@ test.describe("Official Inbox", () => {
     await expect.poll(() => sends.length).toBe(1);
     expect(sends[0].body.message).toEqual({
       type: "template",
-      templateId: "t1",
+      templateId: TEMPLATE_ID,
       variables: { "body.1": "Ana" },
     });
   });

@@ -1,4 +1,3 @@
-export type { MessageTemplate } from "@/modules/templates/domain/entities/Template";
 export { TemplatePicker } from "@/modules/templates/presentation/components/TemplatePicker";
 export { TemplatePreview } from "@/modules/templates/presentation/components/TemplatePreview";
 export { TemplateFooter } from "@/modules/templates/presentation/components/TemplateFooter";

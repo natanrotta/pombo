@@ -82,7 +82,7 @@ services:
       WHATSAPP_OFFICIAL_ENABLED: "true"
       META_APP_ID: "1"
       META_APP_SECRET: smoke-only-app-secret
-      META_WEBHOOK_VERIFY_TOKEN: smoke-only-verify-token
+      META_WEBHOOK_VERIFY_TOKEN: smoke-only-verify-token-for-the-boot-check
       OFFICIAL_CREDENTIALS_KEY: c21va2Utb25seS1vZmZpY2lhbC1rZXktbm90LXJlYWw=
     # /healthz is plain text and does NOT touch the DB. start_period covers
     # `prisma migrate deploy` + the container boot.

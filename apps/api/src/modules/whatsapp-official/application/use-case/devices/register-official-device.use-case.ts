@@ -7,7 +7,7 @@ import { MetaTokenService } from "@modules/whatsapp-official/application/service
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
 import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
-import { BadRequestError } from "@shared/error";
+import { BadRequestError, InternalError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
@@ -64,7 +64,17 @@ export class RegisterOfficialDeviceUseCase {
       await this.check(() => this.meta.subscribe(token, wabaId));
     } catch (error) {
       // It would never receive anything. Trying again is one click away.
-      await this.accounts.delete(accountId, id);
+      await this.accounts.delete(accountId, id).catch((reason: unknown) => {
+        this.logger.error(
+          {
+            deviceId: id,
+            error: reason instanceof Error ? reason.name : "unknown",
+          },
+          "could not undo the registration of an official device",
+        );
+        // Not Meta's error, which would say that there is no device.
+        throw new InternalError("The device may have been created");
+      });
       throw error;
     }
     this.logger.info(

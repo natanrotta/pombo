@@ -117,10 +117,18 @@ describe("an official device", () => {
     expect(screen.getAllByText(/O acesso à Meta expirou/)).not.toHaveLength(0);
 
     const field = screen.getByLabelText("Novo token de acesso");
-    await userEvent.type(field, " EAAG-new ");
-    await userEvent.click(screen.getByRole("button", { name: "Trocar token" }));
+    const save = screen.getByRole("button", { name: "Trocar token" });
+    await userEvent.type(field, " too-short ");
+    await userEvent.click(save);
+    expect(screen.getByText(/de 20 a 1000 caracteres/)).toBeInTheDocument();
+    expect(devices.updateOfficialToken).not.toHaveBeenCalled();
+
+    const token = "fake-new-meta-token-for-the-specs";
+    await userEvent.clear(field);
+    await userEvent.type(field, ` ${token} `);
+    await userEvent.click(save);
     await waitFor(() => expect(field).toHaveValue(""));
-    expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", "EAAG-new");
+    expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", token);
     await waitFor(() =>
       expect(queryClient.getMutationCache().getAll()).toHaveLength(0),
     );

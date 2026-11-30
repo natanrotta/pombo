@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Request, Response } from "express";
 import { container } from "tsyringe";
+import { readUpload, streamDownload } from "@core/http/helpers/file-transfer";
 import { canUseDevice } from "@modules/account/domain/entity/api-token.entity";
 import {
   ListChatsUseCase,
@@ -8,9 +9,11 @@ import {
 } from "@modules/conversations/application/use-case/conversations";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import {
+  DownloadOfficialMediaUseCase,
   GetOfficialMessageUseCase,
   MarkOfficialChatReadUseCase,
   SendOfficialMessageUseCase,
+  UploadOfficialMediaUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import { ListTemplatesUseCase } from "@modules/whatsapp-official/application/use-case/templates";
 import { DI_TOKENS } from "@core/container/tokens";
@@ -72,6 +75,23 @@ export class PublicOfficialController {
         canUseDevice(access, deviceId),
       );
     return res.status(200).json({ ok: true, data });
+  }
+
+  async uploadMedia(req: Request, res: Response): Promise<Response> {
+    const { accountId, deviceId } = await this.target(req);
+    const data = await container
+      .resolve(UploadOfficialMediaUseCase)
+      .execute(accountId, deviceId, readUpload(req));
+    return res.status(201).json({ ok: true, data });
+  }
+
+  async downloadMedia(req: Request, res: Response): Promise<void> {
+    const { accountId, deviceId } = await this.target(req);
+    const { messageId } = req.params as { messageId: string };
+    const media = await container
+      .resolve(DownloadOfficialMediaUseCase)
+      .execute(accountId, deviceId, messageId);
+    await streamDownload(res, media);
   }
 
   async listTemplates(req: Request, res: Response): Promise<Response> {

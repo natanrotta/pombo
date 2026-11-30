@@ -101,6 +101,7 @@
     "groupRequired": "Select a group.",
     "countInvalid": "Enter a value between 1 and 20.",
     "templateRequired": "Choose a template.",
+    "tooLong": "Use up to {{max}} characters.",
     "fileRequired": "Choose a file."
   },
   "actions": {
@@ -110,6 +111,10 @@
   "queue": {
     "title": "Live queue",
     "item": "Message {{index}}/{{total}}",
+    "dismiss": {
+      "title": "Discard this send?",
+      "description": "The message may have been sent. After you discard it, it can't be checked any more, and sending it again can send it twice."
+    },
     "pacingPending": "In the queue: Pingo leaves a gap between messages to protect the number.",
     "empty": {
       "title": "No send yet",

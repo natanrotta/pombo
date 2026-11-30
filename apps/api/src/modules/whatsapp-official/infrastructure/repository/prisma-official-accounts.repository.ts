@@ -79,6 +79,7 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
         await tx.device_whatsapp_official.create({
           data: {
             device_id: device.id,
+            account_id: accountId,
             official_account_id: account.id,
             phone_number_id: phone.id,
             display_phone_number: phone.displayPhoneNumber,
@@ -164,6 +165,11 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
         });
         if (!found) throw this.notFound();
         await this.lockWaba(tx, found.official_account.waba_id);
+        // First the chats, as in `official-chat.transaction.ts`: the cascade
+        // locks its rows in any order, and could deadlock with a send.
+        await tx.$executeRaw`
+          SELECT 1 FROM chat WHERE device_id = ${deviceId}
+          ORDER BY id FOR UPDATE`;
         await tx.device.deleteMany({
           where: { id: deviceId, account_id: accountId },
         });

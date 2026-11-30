@@ -24,13 +24,25 @@ export const fillText = (
       variables[`${component}.${label}`]?.trim() || placeholder,
   );
 
-/** The API refuses a template with something missing. */
+/** The limit of the API, for each value. */
+export const VARIABLE_MAX = 1024;
+
+/** What is wrong with the value of a variable. */
+export function variableProblem(
+  value: string | undefined,
+): "required" | "tooLong" | null {
+  const length = value?.trim().length ?? 0;
+  if (length === 0) return "required";
+  return length > VARIABLE_MAX ? "tooLong" : null;
+}
+
+/** The API refuses a template with something missing or too long. */
 export const isFilled = ({
   template,
   variables,
   headerMedia,
 }: FilledTemplate): boolean =>
-  template.variables.every(({ key }) => variables[key]?.trim()) &&
+  template.variables.every(({ key }) => !variableProblem(variables[key])) &&
   (template.headerMedia === null || headerMedia !== null);
 
 export const toTemplateContent = ({

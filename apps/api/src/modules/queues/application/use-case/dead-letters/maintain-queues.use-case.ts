@@ -71,7 +71,7 @@ export class MaintainQueuesUseCase {
       const waited = since ? now.getTime() - since.getTime() : 0;
       if (queue.stuckAfterMs === undefined || waited < queue.stuckAfterMs) {
         // It rejects when Redis is down, and then the others would only wait.
-        await this.queues.add(queue, data);
+        await this.queues.addMissing(queue, data);
         continue;
       }
       // The stuck ones come first: one that cannot be saved must not keep the

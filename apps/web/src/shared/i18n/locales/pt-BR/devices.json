@@ -93,8 +93,14 @@
     "namePlaceholder": "Ex.: Atendimento",
     "errors": {
       "required": "Informe um nome.",
-      "notAnId": "Use só números, como aparece no console da Meta.",
+      "notAnId": "Use só números (de 5 a 25 dígitos), como aparece no console da Meta.",
+      "nameTooLong": "Use até 100 caracteres.",
+      "notAToken": "Cole o token completo: de 20 a 1000 caracteres, sem espaços.",
       "fieldRequired": "Preencha este campo."
+    },
+    "mayExist": {
+      "title": "Não sabemos se o dispositivo foi criado",
+      "description": "O cadastro não foi confirmado, mas o dispositivo pode ter sido criado. Feche esta janela, espere alguns segundos e confira a lista. Se ele não estiver lá, cadastre de novo. Se estiver, exclua e cadastre de novo: o segredo do webhook só aparece no cadastro, e não é possível ver esse segredo depois."
     },
     "officialTitle": "Novo dispositivo oficial",
     "chooseType": "Tipo do dispositivo",

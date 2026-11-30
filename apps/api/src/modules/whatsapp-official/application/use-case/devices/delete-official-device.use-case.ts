@@ -25,10 +25,7 @@ export class DeleteOfficialDeviceUseCase {
     userId: string,
     deviceId: string,
   ): Promise<void> {
-    const { token, wabaId } = await this.official.credentials(
-      accountId,
-      deviceId,
-    );
+    const { token, wabaId } = await this.official.find(accountId, deviceId);
     const isLast = await this.accounts.delete(accountId, deviceId);
     this.logger.info(
       { accountId, userId, deviceId },
@@ -41,13 +38,24 @@ export class DeleteOfficialDeviceUseCase {
         return;
       }
       await this.meta.unsubscribe(token, wabaId);
+      await this.restore(wabaId);
     } catch (error) {
       // The token may not work any more, which must not keep the device here.
       // What Meta still sends about it is ignored.
       this.logger.warn(
         { deviceId, error: error instanceof Error ? error.name : "unknown" },
-        "could not unsubscribe from a WhatsApp account",
+        "could not update the subscription of a WhatsApp account",
       );
     }
+  }
+
+  /** Somebody may also have registered it during that call, which then undid
+   *  their subscription. Whoever comes after this look subscribes by themselves. */
+  private async restore(wabaId: string): Promise<void> {
+    const id = await this.accounts.findAccountByWabaInternal(wabaId);
+    const credentials =
+      id && (await this.accounts.findAccountCredentialsInternal(id));
+    if (!credentials || credentials.token === null) return;
+    await this.meta.subscribe(credentials.token, wabaId);
   }
 }

@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next";
 import { FormField } from "@/shared/components/forms/FormField";
 import { MediaUploadField, type OfficialMedia } from "@/modules/official";
 import { TemplatePreview } from "@/modules/templates/presentation/components/TemplatePreview";
-import type { FilledTemplate } from "@/modules/templates/presentation/utils/fillTemplate";
+import {
+  VARIABLE_MAX,
+  variableProblem,
+  type FilledTemplate,
+} from "@/modules/templates/presentation/utils/fillTemplate";
 
 interface TemplateFormProps {
   deviceId: string;
@@ -25,6 +29,12 @@ export function TemplateForm({
 }: TemplateFormProps) {
   const { t } = useTranslation("templates");
   const { template, variables, headerMedia } = filled;
+  const errorOf = (key: string) => {
+    const problem = variableProblem(variables[key]);
+    if (problem === "tooLong")
+      return t("picker.tooLong", { max: VARIABLE_MAX });
+    return problem && showErrors ? t("picker.required") : undefined;
+  };
   const hasFields =
     template.variables.length > 0 || template.headerMedia !== null;
 
@@ -52,11 +62,7 @@ export function TemplateForm({
             placeholder={example ? t("picker.example", { example }) : undefined}
             value={variables[key] ?? ""}
             onChange={(value) => onChangeVariable(key, value)}
-            error={
-              showErrors && !variables[key]?.trim()
-                ? t("picker.required")
-                : undefined
-            }
+            error={errorOf(key)}
           />
         ))}
       </Stack>

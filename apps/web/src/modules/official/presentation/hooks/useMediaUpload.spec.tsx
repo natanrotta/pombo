@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ErrorCodes } from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
 import type { UploadOptions } from "@/modules/official/domain/entities/OfficialMessage";
 
 const { official, handleError } = vi.hoisted(() => ({
@@ -114,16 +116,22 @@ describe("useMediaUpload", () => {
     expect(official.uploadMedia).not.toHaveBeenCalled();
   });
 
-  it("a failed upload can be chosen again", async () => {
+  it.each([
+    ["with no network", new Error("offline")],
+    [
+      "refused because there are too many at once",
+      new AppError("Muitas requisições", ErrorCodes.TOO_MANY_REQUESTS, 429),
+    ],
+  ])("an upload %s can be chosen again", async (_name, failure) => {
     official.uploadMedia
-      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(failure)
       .mockResolvedValueOnce(MEDIA);
     const { result } = render();
     act(() => result.current.choose(FILE));
     await waitFor(() =>
       expect(result.current.error).toContain("não foi enviado"),
     );
-    expect(handleError).toHaveBeenCalledTimes(1);
+    expect(handleError.mock.calls).toEqual([[failure]]);
 
     act(() => result.current.choose(FILE));
     await waitFor(() => expect(result.current.media).toEqual(MEDIA));

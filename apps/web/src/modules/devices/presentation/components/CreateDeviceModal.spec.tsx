@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
+import { queryKeys } from "@/core/query/queryKeys";
 import { renderWithProviders } from "@/test/render";
 
 const devices = vi.hoisted(() => ({
@@ -25,7 +26,7 @@ const SETUP = {
   verifyToken: "verify-me",
   fields: ["messages", "account_update"],
 };
-const TOKEN = "EAAG-secret";
+const TOKEN = "fake-meta-token-for-the-specs";
 const CREATED = { id: "new-1", webhookSecret: "whs_new" };
 
 const onClose = vi.fn();
@@ -50,10 +51,10 @@ const fillOfficial = async () => {
     "Loja",
   );
   await userEvent.type(tokenField(), ` ${TOKEN} `);
-  await userEvent.type(screen.getByLabelText(/\(WABA\)/), "1001");
+  await userEvent.type(screen.getByLabelText(/\(WABA\)/), "100100");
   await userEvent.type(
     screen.getByLabelText("ID do número de telefone"),
-    "2002",
+    "200200",
   );
 };
 const submit = async () => userEvent.click(await button("Criar"));
@@ -90,8 +91,8 @@ describe("CreateDeviceModal", () => {
     expect(devices.registerOfficial).toHaveBeenCalledWith({
       name: "Loja",
       token: TOKEN,
-      businessId: "1001",
-      phoneId: "2002",
+      businessId: "100100",
+      phoneId: "200200",
     });
     for (const text of [SETUP.callbackUrl, SETUP.verifyToken, "messages"]) {
       expect(screen.getByText(text)).toBeInTheDocument();
@@ -145,6 +146,89 @@ describe("CreateDeviceModal", () => {
       "true",
     );
     expect(tokenField()).toHaveValue(` ${TOKEN} `);
+  });
+
+  describe("when it is not confirmed", () => {
+    const mayExist = () =>
+      screen.queryByText("Não sabemos se o dispositivo foi criado");
+    const noAnswer = new AppError("Sem conexão", "NETWORK_ERROR", 0);
+
+    it.each([
+      ["no network or a timeout", noAnswer, true],
+      [
+        "a page of the proxy",
+        new AppError("Erro inesperado", "UNKNOWN_ERROR", 502),
+        true,
+      ],
+      [
+        "a failure of the API itself",
+        new AppError("Erro interno", ErrorCodes.INTERNAL_ERROR, 500),
+        true,
+      ],
+      [
+        "a failure of Meta, before or after it was created",
+        new AppError("Tente de novo", ErrorCodes.META_UNAVAILABLE, 503),
+        true,
+      ],
+      [
+        "no official API in this server",
+        new AppError("Não configurada", ErrorCodes.OFFICIAL_DISABLED, 503),
+        false,
+      ],
+      [
+        "a refusal",
+        new AppError("Token inválido", ErrorCodes.OFFICIAL_TOKEN_INVALID, 422),
+        false,
+      ],
+    ])("%s", async (_name, error, isUnknown) => {
+      devices.registerOfficial.mockRejectedValue(error);
+      const { queryClient } = render();
+      const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+      await chooseOfficial();
+      await fillOfficial();
+      await submit();
+
+      if (isUnknown) {
+        await waitFor(() => expect(mayExist()).toBeInTheDocument());
+        expect(screen.getByText(/exclua e cadastre de novo/)).toBeVisible();
+        expect(showError).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
+        expect(mayExist()).not.toBeInTheDocument();
+      }
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: queryKeys.devices.list(),
+      });
+    });
+
+    it("goes on saying so when the number is in use in the next try", async () => {
+      devices.registerOfficial
+        .mockRejectedValueOnce(noAnswer)
+        .mockRejectedValueOnce(
+          new AppError(
+            "Este número já está em uso",
+            ErrorCodes.OFFICIAL_ALREADY_REGISTERED,
+            409,
+          ),
+        );
+      render();
+      await chooseOfficial();
+      await fillOfficial();
+      await submit();
+      await waitFor(() => expect(mayExist()).toBeInTheDocument());
+      await submit();
+      expect(
+        await screen.findByText("Este número já está em uso"),
+      ).toBeInTheDocument();
+      expect(mayExist()).toBeInTheDocument();
+
+      await userEvent.click(await button("Voltar"));
+      await chooseOfficial();
+      expect(mayExist()).toBeInTheDocument();
+      await userEvent.click(await button("Fechar"));
+      await chooseOfficial();
+      expect(mayExist()).not.toBeInTheDocument();
+    });
   });
 
   it("forgets the token when the person goes back", async () => {

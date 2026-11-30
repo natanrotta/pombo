@@ -163,6 +163,16 @@ describe("RegisterOfficialDeviceUseCase", () => {
     expect(logger.info).not.toHaveBeenCalled();
   });
 
+  it("does not say that there is none when it could not be undone", async () => {
+    const { sut, meta, accounts, logger } = setup();
+    meta.answer("subscribe", new MetaApiError(200, null));
+    accounts.delete.mockRejectedValue(new Error("no database"));
+    await expect(sut.execute("account-1", "user-1", dto)).rejects.toMatchObject(
+      { statusCode: 500, code: ErrorCodes.INTERNAL_ERROR },
+    );
+    expect(logger.error).toHaveBeenCalledOnce();
+  });
+
   it("nor one that nobody knows whether it would", async () => {
     const { sut, meta, accounts } = setup();
     const error = new MetaUnreachableError(true);

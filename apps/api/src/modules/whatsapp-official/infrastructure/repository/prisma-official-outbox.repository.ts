@@ -79,19 +79,6 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
     try {
       await prisma.$transaction(async (tx) => {
         const chatId = await this.chatFor(tx, data);
-        const added = await tx.$executeRaw`
-          INSERT INTO whatsapp_official_outbox
-            (id, device_id, chat_id, idempotency_key, request_hash,
-             request_encrypted, send_after, expires_at, created_at,
-             updated_at)
-          VALUES
-            (${id}, ${deviceId}, ${chatId}, ${idempotencyKey},
-             ${data.requestHash}, ${request}, ${now}, ${data.expiresAt},
-             ${now}, ${now})
-          ON CONFLICT (device_id, idempotency_key) DO NOTHING`;
-        // Undoes the chat too, if this created it.
-        if (added === 0) throw new KeyInUseError("The key is in use");
-
         await tx.message.create({
           data: {
             id,
@@ -114,6 +101,18 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
             occurred_at: now,
           },
         });
+        const added = await tx.$executeRaw`
+          INSERT INTO whatsapp_official_outbox
+            (id, device_id, chat_id, idempotency_key, request_hash,
+             request_encrypted, send_after, expires_at, created_at,
+             updated_at)
+          VALUES
+            (${id}, ${deviceId}, ${chatId}, ${idempotencyKey},
+             ${data.requestHash}, ${request}, ${now}, ${data.expiresAt},
+             ${now}, ${now})
+          ON CONFLICT (device_id, idempotency_key) DO NOTHING`;
+        // Undoes the message too, and the chat if this created it.
+        if (added === 0) throw new KeyInUseError("The key is in use");
         await tx.$executeRaw`
           UPDATE chat
           SET last_message_at = GREATEST(last_message_at, ${now}::timestamp)
@@ -140,53 +139,66 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
     leaseUntil: Date,
   ): Promise<ClaimedMessage | null> {
     try {
-      return await prisma.$transaction(async (tx) => {
-        const [chat] = await tx.$queryRaw<
-          {
-            account_id: string;
-            device_id: string;
-            phone: string | null;
-            bsuid: string | null;
-            close_window_at: Date | null;
-          }[]
-        >`
-          SELECT account_id, device_id, phone, bsuid, close_window_at
-          FROM chat WHERE id = ${chatId} FOR UPDATE`;
-        if (!chat) return null;
-        // Whoever claims locks the chat, so nobody can take it meanwhile.
-        let row = await findOldest(tx, chatId);
-        // Its worker stopped. Until it is settled, it holds the others.
-        while (row?.status === "SENDING" && row.lease_until! < now) {
-          await this.setUncertain(tx, row.id, chat.device_id);
-          row = await findOldest(tx, chatId);
-        }
-        if (row?.status !== "PENDING" || row.send_after > now) return null;
-
-        const { attempts } = await tx.whatsapp_official_outbox.update({
-          where: { id: row.id },
-          data: {
-            status: "SENDING",
-            attempts: { increment: 1 },
-            lease_until: leaseUntil,
-          },
-        });
-        await this.setMessage(tx, row.id, { status: "SENDING" });
-        const request = this.cipher.open(chat.device_id, row.request_encrypted);
-        return {
-          id: row.id,
-          accountId: chat.account_id,
-          deviceId: chat.device_id,
-          chatId,
-          outgoing: request ? (JSON.parse(request) as OfficialOutgoing) : null,
-          attempts,
-          expiresAt: row.expires_at,
-          windowClosesAt: chat.close_window_at,
-          to: { phone: chat.phone, bsuid: chat.bsuid },
-        };
-      });
+      let claimed: ClaimedMessage | null | "settled";
+      do {
+        claimed = await this.claimOrSettle(chatId, now, leaseUntil);
+      } while (claimed === "settled");
+      return claimed;
     } catch (error) {
       throw mapPrismaError(error);
     }
+  }
+
+  /** `settled`: the worker of the oldest one had stopped. It held the others,
+   *  and is not open any more. */
+  private claimOrSettle(
+    chatId: string,
+    now: Date,
+    leaseUntil: Date,
+  ): Promise<ClaimedMessage | null | "settled"> {
+    return prisma.$transaction(async (tx) => {
+      const [chat] = await tx.$queryRaw<
+        {
+          account_id: string;
+          device_id: string;
+          phone: string | null;
+          bsuid: string | null;
+          close_window_at: Date | null;
+        }[]
+      >`
+          SELECT account_id, device_id, phone, bsuid, close_window_at
+          FROM chat WHERE id = ${chatId} FOR UPDATE`;
+      if (!chat) return null;
+      // Whoever claims locks the chat, so nobody can take it meanwhile.
+      const row = await findOldest(tx, chatId);
+      if (row?.status === "SENDING" && row.lease_until! < now) {
+        await this.setUncertain(tx, row.id, chat.device_id);
+        return "settled";
+      }
+      if (row?.status !== "PENDING" || row.send_after > now) return null;
+
+      const { attempts } = await tx.whatsapp_official_outbox.update({
+        where: { id: row.id },
+        data: {
+          status: "SENDING",
+          attempts: { increment: 1 },
+          lease_until: leaseUntil,
+        },
+      });
+      await this.setMessage(tx, row.id, { status: "SENDING" });
+      const request = this.cipher.open(chat.device_id, row.request_encrypted);
+      return {
+        id: row.id,
+        accountId: chat.account_id,
+        deviceId: chat.device_id,
+        chatId,
+        outgoing: request ? (JSON.parse(request) as OfficialOutgoing) : null,
+        attempts,
+        expiresAt: row.expires_at,
+        windowClosesAt: chat.close_window_at,
+        to: { phone: chat.phone, bsuid: chat.bsuid },
+      };
+    });
   }
 
   async nextAttemptAt(chatId: string): Promise<Date | null> {
@@ -361,6 +373,51 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
       return await deleteInBatches((limit) =>
         prisma.whatsapp_official_outbox.deleteMany({
           where: { created_at: { lt: before }, status: { notIn: OPEN } },
+          limit,
+        }),
+      );
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async saveMedia(deviceId: string, mediaId: string, now: Date): Promise<void> {
+    const key = { device_id: deviceId, media_id: mediaId };
+    try {
+      await prisma.whatsapp_official_media.upsert({
+        where: { device_id_media_id: key },
+        create: { ...key, created_at: now },
+        update: { created_at: now },
+      });
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async hasMedia(
+    deviceId: string,
+    mediaId: string,
+    since: Date,
+  ): Promise<boolean> {
+    try {
+      const count = await prisma.whatsapp_official_media.count({
+        where: {
+          device_id: deviceId,
+          media_id: mediaId,
+          created_at: { gte: since },
+        },
+      });
+      return count > 0;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async purgeMedia(before: Date): Promise<number> {
+    try {
+      return await deleteInBatches((limit) =>
+        prisma.whatsapp_official_media.deleteMany({
+          where: { created_at: { lt: before } },
           limit,
         }),
       );

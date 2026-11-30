@@ -9,9 +9,12 @@ interface ChatRow {
   id: string;
   bsuid: string | null;
   phone: string | null;
+  last_inbound_at: Date | null;
 }
 
 interface Hints {
+  /** When the person was like this. */
+  seenAt?: Date;
   /** The id the person had before: that chat is theirs too. */
   previousBsuid?: string;
   /** A chat that is known to be this person's, whatever it says. It must have no
@@ -38,12 +41,12 @@ export async function resolveChat(
   tx: Tx,
   { accountId, deviceId }: OfficialTarget,
   { bsuid, phone, username = null, name = null }: OfficialIdentity,
-  { previousBsuid, knownChatId }: Hints = {},
+  { seenAt, previousBsuid, knownChatId }: Hints = {},
 ): Promise<string> {
   // Two messages of a new person at once must not create two chats.
   await lockIdentities(tx, deviceId, [bsuid, previousBsuid, phone]);
   const rows = await tx.$queryRaw<ChatRow[]>`
-    SELECT id, bsuid, phone FROM chat
+    SELECT id, bsuid, phone, last_inbound_at FROM chat
     WHERE device_id = ${deviceId}
       AND type = 'WHATSAPP_OFFICIAL'
       AND (bsuid IN (${bsuid}, ${previousBsuid ?? null})
@@ -51,6 +54,13 @@ export async function resolveChat(
         OR id = ${knownChatId ?? null})
     ORDER BY id
     FOR UPDATE`;
+
+  // A late message does not bring back an old name, or a phone that may belong
+  // to somebody else by now.
+  const current = rows.find((row) => bsuid !== null && row.bsuid === bsuid);
+  const isLate =
+    seenAt && current?.last_inbound_at && current.last_inbound_at > seenAt;
+  if (isLate && current.phone !== null) return current.id;
 
   const isSamePerson = (row: ChatRow): boolean =>
     bsuid === null ||

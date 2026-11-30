@@ -1,5 +1,11 @@
 import { inject, injectable } from "tsyringe";
-import { type Job, Queue, UnrecoverableError, Worker } from "bullmq";
+import {
+  type Job,
+  type JobsOptions,
+  Queue,
+  UnrecoverableError,
+  Worker,
+} from "bullmq";
 import { env } from "@core/config";
 import { DI_TOKENS } from "@core/container/tokens";
 import { errorReporter } from "@core/service/error-reporter";
@@ -34,6 +40,9 @@ const FAILED_JOB_DAYS = 30;
 /** Calls within it become one job, which starts only after it. */
 const WAKE_WINDOW_MS = 100;
 const WAKE_DELAY_MS = 150;
+/** A call for later than this shares its job with the others for that second. A
+ *  sooner one could share it with the job that makes the call, and be lost. */
+const WAKE_LATER_MS = 2000;
 const REPORT_WINDOW_MS = 5 * 60 * 1000;
 
 interface Registered extends QueueRegistration {
@@ -74,6 +83,10 @@ export class BullMQQueueProvider implements IQueueProvider {
   }
 
   startWorkers(): void {
+    for (const name of Object.keys(env.QUEUE_CONCURRENCY)) {
+      if (this.registered.has(name)) continue;
+      this.logger.warn({ queue: name }, "QUEUE_CONCURRENCY names no queue");
+    }
     for (const registration of this.registered.values()) {
       this.workers.push(this.startWorker(registration));
     }
@@ -81,23 +94,27 @@ export class BullMQQueueProvider implements IQueueProvider {
 
   async add<T>(queue: QueueDefinition<T>, data: T, delayMs = 0): Promise<void> {
     const key = queue.key(data);
-    const options =
-      queue.mode === "once"
-        ? { jobId: key, delay: delayMs }
-        : {
-            delay: Math.max(delayMs, WAKE_DELAY_MS),
-            deduplication: { id: key, ttl: WAKE_WINDOW_MS },
-          };
-    await this.withDeadline(
-      this.open(queue.name).add(queue.name, data, {
-        ...options,
-        attempts: queue.attempts,
-        backoff: { type: "custom" },
-        // It frees the key: a row that is pending again can be added again.
-        removeOnComplete: true,
-        removeOnFail: { age: FAILED_JOB_DAYS * 24 * 60 * 60 },
-      }),
-    );
+    if (queue.mode === "once") {
+      return this.addJob(queue, data, { jobId: key, delay: delayMs });
+    }
+    if (delayMs > WAKE_LATER_MS) {
+      const second = Math.ceil((Date.now() + delayMs) / 1000);
+      return this.addJob(queue, data, {
+        jobId: `later-${second}-${key}`,
+        delay: second * 1000 - Date.now(),
+      });
+    }
+    await this.addJob(queue, data, {
+      delay: Math.max(delayMs, WAKE_DELAY_MS),
+      deduplication: { id: key, ttl: WAKE_WINDOW_MS },
+    });
+  }
+
+  async addMissing<T>(queue: QueueDefinition<T>, data: T): Promise<void> {
+    const key = queue.key(data);
+    await this.addJob(queue, data, {
+      jobId: queue.mode === "once" ? key : `sweep-${key}`,
+    });
   }
 
   async announce<T>(
@@ -150,6 +167,23 @@ export class BullMQQueueProvider implements IQueueProvider {
     await Promise.all(this.workers.map((worker) => worker.close()));
     await Promise.all(this.saving);
     await Promise.all([...this.queues.values()].map((queue) => queue.close()));
+  }
+
+  private async addJob<T>(
+    queue: QueueDefinition<T>,
+    data: T,
+    options: JobsOptions,
+  ): Promise<void> {
+    await this.withDeadline(
+      this.open(queue.name).add(queue.name, data, {
+        ...options,
+        attempts: queue.attempts,
+        backoff: { type: "custom" },
+        // It frees the key: a row that is pending again can be added again.
+        removeOnComplete: true,
+        removeOnFail: { age: FAILED_JOB_DAYS * 24 * 60 * 60 },
+      }),
+    );
   }
 
   private async remove(queueName: string, jobId: string): Promise<void> {

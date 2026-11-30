@@ -194,7 +194,7 @@ connector. Read "Restore and the WhatsApp sessions" first: the phones will need 
 even the previous one (`P3009`), and `yarn rollback` fails too. Either do the reset now, or clear the row and go back:
 
 ```sql
-DELETE FROM _prisma_migrations WHERE migration_name = '20261130000000_baseline' AND finished_at IS NULL;
+DELETE FROM _prisma_migrations WHERE migration_name LIKE '20261130%' AND finished_at IS NULL;
 ```
 
 On your computer, `yarn docker:reset` empties the local database.
@@ -210,7 +210,8 @@ On your computer, `yarn docker:reset` empties the local database.
 2. Set `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`, `OFFICIAL_CREDENTIALS_KEY`, `API_PUBLIC_URL` and
    `WHATSAPP_OFFICIAL_ENABLED=true` in `.env.prod`. Keep the key in your vault, away from the backups. Deploy.
 3. In Cloudflare, add a rule that skips the WAF, the bot checks and the rate limits for
-   `/api/webhooks/whatsapp-official`. Nobody answers a challenge there, and the API checks the signature.
+   `/api/webhooks/whatsapp-official`. Nobody answers a challenge there, and the API checks the signature. If strangers
+   ever fill that route (Meta gets `503` and its messages arrive late), block their addresses in Cloudflare.
 4. In the console, under **WhatsApp > Configuration**, paste the URL and the verify token, and subscribe to the fields.
    The dashboard shows all of them when you add an official device.
 5. Create a **System User** token in that app, with `whatsapp_business_management` and `whatsapp_business_messaging`,
@@ -227,6 +228,8 @@ On your computer, `yarn docker:reset` empties the local database.
 | A message "not confirmed" | Meta did not answer, so nobody knows whether it left. Pingo never sends it again: a later status settles it. Check with the person before you write it again. |
 | A failed message | Its bubble says why. The technical details have Meta's code. |
 | "(code N)" in a message | Meta has a new code. Add it to `packages/shared-types/src/meta-errors.ts`, with its reason. |
+| "Already in use" for an account that is the customer's | Whoever registers a WABA first with a valid token owns it here, and a token does not prove who the real owner is. Confirm it with Meta's Business Manager. Then whoever has it deletes its devices in the dashboard, which frees the WABA (and deletes their chats), and the real owner registers it. Never move a row in the database. |
+| A registration without an answer | The device may exist, and nobody saw its webhook secret. If it is in the list, delete it and register it again. |
 
 **Rotate the app secret:** Meta signs with the new one at once, so put it in `.env.prod` and restart the API and the
 worker right away. The webhooks that were refused meanwhile come back by themselves, for up to 7 days.
@@ -246,7 +249,7 @@ nothing is lost:** a sweep adds what waits, up to 5000 items per queue every 15 
 work waits too.
 
 **E-mails:** the Redis of the queues is down, a queue has no worker or has been late for 5 minutes, and dead letters
-(again every day, while there are any). `/api/health` counts the dead letters of each queue.
+(again every day, while there are any). `/api/health` shows how many dead letters there are; `make dlq-list` shows which.
 
 ```bash
 make dlq-list                       # what failed and why; QUEUE=… and KIND=… narrow it
@@ -258,6 +261,9 @@ make logs-worker
 Redriving is safe to repeat, and never sends a message twice: the sends that nobody can confirm are not here. An item
 closes by itself when it works. The ones that are over are purged after 30 days. One whose data was already purged (30
 days for a webhook of Meta's) becomes discarded.
+
+Discarding a customer's webhook, or a chat with messages to send, only closes the item. The work stays, and is tried
+again until it works or expires: turn the URL off, or delete the device, to stop it.
 
 **After a long stop** (Redis or the workers down for hours), what waited for too long is here as `stuck`, even though
 nothing is wrong with it: redrive it (`make dlq-redrive KIND=stuck QUEUE=…`).

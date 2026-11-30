@@ -424,7 +424,31 @@ describe("CheckProblemsUseCase", () => {
     });
   });
 
+  it("goes on when the dead letters cannot be counted", async () => {
+    const { sut, alerts, gateway, countOpen } = setup();
+    countOpen.mockRejectedValue(new Error("timeout"));
+    gateway.health = "down";
+    await sut.execute();
+    expect(alerts.open).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "connector_down" }),
+      START,
+    );
+    expect(alerts.claimDue).toHaveBeenCalled();
+  });
+
   describe("with the database down", () => {
+    it("the worker says nothing, because the web process does", async () => {
+      const { sut, devices, mail } = setup({ PROCESS_ROLE: "worker" });
+      vi.spyOn(devices, "listForAlertsInternal").mockRejectedValue(
+        new Error("down"),
+      );
+      for (let check = 0; check < 3; check++) {
+        await sut.execute();
+        minutes(2);
+      }
+      expect(mail.send).not.toHaveBeenCalled();
+    });
+
     const subjects = (mail: ReturnType<typeof mockMailProvider>) =>
       mail.send.mock.calls.map(([{ subject }]) => subject);
 

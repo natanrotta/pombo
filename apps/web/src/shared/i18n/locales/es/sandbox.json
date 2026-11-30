@@ -101,6 +101,7 @@
     "groupRequired": "Selecciona un grupo.",
     "countInvalid": "Ingresa de 1 a 20.",
     "templateRequired": "Elige una plantilla.",
+    "tooLong": "Usa hasta {{max}} caracteres.",
     "fileRequired": "Elige un archivo."
   },
   "actions": {
@@ -110,6 +111,10 @@
   "queue": {
     "title": "Cola en tiempo real",
     "item": "Mensaje {{index}}/{{total}}",
+    "dismiss": {
+      "title": "¿Descartar este envío?",
+      "description": "Es posible que el mensaje se haya enviado. Después de descartarlo, ya no se puede verificar, y enviarlo de nuevo puede mandarlo dos veces."
+    },
     "pacingPending": "En la cola: Pingo deja un intervalo entre envíos para proteger el número.",
     "empty": {
       "title": "Aún no hay envíos",

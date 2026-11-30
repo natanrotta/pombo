@@ -14,7 +14,7 @@ export const officialSchema = z.object({
   META_APP_ID: z.string().regex(/^\d+$/).optional(),
   META_APP_SECRET: z.string().min(16).optional(),
   // Any random text. Meta sends it back once, to prove who set the URL.
-  META_WEBHOOK_VERIFY_TOKEN: z.string().min(16).optional(),
+  META_WEBHOOK_VERIFY_TOKEN: z.string().min(32).optional(),
   // Seals the customers' tokens. It is not MESSAGE_ENCRYPTION_KEY on purpose:
   // the connector has that one, and needs no token of Meta's.
   OFFICIAL_CREDENTIALS_KEY: z

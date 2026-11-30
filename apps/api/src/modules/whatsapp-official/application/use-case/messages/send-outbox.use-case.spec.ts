@@ -228,7 +228,7 @@ describe("SendOutboxUseCase", () => {
         vi.spyOn(Math, "random").mockReturnValue(0);
         const message = makeClaimed({ expiresAt: inMs(leftMs) }, NOW);
         const context = setup(message);
-        context.meta.answer("send", new MetaApiError(131000, "Try later"));
+        context.meta.answer("send", new MetaApiError(131056, "Try later"));
         await context.execute();
 
         expect(endings(context)).toEqual({ ...NONE, reschedule, fail });
@@ -237,8 +237,8 @@ describe("SendOutboxUseCase", () => {
           expect(context.outbox.fail).toHaveBeenCalledWith(
             message,
             {
-              code: 131000,
-              reason: "meta_unavailable",
+              code: 131056,
+              reason: "rate_limited",
               details: "Try later",
             },
             NOW,
@@ -331,6 +331,18 @@ describe("SendOutboxUseCase", () => {
       expect(context.meta.callsTo("send")).toHaveLength(1);
       expect(endings(context)).toEqual({ ...NONE, uncertain: 1 });
     });
+
+    it.each([1, 2, 131000, 131016, 133004])(
+      "nor if it failed without refusing it: %i",
+      async (code) => {
+        const message = makeClaimed({}, NOW);
+        const context = setup(message);
+        context.meta.answer("send", new MetaApiError(code, "Try later"));
+        await context.execute();
+        expect(context.meta.callsTo("send")).toHaveLength(1);
+        expect(endings(context)).toEqual({ ...NONE, uncertain: 1 });
+      },
+    );
 
     it("the next one is sent even so", async () => {
       const context = setup(makeClaimed({}, NOW), makeClaimed({}, NOW));

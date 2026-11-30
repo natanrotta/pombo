@@ -1,7 +1,8 @@
 import { memo, useState } from "react";
-import { Box, Flex, Spinner, Text } from "@chakra-ui/react";
+import { Spinner, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { MessageStatusBadge } from "@/modules/messaging/presentation/components/MessageStatusBadge";
+import { SandboxQueueRow } from "@/modules/messaging/presentation/components/SandboxQueueRow";
 import { useSandboxSendStatus } from "@/modules/messaging/presentation/hooks/useSandboxSendStatus";
 import type { SandboxSend } from "@/modules/messaging/domain/entities/Message";
 
@@ -45,48 +46,27 @@ export const SandboxQueueItem = memo(function SandboxQueueItem({
     waitedMs > LONG_PENDING_MS;
 
   return (
-    <Box
-      data-cy="sandbox-queue-item"
-      aria-label={t("queue.item", { index, total })}
-      display="grid"
-      gridTemplateColumns="26px minmax(0, 1fr) auto"
-      alignItems="center"
-      gap={3}
-      px={4.5}
-      py={3.5}
-      borderBottomWidth="1px"
-      borderColor="border.subtle"
-      _last={{ borderBottomWidth: 0 }}
+    <SandboxQueueRow
+      index={index}
+      total={total}
+      title={send.messageId}
+      status={
+        <>
+          {isPolling && <Spinner size="xs" color="text.muted" />}
+          <MessageStatusBadge status={status} isPending={isPolling} />
+        </>
+      }
     >
-      <Text textStyle="numeric" fontSize="2xs" color="text.disabled">
-        {String(index).padStart(2, "0")}
-      </Text>
-
-      <Flex direction="column" gap={0.5} minW={0}>
+      {/* Only what the badge does NOT already say. */}
+      {(failure || showPacingHint) && (
         <Text
-          textStyle="numeric"
-          fontSize="xs"
-          color="text.primary"
-          lineClamp={1}
+          textStyle="caption"
+          color={failure ? "status.error.fg" : "text.muted"}
+          lineClamp={2}
         >
-          {send.messageId}
+          {failure ?? t("queue.pacingPending")}
         </Text>
-        {/* Only what the badge does NOT already say. */}
-        {(failure || showPacingHint) && (
-          <Text
-            textStyle="caption"
-            color={failure ? "status.error.fg" : "text.muted"}
-            lineClamp={2}
-          >
-            {failure ?? t("queue.pacingPending")}
-          </Text>
-        )}
-      </Flex>
-
-      <Flex align="center" gap={2} flexShrink={0}>
-        {isPolling && <Spinner size="xs" color="text.muted" />}
-        <MessageStatusBadge status={status} isPending={isPolling} />
-      </Flex>
-    </Box>
+      )}
+    </SandboxQueueRow>
   );
 });

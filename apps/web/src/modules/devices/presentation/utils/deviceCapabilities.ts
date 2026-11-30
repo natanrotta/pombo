@@ -8,7 +8,7 @@ import type {
 export type EventHook = Exclude<keyof DeviceWebhooks, "onWaiting">;
 
 /** What the sandbox can send. */
-export type SendType =
+type SendType =
   "text" | "image" | "audio" | "video" | "document" | "group" | "template";
 
 interface DeviceCapabilities {

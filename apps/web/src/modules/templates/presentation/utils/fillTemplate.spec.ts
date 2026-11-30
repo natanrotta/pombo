@@ -36,6 +36,17 @@ describe("isFilled", () => {
       isFilled({ template, variables: { "body.1": " " }, headerMedia: media }),
     ).toBe(false);
   });
+
+  it("has the limit of the API, without the spaces around", () => {
+    const fill = (value: string) =>
+      isFilled({
+        template: makeTemplate(),
+        variables: { "body.1": value },
+        headerMedia: null,
+      });
+    expect(fill(` ${"a".repeat(1024)} `)).toBe(true);
+    expect(fill("a".repeat(1025))).toBe(false);
+  });
 });
 
 it("sends only the variables of the template", () => {

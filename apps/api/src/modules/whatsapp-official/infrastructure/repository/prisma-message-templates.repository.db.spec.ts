@@ -202,6 +202,79 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
     await prisma.queue_dead_letter.deleteMany({ where: { job_id: syncId } });
   });
 
+  it("a page does not undo what a webhook said since the import started", async () => {
+    await run([[template("1", { status: "PENDING" })]]);
+    const { id: syncId } = await start(new Date(Date.now() - 1000));
+    const page = { syncId, page: 0 };
+    await sut.savePage(page, {
+      templates: [template("1", { status: "PENDING", name: "renamed" })],
+      nextCursor: null,
+    });
+    await sut.applyChange(device.wabaId, "1", { status: "APPROVED" });
+    await sut.applyPage(page, new Date());
+    const read = async () =>
+      (await sut.list(device.officialAccountId))[0]!.toJSON();
+    expect(await read()).toMatchObject({ name: "renamed", status: "APPROVED" });
+
+    // A later import is newer than that webhook.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await run([[template("1", { status: "PAUSED" })]]);
+    expect((await read()).status).toBe("PAUSED");
+  });
+
+  it("what changes during an import starts another one after it", async () => {
+    const { officialAccountId } = device;
+    expect(await sut.requestAnotherSync(officialAccountId)).toBe(false);
+    const { id: syncId } = await start();
+    expect(await sut.requestAnotherSync(officialAccountId)).toBe(true);
+    const page = { syncId, page: 0 };
+    await sut.savePage(page, { templates: [], nextCursor: null });
+    await sut.applyPage(page, new Date());
+    await sut.applyPage(page, new Date());
+
+    expect(await sut.syncState(syncId)).toBe("done");
+    const running = await prisma.message_template_sync.findMany({
+      where: { official_account_id: officialAccountId, status: "RUNNING" },
+    });
+    expect(running).toMatchObject([{ run_again: false, total_pages: null }]);
+    const pending = await sut.claimPendingPages(
+      "fetch",
+      new Date(Date.now() + 1000),
+      10_000,
+    );
+    expect(pending.map(({ work }) => work)).toContainEqual({
+      syncId: running[0]!.id,
+      page: 0,
+    });
+  });
+
+  it.each(["refused", "failed"])(
+    "also when that one is %s, but only once",
+    async (ending) => {
+      const { officialAccountId } = device;
+      const end = (syncId: string) =>
+        ending === "refused"
+          ? sut.endSync(syncId, "auth_invalid", new Date())
+          : sut.failSync(failure(syncId), new Date());
+      const running = () =>
+        prisma.message_template_sync.findMany({
+          where: { official_account_id: officialAccountId, status: "RUNNING" },
+        });
+      const { id } = await start(new Date(Date.now() - 1000));
+      await sut.requestAnotherSync(officialAccountId);
+      await end(id);
+      expect(await sut.syncState(id)).toBe("failed");
+      const [next, ...others] = await running();
+      expect(others).toEqual([]);
+
+      await end(next!.id);
+      expect(await running()).toEqual([]);
+      await prisma.queue_dead_letter.deleteMany({
+        where: { job_id: { in: [id, next!.id] } },
+      });
+    },
+  );
+
   it("a webhook changes one template, and only of its own account", async () => {
     await run([[template("1"), template("2")]]);
     const other = await seedOfficial();

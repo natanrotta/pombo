@@ -7,6 +7,7 @@ const error = (code: string, status: number) => new AppError("x", code, status);
 const noAnswer = error("NETWORK_ERROR", 0);
 const rateLimited = error(ErrorCodes.RATE_LIMIT, 429);
 const windowClosed = error(ErrorCodes.WINDOW_CLOSED, 409);
+const fileGone = error(ErrorCodes.MEDIA_UNAVAILABLE, 410);
 
 describe("provesNotSent", () => {
   it.each([
@@ -15,6 +16,7 @@ describe("provesNotSent", () => {
     ["anything else", new Error("offline"), false, false],
     ["a 429", rateLimited, true, false],
     ["a closed window", windowClosed, true, true],
+    ["a file that Meta does not have any more", fileGone, true, true],
   ])("%s", (_name, failure, first, afterNoAnswer) => {
     expect(provesNotSent(failure, false)).toBe(first);
     expect(provesNotSent(failure, true)).toBe(afterNoAnswer);
@@ -53,5 +55,6 @@ describe("withOneRetry", () => {
   it("the second answer only counts when it proves something", async () => {
     expect((await outcome(noAnswer, rateLimited)).result).toBe(noAnswer);
     expect((await outcome(noAnswer, windowClosed)).result).toBe(windowClosed);
+    expect((await outcome(noAnswer, fileGone)).result).toBe(fileGone);
   });
 });

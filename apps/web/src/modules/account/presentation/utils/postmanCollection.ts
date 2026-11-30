@@ -20,11 +20,14 @@ interface PostmanRequest {
   header: { key: string; value: string }[];
   url: PostmanUrl;
   description?: string;
-  body?: {
-    mode: "raw";
-    raw: string;
-    options: { raw: { language: "json" } };
-  };
+  body?:
+    | {
+        mode: "raw";
+        raw: string;
+        options: { raw: { language: "json" } };
+      }
+    /** The file itself, which is chosen in Postman. */
+    | { mode: "file"; file: { src: string } };
 }
 
 interface PostmanItem {
@@ -91,6 +94,24 @@ function post(
         raw: JSON.stringify(body, null, 2),
         options: { raw: { language: "json" } },
       },
+    },
+  };
+}
+
+function upload(
+  name: string,
+  path: string,
+  headers: PostmanRequest["header"],
+  description: string,
+): PostmanItem {
+  return {
+    name,
+    request: {
+      method: "POST",
+      header: headers,
+      url: url(...OFFICIAL_DEVICE, path),
+      description,
+      body: { mode: "file", file: { src: "" } },
     },
   };
 }
@@ -221,6 +242,21 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
             },
             OFFICIAL_DEVICE,
             [IDEMPOTENCY_KEY],
+          ),
+          upload(
+            "Upload media",
+            "media",
+            [
+              { key: "Content-Type", value: "application/pdf" },
+              // Optional, and URL-encoded.
+              { key: "X-File-Name", value: "document.pdf" },
+            ],
+            "Needs the `send` scope. The body is the file itself, and `Content-Type` is its MIME type. `X-File-Name` is optional and URL-encoded. Postman sends `Content-Length`, which is required. Put the returned `mediaId` in the `media` of a message: it only works from this device, for 30 days.",
+          ),
+          get(
+            "Download media",
+            [...OFFICIAL_DEVICE, "media", "{{messageId}}"],
+            "Needs the `read` scope. The file of a message, by its `id`, as a download.",
           ),
           get(
             "Get message status",

@@ -12,6 +12,7 @@ import { useRegisterOfficialDevice } from "@/modules/devices/presentation/hooks/
 import {
   EMPTY_OFFICIAL_FORM,
   fieldOfError,
+  isOutcomeUnknown,
   officialDeviceValidators,
   toRegisterInput,
   type OfficialDeviceForm,
@@ -43,6 +44,9 @@ export function useCreateDeviceFlow() {
 
   const [type, setType] = useState<DeviceType | null>(null);
   const [created, setCreated] = useState<CreatedDevice | null>(null);
+  /** A registration had no answer. Nothing that comes later in this modal, such
+   *  as the number being in use, says that it was not created. */
+  const [mayExist, setMayExist] = useState(false);
   const nameForm = useFormState<{ name: string }>(EMPTY_NAME, nameValidators);
   const officialForm = useFormState<OfficialDeviceForm>(
     EMPTY_OFFICIAL_FORM,
@@ -66,6 +70,7 @@ export function useCreateDeviceFlow() {
 
   const close = useCallback(() => {
     setCreated(null);
+    setMayExist(false);
     goBack();
   }, [goBack]);
 
@@ -80,8 +85,10 @@ export function useCreateDeviceFlow() {
       wipe();
       showSuccess(t("create.success"));
     } catch (error) {
+      if (!isOfficial) return;
+      if (isOutcomeUnknown(error)) setMayExist(true);
       // Already toasted by the mutation. Also goes next to its field.
-      const field = isOfficial ? fieldOfError(error) : undefined;
+      const field = fieldOfError(error);
       if (field && error instanceof AppError) {
         officialForm.setError(field, error.message);
       }
@@ -92,6 +99,7 @@ export function useCreateDeviceFlow() {
     type,
     chooseType: setType,
     created,
+    mayExist,
     nameForm,
     officialForm,
     isSubmitting: creation.isPending || registration.isPending,

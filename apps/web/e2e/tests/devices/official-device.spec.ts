@@ -11,7 +11,7 @@ import { DevicesListPage } from "../../pages/devices/DevicesList.page";
  * and the device are answered here: no real-backend path can create one.
  */
 const DEVICE = createMockOfficialDevice({
-  id: "e2e-official-device",
+  id: "0e2e0000-0000-4000-8000-000000000001",
   name: "Loja Oficial",
 });
 const SETUP = {
@@ -20,9 +20,12 @@ const SETUP = {
   verifyToken: "e2e-verify-token",
   fields: ["messages", "message_template_status_update"],
 };
+/** Not real, but the API would accept how they look. */
+const TOKEN = "fake-e2e-meta-token-0001";
+const NEW_TOKEN = "fake-e2e-meta-token-0002";
 const FORM = {
   name: DEVICE.name,
-  token: "e2e-meta-token",
+  token: TOKEN,
   wabaId: DEVICE.wabaId,
   phoneId: DEVICE.phoneNumberId,
 };
@@ -119,6 +122,26 @@ test.describe("Official Device Registration", () => {
     await expect(listPage.wabaIdInput).toHaveValue(FORM.wabaId);
   });
 
+  test("a token that is too short shows why, and nothing is sent", async ({
+    page,
+  }) => {
+    await mockSetup(page);
+    let requests = 0;
+    await page.route("**/api/official/devices", (route) => {
+      requests++;
+      return route.abort();
+    });
+    await listPage.goto();
+    await listPage.clickAdd();
+    await listPage.chooseOfficialType();
+    await listPage.fillOfficialForm({ ...FORM, token: "short" });
+    await listPage.submitCreateForm();
+
+    await expect(listPage.tokenFormatError).toBeVisible();
+    await expect(listPage.tokenInput).toHaveAttribute("aria-invalid", "true");
+    expect(requests).toBe(0);
+  });
+
   test("a server with no Meta app says so, and only offers the other type", async ({
     page,
   }) => {
@@ -182,12 +205,12 @@ test.describe("Official Device Detail", () => {
     await detailPage.goto(DEVICE.id);
     await expect(detailPage.accessLostTitle).toBeVisible();
 
-    await detailPage.newTokenInput.fill("e2e-new-token");
+    await detailPage.newTokenInput.fill(NEW_TOKEN);
     await detailPage.replaceTokenButton.click();
 
     await expect(detailPage.tokenReplacedToast).toBeVisible();
     await expect(detailPage.newTokenInput).toHaveValue("");
-    expect(body).toEqual({ token: "e2e-new-token" });
+    expect(body).toEqual({ token: NEW_TOKEN });
   });
 
   // ── Negative path ──────────────────────────────────────────────────────

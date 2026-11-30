@@ -35,6 +35,10 @@ export interface IMessageTemplatesRepository {
     now: Date,
   ): Promise<{ id: string; isNew: boolean; sync: TemplateSyncDTO }>;
 
+  /** When the one that is running ends, another one starts. False when none is
+   *  running. */
+  requestAnotherSync(officialAccountId: string): Promise<boolean>;
+
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** Null when the sync is over, or when this page is already here. */
   findPageToFetch(work: TemplatePageWork): Promise<TemplateSync | null>;
@@ -42,7 +46,8 @@ export interface IMessageTemplatesRepository {
   /**
    * Saves the templates of a page, once. The one that completes the sync also
    * marks as removed what no page had, which is why a sync that stops halfway
-   * removes nothing.
+   * removes nothing. What a webhook said about a template since the sync
+   * started is newer than the page, and stays.
    */
   applyPage(work: TemplatePageWork, now: Date): Promise<void>;
   /** The pages that a running sync still needs. */

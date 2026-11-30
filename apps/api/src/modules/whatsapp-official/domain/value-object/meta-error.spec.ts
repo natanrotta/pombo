@@ -43,6 +43,7 @@ describe("MetaApiError", () => {
     expect(error.canRetry).toBe(
       ["rate_limited", "maintenance", "meta_unavailable"].includes(reason),
     );
+    expect(error.mayHaveArrived).toBe(reason === "meta_unavailable");
   });
 });
 

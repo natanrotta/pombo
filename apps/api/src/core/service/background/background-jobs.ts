@@ -2,6 +2,7 @@ import { container } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { env } from "@core/config";
 import { logger } from "@core/http/logger";
+import { describeError } from "@core/provider/queue/job-error";
 import { runAlerts } from "@modules/alerts/infrastructure/job/alerts.job";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
@@ -25,6 +26,11 @@ const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
 /** Long enough to look back on a month of connection history. */
 const CONNECTION_LOG_DAYS = 90;
 const DEAD_LETTER_DAYS = 30;
+/** Meta sends a webhook again for up to 7 days, and only its row tells that it
+ *  was already processed: its message may be gone. */
+const OFFICIAL_WEBHOOK_DAYS = 8;
+/** As long as Meta keeps an uploaded file. */
+const OFFICIAL_MEDIA_DAYS = 30;
 
 const daysAgo = (days: number): Date => new Date(Date.now() - days * DAY_MS);
 
@@ -68,7 +74,14 @@ export async function purgeExpired(): Promise<void> {
     officialWebhooks: () =>
       container
         .resolve<IOfficialInboxRepository>(DI_TOKENS.OfficialInboxRepository)
-        .purgeEvents(cutoff, daysAgo(DEAD_LETTER_DAYS)),
+        .purgeEvents(
+          daysAgo(Math.max(env.MESSAGE_RETENTION_DAYS, OFFICIAL_WEBHOOK_DAYS)),
+          daysAgo(DEAD_LETTER_DAYS),
+        ),
+    officialMedia: () =>
+      container
+        .resolve<IOfficialOutboxRepository>(DI_TOKENS.OfficialOutboxRepository)
+        .purgeMedia(daysAgo(OFFICIAL_MEDIA_DAYS)),
     templateSyncs: () =>
       container
         .resolve<IMessageTemplatesRepository>(
@@ -88,7 +101,7 @@ export async function purgeExpired(): Promise<void> {
       logger.error(
         {
           table,
-          message: error instanceof Error ? error.message : String(error),
+          error: describeError(error).kind,
         },
         "could not delete expired data",
       );

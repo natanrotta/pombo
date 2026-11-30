@@ -120,6 +120,18 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
     }
   }
 
+  async requestAnotherSync(officialAccountId: string): Promise<boolean> {
+    try {
+      const { count } = await prisma.message_template_sync.updateMany({
+        where: { official_account_id: officialAccountId, status: "RUNNING" },
+        data: { run_again: true },
+      });
+      return count > 0;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async findPageToFetch({
     syncId,
     page,
@@ -181,9 +193,14 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
         async (tx) => {
           // One page at a time, so exactly one sees that it was the last.
           const [sync] = await tx.$queryRaw<
-            { official_account_id: string; total_pages: number | null }[]
+            {
+              official_account_id: string;
+              total_pages: number | null;
+              started_at: Date;
+              run_again: boolean;
+            }[]
           >`
-            SELECT official_account_id, total_pages
+            SELECT official_account_id, total_pages, started_at, run_again
             FROM message_template_sync
             WHERE id = ${syncId} AND status = 'RUNNING'
             FOR UPDATE`;
@@ -195,7 +212,7 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
           const templates = row.templates as unknown as MetaTemplate[];
           const { official_account_id: accountId } = sync;
           for (const template of templates) {
-            await this.upsert(tx, accountId, template, syncId);
+            await this.upsert(tx, accountId, template, syncId, sync.started_at);
           }
           await tx.message_template_sync_page.update({
             where: { sync_id_page: { sync_id: syncId, page } },
@@ -222,6 +239,7 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
               ...(isDone && { status: "DONE", finished_at: now }),
             },
           });
+          if (isDone && sync.run_again) await this.next(tx, accountId, now);
         },
         { timeout: 30_000 },
       );
@@ -272,14 +290,7 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
       await prisma.$transaction(async (tx) => {
         const isNew = await recordDeadLetter(tx, failure);
         if (!isNew || !failure.work) return;
-        await tx.message_template_sync.updateMany({
-          where: { id: failure.work.syncId, status: "RUNNING" },
-          data: {
-            status: "FAILED",
-            error_reason: "unknown_error",
-            finished_at: now,
-          },
-        });
+        await this.fail(tx, failure.work.syncId, "unknown_error", now);
       });
     } catch (error) {
       throw mapPrismaError(error);
@@ -288,10 +299,7 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
 
   async endSync(syncId: string, reason: string, now: Date): Promise<void> {
     try {
-      await prisma.message_template_sync.updateMany({
-        where: { id: syncId, status: "RUNNING" },
-        data: { status: "FAILED", error_reason: reason, finished_at: now },
-      });
+      await prisma.$transaction((tx) => this.fail(tx, syncId, reason, now));
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -349,6 +357,7 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
           ...(change.rejectedReason !== undefined && {
             rejected_reason: change.rejectedReason,
           }),
+          changed_at: new Date(),
         },
       });
     } catch (error) {
@@ -367,37 +376,76 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
     }
   }
 
+  private async fail(
+    tx: Prisma.TransactionClient,
+    syncId: string,
+    reason: string,
+    now: Date,
+  ): Promise<void> {
+    const [failed] = await tx.$queryRaw<
+      { official_account_id: string; run_again: boolean }[]
+    >`
+      UPDATE message_template_sync
+      SET status = 'FAILED', error_reason = ${reason}, finished_at = ${now}
+      WHERE id = ${syncId} AND status = 'RUNNING'
+      RETURNING official_account_id, run_again`;
+    if (failed?.run_again) await this.next(tx, failed.official_account_id, now);
+  }
+
+  /** The one that was asked for while another was running. The sweep finds it,
+   *  as any sync that nobody was told about. */
+  private async next(
+    tx: Prisma.TransactionClient,
+    officialAccountId: string,
+    now: Date,
+  ): Promise<void> {
+    await tx.message_template_sync.create({
+      data: {
+        official_account_id: officialAccountId,
+        announced_at: now,
+        started_at: now,
+      },
+    });
+  }
+
   private async upsert(
     tx: Prisma.TransactionClient,
     officialAccountId: string,
     template: MetaTemplate,
     syncId: string,
+    startedAt: Date,
   ): Promise<void> {
-    const data = {
-      name: template.name,
-      language: template.language,
+    const state = {
       category: template.category,
       status: template.status,
       quality: template.quality,
       rejected_reason: template.rejectedReason,
+    };
+    const data = {
+      name: template.name,
+      language: template.language,
       parameter_format: template.parameterFormat,
       components: template.components as Prisma.InputJsonArray,
       last_sync_id: syncId,
       removed_at: null,
     };
+    const key = {
+      official_account_id: officialAccountId,
+      meta_template_id: template.id,
+    };
+    // In this order: a webhook that comes between the two waits for the first,
+    // which locks the row, and then has the last word.
     await tx.message_template.upsert({
-      where: {
-        official_account_id_meta_template_id: {
-          official_account_id: officialAccountId,
-          meta_template_id: template.id,
-        },
-      },
-      create: {
-        official_account_id: officialAccountId,
-        meta_template_id: template.id,
-        ...data,
-      },
+      where: { official_account_id_meta_template_id: key },
+      create: { ...key, ...data, ...state },
       update: data,
+    });
+    await tx.message_template.updateMany({
+      where: {
+        ...key,
+        OR: [{ changed_at: null }, { changed_at: { lt: startedAt } }],
+      },
+      data: state,
     });
   }
 }

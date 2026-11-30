@@ -275,8 +275,9 @@ describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
         previousBsuid: "BR.1",
         current: identity("BR.2", "5522"),
       };
-      await sut.changeIdentity(device.deviceId, change);
-      await sut.changeIdentity(device.deviceId, change); // Meta repeats it
+      expect(await sut.changeIdentity(device.deviceId, change)).toBe(true);
+      // Meta repeats it.
+      expect(await sut.changeIdentity(device.deviceId, change)).toBe(true);
       await sut.saveInbound(device, inbound(identity("BR.2")));
       const found = await chats();
       expect(found).toHaveLength(1);
@@ -306,11 +307,61 @@ describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
       expect(found[0]!.messages).toHaveLength(2);
     });
 
-    it("a change of somebody we never talked to is ignored", async () => {
-      await sut.changeIdentity(device.deviceId, {
+    it("two changes can come in the wrong order", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      const change = (previousBsuid: string, bsuid: string) =>
+        sut.changeIdentity(device.deviceId, {
+          previousBsuid,
+          current: identity(bsuid),
+        });
+      expect(await change("BR.2", "BR.3")).toBe(false); // it will be repeated
+      expect(await change("BR.1", "BR.2")).toBe(true);
+      expect(await change("BR.2", "BR.3")).toBe(true);
+      expect((await chats()).map(({ bsuid }) => bsuid)).toEqual(["BR.3"]);
+    });
+
+    it("a late message brings back neither a name nor a phone", async () => {
+      const person = (
+        bsuid: string,
+        phone: string | null,
+        name: string,
+        time: string,
+      ) =>
+        sut.saveInbound(
+          device,
+          inbound({ bsuid, phone, name }, { occurredAt: at(time) }),
+        );
+      await person("BR.1", "5522", "New name", "13:00");
+      await person("BR.2", "5511", "Other", "13:00");
+      await person("BR.1", "5511", "Old name", "12:00");
+      const found = await chats();
+      expect(
+        found.map(({ bsuid, phone, name }) => [bsuid, phone, name]),
+      ).toEqual([
+        ["BR.1", "5522", "New name"],
+        ["BR.2", "5511", "Other"],
+      ]);
+      expect(found[0]!.messages).toHaveLength(2);
+    });
+
+    it("but it can tell a phone that nobody knew", async () => {
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1"), { occurredAt: at("13:00") }),
+      );
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1", "5511"), { occurredAt: at("12:00") }),
+      );
+      expect((await chats())[0]).toMatchObject({ phone: "5511" });
+    });
+
+    it("a change of somebody we never talked to creates nothing", async () => {
+      const isKnown = await sut.changeIdentity(device.deviceId, {
         previousBsuid: "BR.9",
         current: identity("BR.8", "5588"),
       });
+      expect(isKnown).toBe(false);
       expect(await chats()).toEqual([]);
     });
 

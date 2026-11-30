@@ -9,6 +9,7 @@
  * the SCREAMING_CASE names are kept as-is.
  */
 export interface AppConfig {
+  PROCESS_ROLE: "all" | "web" | "worker";
   FRONTEND_URL: string;
   PASSWORD_RESET_TOKEN_TTL_MINUTES: number;
   EMAIL_VERIFICATION_PIN_TTL_MINUTES: number;

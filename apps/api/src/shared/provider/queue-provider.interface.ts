@@ -106,7 +106,11 @@ export interface IQueueProvider {
 
   /** Rejects soon when Redis is down. It may have been added even so. */
   add<T>(queue: QueueDefinition<T>, data: T, delayMs?: number): Promise<void>;
-  /** The same, for work that is already saved: a failure is only logged,
+  /** For the sweep, which repeats itself: at most one job per key comes from
+   *  here, however many times it is called. It never replaces `add`, whose job
+   *  is not lost when another one is running. */
+  addMissing<T>(queue: QueueDefinition<T>, data: T): Promise<void>;
+  /** `add`, for work that is already saved: a failure is only logged,
    *  because the sweep finds it. It never rejects. */
   announce<T>(
     queue: QueueDefinition<T>,

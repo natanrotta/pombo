@@ -952,7 +952,15 @@ func TestAnOfficialDeviceDoesNotExistHere(t *testing.T) {
 	if err != nil || linked["official:1@s.whatsapp.net"] {
 		t.Errorf("it is linked: %v", err)
 	}
-	enqueue(t, d, official, "1@lid", false, 0)
+	// The database does not even let it have a message to send.
+	_, err = d.pool.Exec(ctx, `
+		INSERT INTO outbox_message (id, device_id, idempotency_key, request_hash, to_jid, type, content_encrypted, expires_at, updated_at)
+		VALUES ($1, $2, 'key', 'hash', '1@lid', 'text', 'x', now() + interval '1 hour', now())`,
+		uuid.NewString(), official)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.ConstraintName != "outbox_message_whatsapp_fkey" {
+		t.Errorf("it can have a message to send: %v", err)
+	}
 	if item, err := d.ClaimNext(ctx, official, "W"); err != nil || item != nil {
 		t.Errorf("it would send: %+v, %v", item, err)
 	}

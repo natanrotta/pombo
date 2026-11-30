@@ -8,10 +8,11 @@ import {
   makeOfficialContext,
 } from "@modules/whatsapp-official/test/official.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
+import type { AppConfig } from "@shared/provider/app-config.interface";
 import { DeleteOfficialDeviceUseCase } from "./delete-official-device.use-case";
 
-function setup() {
-  const context = makeOfficialContext();
+function setup(config: Partial<AppConfig> = {}) {
+  const context = makeOfficialContext(config);
   const { accounts, meta, official, logger } = context;
   const sut = new DeleteOfficialDeviceUseCase(accounts, meta, official, logger);
   return {
@@ -49,6 +50,32 @@ describe("DeleteOfficialDeviceUseCase", () => {
     accounts.findAccountByWabaInternal.mockResolvedValue("official-2");
     await execute();
     expect(meta.calls).toEqual([]);
+  });
+
+  it("subscribes again for who registered it during that call", async () => {
+    const { execute, accounts, meta } = setup();
+    accounts.delete.mockResolvedValue(true);
+    accounts.findAccountByWabaInternal
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("official-2");
+    accounts.findAccountCredentialsInternal.mockResolvedValue(
+      makeCredentials({ token: "their-token" }),
+    );
+    await execute();
+    expect(accounts.findAccountCredentialsInternal).toHaveBeenCalledWith(
+      "official-2",
+    );
+    expect(meta.calls.map(({ method }) => method)).toEqual([
+      "unsubscribe",
+      "subscribe",
+    ]);
+    expect(meta.callsTo("subscribe")).toEqual([["their-token", "100"]]);
+  });
+
+  it("works with the official API off", async () => {
+    const { execute, accounts } = setup({ WHATSAPP_OFFICIAL_ENABLED: false });
+    await execute();
+    expect(accounts.delete).toHaveBeenCalledWith("account-1", "device-1");
   });
 
   it("does not need a token to delete", async () => {

@@ -10,7 +10,7 @@ const OFFICIAL = {
   WHATSAPP_OFFICIAL_ENABLED: "true",
   META_APP_ID: "1234567890",
   META_APP_SECRET: "0123456789abcdef",
-  META_WEBHOOK_VERIFY_TOKEN: "fedcba9876543210",
+  META_WEBHOOK_VERIFY_TOKEN: "fedcba9876543210fedcba9876543210",
   OFFICIAL_CREDENTIALS_KEY: Buffer.alloc(32, 2).toString("base64"),
 };
 const REQUIRED = [
@@ -87,7 +87,7 @@ describe("envSchema, with the official API on", () => {
   it.each([
     ["META_APP_SECRET", "replace-with-the-app-secret"],
     ["META_APP_SECRET", "<META_APP_SECRET_OF_YOUR_APP>"],
-    ["META_WEBHOOK_VERIFY_TOKEN", "replace-with-a-random-text"],
+    ["META_WEBHOOK_VERIFY_TOKEN", "replace-with-32-or-more-random-characters"],
     ["OFFICIAL_CREDENTIALS_KEY", `${"A".repeat(43)}=`],
   ])("accepts the template's %s=%s only locally", (name, value) => {
     const issues = (NODE_ENV: string, enabled = "true") =>

@@ -222,7 +222,9 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
     const raw = this.cipher.seal(deviceId, JSON.stringify(message.raw));
     try {
       await prisma.$transaction(async (tx) => {
-        const chatId = await resolveChat(tx, target, message.from);
+        const chatId = await resolveChat(tx, target, message.from, {
+          seenAt: occurredAt,
+        });
         const [saved] = await tx.$queryRaw<{ id: string; chat_id: string }[]>`
           INSERT INTO message
             (id, account_id, device_id, chat_id, type, content_type,
@@ -337,21 +339,28 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
   async changeIdentity(
     deviceId: string,
     { previousBsuid, current }: IdentityChange,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
-      await prisma.$transaction(async (tx) => {
+      return await prisma.$transaction(async (tx) => {
         const known = await tx.chat.findFirst({
           where: { device_id: deviceId, bsuid: previousBsuid },
           select: { account_id: true },
         });
-        // Somebody we never talked to, or a notice that was already applied.
-        if (!known) return;
+        if (!known) {
+          // Already applied, or else the notice of the change before this one
+          // may still be on its way.
+          const applied = await tx.chat.count({
+            where: { device_id: deviceId, bsuid: current.bsuid ?? "" },
+          });
+          return applied > 0;
+        }
         await resolveChat(
           tx,
           { accountId: known.account_id, deviceId },
           current,
           { previousBsuid },
         );
+        return true;
       });
     } catch (error) {
       throw mapPrismaError(error);

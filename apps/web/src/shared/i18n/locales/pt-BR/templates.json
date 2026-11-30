@@ -79,6 +79,7 @@
     "nothingToFill": "Este modelo não tem nada para preencher.",
     "headerFile": "Arquivo do cabeçalho",
     "required": "Preencha para enviar.",
+    "tooLong": "Use até {{max}} caracteres.",
     "example": "Ex.: {{example}}",
     "preview": "Prévia",
     "variable": {

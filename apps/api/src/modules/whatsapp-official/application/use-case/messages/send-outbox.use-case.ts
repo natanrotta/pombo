@@ -114,7 +114,7 @@ export class SendOutboxUseCase {
     error: unknown,
     askedAt: Date,
   ): Promise<void> {
-    if (error instanceof MetaApiError) {
+    if (error instanceof MetaApiError && !error.mayHaveArrived) {
       const retryAt = retryTime(message.attempts);
       // Waiting longer than it can wait would hide the real reason.
       if (error.canRetry && retryAt < message.expiresAt) {
@@ -138,7 +138,9 @@ export class SendOutboxUseCase {
     }
     await this.outbox.markUncertain(message.id, message.deviceId);
     // Not from Meta: the job reports it. The message is already settled.
-    if (!(error instanceof MetaUnreachableError)) throw error;
+    const isMeta =
+      error instanceof MetaApiError || error instanceof MetaUnreachableError;
+    if (!isMeta) throw error;
   }
 }
 

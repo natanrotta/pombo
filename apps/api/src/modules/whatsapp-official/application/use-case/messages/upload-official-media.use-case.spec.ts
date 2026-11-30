@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import { OFFICIAL_MEDIA } from "@pingo/shared-types";
 import { MetaApiError } from "@modules/whatsapp-official/domain/value-object/meta-error";
+import { mockOfficialOutboxRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
 import { makeOfficialContext } from "@modules/whatsapp-official/test/official.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
 import {
@@ -11,7 +12,12 @@ import {
 function setup() {
   const context = makeOfficialContext();
   const body = Readable.from([Buffer.from("x")]);
-  const sut = new UploadOfficialMediaUseCase(context.official, context.meta);
+  const outbox = mockOfficialOutboxRepository();
+  const sut = new UploadOfficialMediaUseCase(
+    context.official,
+    context.meta,
+    outbox,
+  );
   const execute = (input: Partial<UploadOfficialMediaInput> = {}) =>
     sut.execute("account-1", "device-1", {
       body,
@@ -20,7 +26,7 @@ function setup() {
       sizeBytes: 1,
       ...input,
     });
-  return { ...context, body, execute };
+  return { ...context, outbox, body, execute, sut };
 }
 
 describe("UploadOfficialMediaUseCase", () => {
@@ -44,6 +50,45 @@ describe("UploadOfficialMediaUseCase", () => {
     ]);
     expect(meta.callsTo("uploadMedia")[0]![2].body).toBe(body);
     expect(body.readableDidRead).toBe(false);
+  });
+
+  it("remembers which device uploaded it", async () => {
+    const { execute, outbox } = setup();
+    await execute();
+    expect(outbox.saveMedia).toHaveBeenCalledExactlyOnceWith(
+      "device-1",
+      "900",
+      expect.any(Date),
+    );
+  });
+
+  it("one account has 3 at once, and a failed one frees its place", async () => {
+    const { execute, sut, meta, body } = setup();
+    const ends: { resolve: () => void; reject: (error: Error) => void }[] = [];
+    vi.spyOn(meta, "uploadMedia").mockImplementation(
+      () =>
+        new Promise<string>((resolve, reject) =>
+          ends.push({ resolve: () => resolve("900"), reject }),
+        ),
+    );
+    const uploads = [execute(), execute(), execute()];
+    await vi.waitFor(() => expect(ends).toHaveLength(3));
+
+    await expect(execute()).rejects.toMatchObject({ statusCode: 429 });
+    const other = sut.execute("account-2", "device-1", {
+      body,
+      contentType: "image/png",
+      fileName: "a.png",
+      sizeBytes: 1,
+    });
+    await vi.waitFor(() => expect(ends).toHaveLength(4));
+
+    ends[0]!.reject(new Error("stopped"));
+    await expect(uploads[0]).rejects.toThrow("stopped");
+    const next = execute();
+    await vi.waitFor(() => expect(ends).toHaveLength(5));
+    for (const end of ends) end.resolve();
+    await Promise.all([uploads[1], uploads[2], other, next]);
   });
 
   it.each(["", "text/html", "video/mp4", "application/octet-stream"])(

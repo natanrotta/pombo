@@ -1,3 +1,5 @@
+import { PassThrough, Readable } from "node:stream";
+import { buffer } from "node:stream/consumers";
 import type { Request, Response } from "express";
 import { container } from "tsyringe";
 import {
@@ -6,9 +8,11 @@ import {
 } from "@modules/conversations/application/use-case/conversations";
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import {
+  DownloadOfficialMediaUseCase,
   GetOfficialMessageUseCase,
   MarkOfficialChatReadUseCase,
   SendOfficialMessageUseCase,
+  UploadOfficialMediaUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import { ListTemplatesUseCase } from "@modules/whatsapp-official/application/use-case/templates";
 import { UnauthorizedError } from "@shared/error";
@@ -63,6 +67,8 @@ const ACTIONS = [
   "markRead",
   "send",
   "listTemplates",
+  "uploadMedia",
+  "downloadMedia",
 ] as const;
 
 describe("PublicOfficialController", () => {
@@ -140,6 +146,61 @@ describe("PublicOfficialController", () => {
     expect(execute).toHaveBeenCalledWith("account-1", "official-1");
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+  });
+
+  it("uploadMedia hands over the request itself, which is the file", async () => {
+    const { req, res, response } = setup(
+      {},
+      {
+        "content-type": "image/png",
+        "content-length": "42",
+        "x-file-name": "p%C3%A1gina.png",
+      },
+    );
+    await controller.uploadMedia(req, response);
+
+    expect(container.resolve).toHaveBeenCalledWith(UploadOfficialMediaUseCase);
+    expect(execute).toHaveBeenCalledWith("account-1", "official-1", {
+      body: req,
+      contentType: "image/png",
+      fileName: "página.png",
+      sizeBytes: 42,
+    });
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+  });
+
+  it("downloadMedia writes the file as a download", async () => {
+    execute.mockResolvedValue({
+      body: Readable.from([Buffer.from("file")]),
+      fileName: "a.html",
+    });
+    const { req } = setup({
+      params: { deviceId: "official-1", messageId: "message-1" },
+    });
+    const res = Object.assign(new PassThrough(), {
+      status: vi.fn().mockReturnThis(),
+      set: vi.fn().mockReturnThis(),
+    });
+    await Promise.all([
+      controller.downloadMedia(req, res as unknown as Response),
+      buffer(res).then((file) => expect(file.toString()).toBe("file")),
+    ]);
+
+    expect(container.resolve).toHaveBeenCalledWith(
+      DownloadOfficialMediaUseCase,
+    );
+    expect(execute).toHaveBeenCalledWith(
+      "account-1",
+      "official-1",
+      "message-1",
+    );
+    expect(res.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        "Content-Type": "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
+      }),
+    );
   });
 
   it("markRead has the limits of the token", async () => {
