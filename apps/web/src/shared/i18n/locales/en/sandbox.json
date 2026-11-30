@@ -33,7 +33,12 @@
     "captionPlaceholder": "Optional caption",
     "count": "Quantity",
     "countHelper": "Queue several messages to watch the queue and the humanized pacing (typing + jitter) in action.",
-    "textCount": "{{count}} characters"
+    "textCount": "{{count}} characters",
+    "chooseTemplate": "Choose a template",
+    "changeTemplate": "Change template",
+    "useTemplate": "Use template",
+    "finalPhone": "It goes to {{phone}}.",
+    "otherCountry": "For another country, start with + and its code. Without them, the number can be read as Brazilian."
   },
   "type": {
     "text": "Text",
@@ -41,7 +46,8 @@
     "audio": "Audio",
     "video": "Video",
     "document": "Document",
-    "group": "Group"
+    "group": "Group",
+    "template": "Template"
   },
   "recent": {
     "title": "Recent numbers",
@@ -79,7 +85,8 @@
     "FAILED": "Failed",
     "HELD": "Waiting for approval",
     "SENDING": "Sending",
-    "UNCERTAIN": "Not confirmed"
+    "UNCERTAIN": "Not confirmed",
+    "PLAYED": "Played"
   },
   "groupStatus": {
     "DELIVERY_ACK": "Delivered to at least one person",
@@ -92,7 +99,10 @@
     "textRequired": "Type a message.",
     "mediaRequired": "Provide the media URL or base64.",
     "groupRequired": "Select a group.",
-    "countInvalid": "Enter a value between 1 and 20."
+    "countInvalid": "Enter a value between 1 and 20.",
+    "templateRequired": "Choose a template.",
+    "tooLong": "Use up to {{max}} characters.",
+    "fileRequired": "Choose a file."
   },
   "actions": {
     "send": "Send",
@@ -101,6 +111,10 @@
   "queue": {
     "title": "Live queue",
     "item": "Message {{index}}/{{total}}",
+    "dismiss": {
+      "title": "Discard this send?",
+      "description": "The message may have been sent. After you discard it, it can't be checked any more, and sending it again can send it twice."
+    },
     "pacingPending": "In the queue: Pingo leaves a gap between messages to protect the number.",
     "empty": {
       "title": "No send yet",
@@ -138,5 +152,6 @@
     "not_allowed_in_group": "This number cannot send to this group",
     "not_in_group": "This number is not in the group",
     "group_not_found": "The group was not found"
-  }
+  },
+  "windowHint": "In the official API, this only reaches who wrote to this number in the last 24 hours. To anybody else, send a template."
 }

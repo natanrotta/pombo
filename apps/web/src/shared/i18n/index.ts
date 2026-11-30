@@ -10,6 +10,8 @@ import devicesPtBR from "./locales/pt-BR/devices.json";
 import conversationsPtBR from "./locales/pt-BR/conversations.json";
 import approvalsPtBR from "./locales/pt-BR/approvals.json";
 import sandboxPtBR from "./locales/pt-BR/sandbox.json";
+import officialPtBR from "./locales/pt-BR/official.json";
+import templatesPtBR from "./locales/pt-BR/templates.json";
 
 const NAMESPACES = [
   "common",
@@ -19,6 +21,8 @@ const NAMESPACES = [
   "conversations",
   "approvals",
   "sandbox",
+  "official",
+  "templates",
 ] as const;
 
 i18n
@@ -37,6 +41,8 @@ i18n
         conversations: conversationsPtBR,
         approvals: approvalsPtBR,
         sandbox: sandboxPtBR,
+        official: officialPtBR,
+        templates: templatesPtBR,
       },
     },
     fallbackLng: "pt-BR",

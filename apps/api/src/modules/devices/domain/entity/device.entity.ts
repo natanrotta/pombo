@@ -1,18 +1,31 @@
 import type {
-  DeviceResponseDTO,
   DeviceWebhooks,
   WaitingSettings,
+  WhatsAppDeviceDTO,
 } from "@pingo/shared-types";
 import { type DeviceStatus } from "../value-object/device-status";
 
 /** Per-event webhook delivery URLs — declared in the shared wire contract. */
 export type { DeviceWebhooks };
 
-export interface DeviceProps {
+/** What both types of device have. */
+export interface BaseDeviceProps {
   id: string;
   /** The tenant that owns this device (BASELINE R1). */
   accountId: string;
   name: string;
+  /** Generated at registration, returned exactly once; never re-exposed. */
+  webhookSecret: string | null;
+  webhooks: DeviceWebhooks;
+  /** Created by the receiver of `onReceive`, and sealed; never exposed. */
+  sealedReceiveSecret: string | null;
+  /** The same, for `onWaiting`. */
+  sealedWaitingSecret: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface DeviceProps extends BaseDeviceProps {
   /** null until pairing — WhatsApp is the source of truth for it. */
   identifier: string | null;
   status: DeviceStatus;
@@ -23,19 +36,10 @@ export interface DeviceProps {
   phoneLastSeenAt: Date | null;
   outreachPausedUntil: Date | null;
   requireApproval: boolean;
-  /** Generated at registration, returned exactly once; never re-exposed. */
-  webhookSecret: string | null;
-  webhooks: DeviceWebhooks;
-  /** Created by the receiver of `onReceive`, and sealed; never exposed. */
-  sealedReceiveSecret: string | null;
-  /** The same, for `onWaiting`. */
-  sealedWaitingSecret: string | null;
   waiting: WaitingSettings;
   /** When `onWaiting` was turned on; null while it is off. */
   waitingSince: Date | null;
   lastConnectedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
 }
 
 /** What the receiver's secret is sealed for: it opens nowhere else, not even in
@@ -46,12 +50,8 @@ export const receiveSecretContext = (deviceId: string): string =>
 export const waitingSecretContext = (deviceId: string): string =>
   `${deviceId}:waiting-secret`;
 
-export class Device {
-  private readonly props: DeviceProps;
-
-  constructor(props: DeviceProps) {
-    this.props = props;
-  }
+export abstract class BaseDevice<P extends BaseDeviceProps> {
+  constructor(protected readonly props: P) {}
 
   get id(): string {
     return this.props.id;
@@ -64,6 +64,31 @@ export class Device {
   get name(): string {
     return this.props.name;
   }
+
+  get webhookSecret(): string | null {
+    return this.props.webhookSecret;
+  }
+
+  get webhooks(): DeviceWebhooks {
+    return this.props.webhooks;
+  }
+
+  get sealedReceiveSecret(): string | null {
+    return this.props.sealedReceiveSecret;
+  }
+
+  get sealedWaitingSecret(): string | null {
+    return this.props.sealedWaitingSecret;
+  }
+
+  get createdAt(): Date {
+    return this.props.createdAt;
+  }
+}
+
+/** An unofficial device: a session of the connector. */
+export class Device extends BaseDevice<DeviceProps> {
+  readonly type = "WHATSAPP";
 
   get identifier(): string | null {
     return this.props.identifier;
@@ -88,22 +113,6 @@ export class Device {
     return until !== null && until > now;
   }
 
-  get webhookSecret(): string | null {
-    return this.props.webhookSecret;
-  }
-
-  get webhooks(): DeviceWebhooks {
-    return this.props.webhooks;
-  }
-
-  get sealedReceiveSecret(): string | null {
-    return this.props.sealedReceiveSecret;
-  }
-
-  get sealedWaitingSecret(): string | null {
-    return this.props.sealedWaitingSecret;
-  }
-
   get waiting(): WaitingSettings {
     return this.props.waiting;
   }
@@ -116,23 +125,16 @@ export class Device {
     return this.props.lastConnectedAt;
   }
 
-  get createdAt(): Date {
-    return this.props.createdAt;
-  }
-
-  get updatedAt(): Date {
-    return this.props.updatedAt;
-  }
-
   /**
    * Public wire projection returned by GET endpoints. NEVER leaks
-   * `webhookSecret` (shown exactly once, at registration) or a receiver's secret. The per-event
-   * webhook URLs ARE exposed so the settings screen can populate the form.
+   * `webhookSecret` (shown exactly once, at registration) or a receiver's
+   * secret. The per-event webhook URLs ARE exposed so the settings screen can populate the form.
    */
-  public toJSON(): DeviceResponseDTO {
+  public toJSON(): WhatsAppDeviceDTO {
     const iso = (date: Date | null): string | null =>
       date ? date.toISOString() : null;
     return {
+      type: this.type,
       id: this.id,
       name: this.name,
       identifier: this.identifier,
@@ -150,7 +152,7 @@ export class Device {
       waiting: this.waiting,
       lastConnectedAt: iso(this.lastConnectedAt),
       createdAt: this.createdAt.toISOString(),
-      updatedAt: this.updatedAt.toISOString(),
+      updatedAt: this.props.updatedAt.toISOString(),
     };
   }
 }

@@ -53,6 +53,8 @@ export interface SendMessageInput {
   message: OutgoingMessage;
   idempotencyKey: string;
   source: MessageSource;
+  /** Who sends it from the dashboard. */
+  userId?: string | undefined;
   /** Limits of the API token: phones (digits) or chat JIDs. Empty or absent
    *  means anyone. */
   allowedRecipients?: string[] | undefined;
@@ -133,7 +135,7 @@ export class SendMessageUseCase {
     const recipient = await this.resolve(device, input);
     this.assertAllowed(recipient, input.allowedRecipients);
     await this.assertReferences(device.id, recipient.jid, input.message);
-    await this.assertUnchanged(device.id, recipient.jid, input.lastMessageId);
+    await this.assertUnchanged(device.id, recipient.chat, input.lastMessageId);
 
     const now = Date.now();
     const isFirstContact =
@@ -151,6 +153,7 @@ export class SendMessageUseCase {
       idempotencyKey: input.idempotencyKey,
       requestHash,
       source: input.source,
+      sentByUserId: input.userId ?? null,
       toJid: recipient.jid,
       type: input.message.type,
       content: toContent(input.message),
@@ -247,7 +250,7 @@ export class SendMessageUseCase {
 
     const typed = toDigits(recipient.phone);
     const known = await this.conversations.findChatByPhone(device.id, typed);
-    if (known) {
+    if (known?.jid) {
       return {
         jid: known.jid,
         phone: known.phone,
@@ -340,14 +343,17 @@ export class SendMessageUseCase {
    */
   private async assertUnchanged(
     deviceId: string,
-    chatJid: string,
+    chat: Chat | null,
     lastMessageId: string | undefined,
   ): Promise<void> {
     if (lastMessageId === undefined) return;
-    const recent = await this.conversations.listMessages(deviceId, {
-      chatJid,
-      limit: RECENT_MESSAGES,
-    });
+    // Without a chat, the message that the caller read is not in it.
+    const recent = chat
+      ? await this.conversations.listMessages(deviceId, {
+          chatId: chat.id,
+          limit: RECENT_MESSAGES,
+        })
+      : [];
     const position = recent.findIndex(({ id }) => id === lastMessageId);
     const newer = recent.slice(0, Math.max(position, 0));
     if (position >= 0 && newer.every((message) => message.isReaction)) return;

@@ -1,0 +1,67 @@
+{
+  "errors": {
+    "window_closed": "The 24-hour window has closed. Only a template can be sent.",
+    "recipient_unavailable": "It could not be delivered. The number may not have WhatsApp, or may use an old version.",
+    "recipient_blocked": "This contact blocked your number.",
+    "recipient_opted_out": "This contact chose not to receive marketing messages.",
+    "same_number": "The recipient is the device's own number.",
+    "marketing_not_delivered": "Meta did not deliver this marketing message. Try again later.",
+    "rate_limited": "Too many messages in a short time. Try again in a moment.",
+    "maintenance": "The account is under maintenance at Meta. Try again in a few minutes.",
+    "meta_unavailable": "Meta is unstable. Try again in a moment.",
+    "sending_restricted": "Meta restricted what this number can send.",
+    "account_blocked": "Meta restricted or disabled the WhatsApp account.",
+    "auth_invalid": "The access to Meta expired. Update the device's token.",
+    "permission_missing": "The token does not have the permissions it needs.",
+    "payment_issue": "There is a problem with the payment method of the WhatsApp account.",
+    "phone_not_registered": "The number is not registered in the official API.",
+    "display_name_not_approved": "The number's display name has not been approved yet.",
+    "template_params_invalid": "What was filled in does not match the template.",
+    "template_unavailable": "The template does not exist in this language or is not approved.",
+    "template_paused": "The template is paused because of low quality.",
+    "template_disabled": "Meta disabled the template.",
+    "template_policy": "The template breaks a WhatsApp policy.",
+    "template_text_too_long": "The text of the template is too long.",
+    "marketing_templates_disabled": "Marketing templates are disabled for this account.",
+    "media_upload_failed": "The file could not be sent. Check its type and size.",
+    "media_download_failed": "The file this contact sent could not be downloaded. Ask for it again.",
+    "unsupported_type": "This type of message is not supported.",
+    "bsuid_not_supported": "This type of message needs the contact's phone number.",
+    "invalid_request": "It could not be sent. Our team was notified.",
+    "not_applicable": "It could not be sent. (code {{code}})",
+    "unknown_error": "It could not be sent. (code {{code}})",
+    "expired": "The time to send it ran out. The message was not sent.",
+    "unreadable": "The content could not be opened, because the server's key changed. The message was not sent.",
+    "generic": "It could not be sent.",
+    "received": "This message arrived with an error."
+  },
+  "action": {
+    "choose_template": "Choose a template",
+    "sync_templates": "Update templates",
+    "update_token": "Update the token",
+    "open_device": "See the device"
+  },
+  "technical": {
+    "title": "Technical details",
+    "code": "Meta's code: {{code}}",
+    "reason": "Reason: {{reason}}"
+  },
+  "file": {
+    "choose": "Choose a file",
+    "uploading": "Uploading the file",
+    "cancel": "Cancel the upload",
+    "remove": "Remove the file",
+    "wait": "Wait for the upload to finish.",
+    "limits": {
+      "image": "JPG, PNG or WebP, up to {{max}} MB.",
+      "audio": "AAC, AMR, MP3, M4A or OGG, up to {{max}} MB.",
+      "document": "PDF, Word, Excel, PowerPoint or text, up to {{max}} MB."
+    },
+    "errors": {
+      "type": "This type of file is not accepted.",
+      "empty": "This file is empty.",
+      "size": "The file is over the limit of {{max}} MB.",
+      "failed": "The file was not uploaded. Choose it again to retry."
+    }
+  }
+}

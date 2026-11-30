@@ -13,7 +13,7 @@ describe("buildShutdownPlan", () => {
       shutdown: vi.fn().mockResolvedValue(undefined),
     },
     [DI_TOKENS.EventBus]: { shutdown: vi.fn().mockResolvedValue(undefined) },
-    [DI_TOKENS.FlowProducer]: {
+    [DI_TOKENS.DeviceEventsListener]: {
       shutdown: vi.fn().mockResolvedValue(undefined),
     },
     [DI_TOKENS.CacheProvider]: {
@@ -44,8 +44,8 @@ describe("buildShutdownPlan", () => {
 
     expect(plan.map((stage) => stage.map((step) => step.name))).toEqual([
       ["http-server"],
-      ["background-jobs"],
-      ["queue", "event-bus", "flow-producer"],
+      ["background-jobs", "device-events"],
+      ["queue", "event-bus"],
       ["cache", "rate-limit-store"],
     ]);
   });
@@ -77,8 +77,10 @@ describe("buildShutdownPlan", () => {
     expect(providers[DI_TOKENS.QueueProvider].shutdown).toHaveBeenCalledTimes(
       1,
     );
+    expect(
+      providers[DI_TOKENS.DeviceEventsListener].shutdown,
+    ).toHaveBeenCalledTimes(1);
     expect(providers[DI_TOKENS.EventBus].shutdown).toHaveBeenCalledTimes(1);
-    expect(providers[DI_TOKENS.FlowProducer].shutdown).toHaveBeenCalledTimes(1);
     expect(providers[DI_TOKENS.CacheProvider].disconnect).toHaveBeenCalledTimes(
       1,
     );

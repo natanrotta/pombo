@@ -179,3 +179,16 @@ type quotable interface {
 func quoted(m quotable) string {
 	return m.GetContextInfo().GetStanzaID()
 }
+
+// IsForwarded looks at whichever kind of message this is.
+func IsForwarded(m *waE2E.Message) (forwarded bool) {
+	m.ProtoReflect().Range(func(_ protoreflect.FieldDescriptor, value protoreflect.Value) bool {
+		if field, ok := value.Interface().(protoreflect.Message); ok {
+			if content, ok := field.Interface().(quotable); ok {
+				forwarded = content.GetContextInfo().GetIsForwarded()
+			}
+		}
+		return !forwarded
+	})
+	return forwarded
+}

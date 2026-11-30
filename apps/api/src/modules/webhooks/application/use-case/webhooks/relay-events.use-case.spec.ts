@@ -5,7 +5,8 @@ import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devic
 import { InMemoryDeviceEventsRepository } from "@modules/events/test/in-memory-device-events.repository";
 import type { FanOut } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
 import { mockWebhookDeliveriesRepository } from "@modules/webhooks/test/mock-webhook-deliveries.repository";
-import { mockAppConfig, mockLoggerProvider } from "@test/mocks";
+import { WEBHOOK_DELIVERY_QUEUE } from "@modules/webhooks/domain/value-object/webhook-queues";
+import { mockAppConfig, mockQueueProvider } from "@test/mocks";
 
 const url = "https://customer.example/hook";
 const ALL_HOOKS: DeviceWebhooks = {
@@ -25,11 +26,14 @@ describe("RelayEventsUseCase", () => {
   let deliveries: ReturnType<typeof mockWebhookDeliveriesRepository>;
   let sut: RelayEventsUseCase;
   let deviceId: string;
-  const logger = mockLoggerProvider();
+  const queues = mockQueueProvider();
 
   const relay = async (relayedSeq = 0): Promise<FanOut> => {
-    deliveries.findPendingStreams.mockResolvedValue([{ deviceId, relayedSeq }]);
-    await sut.execute();
+    const { lastSeq } = await events.getRange(deviceId);
+    deliveries.findStream
+      .mockResolvedValueOnce({ relayedSeq, lastSeq })
+      .mockResolvedValue({ relayedSeq: lastSeq, lastSeq });
+    expect(await sut.execute(deviceId)).toBe(false);
     return deliveries.fanOut.mock.lastCall![0];
   };
   const session = (
@@ -52,8 +56,8 @@ describe("RelayEventsUseCase", () => {
       events,
       devices,
       conversations,
+      queues,
       mockAppConfig({ DISCONNECT_DEBOUNCE_MS: 5000 }),
-      logger,
     );
     deviceId = devices.seed({
       webhookSecret: "secret",
@@ -132,6 +136,7 @@ describe("RelayEventsUseCase", () => {
     });
     events.append(deviceId, "message.received", {
       messageId: id,
+      chatId: "chat-ana@lid",
       chatJid: "ana@lid",
       messageType: "text",
     });
@@ -145,6 +150,7 @@ describe("RelayEventsUseCase", () => {
       type: "message.received",
       data: {
         messageId: id,
+        chatId: "chat-ana@lid",
         chatJid: "ana@lid",
         phone: "5511",
         senderName: "Ana",
@@ -157,6 +163,7 @@ describe("RelayEventsUseCase", () => {
   it("still announces a message that was already purged", async () => {
     events.append(deviceId, "message.received", {
       messageId: "gone",
+      chatId: "chat-x@lid",
       chatJid: "x@lid",
       messageType: "image",
     });
@@ -172,17 +179,19 @@ describe("RelayEventsUseCase", () => {
     devices.patch(deviceId, { webhooks: { ...ALL_HOOKS, onReceive: null } });
     events.append(deviceId, "message.received", {
       messageId: "m",
+      chatId: "chat-x@lid",
       chatJid: "x@lid",
       messageType: "text",
     });
-    const find = vi.spyOn(conversations, "findMessage");
+    const find = vi.spyOn(conversations, "findMessages");
     expect((await relay()).deliveries).toEqual([]);
-    expect(find).not.toHaveBeenCalled();
+    expect(find).toHaveBeenCalledWith(deviceId, []);
   });
 
   it("converts sends, statuses and alerts", async () => {
     events.append(deviceId, "message.sent", {
       messageId: "stored",
+      chatId: "chat-x@lid",
       chatJid: "x@lid",
       messageType: "text",
       origin: "pingo",
@@ -190,6 +199,7 @@ describe("RelayEventsUseCase", () => {
     });
     events.append(deviceId, "message.sent", {
       messageId: "typed",
+      chatId: "chat-x@lid",
       chatJid: "x@lid",
       messageType: "text",
       origin: "phone",
@@ -239,25 +249,86 @@ describe("RelayEventsUseCase", () => {
     expect(await relay()).toMatchObject({ fromSeq: 0, toSeq: 2 });
   });
 
-  it("one broken device does not stop the others", async () => {
-    session("CONNECTED");
-    deliveries.findPendingStreams.mockResolvedValue([
-      { deviceId: "broken", relayedSeq: 0 },
-      { deviceId: "deleted", relayedSeq: 0 },
-      { deviceId, relayedSeq: 0 },
-    ]);
-    const find = devices.findByIdInternal.bind(devices);
-    vi.spyOn(devices, "findByIdInternal").mockImplementation((id) =>
-      id === "broken" ? Promise.reject(new Error("boom")) : find(id),
-    );
+  it("announces each URL once, when its first delivery can leave", async () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      session("CONNECTING", "connection_lost");
+      events.append(deviceId, "device.alert", { kind: "phone_inactive" });
+      events.append(deviceId, "device.alert", { kind: "reconnect_storm" });
+      await relay();
+      expect(queues.announce.mock.calls).toEqual([
+        [WEBHOOK_DELIVERY_QUEUE, { deviceId, hook: "onDisconnect" }, 5000],
+        [WEBHOOK_DELIVERY_QUEUE, { deviceId, hook: "onAlert" }, 0],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-    await sut.execute();
+  it("reads what a batch points to all at once", async () => {
+    conversations.addChat({ deviceId, jid: "ana@lid" });
+    for (let i = 0; i < 5; i++) {
+      const { id } = conversations.addMessage({ deviceId, chatJid: "ana@lid" });
+      events.append(deviceId, "message.received", {
+        messageId: id,
+        chatId: "chat-ana@lid",
+        chatJid: "ana@lid",
+        messageType: "text",
+      });
+    }
+    const findMessages = vi.spyOn(conversations, "findMessages");
+    const findChats = vi.spyOn(conversations, "findChatsById");
+    expect((await relay()).deliveries).toHaveLength(5);
+    expect(findMessages).toHaveBeenCalledTimes(1);
+    expect(findChats).toHaveBeenCalledTimes(1);
+  });
 
-    expect(deliveries.fanOut).toHaveBeenCalledTimes(1);
-    expect(logger.error.mock.calls[0]![0]).toMatchObject({
-      deviceId: "broken",
+  it("an official device has its own events, and no jid", async () => {
+    const official = devices.seedOfficial({
+      webhookSecret: "secret",
+      webhooks: ALL_HOOKS,
     });
-    // And it goes to the end of the line, instead of always being first.
-    expect(deliveries.postponeStream.mock.calls).toEqual([["broken"]]);
+    deviceId = official.id;
+    const error = {
+      reason: "window_closed",
+      code: 131047,
+      details: null,
+      action: "choose_template",
+    } as const;
+    events.append(deviceId, "official.status", {
+      status: "CREDENTIALS_INVALID",
+      reason: "auth_invalid",
+    });
+    events.append(deviceId, "message.received", {
+      messageId: "m",
+      chatId: "c",
+      chatJid: null,
+      messageType: "text",
+    });
+    events.append(deviceId, "message.status", {
+      outboxId: "o",
+      status: "FAILED",
+      reason: "window_closed",
+      error,
+    });
+
+    const { deliveries: created } = await relay();
+    expect(created.map(({ hook, event }) => [hook, event.data])).toMatchObject([
+      ["onAlert", { status: "CREDENTIALS_INVALID", reason: "auth_invalid" }],
+      ["onReceive", { chatId: "c", chatJid: null }],
+      ["onMessageStatus", { messageId: "o", error }],
+    ]);
+  });
+
+  it("gives its turn away when the device has too much", async () => {
+    session("CONNECTED");
+    deliveries.findStream.mockResolvedValue({ relayedSeq: 0, lastSeq: 9999 });
+    expect(await sut.execute(deviceId)).toBe(true);
+  });
+
+  it("does nothing for a deleted device", async () => {
+    deliveries.findStream.mockResolvedValue({ relayedSeq: 0, lastSeq: 1 });
+    expect(await sut.execute("deleted")).toBe(false);
+    expect(deliveries.fanOut).not.toHaveBeenCalled();
   });
 });

@@ -1,25 +1,27 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import {
-  type Device,
   receiveSecretContext,
   waitingSecretContext,
 } from "@modules/devices/domain/entity/device.entity";
+import type { AnyDevice } from "@modules/devices/domain/entity/official-device.entity";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import type { WebhookDelivery } from "@modules/webhooks/domain/entity/webhook-delivery.entity";
 import type { IWebhookSender } from "@modules/webhooks/domain/provider/webhook-sender.interface";
 import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
+import type { DeliveryWork } from "@modules/webhooks/domain/value-object/webhook-queues";
 import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
-const BATCH_SIZE = 20;
+/** Then the URL goes to the end of the line. */
+const TIME_SLICE_MS = 10_000;
 const MAX_RETRY_DELAY_MS = 60 * 60 * 1000;
 /** Added to the request timeout, for the DNS check and the database writes. */
 const LEASE_MARGIN_MS = 30_000;
 
 /**
- * Sends the deliveries that are due. At-least-once: a process that dies after
+ * Sends what one URL is owed, in order. At-least-once: a process that dies after
  * the POST and before saving the result sends it again, with the same
  * `eventId`.
  */
@@ -40,26 +42,19 @@ export class DeliverWebhooksUseCase {
     private readonly logger: ILoggerProvider,
   ) {}
 
-  /** Returns how many it handled: a full batch means there may be more. */
-  async execute(): Promise<number> {
+  /** When the URL has to be looked at again; null when there is nothing left. */
+  async execute(target: DeliveryWork): Promise<Date | null> {
     const lease = this.config.WEBHOOK_TIMEOUT_MS + LEASE_MARGIN_MS;
-    const due = await this.deliveries.claimDue(
-      BATCH_SIZE,
-      new Date(Date.now() + lease),
-    );
-    // One failure must not leave the others waiting for their lease to end.
-    const results = await Promise.allSettled(
-      due.map((delivery) => this.deliver(delivery)),
-    );
-    for (const result of results) {
-      if (result.status === "fulfilled") continue;
-      const { reason } = result as { reason: unknown };
-      this.logger.error(
-        { message: reason instanceof Error ? reason.message : String(reason) },
-        "could not process a webhook delivery",
+    const deadline = Date.now() + TIME_SLICE_MS;
+    while (Date.now() < deadline) {
+      const delivery = await this.deliveries.claimNext(
+        target,
+        new Date(Date.now() + lease),
       );
+      if (!delivery) break;
+      await this.deliver(delivery);
     }
-    return due.length;
+    return this.deliveries.nextAttemptAt(target);
   }
 
   private async deliver(delivery: WebhookDelivery): Promise<void> {
@@ -134,7 +129,7 @@ export class DeliverWebhooksUseCase {
 
 /** The secret that the receiver of this hook gave, if any. */
 function sealedSecretOf(
-  device: Device,
+  device: AnyDevice,
   hook: WebhookDelivery["hook"],
 ): { context: string; secret: string } | null {
   const sealed = (context: string, secret: string | null) =>

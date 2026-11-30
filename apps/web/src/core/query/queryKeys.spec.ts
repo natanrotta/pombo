@@ -51,11 +51,10 @@ describe("queryKeys", () => {
       expect(queryKeys.conversations.chats("d1", "ana")).not.toEqual(
         queryKeys.conversations.chats("d2", "ana"),
       );
-      expect(queryKeys.conversations.messages("d1", "1@lid")).toEqual([
+      expect(queryKeys.conversations.messages("chat-1")).toEqual([
         "conversations",
         "messages",
-        "d1",
-        "1@lid",
+        "chat-1",
       ]);
     });
 
@@ -64,8 +63,8 @@ describe("queryKeys", () => {
         queryKeys.conversations;
       expect(chats("d1", "ana").slice(0, 2)).toEqual(allChats());
       // A refresh covers every key that starts with the one it is given.
-      expect(olderMessages("d1", "1@lid", "p1").slice(0, 4)).not.toEqual(
-        messages("d1", "1@lid"),
+      expect(olderMessages("chat-1", "p1").slice(0, 3)).not.toEqual(
+        messages("chat-1"),
       );
     });
   });

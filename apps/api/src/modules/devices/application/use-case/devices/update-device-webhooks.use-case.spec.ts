@@ -141,6 +141,25 @@ describe("UpdateDeviceWebhooksUseCase", () => {
     });
   });
 
+  it("works on an official device", async () => {
+    const { devices, sut, cipher } = await setup();
+    const { id } = devices.seedOfficial({ accountId: ACCOUNT_A });
+    const result = await sut.execute(
+      ACCOUNT_A,
+      id,
+      { onReceive: "https://hook/r", onReceiveSecret: "whsec_c2VjcmV0" },
+      "u",
+    );
+    expect(result).toMatchObject({
+      type: "WHATSAPP_OFFICIAL",
+      webhooks: { onReceive: "https://hook/r", onSend: null },
+      hasReceiveSecret: true,
+    });
+    expect((await devices.findByIdInternal(id))!.sealedReceiveSecret).toBe(
+      cipher.seal(receiveSecretContext(id), "whsec_c2VjcmV0"),
+    );
+  });
+
   it("changes only the limits that were sent", async () => {
     const { id, sut } = await setup();
     const result = await sut.execute(
@@ -149,10 +168,8 @@ describe("UpdateDeviceWebhooksUseCase", () => {
       { waiting: { maxChats: 3 } },
       "u",
     );
-    expect(result.waiting).toEqual({
-      maxChats: 3,
-      maxWaitMinutes: 15,
-      messagesPerChat: 15,
+    expect(result).toMatchObject({
+      waiting: { maxChats: 3, maxWaitMinutes: 15, messagesPerChat: 15 },
     });
   });
 

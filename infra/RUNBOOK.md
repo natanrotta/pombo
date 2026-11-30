@@ -154,6 +154,128 @@ fight each other.
 
 ---
 
+## D) Reset the database (once, for the official WhatsApp)
+
+This version starts from an empty database. It cannot upgrade an older one: on it, `prisma migrate deploy` fails at
+once, the new API does not start, and your data stays as it was. Still, **do the reset before the first deploy of this
+version**: see "Deployed too early?" below. **The reset erases everything:** accounts, users,
+devices, messages, API tokens and the WhatsApp sessions. Afterwards, everybody signs up again, every number is paired
+again, and every integration needs a new token and a new webhook secret.
+
+Do it in a quiet hour. No number works from step 3 to step 7.
+
+1. Write down what has to be created again: the names of the devices, their webhook URLs, and who uses each token.
+2. `make backup-now`, and check it with `make backup-check`. It is the only way back.
+3. Stop everything that uses the database, on the APP host:
+   `docker stop pingo-api pingo-connector; docker stop pingo-worker 2>/dev/null`.
+4. On the phones, remove Pingo under **Linked devices**. The keys are about to be erased, and it would stay listed there.
+5. On the DATA host, add `QUEUE_REDIS_PASSWORD` to `infra/data/.env` (`openssl rand -hex 32`). Update the checkout and
+   run `docker compose -f docker-compose.data.yml up -d`. Check that nothing else is connected
+   (`SELECT application_name, client_addr FROM pg_stat_activity WHERE datname = current_database()`). Then empty the
+   database, the sessions included:
+
+   ```sql
+   DROP SCHEMA IF EXISTS whatsmeow CASCADE;
+   DROP SCHEMA public CASCADE;
+   CREATE SCHEMA public;
+   ```
+
+   Empty the Redis of the cache too, because it still has the old sessions and tokens:
+   `docker exec pingo-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" FLUSHALL'`.
+6. On the APP host, update the checkout and add the new variables to `.env.prod` (`infra/.env.prod.example` has all of
+   them). Deploy **with the connector**: `yarn deploy`, and answer yes. The API applies the migration, and then the
+   worker and the connector start.
+7. Check `/api/health`, `make db-status` and `make app-status`. Sign up, create the devices and pair the numbers.
+
+**To go back:** stop the three containers, restore the dump of step 2, and deploy the previous version with its
+connector. Read "Restore and the WhatsApp sessions" first: the phones will need to be paired again anyway.
+
+**Deployed too early?** The failed attempt leaves a row in `_prisma_migrations`. Because of it, no version starts, not
+even the previous one (`P3009`), and `yarn rollback` fails too. Either do the reset now, or clear the row and go back:
+
+```sql
+DELETE FROM _prisma_migrations WHERE migration_name LIKE '20261130%' AND finished_at IS NULL;
+```
+
+On your computer, `yarn docker:reset` empties the local database.
+
+---
+
+## E) WhatsApp Official (Meta)
+
+### Turn it on
+
+1. In [Meta's console](https://developers.facebook.com/apps), use **one** app for the whole Pingo, with the WhatsApp
+   product and in **Live** mode: in Dev mode, some webhooks never arrive.
+2. Set `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`, `OFFICIAL_CREDENTIALS_KEY`, `API_PUBLIC_URL` and
+   `WHATSAPP_OFFICIAL_ENABLED=true` in `.env.prod`. Keep the key in your vault, away from the backups. Deploy.
+3. In Cloudflare, add a rule that skips the WAF, the bot checks and the rate limits for
+   `/api/webhooks/whatsapp-official`. Nobody answers a challenge there, and the API checks the signature. If strangers
+   ever fill that route (Meta gets `503` and its messages arrive late), block their addresses in Cloudflare.
+4. In the console, under **WhatsApp > Configuration**, paste the URL and the verify token, and subscribe to the fields.
+   The dashboard shows all of them when you add an official device.
+5. Create a **System User** token in that app, with `whatsapp_business_management` and `whatsapp_business_messaging`,
+   and give the user access to the WhatsApp account. The number must already be registered in the Cloud API.
+6. Add the device in the dashboard. It stays in "waiting for the first webhook" until somebody writes to the number.
+   If that does not change, check steps 1, 3 and 4.
+
+### Day to day
+
+| What you see | What to do |
+|---|---|
+| "The token does not work any more" | Create another one in the same app, and replace it on the device page. It applies to every number of that account. What failed is not sent again. |
+| "Meta blocked the sends" | See the account, the number and the payment method in the WhatsApp Manager. Pingo checks again every 15 minutes. |
+| A message "not confirmed" | Meta did not answer, so nobody knows whether it left. Pingo never sends it again: a later status settles it. Check with the person before you write it again. |
+| A failed message | Its bubble says why. The technical details have Meta's code. |
+| "(code N)" in a message | Meta has a new code. Add it to `packages/shared-types/src/meta-errors.ts`, with its reason. |
+| "Already in use" for an account that is the customer's | Whoever registers a WABA first with a valid token owns it here, and a token does not prove who the real owner is. Confirm it with Meta's Business Manager. Then whoever has it deletes its devices in the dashboard, which frees the WABA (and deletes their chats), and the real owner registers it. Never move a row in the database. |
+| A registration without an answer | The device may exist, and nobody saw its webhook secret. If it is in the list, delete it and register it again. |
+
+**Rotate the app secret:** Meta signs with the new one at once, so put it in `.env.prod` and restart the API and the
+worker right away. The webhooks that were refused meanwhile come back by themselves, for up to 7 days.
+
+**Rotate `OFFICIAL_CREDENTIALS_KEY`:** every stored token becomes unreadable. Each account needs its token again, on the
+device page.
+
+**Change the Graph API version** (`META_GRAPH_API_VERSION`): a version works for about two years. Read Meta's changelog,
+try the new one with a test number (send, receive, media, templates), and only then change it.
+
+---
+
+## F) Queues and dead letters
+
+The work is in Postgres, and the Redis of the queues only wakes the workers. **With that Redis down, or even empty,
+nothing is lost:** a sweep adds what waits, up to 5000 items per queue every 15 seconds. With no worker running, the
+work waits too.
+
+**E-mails:** the Redis of the queues is down, a queue has no worker or has been late for 5 minutes, and dead letters
+(again every day, while there are any). `/api/health` shows how many dead letters there are; `make dlq-list` shows which.
+
+```bash
+make dlq-list                       # what failed and why; QUEUE=… and KIND=… narrow it
+make dlq-redrive QUEUE=… KIND=…     # process them again, after you fix the cause; or ID=…, or ALL=1
+make dlq-discard ID=… NOTE=reason   # give up on one
+make logs-worker
+```
+
+Redriving is safe to repeat, and never sends a message twice: the sends that nobody can confirm are not here. An item
+closes by itself when it works. The ones that are over are purged after 30 days. One whose data was already purged (30
+days for a webhook of Meta's) becomes discarded.
+
+Discarding a customer's webhook, or a chat with messages to send, only closes the item. The work stays, and is tried
+again until it works or expires: turn the URL off, or delete the device, to stop it.
+
+**After a long stop** (Redis or the workers down for hours), what waited for too long is here as `stuck`, even though
+nothing is wrong with it: redrive it (`make dlq-redrive KIND=stuck QUEUE=…`).
+
+**Late queue?** Check `make logs-worker` first. If it is just slow, raise its concurrency
+(`QUEUE_CONCURRENCY=official-webhook-process=16`) or run another worker. Every process uses up to `DATABASE_POOL_MAX`
+connections (20), and Postgres accepts 100 for all of them, the connector included.
+
+**Load test**, only on your computer: `scripts/load-official-webhooks.mjs` explains how to run it.
+
+---
+
 ## Still pending (outside this runbook — see the backlog in `.claude/skills/devops/reference.md`)
 
 - External uptime monitor — **GATE** before real traffic.

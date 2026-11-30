@@ -1,6 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import type { DeviceWebhooks } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
+import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import type { webhook_delivery as PrismaDelivery } from "@generated/prisma/client";
@@ -9,9 +10,14 @@ import type { WebhookEvent } from "@modules/webhooks/domain/entity/webhook-event
 import type {
   FanOut,
   IWebhookDeliveriesRepository,
-  PendingStream,
 } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
+import type { DeliveryWork } from "@modules/webhooks/domain/value-object/webhook-queues";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
+
+const toWork = (row: { device_id: string; hook: string }): DeliveryWork => ({
+  deviceId: row.device_id,
+  hook: row.hook as keyof DeviceWebhooks,
+});
 
 @injectable()
 export class PrismaWebhookDeliveriesRepository implements IWebhookDeliveriesRepository {
@@ -60,9 +66,9 @@ export class PrismaWebhookDeliveriesRepository implements IWebhookDeliveriesRepo
     accountId: string,
     deviceId: string,
     id: string,
-  ): Promise<boolean> {
+  ): Promise<DeliveryWork | null> {
     try {
-      const { count } = await prisma.webhook_delivery.updateMany({
+      const [row] = await prisma.webhook_delivery.updateManyAndReturn({
         where: {
           id,
           device_id: deviceId,
@@ -70,40 +76,44 @@ export class PrismaWebhookDeliveriesRepository implements IWebhookDeliveriesRepo
           device: { account_id: accountId },
         },
         data: { status: "PENDING", attempts: 0, next_attempt_at: new Date() },
+        select: { device_id: true, hook: true },
       });
-      return count === 1;
+      return row ? toWork(row) : null;
     } catch (error) {
       throw mapPrismaError(error);
     }
   }
 
-  async findPendingStreams(limit: number): Promise<PendingStream[]> {
+  async findStream(
+    deviceId: string,
+  ): Promise<{ relayedSeq: number; lastSeq: number } | null> {
     try {
-      const rows = await prisma.device_event_stream.findMany({
-        where: {
-          relayed_seq: { lt: prisma.device_event_stream.fields.last_seq },
-        },
-        select: { device_id: true, relayed_seq: true },
-        // They take turns, and a failure also counts as one: many streams, or
-        // some that always fail, cannot keep the others waiting.
-        orderBy: { relayed_at: "asc" },
-        take: limit,
-      });
-      return rows.map((row) => ({
-        deviceId: row.device_id,
-        relayedSeq: row.relayed_seq,
-      }));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async postponeStream(deviceId: string): Promise<void> {
-    try {
-      await prisma.device_event_stream.updateMany({
+      const row = await prisma.device_event_stream.findUnique({
         where: { device_id: deviceId },
-        data: { relayed_at: new Date() },
       });
+      return row && { relayedSeq: row.relayed_seq, lastSeq: row.last_seq };
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async claimPendingStreams(
+    before: Date,
+    now: Date,
+    limit: number,
+  ): Promise<string[]> {
+    try {
+      // SKIP LOCKED: whoever is writing an event will announce it.
+      const rows = await prisma.$queryRaw<{ device_id: string }[]>`
+        UPDATE device_event_stream SET relayed_at = ${now}
+        WHERE device_id IN (
+          SELECT device_id FROM device_event_stream
+          WHERE relayed_seq < last_seq AND relayed_at < ${before}
+          ORDER BY relayed_at
+          LIMIT ${limit}
+          FOR UPDATE SKIP LOCKED)
+        RETURNING device_id`;
+      return rows.map((row) => row.device_id);
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -153,38 +163,67 @@ export class PrismaWebhookDeliveriesRepository implements IWebhookDeliveriesRepo
     }
   }
 
-  async claimDue(limit: number, leaseUntil: Date): Promise<WebhookDelivery[]> {
+  async claimNext(
+    { deviceId, hook }: DeliveryWork,
+    leaseUntil: Date,
+  ): Promise<WebhookDelivery | null> {
     try {
-      // The oldest pending delivery of each (device, hook) is the only
-      // candidate, even while it waits for its next attempt: that is what keeps
-      // the order. SKIP LOCKED lets several processes share the work.
-      // Times are parameters, never now(): the columns hold UTC, and now() would
-      // be converted to the time zone of the database session.
+      // Only the oldest one, even while it waits for its next attempt: that is
+      // what keeps the order. Who comes second waits for the row, and then finds
+      // it leased. Times are parameters, never now(): the columns hold UTC, and
+      // now() would be converted to the time zone of the database session.
       const now = new Date();
-      const claimed = await prisma.$queryRaw<{ id: string }[]>`
+      const [claimed] = await prisma.$queryRaw<{ id: string }[]>`
         UPDATE webhook_delivery SET
           attempts = attempts + 1,
           next_attempt_at = ${leaseUntil},
           updated_at = ${now}
-        WHERE id IN (
-          SELECT d.id FROM webhook_delivery d
-          WHERE d.status = 'PENDING'
-            AND d.next_attempt_at <= ${now}
-            AND NOT EXISTS (
-              SELECT 1 FROM webhook_delivery earlier
-              WHERE earlier.device_id = d.device_id
-                AND earlier.hook = d.hook
-                AND earlier.status = 'PENDING'
-                AND earlier.event_seq < d.event_seq)
-          ORDER BY d.next_attempt_at
-          LIMIT ${limit}
-          FOR UPDATE SKIP LOCKED)
+        WHERE id = (
+            SELECT id FROM webhook_delivery
+            WHERE device_id = ${deviceId} AND hook = ${hook}
+              AND status = 'PENDING'
+            ORDER BY event_seq
+            LIMIT 1)
+          AND status = 'PENDING'
+          AND next_attempt_at <= ${now}
         RETURNING id`;
-      if (claimed.length === 0) return [];
-      const rows = await prisma.webhook_delivery.findMany({
-        where: { id: { in: claimed.map((row) => row.id) } },
+      if (!claimed) return null;
+      const row = await prisma.webhook_delivery.findUnique({
+        where: { id: claimed.id },
       });
-      return rows.map((row) => this.toEntity(row));
+      return row && this.toEntity(row);
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async nextAttemptAt({ deviceId, hook }: DeliveryWork): Promise<Date | null> {
+    try {
+      const row = await prisma.webhook_delivery.findFirst({
+        where: { device_id: deviceId, hook, status: "PENDING" },
+        orderBy: { event_seq: "asc" },
+        select: { next_attempt_at: true },
+      });
+      return row?.next_attempt_at ?? null;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async listOverdue(before: Date, limit: number): Promise<DeliveryWork[]> {
+    try {
+      const rows = await prisma.$queryRaw<
+        { device_id: string; hook: string }[]
+      >`
+        SELECT device_id, hook FROM (
+          SELECT DISTINCT ON (device_id, hook) device_id, hook, next_attempt_at
+          FROM webhook_delivery
+          WHERE status = 'PENDING'
+          ORDER BY device_id, hook, event_seq) oldest
+        WHERE next_attempt_at < ${before}
+        ORDER BY next_attempt_at
+        LIMIT ${limit}`;
+      return rows.map(toWork);
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -227,10 +266,12 @@ export class PrismaWebhookDeliveriesRepository implements IWebhookDeliveriesRepo
 
   async purge(before: Date): Promise<number> {
     try {
-      const { count } = await prisma.webhook_delivery.deleteMany({
-        where: { created_at: { lt: before } },
-      });
-      return count;
+      return await deleteInBatches((limit) =>
+        prisma.webhook_delivery.deleteMany({
+          where: { created_at: { lt: before } },
+          limit,
+        }),
+      );
     } catch (error) {
       throw mapPrismaError(error);
     }

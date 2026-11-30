@@ -33,7 +33,12 @@
     "captionPlaceholder": "Leyenda opcional",
     "count": "Cantidad",
     "countHelper": "Encola varios mensajes para ver la cola y el ritmo humanizado (escribiendo + variación) en la práctica.",
-    "textCount": "{{count}} caracteres"
+    "textCount": "{{count}} caracteres",
+    "chooseTemplate": "Elegir plantilla",
+    "changeTemplate": "Cambiar plantilla",
+    "useTemplate": "Usar plantilla",
+    "finalPhone": "Se envía a {{phone}}.",
+    "otherCountry": "Para otro país, empieza con + y su código. Sin eso, el número puede leerse como brasileño."
   },
   "type": {
     "text": "Texto",
@@ -41,7 +46,8 @@
     "audio": "Audio",
     "video": "Video",
     "document": "Documento",
-    "group": "Grupo"
+    "group": "Grupo",
+    "template": "Plantilla"
   },
   "recent": {
     "title": "Números recientes",
@@ -79,7 +85,8 @@
     "FAILED": "Fallida",
     "HELD": "Esperando aprobación",
     "SENDING": "Enviando",
-    "UNCERTAIN": "Sin confirmación"
+    "UNCERTAIN": "Sin confirmación",
+    "PLAYED": "Reproducido"
   },
   "groupStatus": {
     "DELIVERY_ACK": "Entregado al menos a una persona",
@@ -92,7 +99,10 @@
     "textRequired": "Escribe un mensaje.",
     "mediaRequired": "Indica la URL o el base64 de la media.",
     "groupRequired": "Selecciona un grupo.",
-    "countInvalid": "Ingresa de 1 a 20."
+    "countInvalid": "Ingresa de 1 a 20.",
+    "templateRequired": "Elige una plantilla.",
+    "tooLong": "Usa hasta {{max}} caracteres.",
+    "fileRequired": "Elige un archivo."
   },
   "actions": {
     "send": "Enviar",
@@ -101,6 +111,10 @@
   "queue": {
     "title": "Cola en tiempo real",
     "item": "Mensaje {{index}}/{{total}}",
+    "dismiss": {
+      "title": "¿Descartar este envío?",
+      "description": "Es posible que el mensaje se haya enviado. Después de descartarlo, ya no se puede verificar, y enviarlo de nuevo puede mandarlo dos veces."
+    },
     "pacingPending": "En la cola: Pingo deja un intervalo entre envíos para proteger el número.",
     "empty": {
       "title": "Aún no hay envíos",
@@ -138,5 +152,6 @@
     "not_allowed_in_group": "Este número no puede enviar en este grupo",
     "not_in_group": "Este número no está en el grupo",
     "group_not_found": "No se encontró el grupo"
-  }
+  },
+  "windowHint": "En la API oficial, esto solo llega a quien escribió a este número en las últimas 24 horas. A los demás, envía una plantilla."
 }

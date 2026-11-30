@@ -1,6 +1,14 @@
 import { injectable } from "tsyringe";
 import type { ConnectionLogEntryDTO } from "@pingo/shared-types";
-import { Device } from "@modules/devices/domain/entity/device.entity";
+import {
+  type BaseDeviceProps,
+  Device,
+  type DeviceWebhooks,
+} from "@modules/devices/domain/entity/device.entity";
+import {
+  type AnyDevice,
+  OfficialDevice,
+} from "@modules/devices/domain/entity/official-device.entity";
 import {
   IDevicesRepository,
   CreateDeviceData,
@@ -11,48 +19,104 @@ import { type DeviceStatus } from "@modules/devices/domain/value-object/device-s
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { Prisma } from "@generated/prisma/client";
-import { device as PrismaDevice } from "@generated/prisma/client";
-import { ConflictError, NotFoundError } from "@shared/error";
+import { ConflictError, InternalError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
+
+const WITH_DETAILS = {
+  whatsapp: true,
+  official: { include: { official_account: true } },
+  webhook_settings: true,
+  webhooks: true,
+} as const satisfies Prisma.deviceInclude;
+
+type DeviceRow = Prisma.deviceGetPayload<{ include: typeof WITH_DETAILS }>;
+
+const HOOKS = [
+  "onConnect",
+  "onDisconnect",
+  "onReceive",
+  "onMessageStatus",
+  "onSend",
+  "onAlert",
+  "onWaiting",
+] as const satisfies (keyof DeviceWebhooks)[];
+
+const notFound = (): NotFoundError =>
+  new NotFoundError("Device not found", undefined, ErrorCodes.DEVICE_NOT_FOUND);
 
 @injectable()
 export class PrismaDevicesRepository implements IDevicesRepository {
-  private toEntity(data: PrismaDevice): Device {
-    return new Device({
+  private toBase(data: DeviceRow): BaseDeviceProps {
+    const hooks = new Map(data.webhooks.map((hook) => [hook.hook, hook]));
+    return {
       id: data.id,
       accountId: data.account_id,
       name: data.name,
-      identifier: data.identifier,
-      status: data.status as DeviceStatus,
-      statusReason: data.status_reason,
-      statusCode: data.status_code,
-      statusChangedAt: data.status_changed_at,
-      resumeAt: data.resume_at,
-      phoneLastSeenAt: data.phone_last_seen_at,
-      outreachPausedUntil: data.outreach_paused_until,
-      requireApproval: data.require_approval,
-      webhookSecret: data.webhook_secret,
-      sealedReceiveSecret: data.webhook_on_receive_secret,
-      sealedWaitingSecret: data.webhook_on_waiting_secret,
-      waitingSince: data.waiting_since,
-      waiting: {
-        maxChats: data.waiting_max_chats,
-        maxWaitMinutes: data.waiting_max_wait_minutes,
-        messagesPerChat: data.waiting_messages_per_chat,
-      },
-      webhooks: {
-        onConnect: data.webhook_on_connect_url,
-        onDisconnect: data.webhook_on_disconnect_url,
-        onReceive: data.webhook_on_receive_url,
-        onMessageStatus: data.webhook_on_message_status_url,
-        onSend: data.webhook_on_send_url,
-        onAlert: data.webhook_on_alert_url,
-        onWaiting: data.webhook_on_waiting_url,
-      },
-      lastConnectedAt: data.last_connected_at,
+      webhookSecret: data.webhook_settings?.signing_secret ?? null,
+      webhooks: Object.fromEntries(
+        HOOKS.map((hook) => [hook, hooks.get(hook)?.url ?? null]),
+      ) as unknown as DeviceWebhooks,
+      sealedReceiveSecret: hooks.get("onReceive")?.secret_encrypted ?? null,
+      sealedWaitingSecret: hooks.get("onWaiting")?.secret_encrypted ?? null,
       createdAt: data.created_at,
       updatedAt: data.updated_at,
+    };
+  }
+
+  private toDevice(data: DeviceRow): Device {
+    const { whatsapp: session, webhook_settings: settings } = data;
+    if (!session || !settings) {
+      throw new InternalError(`Device ${data.id} has no details`);
+    }
+    return new Device({
+      ...this.toBase(data),
+      identifier: data.identifier,
+      status: session.status as DeviceStatus,
+      statusReason: session.status_reason,
+      statusCode: session.status_code,
+      statusChangedAt: session.status_changed_at,
+      resumeAt: session.resume_at,
+      phoneLastSeenAt: session.phone_last_seen_at,
+      outreachPausedUntil: session.outreach_paused_until,
+      requireApproval: session.require_approval,
+      waiting: {
+        maxChats: settings.waiting_max_chats,
+        maxWaitMinutes: settings.waiting_max_wait_minutes,
+        messagesPerChat: settings.waiting_messages_per_chat,
+      },
+      waitingSince:
+        data.webhooks.find(({ hook }) => hook === "onWaiting")?.enabled_at ??
+        null,
+      lastConnectedAt: session.last_connected_at,
     });
+  }
+
+  private toOfficial(data: DeviceRow): OfficialDevice {
+    const { official } = data;
+    if (!official) {
+      throw new InternalError(`Device ${data.id} has no details`);
+    }
+    return new OfficialDevice({
+      ...this.toBase(data),
+      identifier: data.identifier ?? "",
+      officialAccountId: official.official_account_id,
+      wabaId: official.official_account.waba_id,
+      phoneNumberId: official.phone_number_id,
+      displayPhoneNumber: official.display_phone_number,
+      verifiedName: official.verified_name,
+      qualityRating: official.quality_rating,
+      status: official.status,
+      statusReason: official.status_reason,
+      statusChangedAt: official.status_changed_at,
+      tokenExpiresAt: official.official_account.token_expires_at,
+      firstWebhookAt: official.first_webhook_at,
+    });
+  }
+
+  private toEntity(data: DeviceRow): AnyDevice {
+    return data.type === "WHATSAPP"
+      ? this.toDevice(data)
+      : this.toOfficial(data);
   }
 
   private isPrismaCode(error: unknown, code: string): boolean {
@@ -63,93 +127,77 @@ export class PrismaDevicesRepository implements IDevicesRepository {
   }
 
   async findById(accountId: string, id: string): Promise<Device | null> {
-    try {
-      // Scoped by account (R1): a cross-account id resolves to null → the use
-      // case raises DEVICE_NOT_FOUND (never 403 — R3).
-      const row = await prisma.device.findFirst({
-        where: { id, account_id: accountId },
-      });
-      return row ? this.toEntity(row) : null;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
+    const device = await this.findAny(accountId, id);
+    if (device && device.type !== "WHATSAPP") throw this.wrongType();
+    return device;
   }
 
-  async findByName(accountId: string, name: string): Promise<Device | null> {
-    try {
-      const row = await prisma.device.findFirst({
-        where: { name, account_id: accountId },
-      });
-      return row ? this.toEntity(row) : null;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
+  async findOfficial(
+    accountId: string,
+    id: string,
+  ): Promise<OfficialDevice | null> {
+    const device = await this.findAny(accountId, id);
+    if (device && device.type !== "WHATSAPP_OFFICIAL") throw this.wrongType();
+    return device;
   }
 
-  async list(accountId: string): Promise<Device[]> {
-    try {
-      const rows = await prisma.device.findMany({
-        where: { account_id: accountId },
-        orderBy: { created_at: "asc" },
-      });
-      return rows.map((row) => this.toEntity(row));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
+  async findAny(accountId: string, id: string): Promise<AnyDevice | null> {
+    // Scoped by account (R1): a cross-account id resolves to null → the use
+    // case raises DEVICE_NOT_FOUND (never 403 — R3).
+    return this.findOne({ id, account_id: accountId });
   }
 
-  async findByIdInternal(id: string): Promise<Device | null> {
-    try {
-      // Internal event handlers (webhook dispatch) only carry the device id —
-      // no requesting account to scope against. Never reachable from a request.
-      const row = await prisma.device.findUnique({ where: { id } });
-      return row ? this.toEntity(row) : null;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
+  async findByName(accountId: string, name: string): Promise<AnyDevice | null> {
+    return this.findOne({ name, account_id: accountId });
   }
 
-  async listForAlertsInternal(): Promise<Device[]> {
-    try {
-      const rows = await prisma.device.findMany({
-        where: {
-          OR: [
-            { identifier: { not: null } },
-            // Possible before the number is known.
-            { status: { in: ["BANNED", "TEMP_BANNED"] } },
-          ],
-        },
-        orderBy: { created_at: "asc" },
-      });
-      return rows.map((row) => this.toEntity(row));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
+  async list(accountId: string): Promise<AnyDevice[]> {
+    const rows = await this.findMany({ account_id: accountId });
+    return rows.map((row) => this.toEntity(row));
+  }
+
+  async findByIdInternal(id: string): Promise<AnyDevice | null> {
+    // Internal event handlers (webhook dispatch) only carry the device id —
+    // no requesting account to scope against. Never reachable from a request.
+    return this.findOne({ id });
+  }
+
+  async listForAlertsInternal(): Promise<AnyDevice[]> {
+    const rows = await this.findMany({
+      OR: [
+        // Every official one has its number from the start.
+        { identifier: { not: null } },
+        // Possible before the number is known.
+        { whatsapp: { status: { in: ["BANNED", "TEMP_BANNED"] } } },
+      ],
+    });
+    return rows.map((row) => this.toEntity(row));
   }
 
   async listWaitingInternal(connectedBefore: Date): Promise<Device[]> {
-    try {
-      const rows = await prisma.device.findMany({
-        where: {
-          status: "CONNECTED",
-          last_connected_at: { lte: connectedBefore },
-          webhook_on_waiting_url: { not: null },
-          webhook_secret: { not: null },
-          waiting_since: { not: null },
+    const rows = await this.findMany({
+      whatsapp: {
+        status: "CONNECTED",
+        last_connected_at: { lte: connectedBefore },
+      },
+      webhook_settings: { isNot: null },
+      webhooks: {
+        some: {
+          hook: "onWaiting",
+          url: { not: null },
+          enabled_at: { not: null },
         },
-      });
-      return rows.map((row) => this.toEntity(row));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
+      },
+    });
+    return rows.map((row) => this.toDevice(row));
   }
 
   async countInternal(): Promise<{ total: number; connected: number }> {
     try {
       // `/health` is public: it spans every account, so it may only count.
       const [total, connected] = await Promise.all([
-        prisma.device.count(),
-        prisma.device.count({ where: { status: "CONNECTED" } }),
+        prisma.device_whatsapp.count(),
+        prisma.device_whatsapp.count({ where: { status: "CONNECTED" } }),
       ]);
       return { total, connected };
     } catch (error) {
@@ -162,11 +210,15 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       const row = await prisma.device.create({
         data: {
           account_id: data.accountId,
+          type: "WHATSAPP",
           name: data.name,
-          webhook_secret: data.webhookSecret,
+          // The connector only sees a device that has this row.
+          whatsapp: { create: {} },
+          webhook_settings: { create: { signing_secret: data.webhookSecret } },
         },
+        include: WITH_DETAILS,
       });
-      return this.toEntity(row);
+      return this.toDevice(row);
     } catch (error) {
       // The DB @@unique(account_id, name) is the real idempotency guard.
       if (this.isPrismaCode(error, "P2002")) {
@@ -184,80 +236,79 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     accountId: string,
     id: string,
     webhooks: UpdateDeviceWebhooksData,
-  ): Promise<Device> {
+  ): Promise<AnyDevice> {
+    const { waiting, sealedReceiveSecret, sealedWaitingSecret } = webhooks;
+    const secrets: Partial<Record<keyof DeviceWebhooks, string | null>> = {
+      ...(sealedReceiveSecret !== undefined && {
+        onReceive: sealedReceiveSecret,
+      }),
+      ...(sealedWaitingSecret !== undefined && {
+        onWaiting: sealedWaitingSecret,
+      }),
+    };
     try {
-      // Scoped write (R1) in a SINGLE atomic statement: updateManyAndReturn
-      // filters by account_id and returns the updated row in one round-trip —
-      // no updateMany→findFirst TOCTOU (a concurrent delete can't surface a
-      // false 404). Only the keys the caller supplied are written (undefined =
-      // leave unchanged; null clears).
-      const update = prisma.device.updateManyAndReturn({
-        where: { id, account_id: accountId },
-        data: {
-          ...(webhooks.onConnect !== undefined && {
-            webhook_on_connect_url: webhooks.onConnect,
-          }),
-          ...(webhooks.onDisconnect !== undefined && {
-            webhook_on_disconnect_url: webhooks.onDisconnect,
-          }),
-          ...(webhooks.onReceive !== undefined && {
-            webhook_on_receive_url: webhooks.onReceive,
-          }),
-          ...(webhooks.onMessageStatus !== undefined && {
-            webhook_on_message_status_url: webhooks.onMessageStatus,
-          }),
-          ...(webhooks.onSend !== undefined && {
-            webhook_on_send_url: webhooks.onSend,
-          }),
-          ...(webhooks.onAlert !== undefined && {
-            webhook_on_alert_url: webhooks.onAlert,
-          }),
-          ...(webhooks.sealedReceiveSecret !== undefined && {
-            webhook_on_receive_secret: webhooks.sealedReceiveSecret,
-          }),
-          ...(webhooks.onWaiting !== undefined && {
-            webhook_on_waiting_url: webhooks.onWaiting,
-            ...(webhooks.onWaiting === null && { waiting_since: null }),
-          }),
-          ...(webhooks.sealedWaitingSecret !== undefined && {
-            webhook_on_waiting_secret: webhooks.sealedWaitingSecret,
-          }),
-          ...(webhooks.waiting?.maxChats !== undefined && {
-            waiting_max_chats: webhooks.waiting.maxChats,
-          }),
-          ...(webhooks.waiting?.maxWaitMinutes !== undefined && {
-            waiting_max_wait_minutes: webhooks.waiting.maxWaitMinutes,
-          }),
-          ...(webhooks.waiting?.messagesPerChat !== undefined && {
-            waiting_messages_per_chat: webhooks.waiting.messagesPerChat,
-          }),
-        },
-      });
-      const [row] = webhooks.onWaiting
-        ? (
-            await prisma.$transaction([
-              // Only when it had no URL: the form saves it again on every edit,
-              // and that must not restart it.
-              prisma.device.updateMany({
-                where: {
-                  id,
-                  account_id: accountId,
-                  webhook_on_waiting_url: null,
-                },
-                data: { waiting_since: new Date() },
+      return await prisma.$transaction(async (tx) => {
+        // The scope (R1) and the lock: whatever follows is about a device that
+        // this account owns, and that nobody is deleting.
+        const { count } = await tx.device.updateMany({
+          where: { id, account_id: accountId },
+          data: { updated_at: new Date() },
+        });
+        if (count === 0) throw notFound();
+
+        // Only the keys the caller supplied are written (undefined = leave
+        // unchanged; null clears).
+        for (const hook of HOOKS) {
+          const url = webhooks[hook];
+          const secret = secrets[hook];
+          if (url === undefined && secret === undefined) continue;
+          if (url) {
+            // Only when it had no URL: the form saves it again on every edit,
+            // and that must not restart it.
+            await tx.device_webhook.updateMany({
+              where: { device_id: id, hook, url: null },
+              data: { enabled_at: new Date() },
+            });
+          }
+          await tx.device_webhook.upsert({
+            where: { device_id_hook: { device_id: id, hook } },
+            create: {
+              device_id: id,
+              hook,
+              url: url ?? null,
+              secret_encrypted: secret ?? null,
+              enabled_at: url ? new Date() : null,
+            },
+            update: {
+              ...(url !== undefined && { url }),
+              ...(url === null && { enabled_at: null }),
+              ...(secret !== undefined && { secret_encrypted: secret }),
+            },
+          });
+        }
+        if (waiting) {
+          await tx.device_webhook_settings.updateMany({
+            where: { device_id: id },
+            data: {
+              ...(waiting.maxChats !== undefined && {
+                waiting_max_chats: waiting.maxChats,
               }),
-              update,
-            ])
-          )[1]
-        : await update;
-      if (!row) {
-        throw new NotFoundError(
-          "Device not found",
-          undefined,
-          ErrorCodes.DEVICE_NOT_FOUND,
+              ...(waiting.maxWaitMinutes !== undefined && {
+                waiting_max_wait_minutes: waiting.maxWaitMinutes,
+              }),
+              ...(waiting.messagesPerChat !== undefined && {
+                waiting_messages_per_chat: waiting.messagesPerChat,
+              }),
+            },
+          });
+        }
+        return this.toEntity(
+          await tx.device.findUniqueOrThrow({
+            where: { id },
+            include: WITH_DETAILS,
+          }),
         );
-      }
-      return this.toEntity(row);
+      });
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
       throw mapPrismaError(error);
@@ -270,22 +321,16 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     settings: UpdateDeviceSettingsData,
   ): Promise<Device> {
     try {
-      const [row] = await prisma.device.updateManyAndReturn({
-        where: { id, account_id: accountId },
+      await prisma.device_whatsapp.updateMany({
+        where: { device_id: id, device: { account_id: accountId } },
         data: { require_approval: settings.requireApproval },
       });
-      if (!row) {
-        throw new NotFoundError(
-          "Device not found",
-          undefined,
-          ErrorCodes.DEVICE_NOT_FOUND,
-        );
-      }
-      return this.toEntity(row);
     } catch (error) {
-      if (error instanceof NotFoundError) throw error;
       throw mapPrismaError(error);
     }
+    const device = await this.findById(accountId, id);
+    if (!device) throw notFound();
+    return device;
   }
 
   async listConnectionLog(
@@ -329,16 +374,41 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       const result = await prisma.device.deleteMany({
         where: { id, account_id: accountId },
       });
-      if (result.count === 0) {
-        throw new NotFoundError(
-          "Device not found",
-          undefined,
-          ErrorCodes.DEVICE_NOT_FOUND,
-        );
-      }
+      if (result.count === 0) throw notFound();
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
       throw mapPrismaError(error);
     }
+  }
+
+  private async findOne(
+    where: Prisma.deviceWhereInput,
+  ): Promise<AnyDevice | null> {
+    const row = await prisma.device
+      .findFirst({ where, include: WITH_DETAILS })
+      .catch((error: unknown) => {
+        throw mapPrismaError(error);
+      });
+    return row && this.toEntity(row);
+  }
+
+  private async findMany(where: Prisma.deviceWhereInput): Promise<DeviceRow[]> {
+    try {
+      return await prisma.device.findMany({
+        where,
+        include: WITH_DETAILS,
+        orderBy: { created_at: "asc" },
+      });
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  private wrongType(): ConflictError {
+    return new ConflictError(
+      "This operation is not for this type of device",
+      undefined,
+      ErrorCodes.DEVICE_TYPE_MISMATCH,
+    );
   }
 }

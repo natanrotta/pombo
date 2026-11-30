@@ -40,12 +40,17 @@ export class PublicApiController {
       .filter((device) => canUseDevice(access, device.id))
       .map((device) => ({
         id: device.id,
+        type: device.type,
         name: device.name,
         identifier: device.identifier,
         status: device.status,
         statusReason: device.statusReason,
-        outreachPausedUntil: device.outreachPausedUntil,
-        lastConnectedAt: device.lastConnectedAt,
+        ...(device.type === "WHATSAPP"
+          ? {
+              outreachPausedUntil: device.outreachPausedUntil,
+              lastConnectedAt: device.lastConnectedAt,
+            }
+          : {}),
         createdAt: device.createdAt,
       }));
     return res.status(200).json({ ok: true, data });

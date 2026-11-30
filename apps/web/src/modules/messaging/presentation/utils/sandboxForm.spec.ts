@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { makeTemplate } from "@/test/factories";
 import {
   INITIAL_SANDBOX_FORM,
   MAX_BURST,
+  buildOfficialContent,
   buildSendArgs,
   clampCount,
   isMediaType,
+  officialPhone,
   sandboxValidators,
   type SandboxForm,
 } from "./sandboxForm";
@@ -291,7 +294,7 @@ describe("buildSendArgs", () => {
         caption: "   ",
       });
 
-      expect(buildSendArgs(form, 1, 1).input).toStrictEqual({
+      expect(buildSendArgs(form, 1, 1)?.input).toStrictEqual({
         phone: PHONE_DIGITS,
         image: "https://cdn.test/a.png",
         caption: undefined,
@@ -345,7 +348,7 @@ describe("buildSendArgs", () => {
         caption: "",
       });
 
-      expect(buildSendArgs(form, 1, 1).input).toStrictEqual({
+      expect(buildSendArgs(form, 1, 1)?.input).toStrictEqual({
         phone: PHONE_DIGITS,
         video: "https://cdn.test/a.mp4",
         caption: undefined,
@@ -384,12 +387,138 @@ describe("buildSendArgs", () => {
         caption: "  ",
       });
 
-      expect(buildSendArgs(form, 1, 1).input).toStrictEqual({
+      expect(buildSendArgs(form, 1, 1)?.input).toStrictEqual({
         phone: PHONE_DIGITS,
         document: "https://cdn.test/a.pdf",
         fileName: undefined,
         caption: undefined,
       });
+    });
+  });
+});
+
+describe("official sends", () => {
+  const media = {
+    mediaId: "media-1",
+    type: "document" as const,
+    mimeType: "application/pdf",
+    fileName: "conta.pdf",
+    sizeBytes: 10,
+  };
+  const filled = {
+    template: makeTemplate(),
+    variables: { "body.1": " Ana " },
+    headerMedia: null,
+  };
+  const officialForm = (overrides: Partial<SandboxForm> = {}) =>
+    formWith({ deviceType: "WHATSAPP_OFFICIAL", ...overrides });
+
+  it("builds the content of each type", () => {
+    expect(
+      buildOfficialContent(officialForm({ text: " oi " }), 2, 3),
+    ).toEqual({ type: "text", text: "oi (2/3)" });
+    expect(
+      buildOfficialContent(
+        officialForm({ messageType: "document", media, caption: " Conta " }),
+        1,
+        1,
+      ),
+    ).toEqual({
+      type: "document",
+      media: { mediaId: "media-1" },
+      fileName: "conta.pdf",
+      caption: "Conta",
+    });
+    expect(
+      buildOfficialContent(
+        officialForm({ messageType: "audio", media, caption: "x" }),
+        1,
+        1,
+      ),
+    ).toEqual({ type: "audio", media: { mediaId: "media-1" } });
+    expect(
+      buildOfficialContent(
+        officialForm({ messageType: "template", template: filled }),
+        1,
+        1,
+      ),
+    ).toEqual({
+      type: "template",
+      templateId: "t1",
+      variables: { "body.1": "Ana" },
+    });
+  });
+
+  it("asks for a file or a template, and not for a link", () => {
+    const image = officialForm({ messageType: "image" });
+    expect(validateField("media", image)).toBe("required");
+    expect(validateField("mediaUrl", image)).toBeNull();
+    const template = officialForm({ messageType: "template" });
+    expect(validateField("template", template)).toBe("required");
+    expect(validateField("text", template)).toBeNull();
+    // An unofficial send takes a link.
+    expect(
+      validateField("media", formWith({ messageType: "image" })),
+    ).toBeNull();
+  });
+
+  it.each([
+    ["(11) 99999-8888", "5511999998888"],
+    ["+55 (11) 99999-8888", "5511999998888"],
+    ["+1 202 555 0123", "12025550123"],
+  ])("sends %s as %s", (phone, digits) => {
+    expect(officialPhone(formWith({ phone }))).toBe(digits);
+  });
+
+  describe("the limits of the API", () => {
+    const text = (length: number) => "a".repeat(length);
+    const digits = (length: number) => `+${"1".repeat(length)}`;
+    const file = (fileName: string) => ({ ...media, fileName });
+    const document = { messageType: "document" as const };
+
+    it.each<[keyof SandboxForm, Partial<SandboxForm>, string | null]>([
+      ["phone", { phone: digits(7) }, "invalid"],
+      ["phone", { phone: digits(8) }, null],
+      ["phone", { phone: digits(15) }, null],
+      ["phone", { phone: digits(16) }, "invalid"],
+      ["text", { text: ` ${text(4096)} ` }, null],
+      ["text", { text: text(4097) }, "tooLong"],
+      ["text", { text: text(4090), count: 2 }, null],
+      ["text", { text: text(4091), count: 2 }, "tooLong"],
+      ["text", { text: text(4088), count: 20 }, null],
+      ["text", { text: text(4089), count: 20 }, "tooLong"],
+      ["caption", { ...document, caption: ` ${text(1024)} ` }, null],
+      ["caption", { ...document, caption: text(1025) }, "tooLong"],
+      ["caption", { messageType: "audio", caption: text(1025) }, null],
+      ["fileName", { ...document, fileName: ` ${text(240)} ` }, null],
+      ["fileName", { ...document, fileName: text(241) }, "tooLong"],
+      ["fileName", { ...document, media: file(text(241)) }, "tooLong"],
+      [
+        "fileName",
+        { ...document, fileName: "a.pdf", media: file(text(241)) },
+        null,
+      ],
+    ])("%s (case %#)", (field, values, problem) => {
+      expect(validateField(field, officialForm(values))).toBe(problem);
+    });
+
+    it("the longest message of a burst fits exactly", () => {
+      const content = buildOfficialContent(
+        officialForm({ text: text(4088) }),
+        20,
+        20,
+      );
+      expect(content).toHaveProperty("text.length", 4096);
+    });
+
+    it.each<[keyof SandboxForm, Partial<SandboxForm>, string | null]>([
+      ["phone", { phone: digits(9) }, "invalid"],
+      ["phone", { phone: digits(16) }, null],
+      ["text", { text: text(5000) }, null],
+      ["caption", { ...document, caption: text(5000) }, null],
+      ["fileName", { ...document, fileName: text(500) }, null],
+    ])("not for an unofficial send: %s", (field, values, problem) => {
+      expect(validateField(field, formWith(values))).toBe(problem);
     });
   });
 });

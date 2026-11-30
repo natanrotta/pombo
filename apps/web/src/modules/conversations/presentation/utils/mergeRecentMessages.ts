@@ -29,6 +29,8 @@ export function mergeRecentMessages(
   return kept.length === 0
     ? latest
     : {
+        // The window and the clock of the server are always the newest.
+        ...latest,
         messages: [...latest.messages, ...kept],
         nextBefore: current.nextBefore,
       };

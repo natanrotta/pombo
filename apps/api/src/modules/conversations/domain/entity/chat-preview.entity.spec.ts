@@ -11,6 +11,7 @@ const lastMessage = (content: StoredContent | null) =>
     type: "text",
     content,
     sentAt: new Date("2025-01-01"),
+    errorReason: null,
   }).toJSON().lastMessage;
 
 describe("ChatPreview", () => {
@@ -34,6 +35,7 @@ describe("ChatPreview", () => {
       type: "text",
       content: { text: "🐧".repeat(120), contact: { name: "Beto" } },
       sentAt: "2025-01-01T00:00:00.000Z",
+      errorReason: null,
     });
     expect(lastMessage({ media: {} })?.content).toEqual({ media: {} });
   });

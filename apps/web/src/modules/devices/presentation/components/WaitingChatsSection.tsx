@@ -15,7 +15,7 @@ import {
   toWebhookUrl,
   validateWebhookUrl,
 } from "@/modules/devices/presentation/utils/webhookUrl";
-import type { Device } from "@/modules/devices/domain/entities/Device";
+import type { WhatsAppDevice } from "@/modules/devices/domain/entities/Device";
 
 type WaitingForm = Record<keyof WaitingSettings, number> & { url: string };
 
@@ -40,7 +40,7 @@ const validationSchema = {
 };
 
 interface WaitingChatsSectionProps {
-  device: Device;
+  device: WhatsAppDevice;
 }
 
 /** One webhook for many chats that wait for an answer, with autosave. */

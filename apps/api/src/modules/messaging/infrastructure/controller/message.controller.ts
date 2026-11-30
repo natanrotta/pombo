@@ -79,6 +79,7 @@ export class MessageController {
       message,
       idempotencyKey,
       source: "dashboard",
+      userId: req.auth.userId,
     });
     return res.status(202).json({ ok: true, data });
   }

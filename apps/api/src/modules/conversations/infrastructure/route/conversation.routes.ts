@@ -8,7 +8,7 @@ import {
 } from "@core/http/middlewares";
 import {
   ListChatPreviewsDTOSchema,
-  ListMessagesDTOSchema,
+  ListChatMessagesDTOSchema,
   MarkChatReadDTOSchema,
 } from "@modules/conversations/application/dto/conversation.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
@@ -31,7 +31,7 @@ conversationRoutes.post(
 conversationRoutes.post(
   "/devices/:id/chats/messages",
   guard,
-  validateRequest({ params: UuidParamSchema, body: ListMessagesDTOSchema }),
+  validateRequest({ params: UuidParamSchema, body: ListChatMessagesDTOSchema }),
   asyncHandler(controller.listMessages.bind(controller)),
 );
 

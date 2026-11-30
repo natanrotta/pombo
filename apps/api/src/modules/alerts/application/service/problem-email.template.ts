@@ -72,6 +72,42 @@ const COPY: Record<
     action:
       "Reveja as mensagens para novos contatos e quem as está enviando. Não use outro número para continuar esses envios.",
   },
+  official_credentials: {
+    title: "O token da Meta não funciona mais",
+    what: "A Meta recusou o token da API oficial, porque ele expirou, foi revogado ou perdeu permissões. O número não envia mensagens.",
+    action:
+      "Gere um novo token no aplicativo do Pingo, no console da Meta, e atualize-o na tela do dispositivo.",
+  },
+  official_blocked: {
+    title: "A Meta bloqueou os envios deste número",
+    what: "A API oficial não deixa este número enviar mensagens. O Pingo verifica de novo a cada 15 minutos.",
+    action:
+      "Abra o WhatsApp Manager e veja o estado da conta, do número e da forma de pagamento.",
+  },
+  official_quality: {
+    title: "A qualidade do número está baixa",
+    what: "Muitas pessoas bloquearam ou denunciaram as mensagens deste número. A Meta pode reduzir o limite de envios.",
+    action:
+      "Reveja os modelos enviados e quem os recebe. O WhatsApp Manager mostra os motivos.",
+  },
+  queue_down: {
+    title: "O Redis das filas está fora do ar",
+    what: "O Pingo não consegue usar as filas. Nada se perde, porque o trabalho está no banco, mas ele só volta a andar quando o Redis voltar.",
+    action:
+      "Verifique o Redis das filas, o espaço e a memória dele, e a rede até ele.",
+  },
+  queue_stalled: {
+    title: "Uma fila está parada",
+    what: "Nenhum worker está processando esta fila, ou ela está acumulando há mais de 5 minutos.",
+    action:
+      "Veja se o container do worker está no ar e os logs dele. Se ele estiver bem, aumente a concorrência da fila em QUEUE_CONCURRENCY.",
+  },
+  dead_letters: {
+    title: "Há trabalho que não foi processado",
+    what: "Esta fila tem itens que esgotaram todas as tentativas. Eles estão guardados, esperando uma decisão.",
+    action:
+      "Rode `make dlq-list` para ver os erros. Corrija a causa e rode `make dlq-redrive`. Este aviso se repete uma vez por dia enquanto houver itens.",
+  },
   connector_down: {
     title: "O conector do WhatsApp está fora do ar",
     what: "A API não consegue usar o conector. Sem ele, nenhum número fica conectado.",
@@ -90,8 +126,19 @@ const COPY: Record<
 const RESOLVED = {
   device:
     "O número está conectado de novo. Veja em Aprovações se algum envio falhou ou ficou sem confirmação.",
+  official: "A Meta voltou a aceitar os envios deste número.",
   service: "O serviço voltou a responder. Confira se os números reconectaram.",
+  queue: "As filas voltaram ao normal, e o que esperava já está andando.",
 };
+
+function resolvedText({ kind, device }: ProblemEmailVars): string {
+  if (device) {
+    return device.type === "WHATSAPP" ? RESOLVED.device : RESOLVED.official;
+  }
+  return kind === "connector_down" || kind === "database_down"
+    ? RESOLVED.service
+    : RESOLVED.queue;
+}
 
 export interface ProblemEmailVars {
   kind: ProblemKind;
@@ -100,6 +147,8 @@ export interface ProblemEmailVars {
   resolvedAt: Date | null;
   /** Null for a problem of the whole service. */
   device: DeviceResponseDTO | null;
+  /** The queue that the problem is about, if it is about one. */
+  queue: string | null;
   /** Without a slash at the end. */
   frontendUrl: string;
 }
@@ -118,21 +167,21 @@ export function renderProblemEmail(vars: ProblemEmailVars): {
   html: string;
   text: string;
 } {
-  const { kind, device, resolvedAt, frontendUrl } = vars;
+  const { kind, device, queue, resolvedAt, frontendUrl } = vars;
+  const session = device?.type === "WHATSAPP" ? device : null;
   const copy = COPY[kind];
   const p = EMAIL_PALETTE;
-  const label = device ? `${copy.title}: ${oneLine(device.name)}` : copy.title;
+  const name = device ? oneLine(device.name) : queue;
+  const label = name ? `${copy.title}: ${name}` : copy.title;
   const subject = `[Pingo] ${resolvedAt ? "Resolvido: " : ""}${label}`;
   const headline = resolvedAt ? `Resolvido: ${copy.title}` : copy.title;
-  const paragraphs = resolvedAt
-    ? [device ? RESOLVED.device : RESOLVED.service]
-    : [copy.what];
+  const paragraphs = resolvedAt ? [resolvedText(vars)] : [copy.what];
 
   const until =
     kind === "temp_banned"
-      ? device?.resumeAt
+      ? session?.resumeAt
       : kind === "outreach_paused"
-        ? device?.outreachPausedUntil
+        ? session?.outreachPausedUntil
         : null;
   const details: [string, string][] = [
     ...(device
@@ -145,6 +194,7 @@ export function renderProblemEmail(vars: ProblemEmailVars): {
             : []),
         ] as [string, string][])
       : []),
+    ...(queue ? ([["Fila", queue]] as [string, string][]) : []),
     ["Começou em", dateTime.format(vars.openedAt)],
     ...(resolvedAt
       ? ([["Terminou em", dateTime.format(resolvedAt)]] as [string, string][])
@@ -159,8 +209,8 @@ export function renderProblemEmail(vars: ProblemEmailVars): {
       ? ([
           [
             "Motivo técnico",
-            [device.statusReason, device.statusCode]
-              .filter((value) => value !== null)
+            [device.statusReason, session?.statusCode]
+              .filter((value) => value !== null && value !== undefined)
               .join(" · "),
           ],
         ] as [string, string][])

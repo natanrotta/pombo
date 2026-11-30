@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
-import type { Device } from "@/modules/devices/domain/entities/Device";
+import type { WhatsAppDevice } from "@/modules/devices/domain/entities/Device";
 
 const devices = vi.hoisted(() => ({ updateWebhooks: vi.fn() }));
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
@@ -14,7 +14,7 @@ vi.mock("@/shared/hooks/useUnsavedChangesGuard", () => ({
 const { WaitingChatsSection } = await import("./WaitingChatsSection");
 
 const URL = "https://openbot.run/hook";
-const render = (webhooks: Partial<Device["webhooks"]> = {}) =>
+const render = (webhooks: Partial<WhatsAppDevice["webhooks"]> = {}) =>
   renderWithProviders(
     <WaitingChatsSection
       device={
@@ -23,7 +23,7 @@ const render = (webhooks: Partial<Device["webhooks"]> = {}) =>
           webhooks: { onWaiting: null, onReceive: null, ...webhooks },
           waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
           hasWaitingSecret: false,
-        } as Device
+        } as WhatsAppDevice
       }
     />,
   );

@@ -83,11 +83,8 @@ export function ApiTokensSection() {
           <ApiTokenCard
             key={token.id}
             token={token}
-            // A deleted device keeps the token limited, so it is still listed.
-            deviceNames={token.deviceIds.map(
-              (id) =>
-                devices.find((device) => device.id === id)?.name ??
-                t("apiToken.unknownDevice"),
+            devices={token.deviceIds.map(
+              (id) => devices.find((device) => device.id === id) ?? null,
             )}
             onRevoke={revokeConfirm.requestConfirm}
           />

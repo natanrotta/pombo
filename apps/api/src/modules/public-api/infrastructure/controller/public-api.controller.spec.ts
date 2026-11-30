@@ -1,4 +1,8 @@
 import { Request, Response } from "express";
+import {
+  makeDevice,
+  makeOfficialDevice,
+} from "@modules/devices/test/device.factory";
 import { PublicApiController } from "./public-api.controller";
 
 const mockExecute = vi.fn();
@@ -54,6 +58,43 @@ describe("PublicApiController", () => {
     const { data } = json.mock.calls[0]![0] as { data: { id: string }[] };
     expect(data.map((device) => device.id)).toEqual(["d1"]);
     expect(data[0]).not.toHaveProperty("webhooks");
+  });
+
+  it("listDevices tells the types apart", async () => {
+    const official = makeOfficialDevice({ id: "d1", status: "BLOCKED" });
+    const unofficial = makeDevice({ id: "d2", status: "CONNECTED" });
+    mockExecute.mockResolvedValue([official.toJSON(), unofficial.toJSON()]);
+    const { req, res, json } = mockReqRes({
+      apiAuth: { ...access, deviceIds: [] },
+    } as Partial<Request>);
+
+    await controller.listDevices(req, res);
+
+    const { data } = json.mock.calls[0]![0] as { data: object[] };
+    const common = {
+      statusReason: null,
+      createdAt: expect.any(String) as string,
+    };
+    expect(data).toEqual([
+      {
+        ...common,
+        id: "d1",
+        type: "WHATSAPP_OFFICIAL",
+        name: official.name,
+        identifier: "5511999990000",
+        status: "BLOCKED",
+      },
+      {
+        ...common,
+        id: "d2",
+        type: "WHATSAPP",
+        name: unofficial.name,
+        identifier: null,
+        status: "CONNECTED",
+        outreachPausedUntil: null,
+        lastConnectedAt: null,
+      },
+    ]);
   });
 
   it.each(["listChats", "listMessages", "searchMessages"] as const)(

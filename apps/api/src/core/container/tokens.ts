@@ -29,6 +29,15 @@ export const DI_TOKENS = {
   AlertsRepository: "AlertsRepository",
   RepliesRepository: "RepliesRepository",
 
+  // WhatsApp Official
+  OfficialAccountsRepository: "OfficialAccountsRepository",
+  OfficialInboxRepository: "OfficialInboxRepository",
+  OfficialOutboxRepository: "OfficialOutboxRepository",
+  MessageTemplatesRepository: "MessageTemplatesRepository",
+
+  // Queues
+  DeadLettersRepository: "DeadLettersRepository",
+
   // ── Providers ──────────────────────────────────────────────────────────
   CacheProvider: "CacheProvider",
   /** Read-only Postgres health probe. */
@@ -41,21 +50,31 @@ export const DI_TOKENS = {
   JwtProvider: "JwtProvider",
   StorageProvider: "StorageProvider",
   QueueProvider: "QueueProvider",
-  FlowProducer: "FlowProducer",
   EventBus: "EventBus",
   LoggerProvider: "LoggerProvider",
   MailProvider: "MailProvider",
 
   /** Encrypts message content at rest (shared format with apps/connector). */
   ContentCipher: "ContentCipher",
+  /** Seals the tokens of Meta, with a key that only the API has. */
+  CredentialsCipher: "CredentialsCipher",
+  /** Meta's Cloud API. */
+  MetaCloudApi: "MetaCloudApi",
   /** What the API asks the connector to do. Bound to a no-op when
    *  `WHATSAPP_ENABLED=false`. */
   WhatsAppGateway: "WhatsAppGateway",
+  /** Tells at once that a device has new events. */
+  DeviceEventsListener: "DeviceEventsListener",
   /** Signs and POSTs one webhook. */
   WebhookSender: "WebhookSender",
 
   // ── Application services ──────────────────────────────────────────────
   AuthProfileBuilder: "AuthProfileBuilder",
+  /** Calls Meta for a device, and saves what an error says about it. */
+  OfficialMetaService: "OfficialMetaService",
+  StartTemplateSyncService: "StartTemplateSyncService",
+  /** Checks a token of Meta before it is saved. */
+  MetaTokenService: "MetaTokenService",
 
   // ── Config values ─────────────────────────────────────────────────────
   /** The parsed env object exposed through the `AppConfig` domain port, so

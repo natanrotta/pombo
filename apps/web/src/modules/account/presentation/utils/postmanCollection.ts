@@ -20,11 +20,14 @@ interface PostmanRequest {
   header: { key: string; value: string }[];
   url: PostmanUrl;
   description?: string;
-  body?: {
-    mode: "raw";
-    raw: string;
-    options: { raw: { language: "json" } };
-  };
+  body?:
+    | {
+        mode: "raw";
+        raw: string;
+        options: { raw: { language: "json" } };
+      }
+    /** The file itself, which is chosen in Postman. */
+    | { mode: "file"; file: { src: string } };
 }
 
 interface PostmanItem {
@@ -68,18 +71,47 @@ function get(
   };
 }
 
-function post(name: string, path: string, body: unknown): PostmanItem {
+const DEVICE = ["devices", "{{deviceId}}"];
+const OFFICIAL_DEVICE = ["official", ...DEVICE];
+/** Postman writes a new value for each request. */
+const IDEMPOTENCY_KEY = { key: "Idempotency-Key", value: "{{$guid}}" };
+
+function post(
+  name: string,
+  path: string,
+  body: unknown,
+  base: string[] = DEVICE,
+  headers: PostmanRequest["header"] = [],
+): PostmanItem {
   return {
     name,
     request: {
       method: "POST",
-      header: jsonHeader,
-      url: url("devices", "{{deviceId}}", ...path.split("/")),
+      header: [...jsonHeader, ...headers],
+      url: url(...base, ...path.split("/")),
       body: {
         mode: "raw",
         raw: JSON.stringify(body, null, 2),
         options: { raw: { language: "json" } },
       },
+    },
+  };
+}
+
+function upload(
+  name: string,
+  path: string,
+  headers: PostmanRequest["header"],
+  description: string,
+): PostmanItem {
+  return {
+    name,
+    request: {
+      method: "POST",
+      header: headers,
+      url: url(...OFFICIAL_DEVICE, path),
+      description,
+      body: { mode: "file", file: { src: "" } },
     },
   };
 }
@@ -95,7 +127,7 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
       schema:
         "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
       description:
-        'Public Pingo API (/api/v1). Set the `token` variable to your `pgo_` API token, `deviceId` to a device id, `phone` to the recipient (E.164, e.g. 5548999999999) and `chatJid` to a chat id from "List chats". To repeat a send safely, add an `Idempotency-Key` header: the same key never sends twice.',
+        'Public Pingo API (/api/v1). Set the `token` variable to your `pgo_` API token, `deviceId` to a device id, `phone` to the recipient (E.164, e.g. 5548999999999) and `chatJid` to the `jid` of a chat from "List chats". The requests of the "Official" folder are for WhatsApp Official devices, which use `chatId` (the `id` of a chat) and `templateId` instead. To repeat a send safely, add an `Idempotency-Key` header: the same key never sends twice.',
     },
     auth: {
       type: "bearer",
@@ -107,6 +139,8 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
       { key: "deviceId", value: "", type: "string" },
       { key: "phone", value: "", type: "string" },
       { key: "chatJid", value: "", type: "string" },
+      { key: "chatId", value: "", type: "string" },
+      { key: "templateId", value: "", type: "string" },
       { key: "messageId", value: "", type: "string" },
     ],
     item: [
@@ -174,6 +208,73 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
             "Get message status",
             ["messages", "{{messageId}}"],
             "The delivery status of a send, by the `messageId` it returned.",
+          ),
+        ],
+      },
+      {
+        name: "Official",
+        item: [
+          get(
+            "List templates",
+            [...OFFICIAL_DEVICE, "templates"],
+            "The templates of the device. Send only the ones with `canSend`, and fill in all of their `variables`.",
+          ),
+          post(
+            "Send text",
+            "messages",
+            {
+              to: { phone: "{{phone}}" },
+              message: { type: "text", text: "Hello from Pingo" },
+            },
+            OFFICIAL_DEVICE,
+            [IDEMPOTENCY_KEY],
+          ),
+          post(
+            "Send template",
+            "messages",
+            {
+              to: { phone: "{{phone}}" },
+              message: {
+                type: "template",
+                templateId: "{{templateId}}",
+                variables: { "body.1": "Ana" },
+              },
+            },
+            OFFICIAL_DEVICE,
+            [IDEMPOTENCY_KEY],
+          ),
+          upload(
+            "Upload media",
+            "media",
+            [
+              { key: "Content-Type", value: "application/pdf" },
+              // Optional, and URL-encoded.
+              { key: "X-File-Name", value: "document.pdf" },
+            ],
+            "Needs the `send` scope. The body is the file itself, and `Content-Type` is its MIME type. `X-File-Name` is optional and URL-encoded. Postman sends `Content-Length`, which is required. Put the returned `mediaId` in the `media` of a message: it only works from this device, for 30 days.",
+          ),
+          get(
+            "Download media",
+            [...OFFICIAL_DEVICE, "media", "{{messageId}}"],
+            "Needs the `read` scope. The file of a message, by its `id`, as a download.",
+          ),
+          get(
+            "Get message status",
+            ["official", "messages", "{{messageId}}"],
+            "The delivery status of a send, by the `messageId` it returned. `error` says why it failed.",
+          ),
+          post("List chats", "chats/list", { limit: 50 }, OFFICIAL_DEVICE),
+          post(
+            "List messages",
+            "chats/messages",
+            { chatId: "{{chatId}}" },
+            OFFICIAL_DEVICE,
+          ),
+          post(
+            "Mark as read",
+            "chats/read",
+            { chatId: "{{chatId}}" },
+            OFFICIAL_DEVICE,
           ),
         ],
       },

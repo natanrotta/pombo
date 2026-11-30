@@ -1,19 +1,26 @@
 import { describe, expect, it } from "vitest";
 import i18n from "@/shared/i18n";
+import { DEVICE_CAPABILITIES } from "@/modules/devices";
 import {
   INITIAL_SANDBOX_FORM,
-  SANDBOX_MESSAGE_TYPES,
   buildSendArgs,
   sandboxValidators,
   type SandboxForm,
 } from "./sandboxForm";
-import { READY_MESSAGES, readyContent } from "./readyMessages";
+import {
+  firstReadyContent,
+  READY_MESSAGES,
+  readyContent,
+  readyMessagesOf,
+} from "./readyMessages";
 
 const LANGUAGES = ["pt-BR", "en", "es"];
 /** `express.json` of the dashboard routes. */
 const REQUEST_LIMIT = 10 * 1024;
 
-const cases = SANDBOX_MESSAGE_TYPES.flatMap((type) =>
+const TYPES = DEVICE_CAPABILITIES.WHATSAPP.sendTypes;
+
+const cases = TYPES.flatMap((type) =>
   READY_MESSAGES[type].map((id) => [type, id] as const),
 );
 
@@ -43,11 +50,18 @@ describe("readyMessages", () => {
         );
         expect(t(`ready.names.${id}`)).not.toContain("ready.");
 
-        const { input } = buildSendArgs(form, 1, 1);
+        const input = buildSendArgs(form, 1, 1)?.input;
         expect(new Blob([JSON.stringify(input)]).size).toBeLessThan(
           REQUEST_LIMIT,
         );
       }
     },
   );
+
+  it("has none for a file that is uploaded, nor for a template", () => {
+    expect(readyMessagesOf("image", true)).toEqual([]);
+    expect(readyMessagesOf("text", true)).not.toEqual([]);
+    expect(firstReadyContent("template", (key) => key).text).toBe("");
+    expect(firstReadyContent("image", (key) => key, true).mediaUrl).toBe("");
+  });
 });

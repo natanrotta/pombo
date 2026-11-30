@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ErrorCodes } from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
+import { makeChat, makeWhatsAppDevice } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
-import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
 
 const repositories = vi.hoisted(() => ({
   conversations: { listChats: vi.fn(), listMessages: vi.fn() },
@@ -16,16 +18,9 @@ const { InboxPage } = await import("./InboxPage");
 const { conversations, devices, messaging } = repositories;
 
 /** The same person, who talks to both numbers. */
-const CHATS: Chat[] = ["sales", "support"].map((deviceId) => ({
-  deviceId,
-  jid: "ana@lid",
-  phone: null,
-  name: "Ana",
-  isGroup: false,
-  lastMessageAt: null,
-  lastInboundAt: null,
-  lastMessage: null,
-}));
+const CHATS = ["sales", "support"].map((deviceId) =>
+  makeChat({ id: `chat-${deviceId}`, deviceId, phone: null }),
+);
 
 const row = (device: string) =>
   screen.findByRole("button", {
@@ -33,17 +28,18 @@ const row = (device: string) =>
   });
 /** By its label, not its role: jsdom applies the phone layout, which hides the
  *  list while a chat is open. */
-const filter = (device: string) =>
-  userEvent.selectOptions(
-    screen.getByLabelText("Filtrar por dispositivo"),
-    device,
+const filter = async (device: string) => {
+  await userEvent.click(screen.getByLabelText(/^Filtrar por dispositivo/));
+  await userEvent.click(
+    await screen.findByRole("menuitemradio", { name: `WhatsApp ${device}` }),
   );
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
   devices.list.mockResolvedValue([
-    { id: "sales", name: "Vendas", status: "CONNECTED" },
-    { id: "support", name: "Suporte", status: "CONNECTED" },
+    makeWhatsAppDevice({ id: "sales", name: "Vendas" }),
+    makeWhatsAppDevice({ id: "support", name: "Suporte" }),
   ]);
   conversations.listChats.mockImplementation((deviceId: string) =>
     Promise.resolve(
@@ -53,6 +49,8 @@ beforeEach(() => {
   conversations.listMessages.mockResolvedValue({
     messages: [],
     nextBefore: null,
+    windowClosesAt: null,
+    serverTime: new Date().toISOString(),
   });
   messaging.sendToChat.mockReturnValue(new Promise(() => undefined));
 });
@@ -79,7 +77,7 @@ describe("InboxPage", () => {
     await waitFor(() =>
       expect(conversations.listMessages.mock.lastCall?.slice(0, 2)).toEqual([
         "support",
-        "ana@lid",
+        "chat-support",
       ]),
     );
 
@@ -97,4 +95,35 @@ describe("InboxPage", () => {
     await filter("Vendas");
     expect(screen.queryByRole("log")).not.toBeInTheDocument();
   });
+
+  it("an open chat stays while only the list does not have it, and guesses nothing when it is gone", async () => {
+    renderWithProviders(<InboxPage />);
+    await userEvent.click(await row("Suporte"));
+    expect(await screen.findByRole("log")).toBeInTheDocument();
+
+    // A search, a filter or the size of the list.
+    conversations.listChats.mockResolvedValue([CHATS[0]]);
+    await userEvent.type(
+      screen.getByPlaceholderText("Buscar conversa..."),
+      "x",
+    );
+    await waitFor(() =>
+      expect(conversations.listChats.mock.lastCall?.[1]).toBe("x"),
+    );
+    expect(screen.getByRole("log")).toBeInTheDocument();
+
+    const reads = () =>
+      conversations.listMessages.mock.calls.map(([, id]) => id as string);
+    conversations.listMessages.mockRejectedValue(
+      new AppError("x", ErrorCodes.CHAT_NOT_FOUND, 404),
+    );
+    expect(
+      await screen.findByText(
+        "Esta conversa não existe mais",
+        {},
+        { timeout: 4_900 },
+      ),
+    ).toBeInTheDocument();
+    expect(new Set(reads())).toEqual(new Set(["chat-support"]));
+  }, 10_000);
 });

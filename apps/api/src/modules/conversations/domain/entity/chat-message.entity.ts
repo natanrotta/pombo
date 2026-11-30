@@ -1,15 +1,20 @@
 import type {
   ChatMessageDTO,
   DeliveryStatus,
+  MessageErrorDTO,
   StoredContent,
+  StoredMessageSource,
   StoredMessageType,
 } from "@pingo/shared-types";
 
 export interface ChatMessageProps {
   id: string;
   deviceId: string;
-  chatJid: string;
-  waMessageId: string;
+  chatId: string;
+  /** null in an official chat. */
+  chatJid: string | null;
+  /** null until Meta accepts an official message. */
+  waMessageId: string | null;
   senderName: string | null;
   fromMe: boolean;
   status: DeliveryStatus | null;
@@ -17,8 +22,16 @@ export interface ChatMessageProps {
   hasMedia: boolean;
   /** null when it cannot be decrypted any more. */
   content: StoredContent | null;
+  source: StoredMessageSource | null;
   sentAt: Date;
+  deliveredAt: Date | null;
+  readAt: Date | null;
+  playedAt: Date | null;
+  failedAt: Date | null;
+  error: MessageErrorDTO | null;
 }
+
+const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
 /** A message of the short-lived inbox, already decrypted. */
 export class ChatMessage {
@@ -28,7 +41,11 @@ export class ChatMessage {
     return this.props.id;
   }
 
-  get chatJid(): string {
+  get chatId(): string {
+    return this.props.chatId;
+  }
+
+  get chatJid(): string | null {
     return this.props.chatJid;
   }
 
@@ -56,6 +73,7 @@ export class ChatMessage {
   public toJSON(): ChatMessageDTO {
     return {
       id: this.id,
+      chatId: this.chatId,
       chatJid: this.chatJid,
       waMessageId: this.props.waMessageId,
       senderName: this.props.senderName,
@@ -63,7 +81,13 @@ export class ChatMessage {
       status: this.props.status,
       type: this.props.type,
       content: this.props.content,
+      source: this.props.source,
       sentAt: this.sentAt.toISOString(),
+      deliveredAt: iso(this.props.deliveredAt),
+      readAt: iso(this.props.readAt),
+      playedAt: iso(this.props.playedAt),
+      failedAt: iso(this.props.failedAt),
+      error: this.props.error,
     };
   }
 }

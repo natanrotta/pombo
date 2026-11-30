@@ -1,12 +1,12 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
-import type { DeviceStatus } from "@/modules/devices/domain/entities/Device";
+import type { Device } from "@/modules/devices/domain/entities/Device";
 
 // Online is green, offline is red, and what is still happening is blue. The
 // warning tone is for a pairing that is fine but waits for a person.
 const STATUS_TONE: Record<
-  DeviceStatus,
+  Device["status"],
   "success" | "warning" | "error" | "info" | "neutral"
 > = {
   CONNECTED: "success",
@@ -19,13 +19,21 @@ const STATUS_TONE: Record<
   BANNED: "error",
   CLIENT_OUTDATED: "warning",
   NEEDS_OPERATOR: "warning",
+  PENDING_WEBHOOK: "info",
+  ACTIVE: "success",
+  CREDENTIALS_INVALID: "error",
+  BLOCKED: "error",
 };
 
-/** Pairing and connecting are transient: the dot blinks while they last. */
-const PENDING_STATUSES = new Set<DeviceStatus>(["CONNECTING", "QR_PENDING"]);
+/** These are transient: the dot blinks while they last. */
+const PENDING_STATUSES = new Set<Device["status"]>([
+  "CONNECTING",
+  "QR_PENDING",
+  "PENDING_WEBHOOK",
+]);
 
 interface DeviceStatusBadgeProps {
-  status: DeviceStatus;
+  status: Device["status"];
   /** A status of the history: nothing is happening now, so nothing blinks. */
   isPast?: boolean;
 }

@@ -1,42 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
+import { makeChat, makeMessage } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import { ChatList } from "./ChatList";
-import type {
-  Chat,
-  ChatMessage,
-} from "@/modules/conversations/domain/entities/Conversation";
+import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
 
-const message = (overrides: Partial<ChatMessage> = {}): ChatMessage => ({
-  id: "m",
-  chatJid: "ana@lid",
-  waMessageId: "WA",
-  senderName: "Ana",
-  fromMe: false,
-  status: null,
-  type: "text",
-  content: { text: "oi" },
-  sentAt: "2026-01-01T12:00:00Z",
+type LastMessage = NonNullable<Chat["lastMessage"]>;
+
+const message = (overrides: Partial<LastMessage> = {}): LastMessage => ({
+  ...makeMessage(),
+  errorReason: null,
   ...overrides,
 });
 const render = (overrides: Partial<Chat>) =>
   renderWithProviders(
     <ChatList
       chats={[
-        {
-          deviceId: "d1",
-          jid: "ana@lid",
-          phone: "5511999990000",
-          name: "Ana",
-          isGroup: false,
-          lastMessageAt: "2026-01-01T12:00:00Z",
-          lastInboundAt: null,
-          lastMessage: null,
-          ...overrides,
-        },
+        makeChat({ lastMessageAt: "2026-01-01T12:00:00Z", ...overrides }),
       ]}
       deviceNames={new Map([["d1", "Vendas"]])}
-      selectedKey={null}
+      selectedId={null}
       onSelect={vi.fn()}
     />,
   );
@@ -55,21 +38,14 @@ describe("ChatList", () => {
   });
 
   it("selects one chat only, even when a person talks to two devices", () => {
-    const chat = (deviceId: string): Chat => ({
-      deviceId,
-      jid: "ana@lid",
-      phone: null,
-      name: "Ana",
-      isGroup: false,
-      lastMessageAt: null,
-      lastInboundAt: null,
-      lastMessage: null,
-    });
     renderWithProviders(
       <ChatList
-        chats={[chat("d1"), chat("d2")]}
+        chats={[
+          makeChat({ id: "c1", deviceId: "d1" }),
+          makeChat({ id: "c2", deviceId: "d2" }),
+        ]}
         deviceNames={new Map()}
-        selectedKey="d2:ana@lid"
+        selectedId="c2"
         onSelect={vi.fn()}
       />,
     );
@@ -82,7 +58,9 @@ describe("ChatList", () => {
 
   it("shows no mark and no author on what a person wrote to us", () => {
     render({ lastMessage: message() });
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    // Only the type of the device.
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    expect(screen.getByRole("img", { name: "WhatsApp" })).toBeInTheDocument();
     expect(row()).not.toHaveTextContent("Ana: oi");
   });
 
@@ -112,5 +90,34 @@ describe("ChatList", () => {
     expect(row()).toHaveTextContent("<img src=x>");
     // Not the avatar's own image, which has no `src`.
     expect(container.querySelector("img[src='x']")).toBeNull();
+  });
+
+  it("counts what was not read only in an official chat", () => {
+    const { unmount } = render({ unreadCount: 3 });
+    expect(row()).not.toHaveTextContent("não lidas");
+    unmount();
+    render({ type: "WHATSAPP_OFFICIAL", jid: null, unreadCount: 120 });
+    expect(row()).toHaveTextContent("99+120 mensagens não lidas");
+    expect(
+      screen.getByRole("img", { name: "API oficial" }),
+    ).toBeInTheDocument();
+  });
+
+  it("marks a last message that failed", () => {
+    render({
+      type: "WHATSAPP_OFFICIAL",
+      lastMessage: message({ fromMe: true, errorReason: "window_closed" }),
+    });
+    expect(screen.getByRole("img", { name: "Falhou" })).toBeInTheDocument();
+  });
+
+  it("has a title for an official contact with no name and no phone", () => {
+    render({
+      type: "WHATSAPP_OFFICIAL",
+      jid: null,
+      name: null,
+      phone: null,
+    });
+    expect(row()).toHaveTextContent("Contato sem identificação");
   });
 });

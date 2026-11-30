@@ -5,7 +5,8 @@ type WebhookField =
   | "onDisconnect"
   | "onReceive"
   | "onMessageStatus"
-  | "onSend";
+  | "onSend"
+  | "onAlert";
 
 const WEBHOOK_FIELD_LABELS: Record<WebhookField, RegExp> = {
   onConnect: /ao conectar|on connect/i,
@@ -13,6 +14,7 @@ const WEBHOOK_FIELD_LABELS: Record<WebhookField, RegExp> = {
   onReceive: /ao receber|on receive/i,
   onMessageStatus: /status da mensagem|message status/i,
   onSend: /ao enviar|on send/i,
+  onAlert: /^alertas$|^alerts$/i,
 };
 
 /** A single device's `/devices/:id` detail: status/actions header, the
@@ -25,6 +27,13 @@ export class DeviceDetailPage {
   readonly connectButton: Locator;
   readonly disconnectButton: Locator;
   readonly deleteButton: Locator;
+
+  // Official devices only
+  readonly setupTitle: Locator;
+  readonly newTokenInput: Locator;
+  readonly replaceTokenButton: Locator;
+  readonly tokenReplacedToast: Locator;
+  readonly accessLostTitle: Locator;
 
   readonly qrModal: Locator;
   readonly qrGatewayDisabledTitle: Locator;
@@ -47,6 +56,20 @@ export class DeviceDetailPage {
     this.connectButton = page.getByRole("button", { name: /^conectar$|^connect$/i });
     this.disconnectButton = page.getByRole("button", { name: /^desconectar$|^disconnect$/i });
     this.deleteButton = page.getByRole("button", { name: /^excluir$|^delete$/i });
+
+    this.setupTitle = page.getByText(
+      /falta configurar o webhook na meta|the webhook still has to be set up at meta/i,
+    );
+    this.newTokenInput = page.getByLabel(
+      /^novo token de acesso$|^new access token$/i,
+    );
+    this.replaceTokenButton = page.getByRole("button", {
+      name: /^trocar token$|^replace token$/i,
+    });
+    this.tokenReplacedToast = page.getByText(/^token trocado|^token replaced/i);
+    this.accessLostTitle = page.getByText(
+      /o pingo perdeu o acesso à meta|pingo lost its access to meta/i,
+    );
 
     this.qrModal = page.getByTestId("app-modal");
     this.qrGatewayDisabledTitle = page.getByText(

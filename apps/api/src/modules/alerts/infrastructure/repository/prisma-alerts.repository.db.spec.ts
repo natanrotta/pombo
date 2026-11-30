@@ -27,9 +27,12 @@ describe.skipIf(noTestDatabase)("PrismaAlertsRepository (Postgres)", () => {
       minute(at),
     );
   const claim = async (at: number) =>
-    (await sut.claimDue(minute(at), minute(at + 2))).filter(
-      (alert) => alert.key === key,
-    );
+    (
+      await sut.claimDue(minute(at), minute(at + 2), {
+        kinds: ["dead_letters"],
+        toldBefore: minute(at - 60),
+      })
+    ).filter((alert) => alert.key === key);
   const tell = async (at: number) => {
     const due = await claim(at);
     for (const alert of due) await sut.markTold(alert, minute(at));
@@ -41,6 +44,15 @@ describe.skipIf(noTestDatabase)("PrismaAlertsRepository (Postgres)", () => {
     key = `test:${randomUUID()}`;
   });
   afterEach(() => device.remove());
+
+  it("reminds of some kinds, and only of them", async () => {
+    await open("dead_letters", 0);
+    expect(await tell(0)).toEqual(["dead_letters"]);
+    expect(await tell(59)).toEqual([]);
+    expect(await tell(61)).toEqual(["dead_letters"]);
+    expect(await tell(100)).toEqual([]);
+    expect(await tell(122)).toEqual(["dead_letters"]);
+  });
 
   it("tells a problem once, after its wait", async () => {
     await open("disconnected", 0, { urgent: false, notifyAt: 5 });

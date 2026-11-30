@@ -47,6 +47,25 @@ describe("ListChatPreviewsUseCase", () => {
     expect(await list("nobody")).toEqual([]);
   });
 
+  it("puts both types of device together", async () => {
+    devices.seed({ id: "shop", accountId: "c" });
+    devices.seedOfficial({ id: "meta", accountId: "c" });
+    for (const deviceId of ["shop", "meta"]) {
+      conversations.addChat({
+        id: `chat-of-${deviceId}`,
+        deviceId,
+        jid: deviceId === "meta" ? null : "1@lid",
+      });
+    }
+    expect((await list("c")).map(([deviceId]) => deviceId).sort()).toEqual([
+      "meta",
+      "shop",
+    ]);
+    expect((await list("c", "meta")).map(([deviceId]) => deviceId)).toEqual([
+      "meta",
+    ]);
+  });
+
   it("lists only the device asked for", async () => {
     expect(await list("a", "support")).toEqual([["support", "to support"]]);
   });

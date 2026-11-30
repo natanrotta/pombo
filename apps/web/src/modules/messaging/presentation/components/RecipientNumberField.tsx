@@ -74,7 +74,8 @@ function RecipientNumberFieldComponent({
     () =>
       isFiltering && typedDigits
         ? recents.filter(
-            (digits) => digits.includes(typedDigits) && digits !== typedDigits,
+            (digits) => digits.includes(typedDigits) &&
+              unformatPhone(digits) !== typedDigits,
           )
         : recents,
     [recents, typedDigits, isFiltering],

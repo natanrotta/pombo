@@ -1,13 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  chakra,
-  Flex,
-  Icon,
-  Text,
-  useDisclosure,
-} from "@chakra-ui/react";
+import { Box, Button, Flex, Icon, useDisclosure } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { FiPlus, FiSmartphone } from "@/shared/components/icons";
@@ -15,18 +7,15 @@ import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatTiles } from "@/shared/components/ui/StatTiles";
 import { FilterBar } from "@/shared/components/ui/FilterBar";
 import { InlineSelect } from "@/shared/components/ui/InlineSelect";
-import { ViewToggle, type ListView } from "@/shared/components/ui/ViewToggle";
+import { ViewToggle } from "@/shared/components/ui/ViewToggle";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { ListPageSkeleton } from "@/shared/components/skeletons/ListPageSkeleton";
 import { useConfirm } from "@/shared/hooks/useConfirm";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useNotify } from "@/shared/hooks/useNotify";
-import { STORAGE_KEYS } from "@/shared/constants/storageKeys";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
-import { useQueuedMessages } from "@/modules/messaging";
-import { DeviceCard } from "@/modules/devices/presentation/components/DeviceCard";
-import { DeviceRow } from "@/modules/devices/presentation/components/DeviceRow";
+import { DevicesCollection } from "@/modules/devices/presentation/components/DevicesCollection";
 import { CreateDeviceModal } from "@/modules/devices/presentation/components/CreateDeviceModal";
 import {
   useDevicesList,
@@ -34,35 +23,14 @@ import {
   useDisconnectDevice,
   usePrefetchDevice,
 } from "@/modules/devices/presentation/hooks/useDevices";
-
-type StatusFilter = "all" | "connected" | "disconnected" | "pairing";
-
-const PAIRING_STATUSES = new Set(["QR_PENDING", "CONNECTING"]);
-
-/** Cards or rows — a browser preference, remembered across visits. */
-function useDevicesView(): [ListView, (view: ListView) => void] {
-  const [view, setView] = useState<ListView>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.devicesView) === "list"
-        ? "list"
-        : "grid";
-    } catch {
-      // Private mode / blocked storage: fall back to the default.
-      return "grid";
-    }
-  });
-
-  const persist = useCallback((next: ListView) => {
-    setView(next);
-    try {
-      localStorage.setItem(STORAGE_KEYS.devicesView, next);
-    } catch {
-      // The preference simply won't survive a reload.
-    }
-  }, []);
-
-  return [view, persist];
-}
+import { useDevicesView } from "@/modules/devices/presentation/hooks/useDevicesView";
+import { useQueuedMessages } from "@/modules/devices/presentation/hooks/useQueuedMessages";
+import type { Device } from "@/modules/devices/domain/entities/Device";
+import {
+  countDevices,
+  filterDevices,
+  type DeviceFilter,
+} from "@/modules/devices/presentation/utils/filterDevices";
 
 export function DevicesListPage() {
   const { t } = useTranslation("devices");
@@ -78,59 +46,44 @@ export function DevicesListPage() {
   const deleteConfirm = useConfirm();
   const disconnectConfirm = useConfirm();
 
+  // Not cleared on close: its type picks the text of the dialog, which is still
+  // on screen while it goes away.
+  const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
+
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<DeviceFilter>("all");
   const [view, setView] = useDevicesView();
 
-  const stats = useMemo(() => {
-    const total = devices.length;
-    const connected = devices.filter((d) => d.status === "CONNECTED").length;
-    return { total, connected, disconnected: total - connected };
-  }, [devices]);
-
-  const filtered = useMemo(() => {
-    const q = debouncedSearch.trim().toLowerCase();
-    return devices.filter((device) => {
-      const matchesSearch =
-        q === "" ||
-        device.name.toLowerCase().includes(q) ||
-        (device.identifier ?? "").toLowerCase().includes(q);
-      const matchesStatus =
-        statusFilter === "all"
-          ? true
-          : statusFilter === "connected"
-            ? device.status === "CONNECTED"
-            : statusFilter === "pairing"
-              ? PAIRING_STATUSES.has(device.status)
-              : device.status !== "CONNECTED" &&
-                !PAIRING_STATUSES.has(device.status);
-      return matchesSearch && matchesStatus;
-    });
-  }, [devices, debouncedSearch, statusFilter]);
+  const stats = useMemo(() => countDevices(devices), [devices]);
+  const filtered = useMemo(
+    () => filterDevices(devices, debouncedSearch, statusFilter),
+    [devices, debouncedSearch, statusFilter],
+  );
 
   const handleOpen = useCallback(
     (id: string) => navigate(ROUTE_PATHS.deviceDetail.replace(":id", id)),
     [navigate],
   );
+  const { requestConfirm: requestDelete } = deleteConfirm;
   const handleDelete = useCallback(
-    (id: string) => deleteConfirm.requestConfirm(id),
-    [deleteConfirm],
+    (id: string) => {
+      setDeviceToDelete(devices.find((device) => device.id === id) ?? null);
+      requestDelete(id);
+    },
+    [devices, requestDelete],
   );
   const handleConfirmDelete = useCallback(() => {
-    deleteConfirm.confirm(async (id) => {
+    deleteConfirm.confirm(async () => {
+      if (!deviceToDelete) return;
       try {
-        await deleteDevice.mutateAsync(id);
+        await deleteDevice.mutateAsync(deviceToDelete);
         showSuccess(t("list.deleted"));
       } catch {
         // Error surfaced by the mutation's onError toast.
       }
     });
-  }, [deleteConfirm, deleteDevice, showSuccess, t]);
-  const handleDisconnect = useCallback(
-    (id: string) => disconnectConfirm.requestConfirm(id),
-    [disconnectConfirm],
-  );
+  }, [deleteConfirm, deleteDevice, deviceToDelete, showSuccess, t]);
   const handleConfirmDisconnect = useCallback(() => {
     disconnectConfirm.confirm(async (id) => {
       try {
@@ -169,12 +122,12 @@ export function DevicesListPage() {
               { label: t("list.stats.total"), value: padCount(stats.total) },
               {
                 label: t("list.stats.connected"),
-                value: padCount(stats.connected),
+                value: padCount(stats.online),
                 tone: "success",
               },
               {
                 label: t("list.stats.disconnected"),
-                value: padCount(stats.disconnected),
+                value: padCount(stats.notOnline),
                 tone: "error",
               },
               {
@@ -193,7 +146,7 @@ export function DevicesListPage() {
                   onSearchChange={setSearch}
                   searchPlaceholder={t("list.searchPlaceholder")}
                   trailing={
-                    <InlineSelect<StatusFilter>
+                    <InlineSelect<DeviceFilter>
                       value={statusFilter}
                       onChange={setStatusFilter}
                       ariaLabel={t("list.filter.label")}
@@ -201,14 +154,14 @@ export function DevicesListPage() {
                       options={[
                         { value: "all", label: t("list.filter.all") },
                         {
-                          value: "connected",
+                          value: "online",
                           label: t("list.filter.connected"),
                         },
                         {
-                          value: "disconnected",
+                          value: "offline",
                           label: t("list.filter.disconnected"),
                         },
-                        { value: "pairing", label: t("list.filter.pairing") },
+                        { value: "pending", label: t("list.filter.pairing") },
                       ]}
                     />
                   }
@@ -239,87 +192,15 @@ export function DevicesListPage() {
               size="sm"
             />
           ) : (
-            <Box>
-              {view === "grid" ? (
-                <Box
-                  display="grid"
-                  gridTemplateColumns="repeat(auto-fill, minmax(280px, 1fr))"
-                  gap={3}
-                  alignItems="stretch"
-                >
-                  {filtered.map((device) => (
-                    <DeviceCard
-                      key={device.id}
-                      device={device}
-                      onOpen={handleOpen}
-                      onHover={prefetchDevice}
-                      onDelete={handleDelete}
-                      onDisconnect={handleDisconnect}
-                    />
-                  ))}
-                  <ConnectTile
-                    label={t("list.connect.title")}
-                    hint={t("list.connect.hint")}
-                    onClick={createModal.onOpen}
-                  />
-                </Box>
-              ) : (
-                <Box
-                  bg="bg.surface"
-                  borderWidth="1px"
-                  borderColor="border.subtle"
-                  borderRadius="2xl"
-                  boxShadow="shadow.card"
-                  overflow="hidden"
-                >
-                  <Flex
-                    px={4.5}
-                    py={3}
-                    gap={3.5}
-                    borderBottomWidth="1px"
-                    borderColor="border.subtle"
-                    bg="bg.muted"
-                    textStyle="caption"
-                    color="text.muted"
-                  >
-                    <Text flex={1} minW={0}>
-                      {t("list.columns.device")}
-                    </Text>
-                    <Text
-                      display={{ base: "none", md: "block" }}
-                      w="132px"
-                      flexShrink={0}
-                    >
-                      {t("list.columns.status")}
-                    </Text>
-                    <Box display={{ base: "none", md: "block" }} w="120px" />
-                  </Flex>
-                  {filtered.map((device) => (
-                    <DeviceRow
-                      key={device.id}
-                      device={device}
-                      onOpen={handleOpen}
-                      onHover={prefetchDevice}
-                    />
-                  ))}
-                  <Button
-                    variant="ghost"
-                    w="100%"
-                    h="48px"
-                    borderRadius="0"
-                    borderTopWidth="1px"
-                    borderColor="border.subtle"
-                    color="text.secondary"
-                    onClick={createModal.onOpen}
-                  >
-                    <Icon boxSize={3.5}>
-                      <FiPlus />
-                    </Icon>
-                    {t("list.connect.title")}
-                  </Button>
-                </Box>
-              )}
-            </Box>
+            <DevicesCollection
+              devices={filtered}
+              view={view}
+              onOpen={handleOpen}
+              onHover={prefetchDevice}
+              onDelete={handleDelete}
+              onDisconnect={disconnectConfirm.requestConfirm}
+              onAdd={createModal.onOpen}
+            />
           )}
         </Flex>
       )}
@@ -333,7 +214,9 @@ export function DevicesListPage() {
         onClose={deleteConfirm.cancel}
         onConfirm={handleConfirmDelete}
         title={t("list.deleteConfirm.title")}
-        description={t("list.deleteConfirm.description")}
+        description={t(
+          `list.deleteConfirm.description.${deviceToDelete?.type ?? "WHATSAPP"}`,
+        )}
         confirmLabel={t("list.delete")}
         isDanger
         isLoading={deleteDevice.isPending}
@@ -355,52 +238,4 @@ export function DevicesListPage() {
 /** The counters read as fixed-width pairs (`03`), like the design. */
 function padCount(value: number): string {
   return value < 10 ? `0${value}` : String(value);
-}
-
-interface ConnectTileProps {
-  label: string;
-  hint: string;
-  onClick: () => void;
-}
-
-/** The dashed "connect a number" tile that closes the card grid. */
-function ConnectTile({ label, hint, onClick }: ConnectTileProps) {
-  return (
-    <chakra.button
-      type="button"
-      data-cy="devices-connect-tile"
-      onClick={onClick}
-      display="flex"
-      flexDirection="column"
-      alignItems="center"
-      justifyContent="center"
-      gap={2.5}
-      minH="150px"
-      p={5}
-      bg="transparent"
-      borderWidth="1px"
-      borderStyle="dashed"
-      borderColor="border.strong"
-      borderRadius="2xl"
-      color="text.secondary"
-      cursor="pointer"
-      transition="background-color 150ms ease, border-color 150ms ease"
-      _hover={{ bg: "bg.muted", color: "text.primary" }}
-      _focusVisible={{
-        outline: "2px solid",
-        outlineColor: "border.focus",
-        outlineOffset: "2px",
-      }}
-    >
-      <Icon boxSize={5}>
-        <FiPlus />
-      </Icon>
-      <Text textStyle="numeric" fontWeight="500" fontSize="sm">
-        {label}
-      </Text>
-      <Text textStyle="numeric" fontSize="xs" color="text.muted">
-        {hint}
-      </Text>
-    </chakra.button>
-  );
 }

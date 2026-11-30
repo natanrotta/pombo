@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Flex, SimpleGrid, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { SectionCard } from "@/shared/components/ui/SectionCard";
@@ -12,49 +12,43 @@ import {
   toWebhookUrl,
   validateWebhookUrl,
 } from "@/modules/devices/presentation/utils/webhookUrl";
-import type {
-  Device,
-  DeviceWebhooks,
-} from "@/modules/devices/domain/entities/Device";
+import {
+  DEVICE_CAPABILITIES,
+  type EventHook,
+} from "@/modules/devices/presentation/utils/deviceCapabilities";
+import type { Device } from "@/modules/devices/domain/entities/Device";
 
-/** `onWaiting` has a section of its own. */
-type EventHook = Exclude<keyof DeviceWebhooks, "onWaiting">;
-type WebhooksForm = Record<EventHook, string>;
-
-const FIELDS: EventHook[] = [
-  "onConnect",
-  "onDisconnect",
-  "onReceive",
-  "onSend",
-  "onMessageStatus",
-  "onAlert",
-];
+/** Only the hooks of the type of the device: the others are never sent. */
+type WebhooksForm = Partial<Record<EventHook, string>>;
 
 /** Builds one value per hook. */
-const mapFields = <T,>(value: (field: EventHook) => T): Record<EventHook, T> =>
-  Object.fromEntries(FIELDS.map((field) => [field, value(field)])) as Record<
-    EventHook,
-    T
-  >;
+const mapHooks = <T,>(
+  hooks: readonly EventHook[],
+  value: (hook: EventHook) => T,
+): Partial<Record<EventHook, T>> =>
+  Object.fromEntries(hooks.map((hook) => [hook, value(hook)]));
 
 interface DeviceWebhooksSectionProps {
   device: Device;
 }
 
-const validationSchema = mapFields(() => validateWebhookUrl);
-
 /** Per-event webhook URLs with autosave (1500ms debounce). */
 export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
   const { t } = useTranslation("devices");
   const updateWebhooks = useUpdateDeviceWebhooks(device.id);
+  const hooks = DEVICE_CAPABILITIES[device.type].webhooks;
+  const validationSchema = useMemo(
+    () => mapHooks(hooks, () => validateWebhookUrl),
+    [hooks],
+  );
 
   const handleSave = useCallback(
     async (data: WebhooksForm) => {
       await updateWebhooks.mutateAsync(
-        mapFields((field) => toWebhookUrl(data[field])),
+        mapHooks(hooks, (hook) => toWebhookUrl(data[hook] ?? "")),
       );
     },
-    [updateWebhooks],
+    [updateWebhooks, hooks],
   );
 
   const {
@@ -78,9 +72,9 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
   const seededRef = useRef(false);
   useEffect(() => {
     if (seededRef.current) return;
-    reset(mapFields((field) => device.webhooks[field] ?? ""));
+    reset(mapHooks(hooks, (hook) => device.webhooks[hook] ?? ""));
     seededRef.current = true;
-  }, [device.webhooks, reset]);
+  }, [device.webhooks, hooks, reset]);
 
   return (
     <SectionCard data-cy="device-webhooks">
@@ -92,7 +86,7 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
       </Text>
 
       <SimpleGrid columns={{ base: 1, md: 2 }} columnGap={4} rowGap={3}>
-        {FIELDS.map((field) => (
+        {hooks.map((field) => (
           <FormField
             key={field}
             label={t(`webhooks.${field}`)}

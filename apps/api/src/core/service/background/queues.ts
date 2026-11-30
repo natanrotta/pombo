@@ -1,0 +1,20 @@
+import { container } from "tsyringe";
+import { env } from "@core/config";
+import { DI_TOKENS } from "@core/container/tokens";
+import {
+  listenToDeviceEvents,
+  registerWebhookQueues,
+} from "@modules/webhooks/infrastructure/job/webhook.job";
+import { registerOfficialQueues } from "@modules/whatsapp-official/infrastructure/job/official.job";
+import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
+
+/** Every process registers every queue, because the ones that only answer
+ *  requests watch them too. Only the others process them. */
+export function startQueues(role: (typeof env)["PROCESS_ROLE"]): void {
+  const queues = container.resolve<IQueueProvider>(DI_TOKENS.QueueProvider);
+  registerWebhookQueues(queues);
+  if (env.WHATSAPP_OFFICIAL_ENABLED) registerOfficialQueues(queues);
+  if (role === "web") return;
+  queues.startWorkers();
+  listenToDeviceEvents(queues);
+}

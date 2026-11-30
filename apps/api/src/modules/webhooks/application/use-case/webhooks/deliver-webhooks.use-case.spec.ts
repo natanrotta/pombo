@@ -1,4 +1,6 @@
 import { DeliverWebhooksUseCase } from "./deliver-webhooks.use-case";
+import type { WebhookDelivery } from "@modules/webhooks/domain/entity/webhook-delivery.entity";
+import type { DeliveryWork } from "@modules/webhooks/domain/value-object/webhook-queues";
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { FakeWebhookSender } from "@modules/webhooks/test/fake-webhook-sender";
 import { mockWebhookDeliveriesRepository } from "@modules/webhooks/test/mock-webhook-deliveries.repository";
@@ -23,10 +25,17 @@ describe("DeliverWebhooksUseCase", () => {
   const logger = mockLoggerProvider();
   const cipher = fakeContentCipher();
 
+  const run = (hook: DeliveryWork["hook"] = "onMessageStatus") =>
+    sut.execute({ deviceId, hook });
+  const queue = (...claimed: WebhookDelivery[]): void => {
+    for (const delivery of claimed) {
+      deliveries.claimNext.mockResolvedValueOnce(delivery);
+    }
+  };
   const deliver = async (attempts = 1): Promise<string> => {
     const delivery = makeWebhookDelivery({ deviceId, attempts });
-    deliveries.claimDue.mockResolvedValue([delivery]);
-    expect(await sut.execute()).toBe(1);
+    queue(delivery);
+    await run();
     return delivery.id;
   };
 
@@ -64,6 +73,59 @@ describe("DeliverWebhooksUseCase", () => {
     expect(deliveries.markDelivered).toHaveBeenCalledWith(id, 200);
   });
 
+  it("delivers for an official device too", async () => {
+    const { webhooks } = devices.seedOfficial();
+    deviceId = devices.seedOfficial({
+      webhookSecret: "meta",
+      webhooks: { ...webhooks, onReceive: "https://e.com/r" },
+    }).id;
+    queue(makeWebhookDelivery({ deviceId, hook: "onReceive" }));
+    await run("onReceive");
+    expect(sender.sent).toMatchObject([
+      { url: "https://e.com/r", secret: "meta", receiverSecret: null },
+    ]);
+  });
+
+  it("sends what one URL is owed, in order, until there is nothing due", async () => {
+    const owed = [1, 2, 3].map(() => makeWebhookDelivery({ deviceId }));
+    queue(...owed);
+
+    expect(await run()).toBeNull();
+
+    expect(deliveries.claimNext).toHaveBeenCalledTimes(4);
+    for (const [target] of deliveries.claimNext.mock.calls) {
+      expect(target).toEqual({ deviceId, hook: "onMessageStatus" });
+    }
+    expect(sender.sent.map(({ event }) => event.eventId)).toEqual(
+      owed.map(({ event }) => event!.eventId),
+    );
+  });
+
+  it("says when the URL has to be looked at again", async () => {
+    const next = new Date(now + 60_000);
+    deliveries.nextAttemptAt.mockResolvedValue(next);
+    expect(await run()).toEqual(next);
+    expect(deliveries.nextAttemptAt).toHaveBeenCalledWith({
+      deviceId,
+      hook: "onMessageStatus",
+    });
+  });
+
+  it("gives its turn to the other URLs after a while", async () => {
+    const due = new Date(now);
+    deliveries.claimNext.mockImplementation(async () =>
+      makeWebhookDelivery({ deviceId }),
+    );
+    deliveries.nextAttemptAt.mockResolvedValue(due);
+    vi.spyOn(sender, "send").mockImplementation(async () => {
+      vi.advanceTimersByTime(4000);
+      return { ok: true, statusCode: 200 };
+    });
+
+    expect(await run()).toEqual(due);
+    expect(deliveries.markDelivered).toHaveBeenCalledTimes(3);
+  });
+
   it("uses the receiver's secret only for what that receiver gets", async () => {
     devices.patch(deviceId, {
       sealedReceiveSecret: cipher.seal(
@@ -80,13 +142,10 @@ describe("DeliverWebhooksUseCase", () => {
         onWaiting: "https://e.com/w",
       },
     });
-    deliveries.claimDue.mockResolvedValue([
-      makeWebhookDelivery({ deviceId, hook: "onReceive" }),
-      makeWebhookDelivery({ deviceId, hook: "onMessageStatus" }),
-      makeWebhookDelivery({ deviceId, hook: "onWaiting" }),
-    ]);
-
-    await sut.execute();
+    for (const hook of ["onReceive", "onMessageStatus", "onWaiting"] as const) {
+      queue(makeWebhookDelivery({ deviceId, hook }));
+      await run(hook);
+    }
 
     expect(
       sender.sent.map(({ url, receiverSecret }) => [url, receiverSecret]),
@@ -109,9 +168,9 @@ describe("DeliverWebhooksUseCase", () => {
       makeWebhookDelivery({ deviceId, hook: "onReceive" }),
       makeWebhookDelivery({ deviceId, event: null }),
     ];
-    deliveries.claimDue.mockResolvedValue(unreadable);
+    queue(...unreadable);
 
-    await sut.execute();
+    await run();
 
     expect(sender.sent).toEqual([]);
     for (const { id } of unreadable) {
@@ -125,7 +184,7 @@ describe("DeliverWebhooksUseCase", () => {
 
   it("leases a delivery for longer than a request can take", async () => {
     await deliver();
-    const leaseUntil = deliveries.claimDue.mock.calls[0]![1].getTime();
+    const leaseUntil = deliveries.claimNext.mock.calls[0]![1].getTime();
     expect(leaseUntil - now).toBeGreaterThan(
       mockAppConfig().WEBHOOK_TIMEOUT_MS * 2,
     );
@@ -181,17 +240,27 @@ describe("DeliverWebhooksUseCase", () => {
     });
   });
 
-  it("one failure does not hold back the rest of the batch", async () => {
-    const [first, second] = [
-      makeWebhookDelivery({ deviceId }),
-      makeWebhookDelivery({ deviceId }),
-    ];
-    deliveries.claimDue.mockResolvedValue([first, second]);
+  it("a result that cannot be saved stops the URL: the next one never goes first", async () => {
+    queue(makeWebhookDelivery({ deviceId }), makeWebhookDelivery({ deviceId }));
     deliveries.markDelivered.mockRejectedValueOnce(new Error("db down"));
 
-    expect(await sut.execute()).toBe(2);
+    await expect(run()).rejects.toThrow("db down");
 
-    expect(deliveries.markDelivered).toHaveBeenCalledWith(second.id, 200);
-    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(sender.sent).toHaveLength(1);
+    expect(deliveries.claimNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed delivery holds back its URL, and says until when", async () => {
+    sender.result = {
+      ok: false,
+      retryable: true,
+      statusCode: 503,
+      error: "http_error",
+    };
+    const retryAt = new Date(now + 10_000);
+    deliveries.nextAttemptAt.mockResolvedValue(retryAt);
+    queue(makeWebhookDelivery({ deviceId }));
+    expect(await run()).toEqual(retryAt);
+    expect(sender.sent).toHaveLength(1);
   });
 });

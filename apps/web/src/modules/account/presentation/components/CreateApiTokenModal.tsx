@@ -1,11 +1,12 @@
 import { useCallback } from "react";
-import { Stack, Text } from "@chakra-ui/react";
+import { Flex, Stack, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { API_TOKEN_SCOPES } from "@pingo/shared-types";
 import { CheckboxField } from "@/shared/components/forms/CheckboxField";
 import { FormField } from "@/shared/components/forms/FormField";
 import { TextAreaField } from "@/shared/components/forms/TextAreaField";
 import { AppModal } from "@/shared/components/ui/AppModal";
+import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { useFormState } from "@/shared/hooks/useFormState";
 import { useDevicesList } from "@/modules/devices";
 import { useCreateApiToken } from "@/modules/account/presentation/hooks/useApiTokens";
@@ -112,7 +113,12 @@ export function CreateApiTokenModal({
             {devices.map((device) => (
               <CheckboxField
                 key={device.id}
-                label={device.name}
+                label={
+                  <Flex as="span" align="center" gap={1.5}>
+                    <DeviceTypeIcon type={device.type} />
+                    {device.name}
+                  </Flex>
+                }
                 checked={formData.deviceIds.includes(device.id)}
                 onChange={(isOn) =>
                   setField(

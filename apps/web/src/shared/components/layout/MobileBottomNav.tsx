@@ -21,7 +21,7 @@ const NavItem = memo(function NavItem({ item }: { item: NavigationItem }) {
   const ItemIcon = item.icon;
 
   return (
-    <NavLink to={item.to} style={{ flex: 1 }}>
+    <NavLink to={item.to} style={{ flex: 1, minWidth: 0 }}>
       {({ isActive }) => (
         <Flex
           direction="column"
@@ -35,7 +35,8 @@ const NavItem = memo(function NavItem({ item }: { item: NavigationItem }) {
           <Flex
             align="center"
             justify="center"
-            w={12}
+            w="full"
+            maxW={12}
             h={9}
             position="relative"
             borderRadius="full"
