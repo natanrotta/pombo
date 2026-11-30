@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # infra/app/setup-github-runner.sh — instala e registra o runner SELF-HOSTED do
-# GitHub Actions no host de APP. O job de cutover do deploy-api.yml roda nele.
+# GitHub Actions no servidor. O job de cutover do deploy-api.yml roda nele.
 #
 # Por quê: o cutover rodava via SSH runner→host:22, que passou a ser dropado
 # upstream do host (incidente 2026-07-10) — e deploy + rollback morreram juntos.

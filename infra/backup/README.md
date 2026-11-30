@@ -1,4 +1,4 @@
-# Backup do Postgres (host de DATA) — Nível 1
+# Backup do Postgres (servidor) — Nível 1
 
 Dump lógico **2x/dia (03:30 e 15:30)** → criptografado client-side (`age`) →
 offsite (Cloudflare R2) → dead-man switch (healthchecks.io). Retenção do tier
@@ -18,7 +18,7 @@ de longo prazo, em prefixos separados — não contam no limite dos 5.
 | `backup-promote.sh` | promove diário → weekly/monthly (GFS) |
 | `backup-check.sh` | confere a invariante de retenção (0 < count ≤ 5) — read-only, sai != 0 em erro |
 | `restore-drill.sh` | restaura o último dump num container descartável (**não toca prod**) |
-| `install-backup.sh` | ativa tudo no host de DATA (scripts + systemd timers 2x/dia + GFS) |
+| `install-backup.sh` | ativa tudo no servidor (scripts + systemd timers 2x/dia + GFS) |
 | `backup.env.example` | template de `/etc/pingo/backup.env` |
 
 ## Setup (uma vez) — segredos, manual
@@ -27,11 +27,12 @@ de longo prazo, em prefixos separados — não contam no limite dos 5.
 ```sh
 age-keygen -o backup-age.key      # NA SUA máquina, NÃO no host
 # "Public key: age1..."  → AGE_RECIPIENT no backup.env
-# backup-age.key (PRIVADA) → cofre/1Password OFFSITE. NUNCA no host de DATA.
+# backup-age.key (PRIVADA) → cofre/1Password OFFSITE. NUNCA no servidor.
 ```
 
-### 2. Cloudflare R2 + rclone (no host de DATA)
-Crie o bucket `pingo-backups` no R2 + um API token escopado nele (Object Read & Write). No host de DATA:
+### 2. Cloudflare R2 + rclone (no servidor)
+Crie o bucket `pingo-backups` no R2 + um API token escopado nele (Object Read & Write). No servidor
+(use o pacote de https://rclone.org/downloads: o 1.60 do apt falha com erro 501 no R2):
 ```sh
 rclone config     # n) new · name: r2 · type: s3 · provider: Cloudflare
                   # + access_key/secret + endpoint https://<accountid>.r2.cloudflarestorage.com
@@ -43,13 +44,13 @@ rclone lsf r2:pingo-backups/   # valida DENTRO do bucket (lsd na conta dá 403 c
 Crie um check em healthchecks.io com **período ~12h** (roda 2x/dia) + folga
 (grace ≥ ~15min, cobre o `RandomizedDelaySec`) → copie a **ping URL**.
 
-### 4. `/etc/pingo/backup.env` (no host de DATA)
+### 4. `/etc/pingo/backup.env` (no servidor)
 ```sh
-scp infra/backup/backup.env.example root@<DATA_HOST>:/etc/pingo/backup.env
+scp infra/backup/backup.env.example root@<servidor>:/etc/pingo/backup.env
 # edite: AGE_RECIPIENT · HC_PING_URL · RCLONE_* ; depois: chmod 600 /etc/pingo/backup.env
 ```
 
-## Ativar (do seu laptop — `DATA_HOST` em `infra/deploy.env`)
+## Ativar (do seu laptop — `APP_HOST` em `infra/deploy.env`)
 ```sh
 make backup-setup     # copia os scripts + instala/habilita os systemd timers (2x/dia + GFS)
 make backup-now       # roda um backup AGORA e mostra o log
@@ -74,5 +75,5 @@ make restore-drill AGE_KEY=/caminho/backup-age.key
 
 ## Fora do escopo (não esquecer)
 - **Mídia (avatares/uploads) vive no S3**, não no `pg_dump` → ligar **versioning + lifecycle** no bucket.
-- **Redis** (filas BullMQ + caches) não entra no backup: persiste só via AOF no volume do host de DATA.
+- **Redis** (filas BullMQ + caches) não entra no backup: persiste só via AOF no volume do servidor.
 - **PITR (Nível 2, WAL)**: adiado até o volume de clientes justificar (pgBackRest).

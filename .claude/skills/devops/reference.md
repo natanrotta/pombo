@@ -2,19 +2,20 @@
 
 > Read by `/devops`: the production architecture, the runbook and the backlog. Command cheat-sheet: `DEPLOY.md`.
 > Artifacts: `infra/` (`infra/README.md`). One-time activation: `infra/RUNBOOK.md`. Ops: `Makefile`.
-> **Status:** the skeleton is complete and consistent with the app; production is **not live yet** — when it goes
-> up, record the real provider, hosts and domains in "Live environment" below. When this file and the code
-> disagree, the code wins and this file is fixed in the same change.
+> **Status:** the repository is **public**: the server's IP and the domain live only in the operator's
+> `infra/deploy.env`, never here. When this file and the code disagree, the code wins and this file is fixed in the
+> same change.
 
 ## Live environment
-- (not provisioned yet — provider · APP/DATA host IPs · API/web domains · R2 bucket · healthchecks check)
+- **One server** (Hostinger VPS, Ubuntu 26.04, x86_64, 2 vCPU, 8 GB RAM, 2 GB swap): the API, the worker, the connector, Postgres, both Redis and Caddy. Prepared by `make host-setup`.
+- **Web:** Cloudflare Pages. **Edge:** Cloudflare, in front of the API.
+- Check the state with `yarn monitor-status`, `make app-status` and `make backup-status`. Do not assume it.
 
 ## Architecture
-- **Web:** static build (`yarn build:web` → `apps/web/dist` + `version.json`) on a CDN / static host (Cloudflare Pages), deployed on push to `main`.
-- **APP host (public):** Caddy (80/443, host network, Cloudflare Origin Certificate, "Full (strict)") → API container on `127.0.0.1:3333` + the WhatsApp connector (no published port, reached only by the API as `connector:4455`) + node-exporter on `10.8.0.1:9100`. Compose: `infra/app/`.
-- **DATA host (never public):** Postgres 15 + Redis 7 for the cache (`:6379`, `volatile-lru`) + Redis 7 for the queues (`:6380`, AOF, `noeviction`) + node-exporter, all bound to the WireGuard IP `10.8.0.2`. Compose: `infra/data/`.
-- **Tunnel:** WireGuard `10.8.0.0/24` (APP `.1`, DATA `.2`), `51820/udp`.
-- **Both hosts** keep the repo checkout at `/opt/pingo/app` (every script default, the workflow and the Makefile assume it).
+- **Web:** static build (`yarn build:web` → `apps/web/dist` + `version.json`, `_redirects`, `_headers`) on Cloudflare Pages, deployed on push to `main`.
+- **Edge:** Cloudflare (proxied, "Full (strict)") → Caddy (80/443, host network, Cloudflare Origin Certificate) → the API on `127.0.0.1:3333`. ufw opens 80/443 only to Cloudflare's ranges, and SSH takes keys only.
+- **Private Docker network `pingo`** (external, shared by `infra/app` and `infra/data`): `api`, `worker`, `connector:4455`, `db:5432`, `redis:6379` (cache, `volatile-lru`), `redis-queue:6379` (queues, AOF, `noeviction`) and `node-exporter:9100`. Only the API publishes a port, on loopback. **A published port bypasses ufw**: never add `ports` to the others.
+- **`/opt/pingo/app/infra`** on the server is a copy made by `make host-setup`, not a checkout. `yarn deploy` is what sends `docker-compose.prod.yml`, always the one of the tag.
 - **Two services, deployed separately:**
   - the **API** (HTTP + MCP + background timers) runs as ONE replica because it runs `prisma migrate deploy` on boot (`apps/api/docker-entrypoint.sh`). An extra one needs `RUN_MIGRATIONS=false`; the webhook queue uses leases, so a delivery is not claimed twice. It holds no socket: replace it at any time;
   - the **connector** (`apps/connector`, Go) owns the WhatsApp sockets and runs as ONE replica, always. A Postgres **advisory lock** makes a second one refuse to start, and losing the lock ends the process (Docker starts it again). Replacing it drops the connections for a few seconds; they come back by themselves.
@@ -35,40 +36,37 @@
 
 ## CI/CD
 - `ci.yml` — every PR + push to `develop`/`main`: type-check · lint · unit tests · web build · actionlint, the connector job (gofmt, vet, and the tests with `-race` on a Postgres with the migrations), plus the Playwright e2e job. Ships nothing.
-- `build-api.yml` — dispatched by `yarn make-tag` only: `[1/5]` validate `vX.Y` (refuse existing tag) · `[2/5]` API type-check + tests, connector vet + unit tests · `[3/5]` `docker buildx --load` of both images · `[4/5]` boot-smoke of those exact images (`docker-compose.smoke.yml`, profile `connector`) · `[5/5]` push `pingo-api` and `pingo-connector` as `:vX.Y` + `:latest`, git tag.
-- `deploy-api.yml` — dispatched by `yarn deploy` / `yarn rollback`, runs on the self-hosted runner `[self-hosted, pingo-app]` on the APP host: `[1/6]` pre-flight (it also refuses a host without the connector) · `[2/6]` GHCR login + pull of both images (no connector image = a version too old for this database) · `[3/6]` `compose up -d --no-deps --wait api` · `[4/6]` external `/api/health` version check · `[5/6]` the connector, **only with the input `connector=true`** (the scripts ask; the default keeps it) · `[6/6]` `/api/health` must say `"connector":"up"` · always: GHCR logout + image prune. Needs the repo **variable** `API_URL`. Fails before `[3/6]` = "PRODUCTION UNTOUCHED". Never auto-reverts.
-- Fallback without runner: `make deploy-direct TAG=…`, then `make deploy-direct-connector TAG=…` if the connector changes (SSH; GHCR login over stdin with `GHCR_TOKEN` — a `read:packages`-only token — or the operator's `gh` token; logout on exit). The Makefile only accepts `[A-Za-z0-9._:/@-]` values from `infra/deploy.env` (they end up in shell/ssh commands); secrets never travel in ssh argv.
+- **`yarn make-tag`** (`scripts/make-tag-local.mjs`, on the operator's machine, no Actions) — clean checkout equal to `origin/main` → type-check · API + connector tests · append-only migrations and no drift · `linux/amd64` build of both images · boot-smoke on the previous version's schema (`docker-compose.smoke.yml`, profile `connector`) · push of `pingo-api` and `pingo-connector` (`:vX.Y` + `:latest`) · git tag.
+- **`yarn deploy` / `yarn rollback`** (`scripts/deploy-local.mjs`, over SSH) — pre-flight · compose of the tag · pull (temporary `DOCKER_CONFIG`, so no credential stays on the server) · `prisma migrate deploy` in a temporary container · `up -d --no-deps --wait` of the API, the worker and the connector (**only when asked**, or when there is none) · records the live images in `infra/app/.env` · `/api/health` on the server (version and connector), then from outside. Never auto-reverts. Both commands run their steps with `scripts/lib/steps.mjs`.
+- **The Actions variants** (`yarn make-tag:actions`, `yarn deploy:actions`, `yarn rollback:actions`) dispatch `build-api.yml` and `deploy-api.yml`. The second one runs on the self-hosted runner `[self-hosted, pingo-app]` (`make runner-setup`), needs the repository variable `API_URL`, and uses the compose file that is on the server (`make sync-compose`).
+- Fallback: `make deploy-direct TAG=…`, then `make deploy-direct-connector TAG=…` if the connector changes. The Makefile only accepts `[A-Za-z0-9._:/@-]` values from `infra/deploy.env` (they end up in shell/ssh commands); secrets never travel in ssh argv.
 - ONE `apps/api/Dockerfile`: `base → deps → build / prod-deps → runtime` (+ `dev` for `docker-compose.local.yml`). Runtime stage: non-root `node` user, prod deps only, `dist/` without tests, `exec node` as PID 1. The root `.dockerignore` keeps `.env*`, `apps/web`, `infra`, `.git`, `node_modules` out of the context.
 
 ## Operator configuration
-- **Your machine:** `infra/deploy.env` (gitignored; template `infra/deploy.env.example`) — `API_URL`, `WEB_URL`, `SITE_URL`, `APP_HOST`, `DATA_HOST`, `SSH_USER`, `GH_REPO`, `IMAGE`. Read by `scripts/lib/deploy-cli.mjs` (`process.loadEnvFile`) and by the `Makefile`; shell env / `make VAR=` win.
-- **APP host:** `infra/.env.prod` and `infra/.env.connector` (640, group `ghrunner`) · `infra/app/.env` with `API_DOMAIN` · `/etc/caddy/certs/origin.{crt,key}`.
-- **DATA host:** `infra/data/secrets/db_password.txt` · `infra/data/.env` (`REDIS_PASSWORD`) · `/etc/pingo/backup.env` · rclone config (root, `no_check_bucket = true`).
+- **Your machine:** `infra/deploy.env` (gitignored; template `infra/deploy.env.example`) — `API_URL`, `WEB_URL`, `SITE_URL`, `APP_HOST`, `DATA_HOST`, `SSH_USER`, `GH_REPO`, `IMAGE`. A blank `DATA_HOST` means `APP_HOST`. Read by `scripts/lib/deploy-cli.mjs` (`process.loadEnvFile`) and by the `Makefile`; shell env / `make VAR=` win.
+- **Server:** `infra/.env.prod`, `infra/.env.connector`, `infra/data/secrets/db_password.txt` and `infra/data/.env` (all 600, created once by `setup-host.sh`; `make runner-setup` gives the runner read access to the first two) · `infra/app/.env` (644, no secret: `API_DOMAIN` + the live images) · `/etc/caddy/certs/origin.{key,csr,crt}` · `/etc/pingo/backup.env` · rclone config (root, `no_check_bucket = true`).
 - **Local dev:** one compose — `docker-compose.local.yml` (`yarn services:up|down`, `yarn docker:reset`), project name fixed to `pingo` so every worktree shares one stack. `yarn dev`, `yarn backend:up` and `yarn backend:up-d` run `yarn db:prepare` first (apply migrations + idempotent seed of the test user); it refuses any `NODE_ENV` other than `local` and any database that is not one of this repo's local `host:port` pairs (`core/database/local-database-guard.ts`). Production never runs it.
 
 ## Provision from scratch
-- **A) DATA host:** Docker + WireGuard (`infra/wireguard/wg0.data.conf.example`, ufw: only 51820/udp + SSH from your IP) → checkout at `/opt/pingo/app` → secrets → `docker compose -f infra/data/docker-compose.data.yml up -d` → backup (`infra/RUNBOOK.md` › B) **before any real data** → `make db-status`.
-- **B) APP host:** Docker + WireGuard (APP side, ufw 80/443 + 51820/udp + SSH from your IP) → checkout → `.env.prod` and `.env.connector` from the templates (same `DATABASE_URL` and `CONNECTOR_TOKEN` in both) → `make runner-setup` → Caddy (`API_DOMAIN`, origin cert) → `yarn make-tag` + `yarn deploy` (answer "replace" for the connector: it does not exist yet) → `make app-status`.
-- **C) Web:** static host project on `main` — build `yarn build:web`, output `apps/web/dist`, `VITE_*` vars, custom domain.
-- **D) Validation:** `yarn monitor-status` all green · `make restore-drill` passes · the public origin refuses direct DB/Redis/9100 (`nc -vz`).
+`make host-setup` → Cloudflare (DNS, origin certificate, Pages) → `yarn make-tag` + `yarn deploy` → backup **before any
+real data** → `yarn monitor-status`, `make restore-drill`. Step by step: `infra/RUNBOOK.md` › A and B.
 
 ## Runbook — when to run what
-- **New env var:** add it to the schema + `apps/api/.env.example` + `infra/.env.prod.example` (the spec fails otherwise) → set it in the host's `.env.prod` → redeploy (`make deploy-direct TAG=<live>` re-reads the env).
-- **New migration:** ship it in a release — the container applies it on boot. Keep it additive: `yarn rollback` does not revert schema, and the running connector must keep working on the new one.
-- **Release:** merge `develop → main` → `yarn make-tag` → `yarn deploy` → `yarn monitor-status`. Replace the connector only when the version changes `apps/connector`.
+- **New env var:** add it to the schema + `apps/api/.env.example` + `infra/.env.prod.example` (the spec fails otherwise) → set it in the server's `.env.prod` → `make apply-env`. A new secret is yours to create: `setup-host.sh` never changes an existing file.
+- **New migration:** ship it in a release — `yarn deploy` applies it before it replaces the API.
+- **Changed `infra/` (other than the API's compose):** commit it and run `make host-setup`. It recreates Caddy. Keep it additive: `yarn rollback` does not revert schema, and the running connector must keep working on the new one.
+- **Release:** merge `develop → main` → `git checkout main && git pull` → `yarn make-tag` → `yarn deploy` → `yarn monitor-status`. Replace the connector only when the version changes `apps/connector`.
 - **A number is offline:** see "WhatsApp connector" in `infra/RUNBOOK.md`.
-- **Deploy failed, "PRODUCTION UNTOUCHED":** runner offline, or `.env.prod` / `.env.connector` unreadable → `make runner-setup` or `make deploy-direct`.
+- **Deploy failed, "Produção INTOCADA":** read the reason it shows. If the server is not ready, run `make host-setup`. Only the check from outside failed → the version is live: DNS, Cloudflare, the certificate or Caddy.
 - **Deploy failed after the cutover:** read the pulled logs → `yarn rollback` to the suggested version.
-- **Recreated `.env.prod` or `.env.connector`:** re-run `make runner-setup` (the group grant is lost).
+- **Recreated `.env.prod` or `.env.connector`, with the Actions runner:** re-run `make runner-setup` (the group grant is lost).
 - **Quarterly:** `make restore-drill AGE_KEY=…`.
 
 ## Gaps / backlog
-- Origin firewall: accept 80/443 only from Cloudflare IP ranges (or Authenticated Origin Pulls) — until then `CF-Connecting-IP` can be spoofed by a direct hit, weakening IP rate limits. **Gate before real traffic.**
 - External uptime monitor on `/healthz` — **gate before real traffic.**
-- Runner in the `docker` group = root-equivalent on the APP host (accepted risk) → rootless Docker or a socket proxy.
+- Runner (optional) in the `docker` group = root-equivalent on the server (accepted risk) → rootless Docker or a socket proxy.
 - PITR / pgBackRest (tier 2) when the data justifies it; S3 bucket versioning + lifecycle for media.
-- A CI workflow for the static web deploy (today: the static host's Git integration).
-- Caddy access log is written inside the container (`/var/log/caddy`, no volume) — mount it or log to stdout.
+- One server for everything: losing it takes the API and the database together, so the offsite backup is what brings Pingo back. Moving the database out needs a private tunnel (there was a WireGuard setup in the git history).
 - `restore-drill.sh` leaves the downloaded dump / test container behind when it fails midway (no `trap`).
 - `yarn drop:all` removes every Docker container on the machine, not only Pingo's.
 - `caddy:2-alpine` and the Postgres/Redis images float on their major tags (node-exporter is pinned).

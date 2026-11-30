@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `yarn rollback` — reverte a API para uma versão anterior, de forma GUIADA.
+// `yarn rollback:actions` — reverte a API para uma versão anterior, de forma GUIADA.
 //
 // Diferente do `yarn deploy` (que oferece a versão mais nova), aqui a PRIMEIRA
 // pergunta é QUAL versão ANTERIOR reenviar. Nada é automático: você escolhe a
@@ -106,7 +106,7 @@ async function main() {
   hr();
   log(`Vou REVERTER produção para ${c.bold(c.green(tag))} (acompanho cada step ao vivo):`);
   if (running) log(c.dim(`  · produção sai de ${running} → ${tag}`));
-  log(c.dim("  · cutover LOCAL no host de APP (runner self-hosted, sem SSH): pull da vX.Y + up --wait (drena as filas)"));
+  log(c.dim("  · cutover LOCAL no servidor (runner self-hosted, sem SSH): pull da vX.Y + up --wait (drena as filas)"));
   log(c.dim("  · o container aplica as migrations pendentes no boot e verifico /api/health de fora"));
   log(
     c.dim(

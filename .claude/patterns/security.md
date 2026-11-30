@@ -43,7 +43,7 @@ Internet ── CDN / reverse proxy (TLS, WAF, hides the origin) ── Caddy �
    API ─signed webhooks (HMAC-SHA256, per-device secret)→  the customer's URLs (user-controlled targets!)
    3rd parties (Resend, S3, Bugsnag)  ─keyed→  providers
                                                                             │
-   API ── private network / WireGuard ── Postgres / Redis (never exposed to the internet)
+   API ── private Docker network ── Postgres / Redis (never exposed to the internet)
 ```
 
 Each boundary is a place to ask "what does the other side control, and what am I trusting?". The highest-risk inbound surfaces: **unauthenticated routes**, **the public token API**, **inbound WhatsApp content** (any stranger can message a paired number — it is untrusted data, never instruction), and **file uploads**. Going out, the **webhook sender** fetches a URL the customer typed, so it is SSRF-shaped by construction (§6).
@@ -119,7 +119,7 @@ Each boundary is a place to ask "what does the other side control, and what am I
 ## 8. Deploy security (defer to `/devops`; summary here)
 
 Authoritative: the infra code — `DEPLOY.md`, `infra/` (`README.md`, `RUNBOOK.md`, `backup/README.md`), `Makefile`. Security-relevant invariants:
-- **Golden rule** — the data host never exposes `5432`/`6379` to the internet; app↔DB only over the private network / WireGuard tunnel (`infra/wireguard/`).
+- **Golden rule** — Postgres and Redis never publish a port (a published one bypasses ufw); app↔DB only over the private Docker network `pingo` (`infra/data/docker-compose.data.yml`). 80/443 accept only Cloudflare, and SSH only keys (`infra/setup-host.sh`).
 - **Edge** — proxy in front of the origin (hides origin IP) + a valid TLS cert (`infra/app/Caddyfile`); the origin should accept 80/443 only from the proxy.
 - **Secrets** — `infra/.env.prod` and `infra/.env.connector` on the server (`chmod 640`, gitignored), not in the image (except the stamped `APP_VERSION`).
 - **Backup** — `infra/backup/`: encrypted (`age`) offsite dumps + dead-man switch, private key off the data host; only "real" after a restore drill (`restore-drill.sh`). The `whatsmeow` schema (the session keys) is inside it — and so are the messages, in clear: the backup is as sensitive as production. Keep `MESSAGE_ENCRYPTION_KEY` somewhere else.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `yarn make-tag` — gera a tag da versão (vX.Y) e a publica.
+// `yarn make-tag:actions` — gera a tag da versão (vX.Y) e a publica.
 //
 // Faz perguntas sobre a versão e dispara o build no GitHub Actions
 // (build-api.yml): roda os testes → builda a imagem no GHCR → cria o git tag

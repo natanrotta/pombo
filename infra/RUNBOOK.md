@@ -4,9 +4,8 @@ Operational checklist to make **one-click deploy** and **database backup** fully
 The artifacts are already in the repo; what's left is the **secret/registration setup** (outside the repo,
 done by the operator). Full detail: `.claude/skills/devops/reference.md` · backup: `infra/backup/README.md`.
 
-> Recommended order: **0) targets** → **A) deploy runner** → **B) database backup**. All steps are idempotent
-> (re-running is safe). Both hosts keep the repo checkout at **`/opt/pingo/app`** — the scripts default to it
-> (a host with another checkout path needs `APP_DIR=` / `DATA_DIR=` overrides).
+> Recommended order: **0) targets** → **A) server, Cloudflare and first deploy** → **B) database backup**. All steps
+> are safe to repeat. The GitHub runner is optional.
 
 ---
 
@@ -14,7 +13,7 @@ done by the operator). Full detail: `.claude/skills/devops/reference.md` · back
 
 ```sh
 cp infra/deploy.env.example infra/deploy.env   # gitignored
-# fill: API_URL · APP_HOST · DATA_HOST · GH_REPO (owner/name) · optional WEB_URL / SITE_URL / SSH_USER / IMAGE
+# fill: API_URL · WEB_URL · APP_HOST · GH_REPO (owner/name) · optional SITE_URL / SSH_USER / IMAGE
 ```
 
 The same file feeds `yarn deploy|rollback|monitor-status` and every `make` target; a variable exported in the
@@ -22,47 +21,91 @@ shell (or `make VAR=…`) wins over it. A target whose host is unset fails befor
 
 ---
 
-## A) Deploy — register the self-hosted runner (APP host)
+## A) Server, Cloudflare and first deploy
 
-The cutover in `deploy-api.yml` runs on a self-hosted runner on the APP host (no inbound SSH). Without it,
-the deploy via Actions fails fast with **"PRODUCTION UNTOUCHED"** and the fallback is `make deploy-direct TAG=…`.
+### Server
 
-1. **Pre:** `gh auth login` (on your machine) + SSH root on the APP host + the production env in place:
-   `/opt/pingo/app/infra/.env.prod`, copied from `infra/.env.prod.example` with every `<PLACEHOLDER>` filled
-   (`WHATSAPP_ENABLED=true`), and `/opt/pingo/app/infra/.env.connector`, copied from
-   `infra/.env.connector.example`. `DATABASE_URL` and `CONNECTOR_TOKEN` are the **same** in both. Store `MESSAGE_ENCRYPTION_KEY`
-   (only in `.env.prod`) in a vault too, away from the database backups: **losing it makes the receivers'
-   webhook secrets unreadable.** The messages are not encrypted.
-2. **Register (once):**
+1. Install your SSH key (it asks for the root password once): `ssh-copy-id -i ~/.ssh/id_ed25519.pub root@<server>`.
+2. ```sh
+   make host-setup
+   ```
+   It updates the system and installs Docker and swap, creates the secrets, starts the database, the Redis and Caddy,
+   opens 80/443 only to Cloudflare, and **turns the SSH password off**. It checks first that this session used a key.
+   If you ever lose the key, use the terminal in the provider's panel.
+3. Store a copy of `/opt/pingo/app/infra/.env.prod` in your vault, away from the database backups. **Losing
+   `MESSAGE_ENCRYPTION_KEY` makes the receivers' webhook secrets unreadable.** The messages are not encrypted.
+4. Fill in the optional integrations that you use (Resend, S3, Bugsnag, Google) in that file. Before the first deploy
+   there is nothing else to do; after it, run `make apply-env`. **Without `RESEND_API_KEY` no e-mail is sent:** the
+   sign-up PIN only appears in `make logs`.
+
+### Cloudflare
+
+1. **Domain:** add it to Cloudflare, and change its nameservers at the registrar to the two that Cloudflare shows.
+   Wait until it is **Active**.
+2. **DNS:** an `A` record, `api` → the server's IP, **Proxied** (orange).
+3. **Origin certificate:** SSL/TLS → Origin Server → Create Certificate → *Use my private key and CSR*. Paste what this
+   prints: `ssh root@<server> cat /etc/caddy/certs/origin.csr`. Save the certificate that Cloudflare shows as
+   `/etc/caddy/certs/origin.crt` on the server, and then
+   `cd /opt/pingo/app/infra/app && docker compose -f docker-compose.caddy.yml restart`.
+4. **SSL/TLS → Overview:** mode **Full (strict)**.
+5. **Web:** Workers & Pages → Create → Pages → connect the repository:
+
+   | Field | Value |
+   |---|---|
+   | Production branch | `main` |
+   | Framework preset | None |
+   | Build command | `yarn build:web` |
+   | Build output directory | `apps/web/dist` |
+   | Root directory | the repository root (blank) |
+   | Variable `VITE_API_URL` | `https://api.<domain>/api` |
+   | Optional variables | `VITE_GOOGLE_CLIENT_ID`, `VITE_BUGSNAG_API_KEY` |
+
+   Node comes from `.nvmrc`; the routes and the response headers, from `apps/web/public/_redirects` and `_headers`.
+   Then add the custom domain, `app.<domain>`. The login only works there: its cookies belong to `.<domain>`, so
+   `*.pages.dev` cannot sign in. Turn the preview deployments off if you do not use them.
+
+### First deploy
+
+```sh
+git checkout main && git pull
+yarn make-tag        # v1.0
+yarn deploy          # the connector goes along, because the server has none yet
+yarn monitor-status
+```
+
+Before the domain works, only the last step of `yarn deploy` fails (the check from outside). The version is live on the
+server: `make app-status` shows it.
+
+### Optional: the GitHub runner
+
+Only for `yarn deploy:actions`. Its cutover (`deploy-api.yml`) runs on a self-hosted runner on the server.
+
+1. **Register (once):**
    ```sh
    make runner-setup
    ```
    This installs the `actions/runner` as a systemd service (user `ghrunner`), registers it on `GH_REPO` with
    the `pingo-app` label, **and grants `ghrunner` read access to `.env.prod` and `.env.connector`** (group `ghrunner`, `chmod 640`) —
    the cutover's `docker compose` needs to read both `env_file`s, even when only the API changes.
-3. **Verify:** runner shows "Idle" in `Settings → Actions → Runners`.
-4. **Repository variable `API_URL`** (`Settings → Secrets and variables → Actions → Variables`): the public API base,
+2. **Verify:** runner shows "Idle" in `Settings → Actions → Runners`.
+3. **Repository variable `API_URL`** (`Settings → Secrets and variables → Actions → Variables`): the public API base,
    e.g. `https://api.your-domain.tld`. `deploy-api.yml` reads `vars.API_URL` for the external `/api/health` check and
    aborts in pre-flight (**PRODUCTION UNTOUCHED**) when it is unset. No secret is needed by the workflows beyond the
    automatic `GITHUB_TOKEN` (GHCR push in `build-api.yml`, GHCR pull in `deploy-api.yml`, logged out after the job).
-5. **Edge:** Caddy needs `API_DOMAIN` (export it or put it in `/opt/pingo/app/infra/app/.env`) and the origin
-   certificate in `/etc/caddy/certs/`; then `docker compose -f docker-compose.caddy.yml up -d` in `infra/app`.
-6. **Test deploy:** `yarn deploy`, answering **replace** for the connector (it does not exist yet) → should end in **✅ confirmed** (then `yarn monitor-status` confirms everything is up).
-
 > ⚠️ **The grant is LOST if one of these files is recreated** (a new file inherits `root:root 600`). If you
 > recreate `.env.prod` or `.env.connector`, re-run `make runner-setup` (or `chgrp ghrunner .env.prod && chmod 640 .env.prod`). The
 > deploy **pre-flight** detects this and aborts with **PRODUCTION UNTOUCHED** + the fix, before touching the
 > container — it never boots a container without env.
 
 > 🔒 **Accepted risk (document it):** `ghrunner` is in the `docker` group (needed for `docker compose`), which
-> is equivalent to **root on the APP host** — any job on the runner can read every secret in `.env.prod`, not
+> is equivalent to **root on the server** — any job on the runner can read every secret in `.env.prod`, not
 > just the ones it needs. The control is keeping the deploy trigger restricted (`workflow_dispatch`, controlled
 > repo write access). Future mitigation: rootless Docker or a socket-proxy that limits the runner to
 > `pull`/`up`/`logs`.
 
 ---
 
-## B) Database backup (DATA host) — dump → object storage, with retention
+## B) Database backup — dump → object storage, with retention
 
 Logical dump on a schedule → client-side encrypted (`age`) → offsite object storage → keep the most recent
 dumps (`daily/`) → dead-man switch. GFS weekly/monthly as the long-term net. Step-by-step and restore commands
@@ -75,17 +118,17 @@ in `infra/backup/README.md`.
    Store `backup-age.key` in a vault (1Password/etc). **Losing it = permanent data loss.**
 2. **Object storage:** create the `pingo-backups` bucket + an API token scoped to it with
    **Object Read & Write** → generates an **Access Key ID + Secret Access Key + endpoint**.
-   On the DATA host, `rclone config` (or write `/root/.config/rclone/rclone.conf` as **root**):
+   On the server, `rclone config` (or write `/root/.config/rclone/rclone.conf` as **root**):
    type=s3, the access/secret, the endpoint, and **`no_check_bucket = true`**.
    - ⚠️ **`no_check_bucket = true` is required** for a bucket-scoped token — without it rclone tries to
      check/create the bucket and gets a **403**.
    - ✅ Validate with `rclone lsf <remote>:pingo-backups/` (inside the bucket) — **not** `rclone lsd`
      (lists the whole account → 403 on a scoped token).
-   - Confirm **egress** from the DATA host to the storage endpoint (if `ufw` is `deny outgoing`, the upload
+   - Confirm **egress** from the server to the storage endpoint (if `ufw` is `deny outgoing`, the upload
      fails silently — only the dead-man switch catches it).
 3. **Dead-man switch:** create a check at healthchecks.io → copy the ping URL. Set the check period to match
    the schedule + grace.
-4. **`/etc/pingo/backup.env`** (on the DATA host): copy from `infra/backup/backup.env.example`, fill in
+4. **`/etc/pingo/backup.env`** (on the server): copy from `infra/backup/backup.env.example`, fill in
    `AGE_RECIPIENT` · `HC_PING_URL` · `RCLONE_*` (optional `DAILY_RETENTION_COUNT`), then `chmod 600`.
 5. **Activate (from your machine):**
    ```sh
@@ -123,7 +166,7 @@ each. A database outage is only kept in memory: if the API restarts during it, i
 | "Needs an update" | Update whatsmeow (below), deploy and replace the connector, then click Connect. The pairing is kept. |
 | "Needs attention" | Check the history and the logs before you click Connect. |
 | "The phone has been silent" | Open WhatsApp on that phone. It unlinks Pingo after about 14 days without it. |
-| The connector container keeps restarting | `make logs-connector`. "Lock" = another connector uses this database (a local one, or an old container): stop that one. Otherwise, check the database and the tunnel. |
+| The connector container keeps restarting | `make logs-connector`. "Lock" = another connector uses this database (a local one, or an old container): stop that one. Otherwise, check the database (`make db-status`). |
 
 **Update whatsmeow** (pinned in `apps/connector/go.mod`): follow `.claude/patterns/connector.md` §7 — backup
 first, then a spare number for at least a day, then the others. Its tables migrate by themselves and never go
@@ -166,11 +209,10 @@ Do it in a quiet hour. No number works from step 3 to step 7.
 
 1. Write down what has to be created again: the names of the devices, their webhook URLs, and who uses each token.
 2. `make backup-now`, and check it with `make backup-check`. It is the only way back.
-3. Stop everything that uses the database, on the APP host:
+3. Stop everything that uses the database, on the server:
    `docker stop pingo-api pingo-connector; docker stop pingo-worker 2>/dev/null`.
 4. On the phones, remove Pingo under **Linked devices**. The keys are about to be erased, and it would stay listed there.
-5. On the DATA host, add `QUEUE_REDIS_PASSWORD` to `infra/data/.env` (`openssl rand -hex 32`). Update the checkout and
-   run `docker compose -f docker-compose.data.yml up -d`. Check that nothing else is connected
+5. Run `make host-setup`, which starts the database and both Redis. Check that nothing else is connected
    (`SELECT application_name, client_addr FROM pg_stat_activity WHERE datname = current_database()`). Then empty the
    database, the sessions included:
 
@@ -182,7 +224,7 @@ Do it in a quiet hour. No number works from step 3 to step 7.
 
    Empty the Redis of the cache too, because it still has the old sessions and tokens:
    `docker exec pingo-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" FLUSHALL'`.
-6. On the APP host, update the checkout and add the new variables to `.env.prod` (`infra/.env.prod.example` has all of
+6. Add the new variables to `.env.prod` on the server (`infra/.env.prod.example` has all of
    them). Deploy **with the connector**: `yarn deploy`, and answer yes. The API applies the migration, and then the
    worker and the connector start.
 7. Check `/api/health`, `make db-status` and `make app-status`. Sign up, create the devices and pair the numbers.
@@ -287,8 +329,8 @@ from step 2 to step 6. Meanwhile, API calls fail and the callers have to try aga
 to 7 days, and WhatsApp delivers what is waiting when the connector is back. A queued message still expires after
 `OUTBOX_TTL_HOURS`.
 
-1. **Before the stop.** Publish the version with `yarn make-tag`, **without deploying it**. Then, on the APP host, update
-   the checkout and check that there is free disk space. The conversion needs the API's key, and the template of
+1. **Before the stop.** Publish the version with `yarn make-tag`, **without deploying it**. Then, on the server,
+   check that there is free disk space. The conversion needs the API's key, and the template of
    `.env.connector` no longer has it. Both files must still have the same line, so this must print the same hash twice
    (it cannot be tested on the data before step 5, and it never shows the key):
    `for f in .env.prod .env.connector; do grep '^MESSAGE_ENCRYPTION_KEY=.' /opt/pingo/app/infra/$f | sha256sum; done`.
@@ -381,5 +423,5 @@ A `raw` that starts with `pb:` has the exact bytes of a message that JSON could 
 ## Still pending (outside this runbook — see the backlog in `.claude/skills/devops/reference.md`)
 
 - External uptime monitor — **GATE** before real traffic.
-- `ufw` hardening (80/443 only from the edge) · edge access control on internal surfaces · rotate secrets.
+- Edge access control on internal surfaces · rotate secrets.
 - PITR (tier 2, pgBackRest) — enable when the data justifies it · media versioning/lifecycle in S3.

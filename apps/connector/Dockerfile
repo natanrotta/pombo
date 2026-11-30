@@ -7,12 +7,15 @@
 # waits for the send in progress and closes the sockets without logging out
 # (up to 25 s). Keep the orchestrator's grace period above that.
 
-FROM golang:1.27-alpine AS build
+# Go cross-compiles: an amd64 image built on an ARM machine does not emulate the
+# compiler.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /connector ./cmd/connector
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /connector ./cmd/connector
 
 FROM alpine:3.22
 # The TLS roots, to reach WhatsApp and the media addresses.

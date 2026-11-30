@@ -30,6 +30,7 @@ apps/api/src/generated
 # Tests and tooling the image never runs.
 **/*.spec.ts
 apps/api/src/test
+apps/api/src/modules/*/test
 apps/api/vitest.config.ts
 apps/api/.eslintrc.js
 

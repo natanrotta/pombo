@@ -96,7 +96,7 @@ Open **http://localhost:4000** and click **DEV Quick login** in the bottom-left 
 - **API — module-first Clean Architecture** ([`apps/api/readme.md`](./apps/api/readme.md), [`.claude/patterns/backend-modules.md`](./.claude/patterns/backend-modules.md)). The domains are under `apps/api/src/modules` (`devices`, `conversations`, `messaging` for the unofficial WhatsApp, `whatsapp-official` for Meta's Cloud API, `queues`, `webhooks`, …); the chassis (config, DI, HTTP, providers, background jobs) lives in `core/`. Every read is scoped by `account_id`.
 - **Connector — the WhatsApp sessions** ([`apps/connector`](./apps/connector/README.md), [`.claude/patterns/connector.md`](./.claude/patterns/connector.md)). A small Go service that is the **only** owner of the sockets (Postgres advisory lock). It shares Postgres with the API, so restarting or deploying the API never drops a connection.
 - **Web — feature modules + sidebar shell** ([`apps/web/README.md`](./apps/web/README.md)). `apps/web/src/modules/{auth,devices,conversations,messaging,account,settings}` over a shared `AppShell`, data via DI repositories + TanStack Query, i18n in en/pt-BR/es.
-- **Production** — static web behind a CDN; the API and its data on two hosts joined by a WireGuard tunnel; Caddy + origin certificate at the edge; encrypted offsite backups. Source of truth: [`.claude/skills/devops/reference.md`](./.claude/skills/devops/reference.md).
+- **Production** — static web on Cloudflare Pages; the API and its data on one server, where only Caddy is public, behind Cloudflare; encrypted offsite backups. Source of truth: [`.claude/skills/devops/reference.md`](./.claude/skills/devops/reference.md).
 
 ## Docker / infra files
 
@@ -107,7 +107,7 @@ Open **http://localhost:4000** and click **DEV Quick login** in the bottom-left 
 | `docker-compose.smoke.yml` | Boot smoke-test of the production images |
 | `apps/api/Dockerfile` | The API image (`runtime` = production, `dev` = local compose) |
 | `apps/connector/Dockerfile` | The connector image |
-| `infra/` | Production composes, Caddy, WireGuard, backup, host status scripts |
+| `infra/` | Server setup, production composes, Caddy, backup, status scripts |
 
 ## Claude Code
 

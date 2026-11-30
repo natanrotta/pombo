@@ -67,10 +67,6 @@ Thumbs.db
 infra/.env.prod
 infra/deploy.env
 infra/data/secrets/
-infra/wireguard/wg0.conf
-infra/wireguard/*.key
-infra/wireguard/privatekey
-infra/wireguard/publickey
 infra/backup/backup.env
 *.age.key
 backup-age.key

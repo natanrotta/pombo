@@ -1,18 +1,18 @@
-# infra/app/docker-compose.caddy.yml — reverse proxy + TLS do host de APP
+# infra/app/docker-compose.caddy.yml — reverse proxy + TLS do servidor
 #
 # Caddy como container em host network: enxerga a API em localhost:3333 e
 # publica 80/443 no host (atrás do Cloudflare proxied/laranja). TLS via
 # Cloudflare Origin Certificate, montado de /etc/caddy/certs. Config no
 # infra/app/Caddyfile ({$API_DOMAIN} → :3333, corpo intacto, sem buffering).
 #
-# Pré-requisitos no host (antes do `up`):
-#   - domínio Active no Cloudflare + DNS `api` A → IP do host (Proxied)
-#   - /etc/caddy/certs/origin.crt + origin.key  (Cloudflare → SSL/TLS → Origin Server)
+# O `make host-setup` cria o que ele precisa no servidor (API_DOMAIN no .env ao
+# lado e um certificado provisório) e o sobe. Falta fora do servidor
+# (infra/RUNBOOK.md › A):
+#   - domínio Active no Cloudflare + DNS `api` A → IP do servidor (Proxied)
+#   - o Cloudflare Origin Certificate em /etc/caddy/certs/origin.crt
 #   - Cloudflare SSL/TLS no modo "Full (strict)"
-#   - API_DOMAIN exportado ou num infra/app/.env ao lado (gitignored):
-#       API_DOMAIN=api.your-domain.tld
 #
-# Subir:   docker compose -f docker-compose.caddy.yml up -d
+# Trocou o certificado: docker compose -f docker-compose.caddy.yml restart
 # Validar: curl -s https://<API_DOMAIN>/healthz   # → ok
 name: pingo-caddy
 
@@ -31,6 +31,12 @@ services:
       - /etc/caddy/certs:/etc/caddy/certs:ro
       - caddy_data:/data
       - caddy_config:/config
+    # O log de acesso sai no stdout (make logs-caddy).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   caddy_data:
