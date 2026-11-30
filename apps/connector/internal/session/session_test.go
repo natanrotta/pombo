@@ -62,8 +62,11 @@ func newHarness(t *testing.T) *harness {
 	_, err = conn.Exec(ctx, `INSERT INTO account (id, name, updated_at) VALUES ($1, 'session test', now())`, accountID)
 	must(err)
 	_, err = conn.Exec(ctx, `
-		INSERT INTO device (id, account_id, name, auto_connect, wa_jid, updated_at)
-		VALUES ($1, $2, 'test', true, 'test:1@s.whatsapp.net', now())`, deviceID, accountID)
+		INSERT INTO device (id, account_id, name, updated_at) VALUES ($1, $2, 'test', now())`, deviceID, accountID)
+	must(err)
+	_, err = conn.Exec(ctx, `
+		INSERT INTO device_whatsapp (device_id, auto_connect, wa_jid)
+		VALUES ($1, true, 'test:1@s.whatsapp.net')`, deviceID)
 	must(err)
 	t.Cleanup(func() {
 		_, _ = conn.Exec(context.Background(), `DELETE FROM account WHERE id = $1`, accountID)
@@ -107,7 +110,7 @@ func (h *harness) row() (status, reason string, auto, linked bool) {
 	h.t.Helper()
 	err := h.conn.QueryRow(h.t.Context(), `
 		SELECT status::text, COALESCE(status_reason, ''), auto_connect, wa_jid IS NOT NULL
-		FROM device WHERE id = $1`, h.id).Scan(&status, &reason, &auto, &linked)
+		FROM device_whatsapp WHERE device_id = $1`, h.id).Scan(&status, &reason, &auto, &linked)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -294,7 +297,7 @@ func TestAMessageIsStoredSealedAndAcknowledgedOnlyThen(t *testing.T) {
 	var content, raw, phone string
 	err := h.conn.QueryRow(t.Context(), `
 		SELECT m.content_encrypted, m.raw_encrypted, c.phone FROM message m
-		JOIN chat c ON c.device_id = m.device_id AND c.jid = m.chat_jid
+		JOIN chat c ON c.id = m.chat_id
 		WHERE m.device_id = $1`, h.id).Scan(&content, &raw, &phone)
 	if err != nil || phone != "5511888" {
 		t.Fatalf("phone %q, %v", phone, err)

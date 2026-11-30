@@ -13,6 +13,18 @@ export const queryKeys = {
       [...queryKeys.devices.all, "connection-log", id] as const,
     webhookDeliveries: (id: string) =>
       [...queryKeys.devices.all, "webhook-deliveries", id] as const,
+    officialSetup: () => [...queryKeys.devices.all, "official-setup"] as const,
+  },
+  official: {
+    all: ["official"] as const,
+    messageStatus: (id: string) =>
+      [...queryKeys.official.all, "message-status", id] as const,
+  },
+  templates: {
+    all: ["templates"] as const,
+    /** The templates of a device and its newest import. */
+    list: (deviceId: string) =>
+      [...queryKeys.templates.all, "list", deviceId] as const,
   },
   account: {
     all: ["account"] as const,
@@ -33,16 +45,15 @@ export const queryKeys = {
     chats: (deviceId: string, search: string) =>
       [...queryKeys.conversations.allChats(), deviceId, search] as const,
     /** The newest messages of a conversation, which are polled. */
-    messages: (deviceId: string, chatJid: string) =>
-      [...queryKeys.conversations.all, "messages", deviceId, chatJid] as const,
+    messages: (chatId: string) =>
+      [...queryKeys.conversations.all, "messages", chatId] as const,
     /** What is older than the position `before`. Never polled, so it is not
      *  under `messages`. */
-    olderMessages: (deviceId: string, chatJid: string, before: string | null) =>
+    olderMessages: (chatId: string, before: string | null) =>
       [
         ...queryKeys.conversations.all,
         "older-messages",
-        deviceId,
-        chatJid,
+        chatId,
         before,
       ] as const,
   },

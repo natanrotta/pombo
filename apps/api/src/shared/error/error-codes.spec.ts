@@ -80,8 +80,25 @@ describe("ErrorCodes", () => {
     expect(ErrorCodes.API_TOKEN_INVALID).toBe("API_TOKEN_INVALID");
   });
 
-  it("has exactly 65 error codes — bump this when adding one (and its 3 translations)", () => {
-    expect(Object.keys(ErrorCodes)).toHaveLength(65);
+  it.each([
+    "DEVICE_TYPE_MISMATCH",
+    "OFFICIAL_DISABLED",
+    "OFFICIAL_TOKEN_INVALID",
+    "OFFICIAL_TOKEN_NO_ACCESS",
+    "OFFICIAL_PHONE_NOT_FOUND",
+    "OFFICIAL_ALREADY_REGISTERED",
+    "META_UNAVAILABLE",
+    "META_REQUEST_FAILED",
+    "WINDOW_CLOSED",
+    "TEMPLATE_NOT_FOUND",
+    "TEMPLATE_NOT_SENDABLE",
+    "TEMPLATE_VARIABLES_INVALID",
+  ])("keeps %s, of the WhatsApp Official family", (code) => {
+    expect(ErrorCodes).toHaveProperty(code, code);
+  });
+
+  it("has exactly 76 error codes — bump this when adding one (and its 3 translations)", () => {
+    expect(Object.keys(ErrorCodes)).toHaveLength(76);
   });
 
   describe("locale parity", () => {

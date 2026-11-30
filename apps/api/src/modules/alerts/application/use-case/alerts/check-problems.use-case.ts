@@ -9,25 +9,47 @@ import {
   connectionState,
   isOutreachPaused,
   isPhoneSilent,
+  isQueueStalled,
+  officialProblem,
+  type ProblemKind,
 } from "@modules/alerts/domain/value-object/problem";
 import type { Device } from "@modules/devices/domain/entity/device.entity";
 import type { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
+import type {
+  AnyDevice,
+  OfficialDevice,
+} from "@modules/devices/domain/entity/official-device.entity";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
+import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
 import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 import type { IMailProvider } from "@shared/provider/mail-provider.interface";
+import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
 const MINUTE_MS = 60_000;
 /** A deploy restarts the connector or the database for less than this. */
 const SERVICE_GRACE_MS = 2 * MINUTE_MS;
 /** A connection shorter than this does not end a problem: it may be flapping. */
 const STABLE_MS = MINUTE_MS;
+/** The same, for an official one. Meta's health check can say that a number is
+ *  fine, and the next message can be refused again. */
+const OFFICIAL_STABLE_MS = 60 * MINUTE_MS;
 const RETRY_MS = 2 * MINUTE_MS;
 const DATABASE_TIMEOUT_MS = 10_000;
 /** One e-mail that hangs must not stop every check after it. */
 const MAIL_TIMEOUT_MS = 15_000;
 
+/** A job that waits this long is not a peak any more. */
+const QUEUE_LIMIT_MS = 5 * MINUTE_MS;
+/** Somebody has to deal with these, so they are not told only once. */
+const REMIND: ProblemKind[] = ["dead_letters"];
+const REMIND_EVERY_MS = 24 * 60 * MINUTE_MS;
+
 const CONNECTOR_KEY = "connector";
+const REDIS_KEY = "queue-redis";
+const queueKey = (name: string) => `queue:${name}`;
+const deadLettersKey = (name: string) => `dead-letters:${name}`;
+const qualityKey = (id: string) => `quality:${id}`;
 const connectionKey = (id: string) => `connection:${id}`;
 const phoneKey = (id: string) => `phone:${id}`;
 const outreachKey = (id: string) => `outreach:${id}`;
@@ -56,6 +78,10 @@ export class CheckProblemsUseCase {
     private readonly devicesRepository: IDevicesRepository,
     @inject(DI_TOKENS.WhatsAppGateway)
     private readonly gateway: IWhatsAppGateway,
+    @inject(DI_TOKENS.QueueProvider)
+    private readonly queues: IQueueProvider,
+    @inject(DI_TOKENS.DeadLettersRepository)
+    private readonly deadLetters: IDeadLettersRepository,
     @inject(DI_TOKENS.MailProvider)
     private readonly mail: IMailProvider,
     @inject(DI_TOKENS.AppConfig)
@@ -65,13 +91,29 @@ export class CheckProblemsUseCase {
   ) {}
 
   async execute(): Promise<void> {
-    if (!this.config.ALERT_EMAIL_TO || !this.config.WHATSAPP_ENABLED) return;
+    if (!this.config.ALERT_EMAIL_TO) return;
 
     const devices = await this.readDevices();
     const now = new Date();
     if (devices === null) return this.databaseFailed(now);
     await this.databaseAnswered(now);
 
+    for (const device of devices) {
+      if (device.type === "WHATSAPP_OFFICIAL") {
+        await this.checkOfficial(device, now);
+      }
+    }
+    await this.checkQueues(now);
+    const isUp = this.config.WHATSAPP_ENABLED
+      ? await this.checkConnector(devices, now)
+      : false;
+    await this.tell(devices, isUp, now);
+  }
+
+  private async checkConnector(
+    devices: AnyDevice[],
+    now: Date,
+  ): Promise<boolean> {
     const isUp = (await this.gateway.checkHealth()) === "up";
     if (isUp) {
       this.connectorUpSince ??= now.getTime();
@@ -79,7 +121,9 @@ export class CheckProblemsUseCase {
       if (now.getTime() - this.connectorUpSince >= STABLE_MS) {
         await this.alerts.resolve(CONNECTOR_KEY, now);
       }
-      for (const device of devices) await this.checkDevice(device, now);
+      for (const device of devices) {
+        if (device.type === "WHATSAPP") await this.checkDevice(device, now);
+      }
     } else {
       this.connectorUpSince = null;
       // The devices only show what the connector saved last.
@@ -94,7 +138,80 @@ export class CheckProblemsUseCase {
         now,
       );
     }
-    await this.tell(devices, isUp, now);
+    return isUp;
+  }
+
+  private async checkOfficial(
+    device: OfficialDevice,
+    now: Date,
+  ): Promise<void> {
+    const { id, status, statusChangedAt, qualityRating } = device.toJSON();
+    const kind = officialProblem({ status });
+    if (kind) {
+      await this.alerts.open(
+        {
+          key: connectionKey(id),
+          deviceId: id,
+          kind,
+          urgent: true,
+          notifyAt: now,
+        },
+        now,
+      );
+    } else if (
+      now.getTime() - Date.parse(statusChangedAt) >=
+      OFFICIAL_STABLE_MS
+    ) {
+      await this.alerts.resolve(connectionKey(id), now);
+    }
+    await this.checkSign(
+      qualityKey(id),
+      id,
+      "official_quality",
+      qualityRating === "RED",
+      now,
+    );
+  }
+
+  private async checkQueues(now: Date): Promise<void> {
+    const later = new Date(now.getTime() + SERVICE_GRACE_MS);
+    const statuses = await this.queues.getStatuses();
+    await this.checkService(REDIS_KEY, "queue_down", !statuses, later, now);
+    for (const status of statuses ?? []) {
+      await this.checkService(
+        queueKey(status.name),
+        "queue_stalled",
+        isQueueStalled(status, QUEUE_LIMIT_MS),
+        later,
+        now,
+      );
+    }
+    // The rest of the check must not depend on this one.
+    const open = await this.deadLetters.countOpen().catch(() => null);
+    if (!open) return;
+    for (const { queue } of this.queues.registrations()) {
+      await this.checkService(
+        deadLettersKey(queue.name),
+        "dead_letters",
+        (open[queue.name] ?? 0) > 0,
+        now,
+        now,
+      );
+    }
+  }
+
+  private async checkService(
+    key: string,
+    kind: ProblemKind,
+    isOn: boolean,
+    notifyAt: Date,
+    now: Date,
+  ): Promise<void> {
+    if (!isOn) return this.alerts.resolve(key, now);
+    await this.alerts.open(
+      { key, deviceId: null, kind, urgent: false, notifyAt },
+      now,
+    );
   }
 
   private async checkDevice(device: Device, now: Date): Promise<void> {
@@ -155,7 +272,7 @@ export class CheckProblemsUseCase {
   private async checkSign(
     key: string,
     deviceId: string,
-    kind: "phone_silent" | "outreach_paused",
+    kind: "phone_silent" | "outreach_paused" | "official_quality",
     isOn: boolean,
     now: Date,
   ): Promise<void> {
@@ -167,13 +284,17 @@ export class CheckProblemsUseCase {
   }
 
   private async tell(
-    devices: Device[],
+    devices: AnyDevice[],
     isConnectorUp: boolean,
     now: Date,
   ): Promise<void> {
     const due = await this.alerts.claimDue(
       now,
       new Date(now.getTime() + RETRY_MS),
+      {
+        kinds: REMIND,
+        toldBefore: new Date(now.getTime() - REMIND_EVERY_MS),
+      },
     );
     for (const alert of due) {
       const device =
@@ -199,7 +320,7 @@ export class CheckProblemsUseCase {
   }
 
   /** `null` when the database does not answer. */
-  private async readDevices(): Promise<Device[] | null> {
+  private async readDevices(): Promise<AnyDevice[] | null> {
     try {
       return await withTimeout(
         this.devicesRepository.listForAlertsInternal(),
@@ -211,6 +332,8 @@ export class CheckProblemsUseCase {
   }
 
   private async databaseFailed(now: Date): Promise<void> {
+    // The database is what keeps two processes from telling the same problem.
+    if (this.config.PROCESS_ROLE === "worker") return;
     const time = now.getTime();
     const outage = (this.databaseOutage ??= {
       openedAt: now,
@@ -251,15 +374,17 @@ export class CheckProblemsUseCase {
 
   private async send(
     alert: DueAlert,
-    device: ReturnType<Device["toJSON"]> | null,
+    device: ReturnType<AnyDevice["toJSON"]> | null,
   ): Promise<boolean> {
-    const { kind, openedAt, resolvedAt } = alert;
+    const { key, kind, openedAt, resolvedAt } = alert;
+    const isQueue = kind === "queue_stalled" || kind === "dead_letters";
     try {
       const email = renderProblemEmail({
         kind,
         openedAt,
         resolvedAt,
         device,
+        queue: isQueue ? key.slice(key.indexOf(":") + 1) : null,
         frontendUrl: this.config.FRONTEND_URL.replace(/\/$/, ""),
       });
       await withTimeout(

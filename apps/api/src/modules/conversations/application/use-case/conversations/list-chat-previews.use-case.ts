@@ -39,7 +39,7 @@ export class ListChatPreviewsUseCase {
       const devices = await this.devicesRepository.list(accountId);
       return devices.map(({ id }) => id);
     }
-    const device = await this.devicesRepository.findById(accountId, deviceId);
+    const device = await this.devicesRepository.findAny(accountId, deviceId);
     if (!device) {
       throw new NotFoundError(
         "Device not found",

@@ -1,0 +1,67 @@
+{
+  "errors": {
+    "window_closed": "La ventana de 24 h se cerró. Solo se puede enviar una plantilla.",
+    "recipient_unavailable": "No se pudo entregar. Es posible que el número no tenga WhatsApp o use una versión antigua.",
+    "recipient_blocked": "Este contacto bloqueó tu número.",
+    "recipient_opted_out": "El contacto eligió no recibir mensajes de marketing.",
+    "same_number": "El destinatario es el propio número del dispositivo.",
+    "marketing_not_delivered": "Meta no entregó este mensaje de marketing. Inténtalo más tarde.",
+    "rate_limited": "Demasiados envíos en poco tiempo. Inténtalo de nuevo en un momento.",
+    "maintenance": "La cuenta está en mantenimiento en Meta. Inténtalo en unos minutos.",
+    "meta_unavailable": "Meta está inestable. Inténtalo de nuevo en un momento.",
+    "sending_restricted": "Meta restringió los envíos de este número.",
+    "account_blocked": "Meta restringió o desactivó la cuenta de WhatsApp.",
+    "auth_invalid": "El acceso a Meta venció. Actualiza el token del dispositivo.",
+    "permission_missing": "El token no tiene los permisos necesarios.",
+    "payment_issue": "Hay un problema con el método de pago de la cuenta de WhatsApp.",
+    "phone_not_registered": "El número no está registrado en la API oficial.",
+    "display_name_not_approved": "El nombre visible del número aún no fue aprobado.",
+    "template_params_invalid": "Los datos completados no coinciden con la plantilla.",
+    "template_unavailable": "La plantilla no existe en este idioma o no está aprobada.",
+    "template_paused": "La plantilla está pausada por baja calidad.",
+    "template_disabled": "Meta desactivó la plantilla.",
+    "template_policy": "La plantilla infringe una política de WhatsApp.",
+    "template_text_too_long": "El texto de la plantilla quedó demasiado largo.",
+    "marketing_templates_disabled": "Las plantillas de marketing están desactivadas para esta cuenta.",
+    "media_upload_failed": "No se pudo enviar el archivo. Revisa el tipo y el tamaño.",
+    "media_download_failed": "No se pudo descargar el archivo que envió el contacto. Pídele que lo reenvíe.",
+    "unsupported_type": "Tipo de mensaje no compatible.",
+    "bsuid_not_supported": "Este tipo de mensaje requiere el teléfono del contacto.",
+    "invalid_request": "No se pudo enviar. Nuestro equipo fue avisado.",
+    "not_applicable": "No se pudo enviar. (código {{code}})",
+    "unknown_error": "No se pudo enviar. (código {{code}})",
+    "expired": "Se acabó el plazo para enviarlo. El mensaje no se envió.",
+    "unreadable": "No se pudo abrir el contenido, porque la clave del servidor cambió. El mensaje no se envió.",
+    "generic": "No se pudo enviar.",
+    "received": "Este mensaje llegó con un error."
+  },
+  "action": {
+    "choose_template": "Elegir plantilla",
+    "sync_templates": "Actualizar plantillas",
+    "update_token": "Actualizar token",
+    "open_device": "Ver dispositivo"
+  },
+  "technical": {
+    "title": "Detalles técnicos",
+    "code": "Código de Meta: {{code}}",
+    "reason": "Motivo: {{reason}}"
+  },
+  "file": {
+    "choose": "Elegir archivo",
+    "uploading": "Subiendo el archivo",
+    "cancel": "Cancelar la subida",
+    "remove": "Quitar el archivo",
+    "wait": "Espera a que termine la subida.",
+    "limits": {
+      "image": "JPG, PNG o WebP, hasta {{max}} MB.",
+      "audio": "AAC, AMR, MP3, M4A u OGG, hasta {{max}} MB.",
+      "document": "PDF, Word, Excel, PowerPoint o texto, hasta {{max}} MB."
+    },
+    "errors": {
+      "type": "Este tipo de archivo no se acepta.",
+      "empty": "Este archivo está vacío.",
+      "size": "El archivo supera el límite de {{max}} MB.",
+      "failed": "El archivo no se subió. Elígelo de nuevo para reintentar."
+    }
+  }
+}

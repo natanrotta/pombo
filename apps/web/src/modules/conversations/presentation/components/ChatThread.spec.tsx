@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { makeChat, makeMessage, makeWhatsAppDevice } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
-import type {
-  Chat,
-  ChatMessage,
-} from "@/modules/conversations/domain/entities/Conversation";
+import type { ChatMessage } from "@/modules/conversations/domain/entities/Conversation";
 import type { DeviceStatus } from "@/modules/devices";
 
 const repositories = vi.hoisted(() => ({
@@ -22,39 +26,23 @@ const { ChatThread } = await import("./ChatThread");
 
 const { conversations, messaging } = repositories;
 
-const chat: Chat = {
-  deviceId: "d1",
-  jid: "ana@lid",
-  phone: "5511999990000",
-  name: "Ana",
-  isGroup: false,
-  lastMessageAt: null,
-  lastInboundAt: null,
-  lastMessage: null,
-};
+const chat = makeChat();
+const message = makeMessage;
 
-const message = (overrides: Partial<ChatMessage>): ChatMessage => ({
-  id: "m1",
-  chatJid: chat.jid,
-  waMessageId: "WA",
-  senderName: "Ana",
-  fromMe: false,
-  status: null,
-  type: "text",
-  content: { text: "oi" },
-  sentAt: "2026-01-01T12:00:00Z",
-  ...overrides,
+const page = (messages: ChatMessage[], nextBefore: string | null = null) => ({
+  messages,
+  nextBefore,
+  windowClosesAt: null,
+  serverTime: new Date().toISOString(),
 });
-
 const showMessages = (...messages: ChatMessage[]) =>
-  conversations.listMessages.mockResolvedValue({ messages, nextBefore: null });
+  conversations.listMessages.mockResolvedValue(page(messages));
 const render = (deviceStatus: DeviceStatus = "CONNECTED") =>
   renderWithProviders(
     <ChatThread
-      deviceId="d1"
-      deviceName="Vendas"
-      deviceStatus={deviceStatus}
+      device={makeWhatsAppDevice({ status: deviceStatus })}
       chat={chat}
+      chatUpdatedAt={0}
       onBack={() => undefined}
     />,
   );
@@ -85,6 +73,20 @@ describe("ChatThread", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
+  it("reads by the id of the chat, and marks as read by its jid", async () => {
+    conversations.markRead.mockResolvedValue({ read: 1 });
+    render();
+    await screen.findByText("oi");
+    expect(conversations.listMessages.mock.lastCall?.slice(0, 2)).toEqual([
+      "d1",
+      "c1",
+    ]);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Marcar como lida" }),
+    );
+    expect(conversations.markRead).toHaveBeenCalledWith(chat);
+  });
+
   it("says which device the conversation belongs to", async () => {
     render();
     expect(await screen.findByText("Vendas")).toBeInTheDocument();
@@ -111,17 +113,17 @@ describe("ChatThread", () => {
         (_device: string, _chat: string, before: string | null) =>
           Promise.resolve(
             before === null
-              ? { messages: [message({})], nextBefore: "p1" }
-              : {
-                  messages: [
+              ? page([message({})], "p1")
+              : page(
+                  [
                     message({
                       id: before,
                       content: { text: `antes de ${before}` },
                       sentAt: "2025-12-31T12:00:00Z",
                     }),
                   ],
-                  nextBefore: before === "p1" ? "p2" : null,
-                },
+                  before === "p1" ? "p2" : null,
+                ),
           ),
       );
     });
@@ -346,7 +348,9 @@ describe("ChatThread", () => {
   it("shows no mark on a received message", async () => {
     render();
     await screen.findByText("oi");
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("log")).queryByRole("img"),
+    ).not.toBeInTheDocument();
   });
 
   it("is read from the oldest message to the newest", async () => {

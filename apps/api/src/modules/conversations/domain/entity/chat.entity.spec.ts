@@ -12,12 +12,33 @@ describe("Chat", () => {
 
   it("serializes without the device", () => {
     expect(makeChat({ name: "Ana", lastInboundAt: null }).toJSON()).toEqual({
+      id: "chat-ana@lid",
+      type: "WHATSAPP",
       jid: "ana@lid",
       phone: null,
       name: "Ana",
       isGroup: false,
       lastMessageAt: "2025-01-01T00:00:00.000Z",
       lastInboundAt: null,
+      unreadCount: 0,
+      windowClosesAt: null,
+    });
+  });
+
+  it("an official one has no jid, and says when its window closes", () => {
+    expect(
+      makeChat({
+        type: "WHATSAPP_OFFICIAL",
+        jid: null,
+        unreadCount: 2,
+        windowClosesAt: new Date("2025-01-02"),
+      }).toJSON(),
+    ).toMatchObject({
+      type: "WHATSAPP_OFFICIAL",
+      jid: null,
+      isGroup: false,
+      unreadCount: 2,
+      windowClosesAt: "2025-01-02T00:00:00.000Z",
     });
   });
 });

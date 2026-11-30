@@ -46,6 +46,15 @@ describe("DeleteDeviceUseCase", () => {
     expect(await devices.findById("a", device.id)).not.toBeNull();
   });
 
+  it("is only for an unofficial device", async () => {
+    const { id } = devices.seedOfficial({ accountId: "a" });
+    await expect(sut.execute("a", id, "u")).rejects.toMatchObject({
+      code: ErrorCodes.DEVICE_TYPE_MISMATCH,
+    });
+    expect(gateway.calls).toEqual([]);
+    expect(await devices.findOfficial("a", id)).not.toBeNull();
+  });
+
   it("never reaches another account's device", async () => {
     const device = devices.seed({ accountId: "a" });
 

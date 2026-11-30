@@ -1,20 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@core/database/prisma/prisma-client";
 import type { EnqueueData } from "@modules/messaging/domain/repository/outbox-repository.interface";
-import { noTestDatabase, seedDevice } from "@test/database";
+import { noTestDatabase, seedDevice, type SeededDevice } from "@test/database";
 import { fakeContentCipher } from "@test/mocks";
 import { PrismaOutboxRepository } from "./prisma-outbox.repository";
 
 describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
   const sut = new PrismaOutboxRepository(fakeContentCipher());
   const inAnHour = new Date(Date.now() + 3_600_000);
-  let device: Awaited<ReturnType<typeof seedDevice>>;
+  let device: SeededDevice;
 
   const data = (overrides: Partial<EnqueueData> = {}): EnqueueData => ({
     deviceId: device.deviceId,
     idempotencyKey: randomUUID(),
     requestHash: "hash",
     source: "mcp",
+    sentByUserId: null,
     toJid: "ana@lid",
     type: "text",
     content: { text: "oi" },
@@ -78,6 +79,20 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
     expect(
       new Set(results.map((r) => ("message" in r ? r.message.id : ""))).size,
     ).toBe(1);
+  });
+
+  it("saves which user sent it from the dashboard", async () => {
+    const sent = async (overrides: Partial<EnqueueData>) => {
+      const result = await sut.enqueue(data(overrides));
+      return prisma.outbox_message.findUniqueOrThrow({
+        where: { id: "message" in result ? result.message.id : "" },
+        select: { source: true, sent_by_user_id: true },
+      });
+    };
+    expect(await sent({ source: "dashboard", sentByUserId: "user-1" })).toEqual(
+      { source: "dashboard", sent_by_user_id: "user-1" },
+    );
+    expect(await sent({})).toEqual({ source: "mcp", sent_by_user_id: null });
   });
 
   it("of two simultaneous decisions one wins, and only it makes an event", async () => {

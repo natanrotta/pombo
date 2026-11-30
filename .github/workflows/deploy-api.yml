@@ -70,6 +70,8 @@ jobs:
           [ -f "$APP_DIR/docker-compose.prod.yml" ] \
             || { echo "::error::$APP_DIR/docker-compose.prod.yml not found on the host — PRODUCTION UNTOUCHED"; exit 1; }
           # The host's checkout is updated by hand: an old one cannot run the connector.
+          grep -q '^  worker:' "$APP_DIR/docker-compose.prod.yml" \
+            || { echo "::error::the compose file on the host has no worker, so nothing would process the queues — PRODUCTION UNTOUCHED. Update it first: git -C /opt/pingo/app pull"; exit 1; }
           grep -q '^  connector:' "$APP_DIR/docker-compose.prod.yml" \
             || { echo "::error::the compose file on the host has no connector — PRODUCTION UNTOUCHED. Update it first: git -C /opt/pingo/app pull"; exit 1; }
           [ -r "$ENV_PROD" ] \
@@ -105,6 +107,13 @@ jobs:
           if ! docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 300 api; then
             echo "::error::the new container did not turn healthy — production was touched; consider: yarn rollback"
             docker compose -f docker-compose.prod.yml logs --no-color --tail=200 api
+            exit 1
+          fi
+          # After the API, which applies the migrations. It runs the same image:
+          # queues, timers and webhooks.
+          if ! docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 120 worker; then
+            echo "::error::the API is fine, but the new worker did not turn healthy: nothing in the queues is processed (nothing is lost). Check the log below; consider: yarn rollback"
+            docker compose -f docker-compose.prod.yml logs --no-color --tail=200 worker
             exit 1
           fi
 

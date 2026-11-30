@@ -42,12 +42,18 @@ export class SearchMessagesUseCase {
       );
     }
 
+    const chat =
+      chatJid === undefined
+        ? null
+        : await this.conversations.findChat(device.id, chatJid);
+    if (chatJid !== undefined && !chat) return [];
+
     const term = query.toLowerCase();
     const matches: ChatMessageDTO[] = [];
     let before: MessagePosition | undefined;
     for (let scanned = 0; scanned < MAX_SCANNED; scanned += BATCH_SIZE) {
       const batch = await this.conversations.listMessages(device.id, {
-        chatJid,
+        chatId: chat?.id,
         before,
         limit: BATCH_SIZE,
       });

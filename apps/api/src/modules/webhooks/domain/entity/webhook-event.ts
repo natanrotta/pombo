@@ -1,7 +1,9 @@
 import type {
   DeviceAlertKind,
   DeviceEventPayloads,
+  MessageErrorDTO,
   MessageStatus,
+  OfficialDeviceStatus,
   StoredMessageType,
 } from "@pingo/shared-types";
 
@@ -18,9 +20,16 @@ export interface WebhookData {
     reason: string | null;
     until: string | null;
   };
+  /** An official device started or stopped working. */
+  "device.official_status": {
+    status: OfficialDeviceStatus;
+    reason: string | null;
+  };
   "message.received": {
     messageId: string;
-    chatJid: string;
+    chatId: string;
+    /** null in an official device. */
+    chatJid: string | null;
     phone: string | null;
     senderName: string | null;
     messageType: StoredMessageType;
@@ -30,7 +39,9 @@ export interface WebhookData {
     /** The id the send returned; null for what the owner typed on the phone. */
     messageId: string | null;
     storedMessageId: string;
-    chatJid: string;
+    chatId: string;
+    /** null in an official device. */
+    chatJid: string | null;
     phone: string | null;
     messageType: StoredMessageType;
     origin: "pingo" | "phone";
@@ -39,6 +50,8 @@ export interface WebhookData {
     messageId: string;
     status: MessageStatus;
     reason: string | null;
+    /** Official only, when it failed. */
+    error?: MessageErrorDTO;
   };
   /** Read the chats with the MCP tool `whatsapp_waiting_chats`. */
   "chats.waiting": DeviceEventPayloads["chats.waiting"];

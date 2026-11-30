@@ -30,7 +30,12 @@ export interface IAlertsRepository {
   /** Forgets the problems, with nothing to tell. */
   discard(keys: string[]): Promise<void>;
   /** Takes what is due. What is not marked as told is due again at
-   *  `leaseUntil`. */
-  claimDue(now: Date, leaseUntil: Date): Promise<DueAlert[]>;
+   *  `leaseUntil`. Open ones of the kinds in `remind` are due again when they
+   *  were last told before `toldBefore`. */
+  claimDue(
+    now: Date,
+    leaseUntil: Date,
+    remind: { kinds: ProblemKind[]; toldBefore: Date },
+  ): Promise<DueAlert[]>;
   markTold(alert: DueAlert, now: Date): Promise<void>;
 }

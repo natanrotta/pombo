@@ -30,12 +30,31 @@ describe("SearchMessagesUseCase", () => {
     expect(all.map((message) => message.id).sort()).toEqual(
       [first, second].sort(),
     );
+    for (const jid of ["1@lid", "2@lid"]) {
+      conversations.addChat({ deviceId, jid });
+    }
     const one = await sut.execute("a", deviceId, {
       query: "preço",
       chatJid: "2@lid",
       limit: 10,
     });
     expect(one.map((message) => message.id)).toEqual([second]);
+  });
+
+  it("finds nothing in a chat that does not exist", async () => {
+    add("preço", "9@lid", "another-device");
+    conversations.addChat({ deviceId: "another-device", jid: "9@lid" });
+    add("preço");
+    const list = vi.spyOn(conversations, "listMessages");
+    expect(
+      await sut.execute("a", deviceId, {
+        query: "preço",
+        chatJid: "9@lid",
+        limit: 10,
+      }),
+    ).toEqual([]);
+    // Without a chat, it would read every chat of the device.
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("looks past the first batch, and stops at the limit", async () => {

@@ -12,7 +12,7 @@ import type {
   ListChatsFilter,
   ListMessagesFilter,
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import { makeChatMessageProps } from "./chat.factory";
+import { chatIdOf, makeChatMessageProps } from "./chat.factory";
 
 /** In-memory inbox for specs. The `add*` methods play the connector. */
 export class InMemoryConversationsRepository implements IConversationsRepository {
@@ -23,11 +23,15 @@ export class InMemoryConversationsRepository implements IConversationsRepository
     overrides: Partial<ChatProps> & Pick<ChatProps, "deviceId" | "jid">,
   ): void {
     this.chats.push({
+      id: chatIdOf(overrides.jid),
+      type: "WHATSAPP",
       phone: null,
       name: null,
-      isGroup: overrides.jid.endsWith("@g.us"),
+      isGroup: overrides.jid?.endsWith("@g.us") ?? false,
       lastMessageAt: new Date("2025-01-01"),
       lastInboundAt: new Date("2025-01-01"),
+      unreadCount: 0,
+      windowClosesAt: null,
       ...overrides,
     });
   }
@@ -43,6 +47,16 @@ export class InMemoryConversationsRepository implements IConversationsRepository
 
   async findChat(deviceId: string, jid: string): Promise<Chat | null> {
     return this.chat((chat) => chat.deviceId === deviceId && chat.jid === jid);
+  }
+
+  async findChatById(deviceId: string, id: string): Promise<Chat | null> {
+    return (await this.findChatsById(deviceId, [id]))[0] ?? null;
+  }
+
+  async findChatsById(deviceId: string, ids: string[]): Promise<Chat[]> {
+    return this.chats
+      .filter((chat) => chat.deviceId === deviceId && ids.includes(chat.id))
+      .map((props) => new Chat(props));
   }
 
   async findChatByPhone(deviceId: string, phone: string): Promise<Chat | null> {
@@ -78,11 +92,11 @@ export class InMemoryConversationsRepository implements IConversationsRepository
         .slice(0, limit)
         .map(async (chat) => {
           const [last] = await this.listMessages(chat.deviceId, {
-            chatJid: chat.jid,
+            chatId: chat.id,
             limit: 1,
           });
           if (!last) return new ChatPreview(chat, null);
-          const { id, senderName, fromMe, status, type, content } =
+          const { id, senderName, fromMe, status, type, content, error } =
             last.toJSON();
           return new ChatPreview(chat, {
             id,
@@ -92,6 +106,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
             type,
             content,
             sentAt: last.sentAt,
+            errorReason: error?.reason ?? null,
           });
         }),
     );
@@ -111,7 +126,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
 
   async listMessages(
     deviceId: string,
-    { chatJid, before, limit }: ListMessagesFilter,
+    { chatId, before, limit }: ListMessagesFilter,
   ): Promise<ChatMessage[]> {
     const order = (a: { sentAt: Date; id: string }, b: typeof a): number =>
       b.sentAt.getTime() - a.sentAt.getTime() || (a.id < b.id ? 1 : -1);
@@ -119,7 +134,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
       .filter(
         (message) =>
           message.deviceId === deviceId &&
-          (chatJid === undefined || message.chatJid === chatJid) &&
+          (chatId === undefined || message.chatId === chatId) &&
           (!before ||
             message.sentAt < before.sentAt ||
             (message.sentAt.getTime() === before.sentAt.getTime() &&

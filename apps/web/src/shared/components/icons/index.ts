@@ -1,6 +1,6 @@
 // Static icon barrel for apps/web — hand-maintained (NOT auto-generated).
 // Re-exports the legacy react-icons identifiers (Fi*/Lu*) as plain, non-animated
-// Lucide components, plus two inlined brand marks (BrandIcons.tsx). Add or rename
+// Lucide components, plus a few inlined brand marks (BrandIcons.tsx). Add or rename
 // an icon by editing this file directly.
 //
 // Every Lucide icon is passed through `lucide()` so it defaults to a **1em** box
@@ -283,4 +283,4 @@ export const LuListOrdered = lucide(ListOrdered, "LuListOrdered");
 export const LuQuote = lucide(Quote, "LuQuote");
 
 // Brand / fill marks with no Lucide equivalent — inlined in BrandIcons.tsx.
-export { BsBookmarkFill, FaWhatsapp } from "./BrandIcons";
+export { BsBookmarkFill, FaWhatsapp, FaWhatsappOfficial } from "./BrandIcons";

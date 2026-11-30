@@ -23,6 +23,8 @@ const SENSITIVE_HEADERS = [
   "cookie",
   "x-api-key",
   "x-csrf-token",
+  "x-file-name",
+  "x-hub-signature-256",
 ];
 
 // Body fields carrying secrets (auth/OAuth), identity (e-mail), or free-form
@@ -69,6 +71,10 @@ const SENSITIVE_BODY_FIELDS = [
   "video",
   "document",
   "fileName",
+  "to",
+  "variables",
+  "headerMedia",
+  "media",
   "query",
   "allowedRecipients",
 ];

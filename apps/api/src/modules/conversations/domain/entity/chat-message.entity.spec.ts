@@ -24,6 +24,7 @@ describe("ChatMessage", () => {
   it("serializes without the device", () => {
     expect(make({ text: "oi" }).toJSON()).toEqual({
       id: "m",
+      chatId: "chat-9@lid",
       chatJid: "9@lid",
       waMessageId: "WA",
       senderName: "Ana",
@@ -31,7 +32,47 @@ describe("ChatMessage", () => {
       status: null,
       type: "text",
       content: { text: "oi" },
+      source: null,
       sentAt: "2025-01-01T00:00:00.000Z",
+      deliveredAt: null,
+      readAt: null,
+      playedAt: null,
+      failedAt: null,
+      error: null,
+    });
+  });
+
+  it("serializes every step of a message we sent, and why it failed", () => {
+    const error = {
+      reason: "window_closed",
+      code: 131047,
+      details: "More than 24 hours",
+      action: "choose_template",
+    } as const;
+    expect(
+      makeChatMessage({
+        chatJid: null,
+        waMessageId: null,
+        fromMe: true,
+        status: "FAILED",
+        source: "mcp",
+        deliveredAt: new Date("2025-01-02"),
+        readAt: new Date("2025-01-03"),
+        playedAt: new Date("2025-01-04"),
+        failedAt: new Date("2025-01-05"),
+        error,
+      }).toJSON(),
+    ).toMatchObject({
+      chatId: "chat-official",
+      chatJid: null,
+      waMessageId: null,
+      status: "FAILED",
+      source: "mcp",
+      deliveredAt: "2025-01-02T00:00:00.000Z",
+      readAt: "2025-01-03T00:00:00.000Z",
+      playedAt: "2025-01-04T00:00:00.000Z",
+      failedAt: "2025-01-05T00:00:00.000Z",
+      error,
     });
   });
 });

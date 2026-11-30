@@ -1,0 +1,724 @@
+import { randomUUID } from "node:crypto";
+import { prisma } from "@core/database/prisma/prisma-client";
+import type { StatusUpdate } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
+import {
+  identity,
+  inbound,
+  seedOfficial,
+} from "@modules/whatsapp-official/test/official.seed";
+import { noTestDatabase } from "@test/database";
+import { fakeContentCipher } from "@test/mocks";
+import { PrismaOfficialInboxRepository } from "./prisma-official-inbox.repository";
+import { PrismaOfficialOutboxRepository } from "./prisma-official-outbox.repository";
+
+const at = (time: string): Date => new Date(`2026-01-01T${time}:00.000Z`);
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
+  const cipher = fakeContentCipher();
+  const sut = new PrismaOfficialInboxRepository(cipher);
+  const outbox = new PrismaOfficialOutboxRepository(cipher);
+  let device: Awaited<ReturnType<typeof seedOfficial>>;
+
+  const chats = () =>
+    prisma.chat.findMany({
+      where: { device_id: device.deviceId },
+      orderBy: { created_at: "asc" },
+      include: { messages: { orderBy: { occurred_at: "asc" } } },
+    });
+  const events = async (type: string) =>
+    prisma.device_event.findMany({
+      where: { device_id: device.deviceId, type },
+      orderBy: { seq: "asc" },
+    });
+
+  /** A message of ours that is in the queue. */
+  const queued = async (
+    to: { chatId: string } | { phone: string },
+    now = at("12:00"),
+  ) => {
+    const { message } = await outbox.enqueue({
+      ...device,
+      to,
+      idempotencyKey: randomUUID(),
+      requestHash: "h",
+      source: "dashboard",
+      sentByUserId: null,
+      outgoing: { type: "text", text: { body: "oi", preview_url: true } },
+      content: { text: "oi" },
+      hasMedia: false,
+      templateId: null,
+      replyToMessageId: null,
+      expiresAt: new Date(now.getTime() + DAY_MS),
+      now,
+    });
+    return message;
+  };
+  const sent = async (phone = "5511999990000") => {
+    const message = await queued({ phone });
+    const claimed = await outbox.claimNext(
+      message.chatId,
+      at("12:01"),
+      at("12:02"),
+    );
+    const waMessageId = `wamid.${randomUUID()}`;
+    await outbox.complete(claimed!, { waMessageId, phone: null, bsuid: null });
+    return { id: message.id, chatId: message.chatId, waMessageId };
+  };
+  const status = (
+    waMessageId: string,
+    to: StatusUpdate["status"],
+    overrides: Partial<StatusUpdate> = {},
+  ): StatusUpdate => ({
+    waMessageId,
+    reference: null,
+    status: to,
+    occurredAt: at("13:00"),
+    to: null,
+    error: null,
+    pricing: null,
+    ...overrides,
+  });
+  const apply = (update: StatusUpdate) =>
+    sut.applyStatus(device.deviceId, update);
+  const stored = (id: string) =>
+    prisma.message.findUniqueOrThrow({ where: { id } });
+
+  beforeEach(async () => {
+    device = await seedOfficial();
+  });
+  afterEach(() => device.remove());
+
+  describe("the 24 h window", () => {
+    it("opens in the same save as the message, from Meta's time", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      const [chat] = await chats();
+      expect(chat).toMatchObject({
+        bsuid: "BR.1",
+        phone: "5511",
+        unread_count: 1,
+        last_inbound_at: at("12:00"),
+        close_window_at: new Date("2026-01-02T12:00:00.000Z"),
+      });
+      expect(chat!.messages).toHaveLength(1);
+      expect(await events("message.received")).toMatchObject([
+        {
+          payload: {
+            messageId: chat!.messages[0]!.id,
+            chatId: chat!.id,
+            chatJid: null,
+            messageType: "text",
+          },
+        },
+      ]);
+    });
+
+    it("a repeated message changes nothing, not even the window", async () => {
+      const message = inbound(identity("BR.1"));
+      await Promise.all([
+        sut.saveInbound(device, message),
+        sut.saveInbound(device, message),
+        sut.saveInbound(device, message),
+      ]);
+      await sut.saveInbound(device, { ...message, occurredAt: at("20:00") });
+      const [chat, ...others] = await chats();
+      expect(others).toEqual([]);
+      expect(chat!.messages).toHaveLength(1);
+      expect(chat!.unread_count).toBe(1);
+      expect(chat!.close_window_at).toEqual(
+        new Date("2026-01-02T12:00:00.000Z"),
+      );
+      expect(await events("message.received")).toHaveLength(1);
+    });
+
+    it("a late message never shortens it, and the last one counts", async () => {
+      const from = identity("BR.1");
+      await sut.saveInbound(device, inbound(from, { occurredAt: at("15:00") }));
+      await sut.saveInbound(device, inbound(from, { occurredAt: at("09:00") }));
+      const [chat] = await chats();
+      expect(chat!.close_window_at).toEqual(
+        new Date("2026-01-02T15:00:00.000Z"),
+      );
+      expect(chat!.last_message).toMatchObject({
+        occurredAt: "2026-01-01T15:00:00.000Z",
+        type: "INBOUND",
+        contentType: "text",
+      });
+      expect(chat!.unread_count).toBe(2);
+    });
+
+    it("a notice of WhatsApp does not open it", async () => {
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1"), { type: "system", opensWindow: false }),
+      );
+      const [chat] = await chats();
+      expect(chat).toMatchObject({
+        close_window_at: null,
+        last_inbound_at: null,
+        unread_count: 0,
+      });
+    });
+
+    it("Meta can close it, but not after the person wrote again", async () => {
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1", "5511"), { occurredAt: at("08:00") }),
+      );
+      const error = {
+        code: 131047,
+        reason: "window_closed",
+        details: null,
+      } as const;
+      const first = await sent("5511");
+      await apply(
+        status(first.waMessageId, "FAILED", { error, occurredAt: at("13:00") }),
+      );
+      expect((await chats())[0]!.close_window_at).toEqual(at("13:00"));
+
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1"), { occurredAt: at("14:00") }),
+      );
+      const second = await sent("5511");
+      await apply(
+        status(second.waMessageId, "FAILED", {
+          error,
+          occurredAt: at("13:30"),
+        }),
+      );
+      expect((await chats())[0]!.close_window_at).toEqual(
+        new Date("2026-01-02T14:00:00.000Z"),
+      );
+    });
+  });
+
+  describe("who is on the other side", () => {
+    it("is one chat, whichever id comes, and it learns the others", async () => {
+      await sut.saveInbound(device, inbound(identity(null, "5511")));
+      await sut.saveInbound(
+        device,
+        inbound({ ...identity("BR.1", "5511"), username: "ana", name: "Ana" }),
+      );
+      await sut.saveInbound(device, inbound(identity("BR.1")));
+      const found = await chats();
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({
+        bsuid: "BR.1",
+        phone: "5511",
+        username: "ana",
+        name: "Ana",
+      });
+      expect(found[0]!.messages).toHaveLength(3);
+    });
+
+    it("two first messages at once still make one chat", async () => {
+      await Promise.all(
+        Array.from({ length: 8 }, () =>
+          sut.saveInbound(device, inbound(identity("BR.1", "5511"))),
+        ),
+      );
+      const found = await chats();
+      expect(found).toHaveLength(1);
+      expect(found[0]!.messages).toHaveLength(8);
+      expect(found[0]!.unread_count).toBe(8);
+    });
+
+    it("merges two chats of one person, with everything in them", async () => {
+      const ours = await queued({ phone: "5511" }, at("10:00"));
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1"), { occurredAt: at("09:00") }),
+      );
+      expect(await chats()).toHaveLength(2);
+
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1", "5511"), { occurredAt: at("08:00") }),
+      );
+      const [chat, ...others] = await chats();
+      expect(others).toEqual([]);
+      expect(chat).toMatchObject({
+        bsuid: "BR.1",
+        phone: "5511",
+        unread_count: 2,
+        last_message_at: at("10:00"),
+        close_window_at: new Date("2026-01-02T09:00:00.000Z"),
+      });
+      expect(chat!.messages).toHaveLength(3);
+      expect(chat!.last_message).toMatchObject({ id: ours.id });
+      // What waited in the old chat goes out from this one.
+      const claimed = await outbox.claimNext(
+        chat!.id,
+        at("11:00"),
+        at("11:01"),
+      );
+      expect(claimed).toMatchObject({
+        id: ours.id,
+        to: { phone: "5511", bsuid: "BR.1" },
+      });
+    });
+
+    it("a phone with another BSUID is another person", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      await sut.saveInbound(device, inbound(identity("BR.2", "5511")));
+      const found = await chats();
+      expect(found.map(({ bsuid, phone }) => [bsuid, phone])).toEqual([
+        ["BR.1", null],
+        ["BR.2", "5511"],
+      ]);
+    });
+
+    it("keeps the chat when the person changes their number", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      const change = {
+        previousBsuid: "BR.1",
+        current: identity("BR.2", "5522"),
+      };
+      expect(await sut.changeIdentity(device.deviceId, change)).toBe(true);
+      // Meta repeats it.
+      expect(await sut.changeIdentity(device.deviceId, change)).toBe(true);
+      await sut.saveInbound(device, inbound(identity("BR.2")));
+      const found = await chats();
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ bsuid: "BR.2", phone: "5522" });
+      expect(found[0]!.messages).toHaveLength(2);
+    });
+
+    it("forgets the old number when the new one is not shared", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      await sut.changeIdentity(device.deviceId, {
+        previousBsuid: "BR.1",
+        current: identity("BR.2"),
+      });
+      expect((await chats())[0]).toMatchObject({ bsuid: "BR.2", phone: null });
+    });
+
+    it("merges when the new id wrote before the notice of the change", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      await sut.saveInbound(device, inbound(identity("BR.2", "5522")));
+      await sut.changeIdentity(device.deviceId, {
+        previousBsuid: "BR.1",
+        current: identity("BR.2", "5522"),
+      });
+      const found = await chats();
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ bsuid: "BR.2", phone: "5522" });
+      expect(found[0]!.messages).toHaveLength(2);
+    });
+
+    it("two changes can come in the wrong order", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      const change = (previousBsuid: string, bsuid: string) =>
+        sut.changeIdentity(device.deviceId, {
+          previousBsuid,
+          current: identity(bsuid),
+        });
+      expect(await change("BR.2", "BR.3")).toBe(false); // it will be repeated
+      expect(await change("BR.1", "BR.2")).toBe(true);
+      expect(await change("BR.2", "BR.3")).toBe(true);
+      expect((await chats()).map(({ bsuid }) => bsuid)).toEqual(["BR.3"]);
+    });
+
+    it("a late message brings back neither a name nor a phone", async () => {
+      const person = (
+        bsuid: string,
+        phone: string | null,
+        name: string,
+        time: string,
+      ) =>
+        sut.saveInbound(
+          device,
+          inbound({ bsuid, phone, name }, { occurredAt: at(time) }),
+        );
+      await person("BR.1", "5522", "New name", "13:00");
+      await person("BR.2", "5511", "Other", "13:00");
+      await person("BR.1", "5511", "Old name", "12:00");
+      const found = await chats();
+      expect(
+        found.map(({ bsuid, phone, name }) => [bsuid, phone, name]),
+      ).toEqual([
+        ["BR.1", "5522", "New name"],
+        ["BR.2", "5511", "Other"],
+      ]);
+      expect(found[0]!.messages).toHaveLength(2);
+    });
+
+    it("but it can tell a phone that nobody knew", async () => {
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1"), { occurredAt: at("13:00") }),
+      );
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1", "5511"), { occurredAt: at("12:00") }),
+      );
+      expect((await chats())[0]).toMatchObject({ phone: "5511" });
+    });
+
+    it("a change of somebody we never talked to creates nothing", async () => {
+      const isKnown = await sut.changeIdentity(device.deviceId, {
+        previousBsuid: "BR.9",
+        current: identity("BR.8", "5588"),
+      });
+      expect(isKnown).toBe(false);
+      expect(await chats()).toEqual([]);
+    });
+
+    it("Meta's form of a typed phone joins the chat that already has it", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "551188887777")));
+      // With the ninth digit, which WhatsApp does not use for this number.
+      const message = await queued({ phone: "5511988887777" });
+      const claimed = await outbox.claimNext(
+        message.chatId,
+        at("12:01"),
+        at("12:02"),
+      );
+      await outbox.complete(claimed!, {
+        waMessageId: "wamid.x",
+        phone: "551188887777",
+        bsuid: null,
+      });
+      const found = await chats();
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ bsuid: "BR.1", phone: "551188887777" });
+      expect(found[0]!.messages).toHaveLength(2);
+      expect((await stored(message.id)).status).toBe("SERVER_ACK");
+    });
+
+    it("learns the BSUID of somebody we wrote to first, from a status", async () => {
+      const message = await sent("5511988887777");
+      await apply(
+        status(message.waMessageId, "DELIVERY_ACK", {
+          to: identity("BR.1", "551188887777"),
+        }),
+      );
+      await sut.saveInbound(device, inbound(identity("BR.1")));
+      const found = await chats();
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ bsuid: "BR.1", phone: "551188887777" });
+    });
+
+    it("merges and messages at the same time neither fail nor lose", async () => {
+      await Promise.all([
+        queued({ phone: "5511" }),
+        ...Array.from({ length: 5 }, () =>
+          sut.saveInbound(device, inbound(identity("BR.1"))),
+        ),
+        ...Array.from({ length: 5 }, () =>
+          sut.saveInbound(device, inbound(identity("BR.1", "5511"))),
+        ),
+        ...Array.from({ length: 5 }, () =>
+          sut.saveInbound(device, inbound(identity(null, "5511"))),
+        ),
+      ]);
+      const found = await chats();
+      expect(found).toHaveLength(1);
+      expect(found[0]!.messages).toHaveLength(16);
+      expect(found[0]!.unread_count).toBe(15);
+    });
+  });
+
+  it("finds what a message answers, and keeps its error", async () => {
+    const from = identity("BR.1");
+    const first = inbound(from);
+    await sut.saveInbound(device, first);
+    await sut.saveInbound(
+      device,
+      inbound(from, {
+        type: "unsupported",
+        content: {},
+        replyToWaMessageId: first.waMessageId,
+        isForwarded: true,
+        occurredAt: at("12:30"),
+        error: {
+          code: 131051,
+          reason: "unsupported_type",
+          details: "Message type unknown",
+        },
+      }),
+    );
+    const [chat] = await chats();
+    expect(chat!.messages[1]).toMatchObject({
+      reply_to_message_id: chat!.messages[0]!.id,
+      is_forwarded: true,
+      error_code: 131051,
+      error_reason: "unsupported_type",
+      error_details: "Message type unknown",
+    });
+    expect(chat!.last_message).toMatchObject({
+      errorReason: "unsupported_type",
+    });
+  });
+
+  describe("statuses", () => {
+    it("only move forward, whatever the order", async () => {
+      const { id, waMessageId } = await sent();
+      // Meta skips `delivered` when the chat is open.
+      await apply(status(waMessageId, "READ", { occurredAt: at("13:05") }));
+      await apply(
+        status(waMessageId, "DELIVERY_ACK", { occurredAt: at("13:01") }),
+      );
+      await apply(
+        status(waMessageId, "SERVER_ACK", {
+          pricing: { category: "service", type: "regular" },
+        }),
+      );
+      await apply(status(waMessageId, "FAILED"));
+      expect(await stored(id)).toMatchObject({
+        status: "READ",
+        delivered_at: at("13:05"),
+        read_at: at("13:05"),
+        failed_at: null,
+        error_code: null,
+        pricing_category: "service",
+        pricing_type: "regular",
+      });
+      expect(
+        await prisma.whatsapp_official_outbox.findUnique({ where: { id } }),
+      ).toMatchObject({ status: "READ" });
+      expect(
+        (await events("message.status")).map(({ payload }) => payload),
+      ).toEqual([{ outboxId: id, status: "READ" }]);
+    });
+
+    it("all at once end in the last one, and each is told once", async () => {
+      const { id, waMessageId } = await sent();
+      const all = ["SERVER_ACK", "DELIVERY_ACK", "READ", "PLAYED"] as const;
+      await Promise.all(
+        [...all, ...all].map((to) => apply(status(waMessageId, to))),
+      );
+      expect((await stored(id)).status).toBe("PLAYED");
+      const told = (await events("message.status")).map(
+        ({ payload }) => (payload as { status: string }).status,
+      );
+      expect(new Set(told).size).toBe(told.length);
+      expect(told.at(-1)).toBe("PLAYED");
+    });
+
+    it("a failure is saved with its error, in the message and in the chat", async () => {
+      const { id, waMessageId, chatId } = await sent();
+      await apply(
+        status(waMessageId, "FAILED", {
+          error: {
+            code: 131026,
+            reason: "recipient_unavailable",
+            details: "Message undeliverable",
+          },
+        }),
+      );
+      expect(await stored(id)).toMatchObject({
+        status: "FAILED",
+        failed_at: at("13:00"),
+        error_code: 131026,
+        error_reason: "recipient_unavailable",
+        error_details: "Message undeliverable",
+      });
+      const chat = await prisma.chat.findUniqueOrThrow({
+        where: { id: chatId },
+      });
+      expect(chat.last_message).toMatchObject({
+        status: "FAILED",
+        errorCode: 131026,
+        errorReason: "recipient_unavailable",
+      });
+      expect((await events("message.status"))[0]!.payload).toMatchObject({
+        outboxId: id,
+        status: "FAILED",
+        error: { reason: "recipient_unavailable", code: 131026, action: null },
+      });
+    });
+
+    it("a delivery proves that a failure was wrong", async () => {
+      const { id, waMessageId } = await sent();
+      const error = {
+        code: 131000,
+        reason: "meta_unavailable",
+        details: null,
+      } as const;
+      await apply(status(waMessageId, "FAILED", { error }));
+      await apply(status(waMessageId, "SERVER_ACK"));
+      expect((await stored(id)).status).toBe("FAILED");
+      await apply(status(waMessageId, "DELIVERY_ACK"));
+      expect(await stored(id)).toMatchObject({
+        status: "DELIVERY_ACK",
+        error_code: null,
+        error_reason: null,
+        failed_at: null,
+      });
+    });
+
+    it("our reference finds a message whose id from Meta was not saved", async () => {
+      const message = await queued({ phone: "5511" });
+      const claimed = await outbox.claimNext(
+        message.chatId,
+        at("12:01"),
+        at("12:02"),
+      );
+      await outbox.markUncertain(message.id, device.deviceId);
+
+      expect(
+        await apply(
+          status("wamid.1", "DELIVERY_ACK", { reference: message.id }),
+        ),
+      ).toBe(true);
+      expect(await stored(message.id)).toMatchObject({
+        status: "DELIVERY_ACK",
+        wa_message_id: "wamid.1",
+      });
+
+      // The answer to the send, when it arrives late, does not go back.
+      await outbox.complete(claimed!, {
+        waMessageId: "wamid.1",
+        phone: null,
+        bsuid: null,
+      });
+      expect((await stored(message.id)).status).toBe("DELIVERY_ACK");
+    });
+
+    it("an unknown message, or one of another device, is not found", async () => {
+      const { id, waMessageId } = await sent();
+      const other = await seedOfficial();
+      try {
+        expect(
+          await sut.applyStatus(
+            other.deviceId,
+            status(waMessageId, "READ", { reference: id }),
+          ),
+        ).toBe(false);
+        expect((await stored(id)).status).toBe("SERVER_ACK");
+      } finally {
+        await other.remove();
+      }
+      expect(await apply(status("wamid.nobody", "READ"))).toBe(false);
+    });
+  });
+
+  it("marks as read up to a message, and clears the counter", async () => {
+    const from = identity("BR.1");
+    for (const time of ["10:00", "11:00", "12:00"]) {
+      await sut.saveInbound(device, inbound(from, { occurredAt: at(time) }));
+    }
+    const [chat] = await chats();
+    const last = await sut.findLastUnread(device.deviceId, chat!.id);
+    expect(last?.waMessageId).toBe(chat!.messages[2]!.wa_message_id);
+
+    await sut.saveInbound(device, inbound(from, { occurredAt: at("13:00") }));
+    const markRead = (deviceId: string) =>
+      sut.markRead(deviceId, chat!.id, last!.occurredAt, at("13:30"));
+    expect(await markRead(randomUUID())).toBe(0);
+    expect(await markRead(device.deviceId)).toBe(3);
+    expect((await chats())[0]!.unread_count).toBe(1);
+  });
+
+  it("gives the raw message only for its own device", async () => {
+    await sut.saveInbound(
+      device,
+      inbound(identity("BR.1"), { raw: { type: "image", image: { id: "9" } } }),
+    );
+    const [chat] = await chats();
+    const { id } = chat!.messages[0]!;
+    expect(await sut.findRaw(device.deviceId, id)).toEqual({
+      type: "image",
+      image: { id: "9" },
+    });
+    expect(await sut.findRaw(randomUUID(), id)).toBeNull();
+  });
+
+  describe("the saved webhooks", () => {
+    const failure = (eventId: string, failedAt = new Date()) => ({
+      queue: "spec",
+      jobId: eventId,
+      key: eventId,
+      data: { eventId },
+      work: { eventId },
+      errorKind: "X",
+      errorMessage: "",
+      attempts: 1,
+      failedAt,
+    });
+
+    it("the same body is saved once, even at the same time", async () => {
+      const hash = randomUUID();
+      const saved = await Promise.all(
+        [1, 2, 3].map(() => sut.saveEvent(hash, "{}")),
+      );
+      expect(saved.filter((id) => id !== null)).toHaveLength(1);
+    });
+
+    it("go from pending to done, and are then left alone", async () => {
+      const id = (await sut.saveEvent(randomUUID(), '{"a":1}'))!;
+      expect(await sut.findPendingEvent(id)).toMatchObject({
+        payload: '{"a":1}',
+      });
+      expect(await sut.eventState(id)).toBe("pending");
+      await sut.completeEvent(id, new Date());
+      expect(await sut.findPendingEvent(id)).toBeNull();
+      expect(await sut.eventState(id)).toBe("done");
+      expect(await sut.reopenEvent(id, new Date())).toBe(false);
+    });
+
+    it("a failure and its dead letter are one, and an old one cannot undo a redrive", async () => {
+      const id = (await sut.saveEvent(randomUUID(), "{}"))!;
+      const old = failure(id);
+      await sut.failEvent(old);
+      expect(await sut.eventState(id)).toBe("failed");
+      expect(
+        await prisma.queue_dead_letter.count({ where: { job_id: id } }),
+      ).toBe(1);
+
+      expect(await sut.reopenEvent(id, new Date())).toBe(true);
+      await sut.failEvent(old);
+      expect(await sut.eventState(id)).toBe("pending");
+      await sut.failEvent(failure(id, new Date(Date.now() + 1000)));
+      expect(await sut.eventState(id)).toBe("failed");
+      await prisma.queue_dead_letter.deleteMany({ where: { job_id: id } });
+    });
+
+    it("a job whose data does not fit has no row, and changes none", async () => {
+      const id = (await sut.saveEvent(randomUUID(), "{}"))!;
+      const key = randomUUID();
+      await sut.failEvent({
+        ...failure(key),
+        data: { old: "name" },
+        work: null,
+      });
+      expect(await sut.eventState(id)).toBe("pending");
+      const where = { job_id: key };
+      expect(
+        await prisma.queue_dead_letter.findFirstOrThrow({ where }),
+      ).toMatchObject({ data: { old: "name" }, status: "OPEN" });
+      await prisma.queue_dead_letter.deleteMany({ where });
+    });
+
+    it("a claimed one is not claimed again until it is overdue", async () => {
+      const id = (await sut.saveEvent(randomUUID(), "{}"))!;
+      const later = new Date(Date.now() + 60_000);
+      const claim = async (before: Date) =>
+        (await sut.claimPendingEvents(before, later, 1000)).some(
+          ({ eventId }) => eventId === id,
+        );
+      expect(await claim(new Date(0))).toBe(false);
+      expect(await claim(later)).toBe(true);
+      expect(await claim(later)).toBe(false);
+    });
+
+    it("the purge keeps what still waits, and a failed one for longer", async () => {
+      const ids = await Promise.all(
+        [1, 2, 3].map(() => sut.saveEvent(randomUUID(), "{}")),
+      );
+      const [pending, done, failed] = ids as [string, string, string];
+      await sut.completeEvent(done, new Date());
+      await sut.failEvent(failure(failed));
+      const future = new Date(Date.now() + 60_000);
+
+      await sut.purgeEvents(future, new Date(0));
+      expect(await sut.eventState(pending)).toBe("pending");
+      expect(await sut.eventState(done)).toBe("gone");
+      expect(await sut.eventState(failed)).toBe("failed");
+      await sut.purgeEvents(future, future);
+      expect(await sut.eventState(failed)).toBe("gone");
+      await prisma.queue_dead_letter.deleteMany({ where: { job_id: failed } });
+    });
+  });
+});

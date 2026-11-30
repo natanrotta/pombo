@@ -4,6 +4,10 @@
 // instruction.
 // ------------------------------------------------------------------
 
+import type { DeviceType } from "./devices.js";
+import type { MessageErrorDTO } from "./meta-errors.js";
+import type { MessageStatus } from "./messaging.js";
+
 /** Kind of a stored message. `unsupported` means something arrived that Pingo
  *  cannot represent (a poll, an event, …). */
 export const STORED_MESSAGE_TYPES = [
@@ -16,20 +20,29 @@ export const STORED_MESSAGE_TYPES = [
   "reaction",
   "location",
   "contact",
+  "template",
+  "interactive",
+  "system",
   "unsupported",
 ] as const;
 
 export type StoredMessageType = (typeof STORED_MESSAGE_TYPES)[number];
 
 /** How far a message we sent got: WhatsApp has it, the phone has it, it was
- *  read. In a group, one person is enough. */
-export const DELIVERY_STATUSES = [
-  "SERVER_ACK",
-  "DELIVERY_ACK",
-  "READ",
+ *  read. In a group, one person is enough. An unofficial message is only stored
+ *  once WhatsApp has it, so the states before that (and `PLAYED` and `FAILED`)
+ *  are only of official ones. */
+export type DeliveryStatus = Exclude<MessageStatus, "HELD">;
+
+/** Where a message we sent came from. `phone` was typed on another device. */
+export const STORED_MESSAGE_SOURCES = [
+  "dashboard",
+  "api",
+  "mcp",
+  "phone",
 ] as const;
 
-export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+export type StoredMessageSource = (typeof STORED_MESSAGE_SOURCES)[number];
 
 /** The normalized content. The connector seals it as JSON (`wa.Content`). */
 export interface StoredContent {
@@ -48,6 +61,13 @@ export interface StoredContent {
   };
   location?: { latitude: number; longitude: number; name?: string };
   contact?: { name?: string; vcard?: string };
+  /** `text` is the body, already filled in. */
+  template?: {
+    name: string;
+    header?: string;
+    footer?: string;
+    buttons?: string[];
+  };
   /** WhatsApp's id of the message this one answers. */
   quotedWaMessageId?: string;
 }
@@ -55,8 +75,11 @@ export interface StoredContent {
 /** `POST /devices/:id/chats/list` item, most recent first. The reads are POSTs
  *  so that no number ends up in a URL. */
 export interface ChatDTO {
-  /** The canonical id of the conversation, accepted by every send. */
-  jid: string;
+  id: string;
+  type: DeviceType;
+  /** WhatsApp's id of the conversation, accepted by every unofficial send.
+   *  `null` in an official one, which is known by its `id`. */
+  jid: string | null;
   /** Digits, when WhatsApp revealed the number. Always `null` for a group. */
   phone: string | null;
   name: string | null;
@@ -64,14 +87,22 @@ export interface ChatDTO {
   lastMessageAt: string | null;
   /** `null` when the person never wrote: messaging them is a first contact. */
   lastInboundAt: string | null;
+  /** Received and not marked as read. */
+  unreadCount: number;
+  /** Official only: end of the 24 h window. Outside of it, only a template can
+   *  be sent. `null` when the person never wrote. */
+  windowClosesAt: string | null;
 }
 
 /** `POST /devices/:id/chats/messages` (newest first) and `…/search` item. */
 export interface ChatMessageDTO {
   id: string;
-  chatJid: string;
-  /** WhatsApp's own id, which `quotedWaMessageId` refers to. */
-  waMessageId: string;
+  chatId: string;
+  /** `null` in an official chat. */
+  chatJid: string | null;
+  /** WhatsApp's own id, which `quotedWaMessageId` refers to. `null` until Meta
+   *  accepts an official message. */
+  waMessageId: string | null;
   senderName: string | null;
   fromMe: boolean;
   /** `null` for a received message, and when it is not known. */
@@ -79,15 +110,27 @@ export interface ChatMessageDTO {
   type: StoredMessageType;
   /** `null` when it cannot be decrypted any more (the key was changed). */
   content: StoredContent | null;
+  /** `null` for a received message, and when it is not known. */
+  source: StoredMessageSource | null;
   sentAt: string;
+  deliveredAt: string | null;
+  /** Of ours: when it was read. Of theirs: when it was marked as read. */
+  readAt: string | null;
+  playedAt: string | null;
+  failedAt: string | null;
+  error: MessageErrorDTO | null;
 }
 
 /** The newest message of a chat, for its line in the list. Its text is cut. */
-export type LastMessageDTO = Omit<ChatMessageDTO, "chatJid" | "waMessageId">;
+export interface LastMessageDTO extends Pick<
+  ChatMessageDTO,
+  "id" | "senderName" | "fromMe" | "status" | "type" | "content" | "sentAt"
+> {
+  errorReason: string | null;
+}
 
 /** The dashboard's `POST /chats/list` item, from every device or from one. The
- *  token surfaces return `ChatDTO`. One person can talk to two devices: only
- *  `deviceId` and `jid` together identify a chat. */
+ *  token surfaces return `ChatDTO`. */
 export interface ChatPreviewDTO extends ChatDTO {
   deviceId: string;
   /** `null` when no message of the chat is stored. */
@@ -95,9 +138,9 @@ export interface ChatPreviewDTO extends ChatDTO {
 }
 
 /** A message as an agent gets it, without what it does not need. */
-export interface WaitingMessageDTO extends Omit<
+export interface WaitingMessageDTO extends Pick<
   ChatMessageDTO,
-  "chatJid" | "waMessageId" | "status"
+  "id" | "senderName" | "fromMe" | "type" | "content" | "sentAt"
 > {
   /** Nothing of ours answers it yet. The others are only context. */
   isNew: boolean;
@@ -132,6 +175,10 @@ export interface WaitingChatsDTO {
 export interface ChatMessagesPageDTO {
   messages: ChatMessageDTO[];
   nextBefore: string | null;
+  /** Official only, as in `ChatDTO`: it is as new as the messages. */
+  windowClosesAt: string | null;
+  /** To count the time left without trusting the clock of the browser. */
+  serverTime: string;
 }
 
 /** `POST /devices/:id/chats/read` 200. */

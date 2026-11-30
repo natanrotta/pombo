@@ -65,6 +65,45 @@ describe("buildPostmanCollection", () => {
     const sendText = collection.item
       .flatMap((f) => f.item ?? [])
       .find((entry) => entry.name === "Send text");
-    expect(sendText?.request?.body?.raw).toContain("{{phone}}");
+    expect(sendText?.request?.body).toMatchObject({
+      raw: expect.stringContaining("{{phone}}"),
+    });
+  });
+
+  it("has the requests of the official devices, with their own paths", () => {
+    const folder = collection.item.find(({ name }) => name === "Official");
+    const requests = (folder?.item ?? []).map(
+      ({ request }) => `${request?.method} ${request?.url.path.join("/")}`,
+    );
+    const device = "official/devices/{{deviceId}}";
+    expect(requests).toEqual([
+      `GET ${device}/templates`,
+      `POST ${device}/messages`,
+      `POST ${device}/messages`,
+      `POST ${device}/media`,
+      `GET ${device}/media/{{messageId}}`,
+      "GET official/messages/{{messageId}}",
+      `POST ${device}/chats/list`,
+      `POST ${device}/chats/messages`,
+      `POST ${device}/chats/read`,
+    ]);
+    const sends = folder?.item?.filter(({ name }) => name.startsWith("Send"));
+    for (const send of sends ?? []) {
+      expect(send.request?.header).toContainEqual({
+        key: "Idempotency-Key",
+        value: "{{$guid}}",
+      });
+    }
+  });
+
+  it("uploads the file itself, with its type and name", () => {
+    const upload = collection.item
+      .flatMap(({ item }) => item ?? [])
+      .find(({ name }) => name === "Upload media");
+    expect(upload?.request?.body).toEqual({ mode: "file", file: { src: "" } });
+    expect(upload?.request?.header.map(({ key }) => key)).toEqual([
+      "Content-Type",
+      "X-File-Name",
+    ]);
   });
 });

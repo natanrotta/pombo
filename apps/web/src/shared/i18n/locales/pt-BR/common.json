@@ -29,7 +29,8 @@
     "profile": "Perfil",
     "api": "API",
     "inbox": "Conversas",
-    "approvals": "Aprovações"
+    "approvals": "Aprovações",
+    "templates": "Modelos"
   },
   "notFound": {
     "title": "Página não encontrada",
@@ -91,5 +92,9 @@
     "switchToDark": "Mudar para tema escuro",
     "dark": "Tema escuro",
     "light": "Tema claro"
+  },
+  "deviceType": {
+    "WHATSAPP": "WhatsApp",
+    "WHATSAPP_OFFICIAL": "API oficial"
   }
 }

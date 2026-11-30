@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { makeOfficialDevice } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import type { Device } from "@/modules/devices/domain/entities/Device";
 import { DeviceAlerts } from "./DeviceAlerts";
@@ -47,5 +48,25 @@ describe("DeviceAlerts", () => {
 
   it("renders nothing when all is well", () => {
     expect(render({})).toBe("");
+  });
+
+  it("says why an official device stopped", () => {
+    const alertOf = (statusReason: string | null) => {
+      const { container, unmount } = renderWithProviders(
+        <DeviceAlerts
+          device={makeOfficialDevice({ status: "BLOCKED", statusReason })}
+        />,
+      );
+      const text = container.querySelector('[data-cy="notice"]')?.textContent;
+      unmount();
+      return text;
+    };
+    expect(alertOf("payment_issue")).toContain("forma de pagamento");
+    // Neither a reason that is only about a send, nor a new one.
+    for (const reason of [null, "unknown_error", "something_new"]) {
+      expect(alertOf(reason)).toMatch(
+        /^A Meta bloqueou os envios deste númeroResolva/,
+      );
+    }
   });
 });

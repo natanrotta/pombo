@@ -12,6 +12,7 @@ import { useErrorHandler } from "@/core/query/useErrorHandler";
 import type {
   CreateDeviceInput,
   Device,
+  DeviceRef,
   UpdateDeviceSettingsInput,
   UpdateDeviceWebhooksInput,
 } from "@/modules/devices/domain/entities/Device";
@@ -54,7 +55,8 @@ export function useCreateDevice() {
       repositories.devices.create(input),
     // The result carries the webhook secret: do not keep it in the cache.
     gcTime: 0,
-    onSuccess: () =>
+    // Also after an error: it may have been created with no answer.
+    onSettled: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),
     onError: (error) => handleError(error),
   });
@@ -117,8 +119,8 @@ export function useDeleteDevice() {
   const { handleError } = useErrorHandler();
   return useMutation({
     mutationKey: DELETE_DEVICE_MUTATION_KEY,
-    mutationFn: (id: string) => repositories.devices.delete(id),
-    onMutate: async (id) => {
+    mutationFn: (device: DeviceRef) => repositories.devices.delete(device),
+    onMutate: async ({ id }) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.devices.list() });
       const previous = queryClient.getQueryData<Device[]>(
         queryKeys.devices.list(),
@@ -128,7 +130,7 @@ export function useDeleteDevice() {
       );
       return { previous };
     },
-    onError: (error, id, context) => {
+    onError: (error, { id }, context) => {
       // Put back only the failed device: restoring the whole snapshot would
       // also resurrect a device another in-flight delete already removed.
       const previous = context?.previous;
@@ -141,7 +143,7 @@ export function useDeleteDevice() {
       }
       handleError(error);
     },
-    onSuccess: (_result, id) => {
+    onSuccess: (_result, { id }) => {
       // Inactive only: an observer still mounted (the detail page navigating
       // away) would refetch a removed query and hit a 404.
       for (const queryKey of [
@@ -150,6 +152,9 @@ export function useDeleteDevice() {
         queryKeys.devices.groups(id),
         queryKeys.devices.connectionLog(id),
         queryKeys.devices.webhookDeliveries(id),
+        queryKeys.templates.list(id),
+        // The lists also have its conversations.
+        queryKeys.conversations.allChats(),
       ]) {
         queryClient.removeQueries({ queryKey, type: "inactive" });
       }

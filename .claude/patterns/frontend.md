@@ -104,7 +104,7 @@ export interface DeviceRepository {
   disconnect(id: string): Promise<DisconnectDeviceResult>;
   getQr(id: string, signal?: AbortSignal): Promise<DeviceQr>;
   listGroups(id: string, signal?: AbortSignal): Promise<DeviceGroup[]>;
-  delete(id: string): Promise<void>;
+  delete(device: DeviceRef): Promise<void>; // each type has its own route
 }
 ```
 
@@ -127,8 +127,10 @@ export class HttpDeviceRepository implements DeviceRepository {
     return httpClient.patch<UpdateDeviceWebhooksInput, Device>(`/devices/${id}/webhooks`, input);
   }
 
-  delete(id: string): Promise<void> {
-    return httpClient.delete<never, void>(`/devices/${id}`);
+  delete({ id, type }: DeviceRef): Promise<void> {
+    return httpClient.delete<never, void>(
+      type === "WHATSAPP_OFFICIAL" ? `/official/devices/${id}` : `/devices/${id}`,
+    );
   }
   // ...
 }
@@ -144,7 +146,7 @@ import type { DeviceRepository } from "@/modules/devices/domain/repositories/Dev
 
 export const repositories = {
   devices: new HttpDeviceRepository() as DeviceRepository,
-  // auth, account, conversations, messaging
+  // auth, account, official, templates, conversations, messaging
 } as const;
 ```
 
@@ -160,7 +162,7 @@ devices: {
   qr: (id: string) => [...queryKeys.devices.all, "qr", id] as const,
   groups: (id: string) => [...queryKeys.devices.all, "groups", id] as const,
 },
-// the other namespaces: account (apiTokens()) · messaging (messageStatus(id), queueSummary(), review()) · conversations (chats(deviceId, search), messages(deviceId, chatJid))
+// the other namespaces: account (apiTokens()) · messaging (messageStatus(id), queueSummary(), review()) · official (messageStatus(id)) · templates (list(deviceId)) · conversations (chats(deviceId, search), messages(chatId)). A chat is known by its `id` everywhere (keys, selection, React keys); its `jid` is `null` in an official chat and only goes to unofficial sends
 ```
 
 **Rules:** factory pattern (functions for parameterized keys); hierarchical (`all` is the root, narrow keys nest under it); **never** invalidate a broader key than necessary; **never** `queryClient.invalidateQueries()` without a `queryKey`.
@@ -318,6 +320,7 @@ const form = useFormState<{ name: string }>(
 - Wrap in `<AppModal isOpen onClose title primaryActionLabel onPrimaryAction isPrimaryLoading>` — gives the standard footer (cancel + primary); built on the `components/ui/dialog` snippet
 - `onCancelAction` + `cancelActionLabel` when cancelling means more than closing; `footerLeft` for a secondary action
 - **No** global modal store; **no** URL sync for modals (modals are ephemeral, not bookmarkable)
+- `isLocked` while a request whose answer cannot be had again runs (a device's one-time secret): nothing closes the modal
 - Long bodies: `scrollBehavior="inside"`, so the header and the footer stay in view. `size` takes the v3 sizes only (`xs`–`xl`, `cover`, `full`)
 - A one-time secret (the device's webhook secret, the API token) is shown once, in a second step of the same modal flow; it is never refetched or stored
 
@@ -345,7 +348,7 @@ const form = useFormState<{ name: string }>(
 | **update** (`useUpdateDeviceWebhooks`) | `setQueryData(detail(id), updated)` | `list()` |
 | **state change** (`useDisconnectDevice`) | — | `detail(id)` + `list()` |
 | **delete** (`useDeleteDevice`) | optimistic remove from `list()`, put back on error; `removeQueries` (inactive only) for `detail`/`qr`/`groups` | `list()` once the last overlapping delete settles |
-| **one-time secret** (`useCreateApiToken`) | — (`gcTime: 0`, so the secret leaves the mutation cache) | `apiTokens()` |
+| **secret in or out** (`useCreateApiToken`, `useRegisterOfficialDevice`, `useUpdateOfficialToken`) | — (`gcTime: 0`, so the secret leaves the mutation cache; the caller also calls `reset()`) | `apiTokens()` |
 | **fire and report** (`useSendMessage`) | — | — |
 
 **Rules:**
@@ -385,6 +388,14 @@ onSettled: () => queryClient.invalidateQueries({ queryKey: keys.list() }),
 
 Use this pattern only when the operation is fast and rollback is cheap; otherwise prefer `invalidate-then-refetch` for correctness.
 
+**An optimistic item whose id only comes with the answer** (`useOfficialReplies`): the API stores an official message before it answers the send. So the polling of the conversation stops and a load on its way is cancelled while the request runs. After the answer, the pending reply is hidden in the same render in which a stored message has its id. It is never missing and never twice. Matching by text would break with two equal messages. A try with no answer (`hadNoAnswer`) is repeated once with the same key. If it is still not known, the reply is `unknown`, never "not sent", until a check with the same key settles it (`provesNotSent`).
+
+**A mutation that writes the cache of an entity the screen can change** takes the id as a variable, not from the hook's closure (`useSyncTemplates`): a running mutation gets the callbacks of the newest render, which can be about another entity. Its busy state compares `variables`.
+
+**An open item that the API does not have any more** (`isGone` in `useChatMessages`) stops its polling and says so. Only the error code of the API counts, not any 404, and not being in a filtered list says nothing.
+
+**Time from the server** (`useMessagingWindow`): a deadline is compared with `Date.now() + clockOffset`, where the offset is `serverTime - dataUpdatedAt` of the same answer. The hook only schedules the next render; every render reads the clock.
+
 ### Data-fetching scope, lazy mount, and prefetch
 
 **Princípio:** o usuário só paga por dados que está prestes a ver.
@@ -401,7 +412,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
    - `default: 60_000` — entidades transacionais (device, api token). Match com o `queryClient` default; passar é opcional.
    - `reference: 5*60_000` — reference data (lookups, enums, settings). Mudam raramente, evita refetch agressivo.
    - `volatile: 15_000` — dados muito dinâmicos: o contador da fila e os grupos do device, que dependem do socket ao vivo (`retry: false` + estado de erro próprio).
-   - `subscription: 30_000` — checagem periódica de status (entre default e volatile; sem uso hoje). O poll de status de mensagem e o do QR usam `refetchInterval` próprio: o de mensagem para (`return false`) em status terminal ou erro; o do QR, quando o modal fecha.
+   - `subscription: 30_000` — checagem periódica de status (entre default e volatile; sem uso hoje). O poll de status de mensagem e o do QR usam `refetchInterval` próprio: o de mensagem para (`return false`) em status terminal ou erro; o oficial só para no terminal ou em `MESSAGE_NOT_FOUND`, e um envio sem resposta guarda a chave e o conteúdo para repetir o mesmo pedido; o do QR, quando o modal fecha.
    O hook do módulo escolhe o tier explicitamente via `staleTime`.
 
 6. **`gcTime` ≥ 3× `staleTime` (`GC_TIMES` em `staleTimes.ts`):** o `queryClient` default define `gcTime: 15min` enquanto o maior `staleTime` (`reference`) é `5min`. Por que importa: `gcTime` controla quando uma query INATIVA sai da memória. Se igualar ao `staleTime`, o cache é evictado no instante que vira stale — navegação away-and-back sempre refetcha. Use `GC_TIMES.x` quando um hook precisar sobrescrever ambos juntos. Anti-pattern `F-H23`.
@@ -438,7 +449,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 
 ### i18n
 
-- Namespaces: `common`, `auth`, `settings`, `devices`, `conversations`, `approvals`, `sandbox` (`NAMESPACES` in `shared/i18n/index.ts`). A new one is registered there (with its pt-BR resource) **and** in `locales/{en,es}/index.ts`
+- Namespaces: `common`, `auth`, `settings`, `devices`, `conversations`, `approvals`, `sandbox`, `official`, `templates` (`NAMESPACES` in `shared/i18n/index.ts`). A new one is registered there (with its pt-BR resource) **and** in `locales/{en,es}/index.ts`
 - File per namespace per language: `shared/i18n/locales/{pt-BR,en,es}/{namespace}.json`
 - Keys use **dot notation**: `"list.title"`, `"actions.save"`, `"register.nameRequired"`
 - Interpolation: `t("profile.security.resetEmailSent", { email: user.email })`
@@ -583,7 +594,9 @@ Hover, focus and state changes are short transitions on background, border, text
 | `StatTiles` | The counters above a list: one bordered block split into tiles (tiny label + big number, tone-coloured) |
 | `EntityCard` | List card (avatar + title + badges + meta + actions; `hoverAction` reveals the call to action, `isLive` makes a live entity breathe) |
 | `ViewToggle` | Cards ⇄ rows switch for a list |
-| `InlineSelect` | Borderless select that sits inside another control's chrome (the `FilterBar`'s status picker) |
+| `InlineSelect` | Borderless select that sits inside another control's chrome (the `FilterBar`'s status picker). `variant="menu"` when the options have icons (the inbox device filter) |
+| `DeviceTypeIcon` | Which API a device uses: the WhatsApp glyph, with a seal for the official API. Neutral color, always named (`showLabel` shows the name) |
+| `ProgressBar` | How much of a known amount of work is done (an upload) |
 | `StatusBadge` | Colored status badge |
 | `InfoRow` | Label/value row inside a section |
 | `Notice` | Tinted box for something the user must know where they are (`warning` / `error` / `info`, optional title) |
@@ -602,7 +615,7 @@ Hover, focus and state changes are short transitions on background, border, text
 
 **Rule:** check this catalog **before** creating any new shared UI. Duplication is a defect.
 
-**Styleguide:** the pieces above and the fields render in their main states (all but `DetailPageGuard`, `InlineSelect` and the two error boundaries) on the DEV-only route `/dev/styleguide` (`modules/development`, mounted only when `import.meta.env.DEV`; a production build that bundles it fails — `frontend-modules.md` § 2.4). A new or changed shared primitive gets a spot there, and the visual baselines in `e2e/tests/design-system/` get updated in the same change. A look that resembles an existing piece becomes a variant of it, not a copy (`F-H33`). Interactive primitives without a unique semantic selector carry a `data-cy` (the app's test-id attribute; the list is in `e2e.md`).
+**Styleguide:** the pieces above and the fields render in their main states (all but `DetailPageGuard`, the native `InlineSelect` and the two error boundaries) on the DEV-only route `/dev/styleguide` (`modules/development`, mounted only when `import.meta.env.DEV`; a production build that bundles it fails — `frontend-modules.md` § 2.4). A new or changed shared primitive gets a spot there, and the visual baselines in `e2e/tests/design-system/` get updated in the same change. A look that resembles an existing piece becomes a variant of it, not a copy (`F-H33`). Interactive primitives without a unique semantic selector carry a `data-cy` (the app's test-id attribute; the list is in `e2e.md`).
 
 **Custom button variants:** the recipe's `danger` and `dangerOutline` variants are not in Chakra's generated types, and every recipe variant paints explicit tokens regardless of `colorPalette` — on a `Button` it has no effect (`colorPalette="red"` renders black), so never use it to signal danger. A destructive primary action uses `variant={"danger" as "solid"}` (see `ConfirmDialog`, pinned by `AppModal.spec.tsx`); a destructive secondary action uses `variant={"dangerOutline" as "outline"}` (see `DeviceDetailPage`). The cast only bridges the missing typegen.
 

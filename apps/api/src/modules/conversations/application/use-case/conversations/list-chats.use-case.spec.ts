@@ -24,6 +24,31 @@ describe("ListChatsUseCase", () => {
     expect(found.map((chat) => chat.jid)).toEqual(["1@lid"]);
   });
 
+  it("each type of device is only listed for its own API", async () => {
+    const { id } = devices.seedOfficial({ accountId: "a" });
+    conversations.addChat({
+      id: "official-1",
+      type: "WHATSAPP_OFFICIAL",
+      deviceId: id,
+      jid: null,
+      phone: "5511999990000",
+    });
+    const limit = { limit: 50 };
+    expect(
+      await sut.execute("a", id, limit, "WHATSAPP_OFFICIAL"),
+    ).toMatchObject([
+      { id: "official-1", type: "WHATSAPP_OFFICIAL", jid: null },
+    ]);
+    for (const wrong of [
+      sut.execute("a", id, limit),
+      sut.execute("a", device.id, limit, "WHATSAPP_OFFICIAL"),
+    ]) {
+      await expect(wrong).rejects.toMatchObject({
+        code: ErrorCodes.DEVICE_TYPE_MISMATCH,
+      });
+    }
+  });
+
   it("never reads another account's device", async () => {
     await expect(
       sut.execute("b", device.id, { limit: 50 }),

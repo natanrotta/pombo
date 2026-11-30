@@ -1,4 +1,5 @@
 import { injectable } from "tsyringe";
+import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import type {
@@ -56,10 +57,12 @@ export class PrismaDeviceEventsRepository implements IDeviceEventsRepository {
 
   async purge(before: Date): Promise<number> {
     try {
-      const { count } = await prisma.device_event.deleteMany({
-        where: { created_at: { lt: before } },
-      });
-      return count;
+      return await deleteInBatches((limit) =>
+        prisma.device_event.deleteMany({
+          where: { created_at: { lt: before } },
+          limit,
+        }),
+      );
     } catch (error) {
       throw mapPrismaError(error);
     }

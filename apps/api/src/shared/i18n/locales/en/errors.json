@@ -25,7 +25,6 @@
   "MAIL_SEND_FAILED": "Failed to send email. Please try again in a few minutes",
   "AUTH_RATE_LIMIT": "Too many authentication attempts. Please try again later",
   "PUBLIC_RATE_LIMIT": "Too many requests. Please wait a few minutes and try again",
-  "QUEUE_NOT_FOUND": "Processing queue not found",
   "DEVICE_NOT_FOUND": "Device not found",
   "DEVICE_NAME_TAKEN": "A device with this name already exists",
   "DEVICE_ALREADY_CONNECTED": "The device is already connected",
@@ -63,5 +62,17 @@
   "TOO_MANY_REQUESTS": "Too many requests. Please try again later",
   "RATE_LIMIT": "Too many requests. Please try again later",
   "INTERNAL_ERROR": "An unexpected error occurred",
-  "SERVICE_UNAVAILABLE": "Service temporarily unavailable"
+  "SERVICE_UNAVAILABLE": "Service temporarily unavailable",
+  "DEVICE_TYPE_MISMATCH": "This operation does not exist for this type of device",
+  "OFFICIAL_DISABLED": "The official WhatsApp API is not configured in this environment",
+  "OFFICIAL_TOKEN_INVALID": "Meta did not accept the token. Check that it is valid and was created in the Pingo app",
+  "OFFICIAL_TOKEN_NO_ACCESS": "The token has no access to this WhatsApp account. It needs the whatsapp_business_management and whatsapp_business_messaging permissions",
+  "OFFICIAL_PHONE_NOT_FOUND": "This number does not belong to the given WhatsApp account",
+  "OFFICIAL_ALREADY_REGISTERED": "This number or WhatsApp account is already in use",
+  "META_UNAVAILABLE": "Meta did not respond. Try again in a moment",
+  "META_REQUEST_FAILED": "Meta refused the operation",
+  "WINDOW_CLOSED": "The 24-hour window is closed. Only a template can be sent",
+  "TEMPLATE_NOT_FOUND": "Template not found",
+  "TEMPLATE_NOT_SENDABLE": "This template cannot be sent",
+  "TEMPLATE_VARIABLES_INVALID": "The values do not match the template"
 }

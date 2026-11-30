@@ -194,9 +194,10 @@ export const apiClient = {
  *  decoupled from the app source (same spirit as `ApiUser` above). */
 export interface DeviceApiResource {
   id: string;
+  type: "WHATSAPP" | "WHATSAPP_OFFICIAL";
   name: string;
   identifier: string | null;
-  status: "DISCONNECTED" | "CONNECTING" | "QR_PENDING" | "CONNECTED" | "LOGGED_OUT";
+  status: string;
 }
 
 /** `POST /devices` 201 — the only response that ever carries the one-time

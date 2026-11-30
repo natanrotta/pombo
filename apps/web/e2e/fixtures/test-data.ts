@@ -27,12 +27,23 @@ export function createUniqueDevice(): UniqueDeviceInput {
   return { name: uniqueName("E2E Device") };
 }
 
-/** A `GET /devices` item, for the specs that need a state the e2e backend
+const NO_WEBHOOKS = {
+  onConnect: null,
+  onDisconnect: null,
+  onReceive: null,
+  onMessageStatus: null,
+  onSend: null,
+  onAlert: null,
+  onWaiting: null,
+};
+
+/** An unofficial `GET /devices` item, for the specs that need a state the e2e backend
  *  cannot reach (it never connects to WhatsApp). */
 export function createMockDevice<T extends { id: string; name: string }>(
   overrides: T,
 ) {
   return {
+    type: "WHATSAPP",
     identifier: null,
     status: "DISCONNECTED",
     statusReason: null,
@@ -45,17 +56,118 @@ export function createMockDevice<T extends { id: string; name: string }>(
     hasReceiveSecret: false,
     hasWaitingSecret: false,
     waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
-    webhooks: {
-      onConnect: null,
-      onDisconnect: null,
-      onReceive: null,
-      onMessageStatus: null,
-      onSend: null,
-      onAlert: null,
-      onWaiting: null,
-    },
+    webhooks: NO_WEBHOOKS,
     lastConnectedAt: null,
     createdAt: "2026-02-01T12:00:00.000Z",
+    updatedAt: "2026-02-01T12:00:00.000Z",
+    ...overrides,
+  };
+}
+
+/** An official `GET /devices` item. The e2e backend has no Meta app, so it can
+ *  never have one. */
+export function createMockOfficialDevice<
+  T extends { id: string; name: string },
+>(overrides: T) {
+  return {
+    type: "WHATSAPP_OFFICIAL",
+    identifier: "5511999990000",
+    status: "ACTIVE",
+    statusReason: null,
+    statusChangedAt: "2026-02-01T12:00:00.000Z",
+    wabaId: "100200300",
+    phoneNumberId: "400500600",
+    displayPhoneNumber: "+55 11 99999-0000",
+    verifiedName: "Loja da Ana",
+    qualityRating: "GREEN",
+    tokenExpiresAt: null,
+    firstWebhookAt: "2026-02-01T12:00:00.000Z",
+    hasReceiveSecret: false,
+    webhooks: NO_WEBHOOKS,
+    createdAt: "2026-02-01T12:00:00.000Z",
+    updatedAt: "2026-02-01T12:00:00.000Z",
+    ...overrides,
+  };
+}
+
+/** A `POST /chats/list` item. */
+export function createMockChat<T extends { id: string; deviceId: string }>(
+  overrides: T,
+) {
+  return {
+    type: "WHATSAPP",
+    jid: "ana@lid" as string | null,
+    phone: "5511988880000" as string | null,
+    name: "Ana Souza",
+    isGroup: false,
+    lastMessageAt: "2026-03-10T13:00:00.000Z",
+    lastInboundAt: "2026-03-10T13:00:00.000Z",
+    unreadCount: 0,
+    windowClosesAt: null,
+    lastMessage: null,
+    ...overrides,
+  };
+}
+
+/** A `POST /devices/:id/chats/messages` item. */
+export function createMockMessage<T extends { id: string; chatId: string }>(
+  overrides: T,
+) {
+  return {
+    chatJid: "ana@lid",
+    waMessageId: `WA-${overrides.id}`,
+    senderName: "Ana Souza",
+    fromMe: false,
+    status: null,
+    type: "text",
+    content: { text: "Oi" },
+    source: null,
+    sentAt: "2026-03-10T13:00:00.000Z",
+    deliveredAt: null,
+    readAt: null,
+    playedAt: null,
+    failedAt: null,
+    error: null,
+    ...overrides,
+  };
+}
+
+/** The answer of `POST /devices/:id/chats/messages`. */
+export function createMockMessagesPage(
+  messages: unknown[],
+  overrides: {
+    nextBefore?: string | null;
+    windowClosesAt?: string | null;
+  } = {},
+) {
+  return {
+    messages,
+    nextBefore: null,
+    windowClosesAt: null,
+    serverTime: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+/** A message template, approved and with one variable. */
+export function createMockTemplate<T extends { id: string; name: string }>(
+  overrides: T,
+) {
+  return {
+    language: "pt_BR",
+    category: "UTILITY",
+    status: "APPROVED",
+    quality: null,
+    rejectedReason: null,
+    canSend: true,
+    header: null,
+    headerMedia: null,
+    body: "Oi {{1}}, seu pedido saiu.",
+    footer: null,
+    buttons: [],
+    variables: [
+      { key: "body.1", component: "body", label: "1", example: "Ana" },
+    ],
     updatedAt: "2026-02-01T12:00:00.000Z",
     ...overrides,
   };

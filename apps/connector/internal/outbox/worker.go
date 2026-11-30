@@ -183,11 +183,12 @@ func (w *Worker) record(
 	}
 	return Seal(w.box, w.deviceID, db.Message{
 		Chat: chat, WaID: response.ID, SenderJID: sender.ToNonAD().String(),
-		FromMe: true, Type: kind, HasMedia: content.Media != nil, SentAt: response.Timestamp,
+		FromMe: true, Type: kind, SentAt: response.Timestamp,
 	}, content, raw)
 }
 
-// Seal fills in the encrypted columns of a message.
+// Seal fills in what comes from the content of a message: its encrypted columns,
+// and what must be found without opening them.
 func Seal(box *crypt.Box, deviceID string, m db.Message, content wa.Content, raw []byte) (*db.Message, error) {
 	body, err := json.Marshal(content)
 	if err != nil {
@@ -198,6 +199,13 @@ func Seal(box *crypt.Box, deviceID string, m db.Message, content wa.Content, raw
 	}
 	if m.Raw, err = box.Seal(deviceID, raw); err != nil {
 		return nil, err
+	}
+	if media := content.Media; media != nil {
+		m.HasMedia, m.MediaMime, m.MediaSize = true, media.MimeType, media.SizeBytes
+	}
+	m.ReplyToWaID = content.QuotedWaMessageID
+	if content.Reaction != nil {
+		m.ReplyToWaID = content.Reaction.TargetWaMessageID
 	}
 	return &m, nil
 }

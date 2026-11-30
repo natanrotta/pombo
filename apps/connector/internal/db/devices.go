@@ -13,7 +13,8 @@ import (
 // ErrNotFound means the row does not exist (any more).
 var ErrNotFound = errors.New("not found")
 
-// Device is the part of a device row the connector works with.
+// Device is the part of a device the connector works with. Every query goes
+// through device_whatsapp, so an official device does not exist here.
 type Device struct {
 	ID              string
 	WaJID           string
@@ -25,7 +26,7 @@ type Device struct {
 	RecentConnections []time.Time
 }
 
-const deviceColumns = `id, COALESCE(wa_jid, ''), status::text, COALESCE(status_reason, ''),
+const deviceColumns = `device_id, COALESCE(wa_jid, ''), status::text, COALESCE(status_reason, ''),
 	resume_at, phone_last_seen_at`
 
 func scanDevice(row pgx.Row) (Device, error) {
@@ -46,7 +47,7 @@ func scanDevice(row pgx.Row) (Device, error) {
 
 func (d *DB) FindDevice(ctx context.Context, id string) (Device, error) {
 	return scanDevice(d.pool.QueryRow(ctx,
-		"SELECT "+deviceColumns+" FROM device WHERE id = $1", id))
+		"SELECT "+deviceColumns+" FROM device_whatsapp WHERE device_id = $1", id))
 }
 
 // DevicesToResume lists every session that should be up. The intent
@@ -55,7 +56,7 @@ func (d *DB) FindDevice(ctx context.Context, id string) (Device, error) {
 // its connections after `since`.
 func (d *DB) DevicesToResume(ctx context.Context, since time.Time) ([]Device, error) {
 	rows, err := d.pool.Query(ctx,
-		"SELECT "+deviceColumns+" FROM device WHERE auto_connect AND wa_jid IS NOT NULL")
+		"SELECT "+deviceColumns+" FROM device_whatsapp WHERE auto_connect AND wa_jid IS NOT NULL")
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +84,7 @@ func (d *DB) DevicesToResume(ctx context.Context, since time.Time) ([]Device, er
 
 // LinkedJIDs returns every companion JID a device refers to.
 func (d *DB) LinkedJIDs(ctx context.Context) (map[string]bool, error) {
-	rows, err := d.pool.Query(ctx, "SELECT wa_jid FROM device WHERE wa_jid IS NOT NULL")
+	rows, err := d.pool.Query(ctx, "SELECT wa_jid FROM device_whatsapp WHERE wa_jid IS NOT NULL")
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +102,7 @@ func (d *DB) LinkedJIDs(ctx context.Context) (map[string]bool, error) {
 // SettleStale fixes statuses a crash left behind on devices nobody resumes.
 func (d *DB) SettleStale(ctx context.Context) error {
 	rows, err := d.pool.Query(ctx, `
-		SELECT id FROM device
+		SELECT device_id FROM device_whatsapp
 		WHERE status IN ('CONNECTING', 'QR_PENDING', 'CONNECTED')
 		  AND NOT (auto_connect AND wa_jid IS NOT NULL)`)
 	if err != nil {
@@ -146,22 +147,27 @@ func (d *DB) SetStatus(ctx context.Context, deviceID string, change StatusChange
 	}
 	return ignoreGone(d.inTx(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
-			UPDATE device SET
+			UPDATE device d SET identifier = COALESCE($2, d.identifier), updated_at = now()
+			FROM device_whatsapp w
+			WHERE d.id = $1 AND w.device_id = d.id`,
+			deviceID, nullable(change.Identifier))
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE device_whatsapp SET
 				status = $2::device_status,
 				status_reason = $3,
 				status_code = $4,
 				status_changed_at = now(),
 				resume_at = $5,
-				identifier = COALESCE($6, identifier),
-				auto_connect = COALESCE($7, auto_connect),
-				wa_jid = CASE WHEN $8 THEN NULL ELSE wa_jid END,
+				auto_connect = COALESCE($6, auto_connect),
+				wa_jid = CASE WHEN $7 THEN NULL ELSE wa_jid END,
 				last_connected_at = CASE WHEN $2 = 'CONNECTED' THEN now() ELSE last_connected_at END,
 				updated_at = now()
-			WHERE id = $1`,
+			WHERE device_id = $1`,
 			deviceID, string(change.Status), nullable(change.Reason), code,
-			nullableTime(change.ResumeAt), nullable(change.Identifier),
-			change.AutoConnect, change.Unlink)
-		if err != nil || tag.RowsAffected() == 0 {
+			nullableTime(change.ResumeAt), change.AutoConnect, change.Unlink); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
@@ -194,8 +200,8 @@ type sessionStatus struct {
 // progress, so a missing device must refuse the pairing.
 func (d *DB) LinkJID(ctx context.Context, deviceID, jid string) error {
 	tag, err := d.pool.Exec(ctx, `
-		UPDATE device SET wa_jid = $2, phone_last_seen_at = now(), updated_at = now()
-		WHERE id = $1`, deviceID, jid)
+		UPDATE device_whatsapp SET wa_jid = $2, phone_last_seen_at = now(), updated_at = now()
+		WHERE device_id = $1`, deviceID, jid)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
@@ -204,7 +210,7 @@ func (d *DB) LinkJID(ctx context.Context, deviceID, jid string) error {
 
 func (d *DB) SetAutoConnect(ctx context.Context, deviceID string, on bool) error {
 	tag, err := d.pool.Exec(ctx,
-		"UPDATE device SET auto_connect = $2, updated_at = now() WHERE id = $1", deviceID, on)
+		"UPDATE device_whatsapp SET auto_connect = $2, updated_at = now() WHERE device_id = $1", deviceID, on)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
@@ -213,8 +219,8 @@ func (d *DB) SetAutoConnect(ctx context.Context, deviceID string, on bool) error
 
 func (d *DB) TouchPhone(ctx context.Context, deviceID string, seen time.Time) error {
 	_, err := d.pool.Exec(ctx, `
-		UPDATE device SET phone_last_seen_at = GREATEST(phone_last_seen_at, $2), updated_at = now()
-		WHERE id = $1`, deviceID, utc(seen))
+		UPDATE device_whatsapp SET phone_last_seen_at = GREATEST(phone_last_seen_at, $2), updated_at = now()
+		WHERE device_id = $1`, deviceID, utc(seen))
 	return err
 }
 
@@ -227,10 +233,10 @@ func (d *DB) PauseOutreach(ctx context.Context, deviceID string, until time.Time
 		err := tx.QueryRow(ctx, `
 			WITH previous AS (
 				SELECT COALESCE(outreach_paused_until > now(), false) AS paused
-				FROM device WHERE id = $1 FOR UPDATE)
-			UPDATE device
+				FROM device_whatsapp WHERE device_id = $1 FOR UPDATE)
+			UPDATE device_whatsapp
 			SET outreach_paused_until = GREATEST(outreach_paused_until, $2), updated_at = now()
-			FROM previous WHERE id = $1
+			FROM previous WHERE device_id = $1
 			RETURNING previous.paused`, deviceID, utc(until)).Scan(&alreadyPaused)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && alreadyPaused) {
 			return nil
@@ -248,7 +254,7 @@ func (d *DB) PauseOutreach(ctx context.Context, deviceID string, until time.Time
 // ResumeOutreach lifts the pause when WhatsApp says the restriction ended.
 func (d *DB) ResumeOutreach(ctx context.Context, deviceID string) error {
 	_, err := d.pool.Exec(ctx, `
-		UPDATE device SET outreach_paused_until = NULL, updated_at = now()
-		WHERE id = $1 AND outreach_paused_until IS NOT NULL`, deviceID)
+		UPDATE device_whatsapp SET outreach_paused_until = NULL, updated_at = now()
+		WHERE device_id = $1 AND outreach_paused_until IS NOT NULL`, deviceID)
 	return err
 }

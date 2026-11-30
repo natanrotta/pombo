@@ -2,6 +2,10 @@ import type {
   Device,
   CreateDeviceInput,
   CreatedDevice,
+  DeviceRef,
+  OfficialDevice,
+  OfficialSetup,
+  RegisterOfficialDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
   DeviceGroup,
@@ -42,5 +46,10 @@ export interface DeviceRepository {
   resendWebhookDelivery(id: string, deliveryId: string): Promise<void>;
   getQr(id: string, signal?: AbortSignal): Promise<DeviceQr>;
   listGroups(id: string, signal?: AbortSignal): Promise<DeviceGroup[]>;
-  delete(id: string): Promise<void>;
+  delete(device: DeviceRef): Promise<void>;
+
+  getOfficialSetup(signal?: AbortSignal): Promise<OfficialSetup>;
+  registerOfficial(input: RegisterOfficialDeviceInput): Promise<CreatedDevice>;
+  /** Also for the other devices of the same WhatsApp Business Account. */
+  updateOfficialToken(id: string, token: string): Promise<OfficialDevice>;
 }

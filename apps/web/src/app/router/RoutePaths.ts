@@ -8,6 +8,7 @@ export const ROUTE_PATHS = {
   devices: "/devices",
   deviceDetail: "/devices/:id",
   inbox: "/inbox",
+  templates: "/templates",
   approvals: "/approvals",
   sandbox: "/sandbox",
   profile: "/perfil",

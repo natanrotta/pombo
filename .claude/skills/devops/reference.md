@@ -12,7 +12,7 @@
 ## Architecture
 - **Web:** static build (`yarn build:web` → `apps/web/dist` + `version.json`) on a CDN / static host (Cloudflare Pages), deployed on push to `main`.
 - **APP host (public):** Caddy (80/443, host network, Cloudflare Origin Certificate, "Full (strict)") → API container on `127.0.0.1:3333` + the WhatsApp connector (no published port, reached only by the API as `connector:4455`) + node-exporter on `10.8.0.1:9100`. Compose: `infra/app/`.
-- **DATA host (never public):** Postgres 15 + Redis 7 (AOF, password) + node-exporter, all bound to the WireGuard IP `10.8.0.2`. Compose: `infra/data/`.
+- **DATA host (never public):** Postgres 15 + Redis 7 for the cache (`:6379`, `volatile-lru`) + Redis 7 for the queues (`:6380`, AOF, `noeviction`) + node-exporter, all bound to the WireGuard IP `10.8.0.2`. Compose: `infra/data/`.
 - **Tunnel:** WireGuard `10.8.0.0/24` (APP `.1`, DATA `.2`), `51820/udp`.
 - **Both hosts** keep the repo checkout at `/opt/pingo/app` (every script default, the workflow and the Makefile assume it).
 - **Two services, deployed separately:**

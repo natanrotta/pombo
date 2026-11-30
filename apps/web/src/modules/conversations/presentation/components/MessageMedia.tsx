@@ -5,18 +5,26 @@ import { FiDownload, FiEye } from "@/shared/components/icons";
 import { downloadBlob } from "@/shared/utils/download";
 import { useDownloadMedia } from "@/modules/conversations/presentation/hooks/useConversations";
 import { mediaPreview } from "@/modules/conversations/presentation/utils/mediaPreview";
-import type { ChatMessage } from "@/modules/conversations/domain/entities/Conversation";
+import type {
+  ChatMessage,
+  ChatRef,
+} from "@/modules/conversations/domain/entities/Conversation";
 
 interface MessageMediaProps {
   deviceId: string;
+  deviceType: ChatRef["type"];
   message: ChatMessage;
 }
 
 /** The file of a message, fetched only when asked for. Images and audio open
  *  here; the rest is downloaded. */
-export function MessageMedia({ deviceId, message }: MessageMediaProps) {
+export function MessageMedia({
+  deviceId,
+  deviceType,
+  message,
+}: MessageMediaProps) {
   const { t } = useTranslation("conversations");
-  const download = useDownloadMedia(deviceId);
+  const download = useDownloadMedia({ deviceId, type: deviceType });
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(

@@ -12,6 +12,8 @@ export interface EnqueueData {
   idempotencyKey: string;
   requestHash: string;
   source: MessageSource;
+  /** null when it does not come from the dashboard. */
+  sentByUserId: string | null;
   toJid: string;
   type: MessageType;
   content: OutgoingContent;

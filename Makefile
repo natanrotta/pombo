@@ -76,7 +76,7 @@ deploy-direct: ## Plano B sem Actions: cutover DIRETO via SSH (TAG=vX.Y|latest) 
 	$(call require,API_URL)
 	$(call require_connector)
 	@echo "🚚 Cutover direto de $(IMAGE):$(TAG) no host de APP ($(APP_HOST)) — sem GitHub Actions…"
-	@printf '%s' "$${GHCR_TOKEN:-$$(gh auth token)}" | ssh $(SSH_USER)@$(APP_HOST) 'set -e; docker login ghcr.io -u $(IMAGE_OWNER) --password-stdin >/dev/null; trap "docker logout ghcr.io >/dev/null 2>&1" EXIT; cd $(APP_DIR); export API_IMAGE=$(IMAGE):$(TAG); docker manifest inspect $(CONNECTOR_IMAGE):$(TAG) >/dev/null || { echo "❌ $(CONNECTOR_IMAGE):$(TAG) não existe: uma versão anterior ao conector não roda neste banco (PRODUÇÃO INTACTA)"; exit 1; }; docker compose -f docker-compose.prod.yml pull api; docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 300 api; docker image prune -f >/dev/null'
+	@printf '%s' "$${GHCR_TOKEN:-$$(gh auth token)}" | ssh $(SSH_USER)@$(APP_HOST) 'set -e; cd $(APP_DIR); grep -q "^  worker:" docker-compose.prod.yml || { echo "❌ o docker-compose.prod.yml do host não tem o worker: atualize-o antes (PRODUÇÃO INTACTA)"; exit 1; }; docker login ghcr.io -u $(IMAGE_OWNER) --password-stdin >/dev/null; trap "docker logout ghcr.io >/dev/null 2>&1" EXIT; export API_IMAGE=$(IMAGE):$(TAG); docker manifest inspect $(CONNECTOR_IMAGE):$(TAG) >/dev/null || { echo "❌ $(CONNECTOR_IMAGE):$(TAG) não existe: uma versão anterior ao conector não roda neste banco (PRODUÇÃO INTACTA)"; exit 1; }; docker compose -f docker-compose.prod.yml pull api; docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 300 api; docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 120 worker; docker image prune -f >/dev/null'
 	@echo "→ Verificando de fora ($(API_URL)/api/health)…"; sleep 3; \
 	BODY=$$(curl -fsS --max-time 8 $(API_URL)/api/health || true); echo "  $$BODY"; \
 	if [ "$(TAG)" = "latest" ]; then echo "$$BODY" | grep -q '"ok":true'; else echo "$$BODY" | grep -q '"version":"$(TAG)"'; fi \
@@ -120,6 +120,42 @@ db-status: ## Status do host de DATA: Postgres + Redis + túnel + disco + backup
 logs: ## Tail dos logs da API (host de APP).
 	$(call require,APP_HOST)
 	ssh -t $(SSH_USER)@$(APP_HOST) 'cd $(APP_DIR) && docker compose -f docker-compose.prod.yml logs -f --tail=100 api'
+
+.PHONY: logs-worker
+logs-worker: ## Tail dos logs do worker, que processa as filas (host de APP).
+	$(call require,APP_HOST)
+	ssh -t $(SSH_USER)@$(APP_HOST) 'docker logs -f --tail=100 pingo-worker'
+
+# DLQ: o que esgotou as tentativas. Os comandos só mudam o banco; quem processa
+# de novo é o worker. Veja "Dead letters" em infra/RUNBOOK.md.
+DLQ = ssh -t $(SSH_USER)@$(APP_HOST) docker exec pingo-worker node dist/dlq.js
+DLQ_FILTER = $(if $(ID),--id=$(ID)) $(if $(QUEUE),--queue=$(QUEUE)) $(if $(KIND),--kind=$(KIND))
+# Os valores passam por dois shells (este e o do host). A lista do que pode, e o
+# $$NOTE entre aspas, não deixam nenhum deles virar comando.
+define dlq_check
+@case "$$ID$$QUEUE$$KIND" in *[!A-Za-z0-9_-]*) echo "❌ ID, QUEUE e KIND só aceitam letras, números, - e _"; exit 1;; esac
+endef
+
+.PHONY: dlq-list
+dlq-list: ## DLQ: o que não foi processado. Filtros opcionais: QUEUE=… KIND=…
+	$(call require,APP_HOST)
+	$(dlq_check)
+	$(DLQ) list $(DLQ_FILTER)
+
+.PHONY: dlq-redrive
+dlq-redrive: ## DLQ: processa de novo. Use ID=…, QUEUE=… (e KIND=…) ou ALL=1.
+	$(call require,APP_HOST)
+	$(dlq_check)
+	$(DLQ) redrive $(DLQ_FILTER) $(if $(filter 1,$(ALL)),--all)
+
+.PHONY: dlq-discard
+dlq-discard: ## DLQ: desiste de um item. Uso: make dlq-discard ID=… NOTE=o-motivo
+	$(call require,APP_HOST)
+	$(call require,ID)
+	$(call require,NOTE)
+	$(dlq_check)
+	@case "$$NOTE" in *"'"*) echo "❌ NOTE não aceita aspas simples"; exit 1;; esac
+	@$(DLQ) discard --id=$(ID) "--note='$$NOTE'"
 
 # `docker logs`, e não o compose, que exigiria o API_IMAGE.
 .PHONY: logs-connector

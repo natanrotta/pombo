@@ -22,7 +22,7 @@ export class ListDeadDeliveriesUseCase {
     accountId: string,
     deviceId: string,
   ): Promise<WebhookDeliveryDTO[]> {
-    const device = await this.devicesRepository.findById(accountId, deviceId);
+    const device = await this.devicesRepository.findAny(accountId, deviceId);
     if (!device) {
       throw new NotFoundError(
         "Device not found",

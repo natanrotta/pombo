@@ -22,11 +22,12 @@ export type ReadyContent = Pick<
 const TEXTS = ["greeting", "question", "formatted", "long"] as const;
 const CAPTIONED = ["withCaption", "noCaption"] as const;
 
-/** The ready messages of each type. The first one is filled in by itself. Their
+/** The ready messages of each type. The first one is filled in by itself. A
+ *  template has its own text. Their
  *  names and texts are under `ready` in the `sandbox` namespace. */
 export const READY_MESSAGES: Record<
   SandboxMessageType,
-  readonly [ReadyMessageId, ...ReadyMessageId[]]
+  readonly ReadyMessageId[]
 > = {
   text: TEXTS,
   group: TEXTS,
@@ -34,7 +35,15 @@ export const READY_MESSAGES: Record<
   video: CAPTIONED,
   document: CAPTIONED,
   audio: ["sample"],
+  template: [],
 };
+
+/** A sample file cannot take the place of an upload. */
+export const readyMessagesOf = (
+  type: SandboxMessageType,
+  uploadsMedia: boolean,
+): readonly ReadyMessageId[] =>
+  uploadsMedia && isMediaType(type) ? [] : READY_MESSAGES[type];
 
 /** The content of a ready message. It replaces every content field, so nothing
  *  of the previous one is left. */
@@ -60,7 +69,13 @@ export function readyContent(
 }
 
 /** What a type starts with. */
-export const firstReadyContent = (
+export function firstReadyContent(
   type: SandboxMessageType,
   t: (key: string) => string,
-): ReadyContent => readyContent(type, READY_MESSAGES[type][0], t);
+  uploadsMedia = false,
+): ReadyContent {
+  const [first] = readyMessagesOf(type, uploadsMedia);
+  return first
+    ? readyContent(type, first, t)
+    : { text: "", mediaUrl: "", caption: "", fileName: "" };
+}

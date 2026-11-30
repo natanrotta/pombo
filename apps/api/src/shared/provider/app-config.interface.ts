@@ -9,6 +9,7 @@
  * the SCREAMING_CASE names are kept as-is.
  */
 export interface AppConfig {
+  PROCESS_ROLE: "all" | "web" | "worker";
   FRONTEND_URL: string;
   PASSWORD_RESET_TOKEN_TTL_MINUTES: number;
   EMAIL_VERIFICATION_PIN_TTL_MINUTES: number;
@@ -28,6 +29,14 @@ export interface AppConfig {
   WEBHOOK_TIMEOUT_MS: number;
   WEBHOOK_MAX_ATTEMPTS: number;
   WEBHOOK_RETRY_BASE_DELAY_MS: number;
+
+  // ── WhatsApp Official ─────────────────────────────────────────────────────
+  WHATSAPP_OFFICIAL_ENABLED: boolean;
+  META_APP_ID?: string | undefined;
+  META_APP_SECRET?: string | undefined;
+  META_WEBHOOK_VERIFY_TOKEN?: string | undefined;
+  /** Where Meta reaches this API. */
+  API_PUBLIC_URL: string;
 
   // ── Redis read-aside caches ───────────────────────────────────────────────
   CACHE_ENTITY_TTL_SECONDS: number;

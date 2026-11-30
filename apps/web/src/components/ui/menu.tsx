@@ -1,5 +1,6 @@
 import { Menu as ChakraMenu, Portal } from "@chakra-ui/react";
 import * as React from "react";
+import { FiCheck } from "@/shared/components/icons";
 
 interface MenuContentProps extends ChakraMenu.ContentProps {
   portalled?: boolean;
@@ -54,6 +55,23 @@ export const MenuItemGroup = React.forwardRef<
   );
 });
 
+/** One of several options: the current one has a check. */
+export const MenuRadioItem = React.forwardRef<
+  HTMLDivElement,
+  ChakraMenu.RadioItemProps
+>(function MenuRadioItem(props, ref) {
+  const { children, ...rest } = props;
+  return (
+    <ChakraMenu.RadioItem ref={ref} color="text.primary" {...rest}>
+      {children}
+      <ChakraMenu.ItemIndicator ms="auto">
+        <FiCheck />
+      </ChakraMenu.ItemIndicator>
+    </ChakraMenu.RadioItem>
+  );
+});
+
+export const MenuRadioItemGroup = ChakraMenu.RadioItemGroup;
 export const MenuRoot = ChakraMenu.Root;
 export const MenuTrigger = ChakraMenu.Trigger;
 export const MenuItemText = ChakraMenu.ItemText;

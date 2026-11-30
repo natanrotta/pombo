@@ -20,7 +20,7 @@ apps/web/src/
   modules/         what Pingo does: one module per area, all at the same level
   core/            the chassis: http, query, di (composition root), error type
   shared/          what everyone uses: the design system, the app shell, generic hooks, i18n, helpers
-  test/            render helper and Vitest setup
+  test/            render helper, API factories (`factories.ts`) and Vitest setup
 ```
 
 Five questions decide where a file lives, in this order:
@@ -104,7 +104,7 @@ Optional, each only when its trigger happens:
 |---|---|---|
 | `domain/schemas.ts` | the module validates a form with Zod | `auth` |
 | `presentation/context/` | a provider shares session or UI state; the definition and the provider live together (`F-H27`) | `auth` |
-| `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `conversations`, `devices`, `messaging` |
+| `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `conversations`, `devices`, `messaging`, `official`, `templates` |
 
 A module may have **only `presentation/`** when it owns no data and has no repository: `settings`
 (the profile screen, over the session that `auth` owns). If it starts to own data, it gets `domain/`
@@ -117,8 +117,8 @@ specs live in `apps/web/e2e/` (`e2e.md`).
 ### 2.3 Names
 
 A module takes the name of the API module when it is the same area: `auth`, `account`, `devices`,
-`conversations`, `messaging`. `settings` and `development` exist only in the web. The URL does not follow the module
-name (`/sandbox` and `/approvals` are `messaging`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
+`conversations`, `messaging`. `official`, `templates`, `settings` and `development` exist only in the web. The URL does not follow the module
+name (`/templates` is `templates`, `/sandbox` and `/approvals` are `messaging`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
 authority.
 
 ### 2.4 `modules/development` (never ships)
@@ -151,9 +151,12 @@ quick login of the sign-in page. Three rules keep it out of production:
   use each other for generic pieces (`AppError`, `useErrorHandler`, `useNotify`, i18n, storage
   keys); keep those imports acyclic, file by file.
 - **`components/ui` is a leaf**: it imports only `app/theme` (in `provider.tsx`) and the shared
-  icons (in `toaster.tsx`).
-- **No new cycle between modules.** When A must show something of B and B already depends on A,
-  pass it as a prop or compose both in `app/`.
+  icons (in `toaster.tsx` and `menu.tsx`).
+- **No cycle between modules.** When A must show something of B and B already depends on A,
+  pass it as a prop or compose both in `app/`. A hook may read another module's repository from
+  `core/di` when it is the only owner of that query key (`useQueuedMessages`, in `devices`).
+- **The modules of the devices go one way**: `official` ← `devices` ← `templates` ← `messaging` ←
+  `conversations` (each one may use any of the ones before it), and `account` → `devices`.
 
 ### 3.1 Named exceptions
 
@@ -163,8 +166,23 @@ They exist today. Do not copy them, and do not add to the list:
 |---|---|
 | `shared/components/layout/{MobileHeader,SidebarUserMenu}.tsx`, `shared/components/ui/LanguageSelector.tsx` | `shared` reads `useAuth` from `@/modules/auth` (the shell shows the signed-in user; the selector saves the language) |
 | `shared/components/layout/{navigation.ts,SidebarUserMenu.tsx}` | `shared` reads `ROUTE_PATHS` from `app/router` |
-| `devices` ↔ `messaging` | a value cycle: `DevicesListPage` shows `useQueuedMessages`, while the sandbox uses `useDevicesList` and `useDeviceGroups` |
 | `auth/presentation/pages/SignInPage.tsx` | reaches into `modules/development` past its barrel: the lazy `import()` of § 2.4 |
+
+### 3.2 The two types of device
+
+A device is `WHATSAPP` (unofficial) or `WHATSAPP_OFFICIAL` (Meta's Cloud API):
+
+- **What each type can do is in one map**, `DEVICE_CAPABILITIES`
+  (`devices/presentation/utils/deviceCapabilities.ts`), with `devicePhase()` and `canSendNow()`. Ask
+  it instead of comparing `type`. Only two things compare it: a component that needs the fields of
+  one type, which narrows it once at its root (`DeviceDetailPage`, `ChatThread`), and a repository
+  that picks the route (`HttpDeviceRepository`, `HttpConversationRepository`).
+- **`devices`** owns both types: registration, credentials, webhooks and deletion.
+- **`official`** is a leaf. It owns the official sends, their status, the upload of files, and the
+  texts of Meta's errors (`messageErrorText`, `accountErrorText`; namespace `official`).
+- **`templates`** owns the page, the import and `TemplatePicker`, which the inbox and the sandbox use.
+- **`shared/components/ui/DeviceTypeIcon`** is the only icon of a type. It always has a name, and its
+  seal means "official API", never Meta's verification of the business.
 
 ## 4. Requests, loading and effects
 
@@ -181,7 +199,7 @@ They exist today. Do not copy them, and do not add to the list:
 ## 5. A `.tsx` file
 
 - One exported component per file, named like the file. A private subcomponent only when it is
-  small and used only there (`ConnectTile` in `DevicesListPage.tsx`). The exceptions are the
+  small and used only there (`Step` in `OfficialSetupChecklist.tsx`). The exceptions are the
   snippets in `components/ui`, the brand icons, and the dev-only `DevQuickLoginPanel.tsx` (it also
   exports `DevBadge`).
 - Usual order: imports → `<Name>Props` → component → pure helpers. **Named exports only**; a lazy page
@@ -191,8 +209,8 @@ They exist today. Do not copy them, and do not add to the list:
 - Every reusable piece is one `shared/components` component with variants, shown in the styleguide
   page; a module never copies it (`F-H33`).
 - When a file grows past about 300 lines, split it by responsibility (a hook for state and effects,
-  a component per visual block) the next time you change it. `DevicesListPage.tsx` and
-  `StyleguidePage.tsx` are above that today.
+  a component per visual block) the next time you change it. `StyleguidePage.tsx` is above that
+  today.
 
 ## 6. Comments
 

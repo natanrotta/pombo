@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { randomBytes } from "node:crypto";
 import { container } from "tsyringe";
 import { env } from "@core/config";
 import { DI_TOKENS } from "./tokens";
@@ -12,6 +13,8 @@ import { registerEventsModule } from "@modules/events/events.module";
 import { registerMessagingModule } from "@modules/messaging/messaging.module";
 import { registerAlertsModule } from "@modules/alerts/alerts.module";
 import { registerRepliesModule } from "@modules/replies/replies.module";
+import { registerQueuesModule } from "@modules/queues/queues.module";
+import { registerWhatsAppOfficialModule } from "@modules/whatsapp-official/whatsapp-official.module";
 import { registerWebhooksModule } from "@modules/webhooks/webhooks.module";
 import { IMailProvider } from "@shared/provider/mail-provider.interface";
 import { ConsoleMailProvider } from "@core/provider/mail/console-mail-provider";
@@ -27,7 +30,6 @@ import {
   IQueueProvider,
   IEventBus,
   IContentCipher,
-  IFlowProducer,
   IDatabaseStatusProvider,
   INodeExporterMetricsProvider,
   ICiProvider,
@@ -47,7 +49,6 @@ import { BullMQQueueProvider } from "@core/provider/queue/bullmq-queue-provider"
 import { PrismaDatabaseStatusProvider } from "@core/database/prisma/prisma-database-status-provider";
 import { NodeExporterMetricsProvider } from "@core/provider/metrics/node-exporter-metrics.provider";
 import { GitHubActionsCiProvider } from "@core/provider/ci/github-actions-ci.provider";
-import { BullMQFlowProducer } from "@core/provider/queue/bullmq-flow-producer";
 import { RedisEventBus } from "@core/provider/event-bus/redis-event-bus";
 import { PinoLoggerProvider } from "@core/provider/logger/pino-logger-provider";
 
@@ -61,6 +62,8 @@ registerEventsModule(container);
 registerMessagingModule(container);
 registerRepliesModule(container);
 registerWebhooksModule(container);
+registerQueuesModule(container);
+registerWhatsAppOfficialModule(container);
 registerAlertsModule(container);
 
 // ── Providers ──
@@ -96,10 +99,6 @@ container.registerSingleton<IQueueProvider>(
   DI_TOKENS.QueueProvider,
   BullMQQueueProvider,
 );
-container.registerSingleton<IFlowProducer>(
-  DI_TOKENS.FlowProducer,
-  BullMQFlowProducer,
-);
 container.registerSingleton<IEventBus>(DI_TOKENS.EventBus, RedisEventBus);
 container.registerSingleton<ILoggerProvider>(
   DI_TOKENS.LoggerProvider,
@@ -109,6 +108,13 @@ container.registerSingleton<ILoggerProvider>(
 // ── WhatsApp ──
 container.register<IContentCipher>(DI_TOKENS.ContentCipher, {
   useValue: new AesGcmContentCipher(env.MESSAGE_ENCRYPTION_KEY),
+});
+// Without the official API there is no key, and nothing to seal either. Any
+// other key here would be a mistake waiting to happen.
+container.register<IContentCipher>(DI_TOKENS.CredentialsCipher, {
+  useValue: new AesGcmContentCipher(
+    env.OFFICIAL_CREDENTIALS_KEY ?? randomBytes(32).toString("base64"),
+  ),
 });
 container.registerSingleton<IWhatsAppGateway>(
   DI_TOKENS.WhatsAppGateway,

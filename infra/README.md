@@ -17,8 +17,8 @@ infra/
   app/docker-compose.caddy.yml     APP host: Caddy (80/443, host network) — needs API_DOMAIN
   app/Caddyfile                    <API_DOMAIN> → localhost:3333 (origin cert · body untouched · no buffering)
   app/setup-github-runner.sh       APP host: self-hosted deploy runner (`make runner-setup`)
-  data/docker-compose.data.yml     DATA host: Postgres 15 + Redis (AOF) + node-exporter, bound to 10.8.0.2
-  data/secrets/db_password.txt     DATA host: create it there (gitignored); REDIS_PASSWORD goes in data/.env
+  data/docker-compose.data.yml     DATA host: Postgres 15 + two Redis (cache, and queues with AOF and noeviction) + node-exporter, bound to 10.8.0.2
+  data/secrets/db_password.txt     DATA host: create it there (gitignored); REDIS_PASSWORD and QUEUE_REDIS_PASSWORD go in data/.env
   wireguard/wg0.{app,data}.conf.example   tunnel — APP side (10.8.0.1) / DATA side (10.8.0.2)
   backup/                          encrypted dump → R2, GFS promotion, retention check, restore drill, installer
   status-app.sh                    APP host status (containers/image/version/gateway/tunnel/disk) — `make app-status`
@@ -53,11 +53,11 @@ Quick check without tooling: `curl -s https://<api-host>/healthz` (→ `ok`) ·
 | API container | APP host | `127.0.0.1:3333` (`API_PORT`) — only Caddy reaches it |
 | Connector | APP host | `4455`, **never published**: only the API reaches it, inside the compose network |
 | Caddy | APP host | `80`/`443` (behind the Cloudflare proxy) |
-| Postgres / Redis | DATA host | `10.8.0.2:5432` / `10.8.0.2:6379` (tunnel only) |
+| Postgres / Redis (cache) / Redis (queues) | DATA host | `10.8.0.2:5432` / `10.8.0.2:6379` / `10.8.0.2:6380` (tunnel only) |
 | node-exporter | both | `10.8.0.1:9100` / `10.8.0.2:9100` (tunnel only) |
 | WireGuard | both | `51820/udp` |
 
-The **API** (HTTP, MCP and background jobs) runs as a single replica because it migrates on boot. The **connector** owns the WhatsApp sockets and is always a single replica (guarded by a Postgres advisory lock). They are deployed separately, so a new API never drops a connection. Local dev uses `:4444` instead (`apps/api/.env`).
+The **API** (HTTP and MCP) runs as a single replica because it migrates on boot. The **worker** is the same image with `PROCESS_ROLE=worker` (queues, timers, webhooks): it never migrates, starts after the API, and can have more replicas. The **connector** owns the WhatsApp sockets and is always a single replica (guarded by a Postgres advisory lock). They are deployed separately, so a new API never drops a connection. Local dev uses `:4444` instead (`apps/api/.env`).
 
 ## Provision from scratch
 

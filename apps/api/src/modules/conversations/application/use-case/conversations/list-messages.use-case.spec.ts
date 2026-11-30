@@ -39,10 +39,43 @@ describe("ListMessagesUseCase", () => {
     expect(new Set(seen).size).toBe(7);
   });
 
+  it("reads an official chat by its id, with the end of its window", async () => {
+    const official = devices.seedOfficial({ accountId: "a" });
+    const windowClosesAt = new Date("2025-01-02");
+    conversations.addChat({
+      id: "official-1",
+      type: "WHATSAPP_OFFICIAL",
+      deviceId: official.id,
+      jid: null,
+      windowClosesAt,
+    });
+    const { id } = conversations.addMessage({
+      deviceId: official.id,
+      chatId: "official-1",
+      chatJid: null,
+    });
+
+    const page = await sut.execute("a", official.id, {
+      chatId: "official-1",
+      limit: 3,
+    });
+    expect(page.messages.map((message) => message.id)).toEqual([id]);
+    expect(page.windowClosesAt).toBe(windowClosesAt.toISOString());
+    expect(Math.abs(Date.parse(page.serverTime) - Date.now())).toBeLessThan(
+      5000,
+    );
+
+    // A chat id is only valid with its own device.
+    await expect(
+      sut.execute("a", device.id, { chatId: "official-1", limit: 3 }),
+    ).rejects.toMatchObject({ code: ErrorCodes.CHAT_NOT_FOUND });
+  });
+
   it("has no next page when the last one is exactly full", async () => {
     const page = await sut.execute("a", device.id, { chatJid, limit: 7 });
     expect(page.messages).toHaveLength(7);
     expect(page.nextBefore).toBeNull();
+    expect(page.windowClosesAt).toBeNull();
   });
 
   it.each(["garbage", "_", "abc_id", "123_"])(

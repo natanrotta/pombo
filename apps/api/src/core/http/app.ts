@@ -13,6 +13,7 @@ import {
 import { createRateLimitStore } from "./middlewares/rate-limit-store";
 import { router } from "./routes";
 import { mcpRoutes } from "@modules/public-api/infrastructure/route/mcp.routes";
+import { officialWebhookRoutes } from "@modules/whatsapp-official/infrastructure/route/official-webhook.routes";
 import { publicApiRoutes } from "@modules/public-api/infrastructure/route/public-api.routes";
 import { expressRequestHandler } from "../service/error-reporter";
 import { i18n } from "@shared/i18n";
@@ -49,6 +50,12 @@ app.use(
 );
 
 app.use(localeMiddleware);
+
+// Before the global limit, the body parsers and the CSRF check: Meta signs the
+// raw body, and has no session. See the route for why there is no limit.
+if (env.WHATSAPP_OFFICIAL_ENABLED) {
+  app.use("/api/webhooks/whatsapp-official", officialWebhookRoutes);
+}
 
 app.use(
   rateLimit({
@@ -92,6 +99,8 @@ app.use(
       // Public API send-text + internal message send accept this header; browser
       // consumers need it whitelisted for the preflight to pass.
       "Idempotency-Key",
+      // The name of an uploaded file, whose body is the file itself.
+      "X-File-Name",
     ],
     // The rate limiters send `Retry-After`; cross-origin, the browser hides any
     // response header that is not exposed here, and the web shows the wait.
@@ -104,6 +113,8 @@ app.use(cookieParser());
 // A 4096-character message in emoji, plus its envelope, does not fit in 10 KB.
 // The default parser below skips a body that was already parsed.
 app.use(["/api/v1", "/api/mcp"], express.json({ limit: "64kb" }));
+// The same text, sent from the dashboard.
+app.use("/api/official", express.json({ limit: "64kb" }));
 app.use(express.json({ limit: "10kb" }));
 
 app.use(httpLogger);

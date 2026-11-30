@@ -7,6 +7,11 @@ import {
   type DeviceProps,
 } from "@modules/devices/domain/entity/device.entity";
 import {
+  type AnyDevice,
+  OfficialDevice,
+  type OfficialDeviceProps,
+} from "@modules/devices/domain/entity/official-device.entity";
+import {
   IDevicesRepository,
   CreateDeviceData,
   UpdateDeviceSettingsData,
@@ -14,7 +19,7 @@ import {
 } from "@modules/devices/domain/repository/devices-repository.interface";
 import { ConflictError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
-import { makeDevice } from "./device.factory";
+import { makeDevice, makeOfficialDevice } from "./device.factory";
 
 /**
  * In-memory `IDevicesRepository` for specs. It enforces what the database does:
@@ -23,6 +28,7 @@ import { makeDevice } from "./device.factory";
  */
 export class InMemoryDevicesRepository implements IDevicesRepository {
   private readonly devices = new Map<string, DeviceProps>();
+  private readonly officials = new Map<string, OfficialDeviceProps>();
   readonly connectionLog: (ConnectionLogEntryDTO & { deviceId: string })[] = [];
 
   /** Adds a device with any state, and returns it. */
@@ -35,34 +41,68 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     return new Device(props);
   }
 
+  seedOfficial(overrides: Partial<OfficialDeviceProps> = {}): OfficialDevice {
+    const device = makeOfficialDevice(overrides);
+    this.officials.set(
+      device.id,
+      (device as unknown as { props: OfficialDeviceProps }).props,
+    );
+    return device;
+  }
+
   patch(id: string, changes: Partial<DeviceProps>): void {
     this.devices.set(id, { ...this.devices.get(id)!, ...changes });
   }
 
   async findById(accountId: string, id: string): Promise<Device | null> {
-    const props = this.devices.get(id);
-    return props?.accountId === accountId ? new Device(props) : null;
+    const device = await this.findAny(accountId, id);
+    if (device?.type === "WHATSAPP_OFFICIAL") throw this.wrongType();
+    return device;
   }
 
-  async findByName(accountId: string, name: string): Promise<Device | null> {
+  async findOfficial(
+    accountId: string,
+    id: string,
+  ): Promise<OfficialDevice | null> {
+    const device = await this.findAny(accountId, id);
+    if (device?.type === "WHATSAPP") throw this.wrongType();
+    return device;
+  }
+
+  async findAny(accountId: string, id: string): Promise<AnyDevice | null> {
+    const device = await this.findByIdInternal(id);
+    return device?.accountId === accountId ? device : null;
+  }
+
+  async findByName(accountId: string, name: string): Promise<AnyDevice | null> {
     const devices = await this.list(accountId);
     return devices.find((device) => device.name === name) ?? null;
   }
 
-  async list(accountId: string): Promise<Device[]> {
-    return this.sorted().filter((device) => device.accountId === accountId);
+  async list(accountId: string): Promise<AnyDevice[]> {
+    return [
+      ...this.sorted(),
+      ...[...this.officials.values()].map((props) => new OfficialDevice(props)),
+    ].filter((device) => device.accountId === accountId);
   }
 
-  async findByIdInternal(id: string): Promise<Device | null> {
+  async findByIdInternal(id: string): Promise<AnyDevice | null> {
+    const official = this.officials.get(id);
+    if (official) return new OfficialDevice(official);
     const props = this.devices.get(id);
     return props ? new Device(props) : null;
   }
 
-  async listForAlertsInternal(): Promise<Device[]> {
-    return this.sorted().filter(
-      ({ identifier, status }) =>
-        identifier !== null || status === "BANNED" || status === "TEMP_BANNED",
-    );
+  async listForAlertsInternal(): Promise<AnyDevice[]> {
+    return [
+      ...this.sorted().filter(
+        ({ identifier, status }) =>
+          identifier !== null ||
+          status === "BANNED" ||
+          status === "TEMP_BANNED",
+      ),
+      ...[...this.officials.values()].map((props) => new OfficialDevice(props)),
+    ];
   }
 
   async listWaitingInternal(connectedBefore: Date): Promise<Device[]> {
@@ -105,13 +145,24 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     accountId: string,
     id: string,
     webhooks: UpdateDeviceWebhooksData,
-  ): Promise<Device> {
-    const props = this.owned(accountId, id);
+  ): Promise<AnyDevice> {
     const { sealedReceiveSecret, sealedWaitingSecret, waiting, ...urls } =
       webhooks;
     const provided = Object.fromEntries(
       Object.entries(urls).filter(([, url]) => url !== undefined),
     );
+    const official = this.officials.get(id);
+    if (official?.accountId === accountId) {
+      const changed: OfficialDeviceProps = {
+        ...official,
+        webhooks: { ...official.webhooks, ...provided },
+        ...(sealedWaitingSecret !== undefined && { sealedWaitingSecret }),
+        ...(sealedReceiveSecret !== undefined && { sealedReceiveSecret }),
+      };
+      this.officials.set(id, changed);
+      return new OfficialDevice(changed);
+    }
+    const props = this.owned(accountId, id);
     this.patch(id, {
       webhooks: { ...props.webhooks, ...provided },
       waiting: { ...props.waiting, ...(waiting as Partial<WaitingSettings>) },
@@ -129,12 +180,17 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     id: string,
     settings: UpdateDeviceSettingsData,
   ): Promise<Device> {
+    if (this.officials.get(id)?.accountId === accountId) throw this.wrongType();
     this.owned(accountId, id);
     this.patch(id, settings);
     return new Device(this.devices.get(id)!);
   }
 
   async delete(accountId: string, id: string): Promise<void> {
+    if (this.officials.get(id)?.accountId === accountId) {
+      this.officials.delete(id);
+      return;
+    }
     this.owned(accountId, id);
     this.devices.delete(id);
   }
@@ -152,6 +208,14 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
 
   async purgeConnectionLog(): Promise<number> {
     return 0;
+  }
+
+  private wrongType(): ConflictError {
+    return new ConflictError(
+      "This operation is not for this type of device",
+      undefined,
+      ErrorCodes.DEVICE_TYPE_MISMATCH,
+    );
   }
 
   private owned(accountId: string, id: string): DeviceProps {

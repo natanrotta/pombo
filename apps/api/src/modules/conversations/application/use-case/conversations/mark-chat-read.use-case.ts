@@ -36,7 +36,7 @@ export class MarkChatReadUseCase {
       );
     }
     const chat = await this.conversations.findChat(device.id, chatJid);
-    if (!chat) {
+    if (!chat?.jid) {
       throw new NotFoundError(
         "Chat not found",
         undefined,

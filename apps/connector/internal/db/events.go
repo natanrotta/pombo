@@ -22,6 +22,8 @@ const (
 // takes on the stream is what makes `seq` follow the commit order. The API does
 // the same for the decisions people take (`appendDeviceEvent`, in
 // apps/api/src/core/database): change both together.
+//
+// The notification wakes the API's workers. Postgres delivers it on the commit.
 func appendEvent(ctx context.Context, tx pgx.Tx, deviceID, eventType string, payload any) error {
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -38,6 +40,10 @@ func appendEvent(ctx context.Context, tx pgx.Tx, deviceID, eventType string, pay
 	_, err = tx.Exec(ctx, `
 		INSERT INTO device_event (device_id, seq, type, payload) VALUES ($1, $2, $3, $4)`,
 		deviceID, seq, eventType, body)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `SELECT pg_notify('device_events', $1)`, deviceID)
 	return err
 }
 
@@ -64,11 +70,12 @@ func (d *DB) RaiseAlert(ctx context.Context, deviceID string, alert Alert) error
 	}))
 }
 
-// ignoreGone swallows the foreign-key error of a device deleted meanwhile.
-// Failing would make WhatsApp redeliver for a device that no longer exists.
+// ignoreGone swallows what a device or chat deleted meanwhile causes: a row that
+// is not found, or a foreign-key error. Failing would make WhatsApp redeliver
+// for a device that no longer exists.
 func ignoreGone(err error) error {
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+	if errors.Is(err, ErrNotFound) || (errors.As(err, &pgErr) && pgErr.Code == "23503") {
 		return nil
 	}
 	return err

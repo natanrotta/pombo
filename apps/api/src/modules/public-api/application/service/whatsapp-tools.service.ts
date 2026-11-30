@@ -1,6 +1,6 @@
 import { container } from "tsyringe";
 import type { z } from "zod";
-import type { ApiTokenScope, DeviceResponseDTO } from "@pingo/shared-types";
+import type { ApiTokenScope, WhatsAppDeviceDTO } from "@pingo/shared-types";
 import {
   type ApiAccess,
   canUseDevice,
@@ -38,7 +38,7 @@ import {
   DismissWaitingChatUseCase,
   ListWaitingChatsUseCase,
 } from "@modules/replies/application/use-case/replies";
-import { BadRequestError, ForbiddenError, NotFoundError } from "@shared/error";
+import { BadRequestError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { wrapUntrusted } from "./untrusted-data.builder";
 
@@ -100,11 +100,15 @@ const data = (value: unknown, maxText = MAX_TEXT_IN_ANSWER): ToolContent[] => [
 
 const reachableDevices = async (
   access: ApiAccess,
-): Promise<DeviceResponseDTO[]> => {
+): Promise<WhatsAppDeviceDTO[]> => {
   const devices = await container
     .resolve(ListDevicesUseCase)
     .execute(access.accountId);
-  return devices.filter((device) => canUseDevice(access, device.id));
+  // The tools only know the unofficial devices.
+  return devices.filter(
+    (device): device is WhatsAppDeviceDTO =>
+      device.type === "WHATSAPP" && canUseDevice(access, device.id),
+  );
 };
 
 /** The device a call is about. One the token does not reach does not exist. */
@@ -112,15 +116,15 @@ const pickDevice = async (
   access: ApiAccess,
   requested: string | undefined,
 ): Promise<string> => {
+  const devices = await reachableDevices(access);
   if (requested !== undefined) {
-    if (canUseDevice(access, requested)) return requested;
+    if (devices.some(({ id }) => id === requested)) return requested;
     throw new NotFoundError(
       "Device not found",
       undefined,
       ErrorCodes.DEVICE_NOT_FOUND,
     );
   }
-  const devices = await reachableDevices(access);
   const [only] = devices;
   if (!only) {
     throw new NotFoundError(

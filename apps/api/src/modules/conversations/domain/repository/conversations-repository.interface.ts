@@ -17,22 +17,26 @@ export interface ListChatsFilter {
 
 export interface ListMessagesFilter {
   /** Every chat of the device when absent. */
-  chatJid?: string | undefined;
+  chatId?: string | undefined;
   /** Only messages older than this position. */
   before?: MessagePosition | undefined;
   limit: number;
 }
 
 /**
- * The inbox the connector writes. Nothing here creates or changes a message.
+ * The inbox of both types of device. The connector and `whatsapp-official` write
+ * it: nothing here creates or changes a message.
  *
- * The rows have no `account_id`: their tenant is the device. Every method but
- * the purge takes one or more device ids that the CALLER has already resolved
- * with `IDevicesRepository` (`findById` or `list`, by account). Never pass one
- * that came straight from a request.
+ * The tenant of a row is its device. Every method but the purge takes one or
+ * more device ids that the CALLER has already resolved with
+ * `IDevicesRepository`, by account. Never pass one that came straight from a
+ * request.
  */
 export interface IConversationsRepository {
+  /** By WhatsApp's id, which only an unofficial chat has. */
   findChat(deviceId: string, jid: string): Promise<Chat | null>;
+  findChatById(deviceId: string, id: string): Promise<Chat | null>;
+  findChatsById(deviceId: string, ids: string[]): Promise<Chat[]>;
   /** `phone` is digits only. */
   findChatByPhone(deviceId: string, phone: string): Promise<Chat | null>;
   /** Most recent first. */

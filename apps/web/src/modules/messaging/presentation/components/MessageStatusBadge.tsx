@@ -14,6 +14,7 @@ const STATUS_TONE: Record<
   SERVER_ACK: "info",
   DELIVERY_ACK: "info",
   READ: "success",
+  PLAYED: "success",
   FAILED: "error",
 };
 

@@ -16,12 +16,20 @@ connector tells what happened by inserting rows. The internal HTTP API exists on
 the live connection and an answer now (pair, pause, unlink, resolve a number, groups, read
 receipts, media). Something that must survive a restart goes in the database, not in a call.
 
+**Only unofficial devices exist for the connector.** The session is in `device_whatsapp`, which only
+a device of type `WHATSAPP` has, so every query about a device goes through it (`device` itself has
+only the `identifier`, the account and the name). An official device is the same as a missing one.
+Its sends are in a table of the API that the connector never uses. So the sweeps of `outbox_message`
+need no filter.
+
 - The tables belong to Prisma. The connector never creates or alters one: change `schema.prisma`,
   create the migration, then the SQL in `internal/db`. whatsmeow keeps its own tables in the
   `whatsmeow` schema.
 - The API is deployed first (it applies the migrations), and the running connector must keep
   working on the new schema. So a change is additive; what the old connector uses is removed in a
   later version.
+- Once, for the official WhatsApp, the schema started again from an empty database. The connector and the API of that
+  version only work with each other ("Reset the database", in `infra/RUNBOOK.md`). The rule above applies again since then.
 - The internal API is additive too: an API can run next to an older connector.
 
 ## 2. Rules for the session (the reason this service exists)
@@ -62,11 +70,16 @@ receipts, media). Something that must survive a restart goes in the database, no
    statement of a transaction: it locks the device's stream until the commit. The connector appends
    what happens on WhatsApp. The API appends only the decisions about a message (approve, reject,
    resend), through `core/database/append-device-event.ts`, which follows the same rules: change
-   both together.
+   both together. Right after the event, it calls `pg_notify('device_events', <device id>)`:
+   Postgres delivers it on the commit, so the API wakes up only for an event it can read. It only
+   saves time: the table says what happened.
 3. **Sent: the id before the socket.** The row gets its `wa_message_id` when it is claimed, so a
    late receipt can still settle it. `message.status` mirrors how far each message of ours got,
    the ones typed on the phone included, and it only moves forward. A receipt that arrives before a message typed on the phone is saved
-   has nothing to update, so that message can stay at "sent".
+   has nothing to update, so that message can stay at "sent". `delivered_at` and `read_at` are when
+   the person got it and read it, and are set once; READ also fills `delivered_at`. (If the receipt
+   came before the message was saved, they are when the receipt was applied.) A "played" receipt
+   counts as READ. In a received message, `read_at` is when we marked it as read.
 4. **When in doubt, do not send again.** An error after the message may have left is `UNCERTAIN`:
    only a receipt or a person moves it. Classify a new error in `internal/outbox/classify.go`, with
    a test. The fallback is always ambiguous.
@@ -77,14 +90,25 @@ receipts, media). Something that must survive a restart goes in the database, no
 7. **Content is sealed before it is stored** (`internal/crypt`, bound to its device). The format is
    pinned with the API by `internal/crypt/testdata/vector.json`: change both sides together, and
    keep reading the old version.
-8. **The newest message of each chat is copied to `chat.last_message_*`**, for the list of chats.
-   Only the trigger `message_sync_chat` (in the API's migrations) writes that copy, in the
-   transaction that saves, updates, moves or deletes the message: never write it from Go or from
-   the API. It needs the chat to exist first, so save the chat before its message. A new way to
-   change `type`, `content_encrypted`, `sent_at` or another copied column goes in the trigger too.
-9. **A deadlock must not become a reconnection.** A failed save makes the session reconnect. The
-   trigger locks the chat after the message, and the saves do the opposite. So `db.inTx` retries a
-   deadlock (what runs inside it must be safe to repeat), and the API's purge never waits for a lock.
+8. **The newest message of each chat is copied to `chat.last_message`, and the unread ones are
+   counted in `chat.unread_count`**, for the list of chats. Only the trigger `message_sync_chat` (in
+   the API's migrations) writes both, in the transaction that saves, updates, moves or deletes the
+   message: never write them from Go or from the API. A new way to change `content_type`,
+   `occurred_at` or another column it reads goes in the trigger too.
+9. **A chat is its `id`.** `message.chat_id` and the events point to it; the JID is only how
+   WhatsApp finds it, unique per device. `account_id` comes from `device`, when the chat is saved. A
+   device that is gone gives no row there (`db.ErrNotFound`), which is ignored and is not the same
+   as a message that is already stored. A message is unique by `(chat_id, wa_message_id)`, and
+   `reply_to_message_id` is looked up with that key when it is saved: null if that one is not stored.
+10. **A person has one chat.** When WhatsApp reveals the LID of a chat saved under the phone, the
+    chat changes its JID and **keeps its id**. If the LID already has a chat, the messages move to
+    it with their ids (one that both have is kept once), and only then the other chat is deleted:
+    deleting it first would delete its messages. Both chats are locked before that, in the order of
+    their ids. Unsent rows of the queue follow.
+11. **Bad timing must not become a reconnection.** A failed save makes the session reconnect. The
+    trigger locks the chat after the message (when marking as read too), and the saves do the
+    opposite. So `db.inTx` retries a deadlock, and also a chat whose new JID was taken meanwhile
+    (what runs inside it must be safe to repeat), and the API's purge never waits for a lock.
 
 ## 4. Security
 

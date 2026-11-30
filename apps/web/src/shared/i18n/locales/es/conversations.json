@@ -60,7 +60,16 @@
     "queued": "El número no tiene conexión. El mensaje espera en la cola y sale cuando vuelva, si no vence antes.",
     "blocked": "Este número no puede enviar ahora. Consulta el motivo y qué hacer en la página del dispositivo.",
     "notSent": "No se envió.",
-    "retry": "Intentar de nuevo"
+    "retry": "Intentar de nuevo",
+    "attach": "Adjuntar archivo",
+    "caption": "Leyenda (opcional)",
+    "noCaption": "Un audio se envía sin leyenda.",
+    "captionTooLong": "La leyenda puede tener hasta {{max}} caracteres.",
+    "locked": "Ahora solo se puede enviar una plantilla.",
+    "discard": "Descartar",
+    "sendTemplate": "Enviar plantilla",
+    "unknown": "Sin respuesta del servidor: aún no sabemos si se envió. Verificar no lo envía dos veces.",
+    "check": "Verificar"
   },
   "type": {
     "text": "Texto",
@@ -72,6 +81,28 @@
     "reaction": "Reacción",
     "location": "Ubicación",
     "contact": "Contacto",
-    "unsupported": "Este tipo de mensaje aún no es compatible. Ábrelo en el teléfono."
+    "unsupported": "Este tipo de mensaje aún no es compatible. Ábrelo en el teléfono.",
+    "template": "Plantilla",
+    "interactive": "Respuesta de botón o lista",
+    "system": "Aviso de WhatsApp"
+  },
+  "unknownContact": "Contacto sin identificar",
+  "unread_one": "{{count}} mensaje sin leer",
+  "unread_other": "{{count}} mensajes sin leer",
+  "template": "Plantilla: {{name}}",
+  "unsupportedOfficial": "Este tipo de mensaje aún no es compatible.",
+  "window": {
+    "open": "Ventana abierta: {{time}}",
+    "hours": "quedan {{hours}}h {{minutes}}min",
+    "minutes": "quedan {{minutes}} min",
+    "lessThanMinute": "queda menos de 1 min",
+    "closedTitle": "Solo se puede enviar una plantilla",
+    "closed": "La ventana de 24 h se cerró. Se abre de nuevo cuando la persona escriba.",
+    "never": "Esta persona aún no escribió a este número. La ventana de 24 h se abre cuando escriba."
+  },
+  "gone": {
+    "title": "Esta conversación ya no existe",
+    "description": "Puede haberse unido a otra conversación de la misma persona, o haberse borrado. Búscala en la lista.",
+    "action": "Volver a la lista"
   }
 }

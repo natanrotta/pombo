@@ -60,7 +60,16 @@
     "queued": "This number is offline. The message waits in the queue and goes out when it is back, unless it expires first.",
     "blocked": "This number cannot send now. See why, and what to do, on the device page.",
     "notSent": "It was not sent.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "attach": "Attach a file",
+    "caption": "Caption (optional)",
+    "noCaption": "An audio is sent with no caption.",
+    "captionTooLong": "A caption can have up to {{max}} characters.",
+    "locked": "Only a template can be sent now.",
+    "discard": "Discard",
+    "sendTemplate": "Send template",
+    "unknown": "No answer from the server: we do not know yet whether it was sent. Checking does not send it twice.",
+    "check": "Check"
   },
   "type": {
     "text": "Text",
@@ -72,6 +81,28 @@
     "reaction": "Reaction",
     "location": "Location",
     "contact": "Contact",
-    "unsupported": "This kind of message is not supported yet. Open it on the phone."
+    "unsupported": "This kind of message is not supported yet. Open it on the phone.",
+    "template": "Template",
+    "interactive": "Reply to a button or a list",
+    "system": "WhatsApp notice"
+  },
+  "unknownContact": "Unidentified contact",
+  "unread_one": "{{count}} unread message",
+  "unread_other": "{{count}} unread messages",
+  "template": "Template: {{name}}",
+  "unsupportedOfficial": "This kind of message is not supported yet.",
+  "window": {
+    "open": "Window open: {{time}}",
+    "hours": "{{hours}}h {{minutes}}min left",
+    "minutes": "{{minutes}} min left",
+    "lessThanMinute": "less than 1 min left",
+    "closedTitle": "Only a template can be sent",
+    "closed": "The 24-hour window has closed. It opens again when the person writes.",
+    "never": "This person has not written to this number yet. The 24-hour window opens when they write."
+  },
+  "gone": {
+    "title": "This conversation no longer exists",
+    "description": "It may have been joined to another conversation with the same person, or erased. Look for it in the list.",
+    "action": "Back to the list"
   }
 }

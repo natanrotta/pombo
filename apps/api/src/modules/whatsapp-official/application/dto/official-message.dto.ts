@@ -1,0 +1,83 @@
+import { z } from "zod";
+import {
+  OFFICIAL_CAPTION_MAX,
+  OFFICIAL_TEXT_MAX,
+  type OfficialMediaSource,
+  type OfficialRecipient,
+} from "@pingo/shared-types";
+
+const phone = z
+  .string()
+  .max(40)
+  .transform((value) => value.replace(/\D/g, ""))
+  .pipe(z.string().min(8).max(15));
+
+const recipient = z.union([
+  z.object({ chatId: z.string().uuid() }).strict(),
+  z.object({ phone }).strict(),
+]) as z.ZodType<OfficialRecipient, z.ZodTypeDef, OfficialRecipient>;
+
+const media = z.union([
+  z.object({ mediaId: z.string().regex(/^\d{1,40}$/) }).strict(),
+  // Meta fetches it, and only over https.
+  z
+    .object({
+      url: z
+        .string()
+        .url()
+        .max(2048)
+        .regex(/^https:\/\//i),
+    })
+    .strict(),
+]) as z.ZodType<OfficialMediaSource, z.ZodTypeDef, OfficialMediaSource>;
+
+const caption = z.string().trim().min(1).max(OFFICIAL_CAPTION_MAX).optional();
+
+/** Half of an emoji is not valid text, and cannot go in a URL. */
+const variable = z
+  .string()
+  .max(1024)
+  .refine((value) => !/\p{Surrogate}/u.test(value));
+
+const message = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("text"),
+      text: z.string().trim().min(1).max(OFFICIAL_TEXT_MAX),
+    })
+    .strict(),
+  z.object({ type: z.literal("image"), media, caption }).strict(),
+  z.object({ type: z.literal("audio"), media }).strict(),
+  z
+    .object({
+      type: z.literal("document"),
+      media,
+      fileName: z.string().trim().min(1).max(240),
+      caption,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("template"),
+      templateId: z.string().uuid(),
+      variables: z.record(z.string().max(100), variable),
+      headerMedia: media.optional(),
+    })
+    .strict(),
+]);
+
+export const SendOfficialMessageDTOSchema = z
+  .object({
+    to: recipient,
+    message,
+    replyToMessageId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export const MarkOfficialChatReadDTOSchema = z
+  .object({ chatId: z.string().uuid() })
+  .strict();
+
+export type SendOfficialMessageDTO = z.infer<
+  typeof SendOfficialMessageDTOSchema
+>;
