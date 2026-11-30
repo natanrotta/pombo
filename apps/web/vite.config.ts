@@ -15,14 +15,14 @@ const vitePort = Number(process.env.VITE_PORT ?? 4000);
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET ?? "http://localhost:4444";
 
 // Build-time version stamp surfaced in the sidebar (see src/shared/appVersion.ts).
-// Resolution order: explicit VITE_APP_VERSION → Cloudflare Pages' CF_PAGES_COMMIT_SHA
+// Resolution order: explicit VITE_APP_VERSION → Cloudflare Workers' WORKERS_CI_COMMIT_SHA
 // → the build checkout's own short git SHA → "dev". The git fallback is what keeps a
-// *production build* carrying a real identifier even when Cloudflare Pages doesn't
-// inject CF_PAGES_COMMIT_SHA (the symptom that made prod read "dev"): the Pages build
+// *production build* carrying a real identifier even when Cloudflare Workers doesn't
+// inject WORKERS_CI_COMMIT_SHA (the symptom that made prod read "dev"): the build
 // clones the repo, so `git rev-parse` resolves there. It runs only for `vite build`,
 // so the local dev server stays "dev". Mirrors the API's APP_VERSION ?? commit ?? fallback.
 function resolveAppVersion(command: "build" | "serve"): string {
-  const explicit = process.env.VITE_APP_VERSION || process.env.CF_PAGES_COMMIT_SHA?.slice(0, 7);
+  const explicit = process.env.VITE_APP_VERSION || process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7);
   if (explicit) return explicit;
   if (command === "build") {
     try {

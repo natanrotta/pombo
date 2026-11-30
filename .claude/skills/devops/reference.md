@@ -8,11 +8,11 @@
 
 ## Live environment
 - **One server** (Hostinger VPS, Ubuntu 26.04, x86_64, 2 vCPU, 8 GB RAM, 2 GB swap): the API, the worker, the connector, Postgres, both Redis and Caddy. Prepared by `make host-setup`.
-- **Web:** Cloudflare Pages. **Edge:** Cloudflare, in front of the API.
+- **Web:** Cloudflare Workers. **Edge:** Cloudflare, in front of the API.
 - Check the state with `yarn monitor-status`, `make app-status` and `make backup-status`. Do not assume it.
 
 ## Architecture
-- **Web:** static build (`yarn build:web` → `apps/web/dist` + `version.json`, `_redirects`, `_headers`) on Cloudflare Pages, deployed on push to `main`.
+- **Web:** static build (`yarn build:web` → `apps/web/dist` + `version.json` and `_headers`; the routes are in the root `wrangler.jsonc`) on Cloudflare Workers, deployed on push to `main`.
 - **Edge:** Cloudflare (proxied, "Full (strict)") → Caddy (80/443, host network, Cloudflare Origin Certificate) → the API on `127.0.0.1:3333`. ufw opens 80/443 only to Cloudflare's ranges, and SSH takes keys only.
 - **Private Docker network `pingo`** (external, shared by `infra/app` and `infra/data`): `api`, `worker`, `connector:4455`, `db:5432`, `redis:6379` (cache, `volatile-lru`), `redis-queue:6379` (queues, AOF, `noeviction`) and `node-exporter:9100`. Only the API publishes a port, on loopback. **A published port bypasses ufw**: never add `ports` to the others.
 - **`/opt/pingo/app/infra`** on the server is a copy made by `make host-setup`, not a checkout. `yarn deploy` is what sends `docker-compose.prod.yml`, always the one of the tag.
@@ -48,7 +48,7 @@
 - **Local dev:** one compose — `docker-compose.local.yml` (`yarn services:up|down`, `yarn docker:reset`), project name fixed to `pingo` so every worktree shares one stack. `yarn dev`, `yarn backend:up` and `yarn backend:up-d` run `yarn db:prepare` first (apply migrations + idempotent seed of the test user); it refuses any `NODE_ENV` other than `local` and any database that is not one of this repo's local `host:port` pairs (`core/database/local-database-guard.ts`). Production never runs it.
 
 ## Provision from scratch
-`make host-setup` → Cloudflare (DNS, origin certificate, Pages) → `yarn make-tag` + `yarn deploy` → backup **before any
+`make host-setup` → Cloudflare (DNS, origin certificate, web) → `yarn make-tag` + `yarn deploy` → backup **before any
 real data** → `yarn monitor-status`, `make restore-drill`. Step by step: `infra/RUNBOOK.md` › A and B.
 
 ## Runbook — when to run what
