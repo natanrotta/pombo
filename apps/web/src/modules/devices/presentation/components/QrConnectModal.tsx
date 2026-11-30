@@ -2,35 +2,46 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Flex, Icon, Image, Skeleton, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import QRCode from "qrcode";
-import { ErrorCodes } from "@pombo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import { FiAlertTriangle, FiSlash } from "@/shared/components/icons";
 import { AppModal } from "@/shared/components/ui/AppModal";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { AppError } from "@/core/errors/AppError";
+import { PairingCodePanel } from "@/modules/devices/presentation/components/PairingCodePanel";
 import {
   useConnectDevice,
   useDeviceQr,
   useRefreshDevice,
 } from "@/modules/devices/presentation/hooks/useDevices";
+import type { DeviceStatus } from "@/modules/devices/domain/entities/Device";
+
+/** While the session is in one of these, the modal has something to wait for. */
+const IN_PROGRESS = new Set<DeviceStatus>([
+  "CONNECTING",
+  "QR_PENDING",
+  "CONNECTED",
+]);
 
 interface QrConnectModalProps {
   isOpen: boolean;
   onClose: () => void;
   deviceId: string;
+  /** A paired number reconnects by itself: there is nothing to scan. */
+  isPaired: boolean;
 }
 
 /**
- * Opens a WhatsApp pairing session: fires `connect` once, then polls the QR
- * every 3s while open. Renders the QR string as an image; when the device
- * reports CONNECTED it toasts success, refreshes the device caches, and closes.
- * If the connect call fails it stops polling and shows an in-modal retry — never
- * a terminal skeleton.
+ * Connects the device: fires `connect` once, then polls the session while open.
+ * A new number is paired with the QR or with a code; a paired one only waits.
+ * It closes itself when the device reports CONNECTED. A failed connect or a
+ * pairing that ended (expired, refused) offers a retry.
  */
 export function QrConnectModal({
   isOpen,
   onClose,
   deviceId,
+  isPaired,
 }: QrConnectModalProps) {
   const { t } = useTranslation("devices");
   const { showSuccess } = useNotify();
@@ -38,30 +49,33 @@ export function QrConnectModal({
   const { mutate: connectMutate } = useConnectDevice();
 
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  // Why the pairing session didn't start: the WhatsApp gateway is switched off
-  // in this environment (nothing to retry), or any other failure (retryable).
-  const [connectFailure, setConnectFailure] = useState<
-    "gatewayDisabled" | "failed" | null
-  >(null);
+  const [usesCode, setUsesCode] = useState(false);
+  // `started` only after the API accepted the connect: before it, the status is
+  // still the old one and would look like a pairing that ended.
+  // `gatewayDisabled`: WhatsApp is switched off here, so there is no retry.
+  const [phase, setPhase] = useState<
+    "starting" | "started" | "failed" | "gatewayDisabled"
+  >("starting");
+  const [attempt, setAttempt] = useState(0);
   const connectStartedRef = useRef(false);
   const connectedRef = useRef(false);
 
-  // Poll only while open AND the pairing session actually started (a failed
-  // connect has no session behind it — stop hammering /qr until the user retries).
-  const qrQuery = useDeviceQr(deviceId, isOpen && connectFailure === null);
+  const qrQuery = useDeviceQr(deviceId, isOpen && phase === "started", attempt);
+  const status = phase === "started" ? qrQuery.data?.status : undefined;
+  const hasStopped = status !== undefined && !IN_PROGRESS.has(status);
 
   const startConnect = useCallback(() => {
-    setConnectFailure(null);
+    setPhase("starting");
+    setAttempt((current) => current + 1);
     connectStartedRef.current = true;
     connectMutate(deviceId, {
-      // The hook's onError already toasts. Surface an in-modal recovery path
-      // instead of trapping the user on an endless skeleton.
+      onSuccess: () => setPhase("started"),
+      // The hook's onError already toasts.
       onError: (error) => {
-        connectStartedRef.current = false;
         const gatewayDisabled =
           error instanceof AppError &&
           error.code === ErrorCodes.WA_GATEWAY_DISABLED;
-        setConnectFailure(gatewayDisabled ? "gatewayDisabled" : "failed");
+        setPhase(gatewayDisabled ? "gatewayDisabled" : "failed");
       },
     });
   }, [connectMutate, deviceId]);
@@ -72,12 +86,18 @@ export function QrConnectModal({
       connectStartedRef.current = false;
       connectedRef.current = false;
       setQrDataUrl(null);
-      setConnectFailure(null);
+      setUsesCode(false);
+      setPhase("starting");
       return;
     }
     if (connectStartedRef.current) return;
     startConnect();
   }, [isOpen, startConnect]);
+
+  // Whatever happened here, the page behind shows the result.
+  useEffect(() => {
+    if (hasStopped) refreshDevice(deviceId);
+  }, [hasStopped, deviceId, refreshDevice]);
 
   // Render the live QR string to a data URL whenever it rotates.
   const qr = qrQuery.data?.qr ?? null;
@@ -100,7 +120,6 @@ export function QrConnectModal({
   }, [qr]);
 
   // On CONNECTED: refresh caches, toast, close — exactly once.
-  const status = qrQuery.data?.status;
   useEffect(() => {
     if (status !== "CONNECTED" || connectedRef.current) return;
     connectedRef.current = true;
@@ -118,25 +137,34 @@ export function QrConnectModal({
       cancelActionLabel={t("qr.close")}
     >
       <Flex direction="column" align="center" gap={4} py={2}>
-        {connectFailure === "gatewayDisabled" ? (
+        {phase === "gatewayDisabled" ? (
           <EmptyState
             icon={FiSlash}
             title={t("qr.gatewayDisabled.title")}
             description={t("qr.gatewayDisabled.description")}
             size="sm"
           />
-        ) : connectFailure === "failed" ? (
+        ) : phase === "failed" || qrQuery.isError || hasStopped ? (
           <Flex direction="column" align="center" gap={3} py={4}>
             <Icon color="status.error.fg" boxSize={8}>
               <FiAlertTriangle />
             </Icon>
             <Text fontSize="sm" color="text.secondary" textAlign="center">
-              {t("qr.error")}
+              {t(hasStopped ? "qr.stopped" : "qr.error")}
             </Text>
-            <Button onClick={startConnect}>
-              {t("qr.retry")}
-            </Button>
+            <Button onClick={startConnect}>{t("qr.retry")}</Button>
           </Flex>
+        ) : usesCode ? (
+          <>
+            <PairingCodePanel deviceId={deviceId} />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setUsesCode(false)}
+            >
+              {t("qr.useQr")}
+            </Button>
+          </>
         ) : (
           <>
             {qrDataUrl ? (
@@ -150,8 +178,20 @@ export function QrConnectModal({
               <Skeleton boxSize="240px" borderRadius="md" />
             )}
             <Text fontSize="sm" color="text.secondary" textAlign="center">
-              {qrDataUrl ? t("qr.scan") : t("qr.waiting")}
+              {qrDataUrl
+                ? t("qr.scan")
+                : t(isPaired ? "qr.reconnecting" : "qr.waiting")}
             </Text>
+            {(qrDataUrl || !isPaired) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={phase !== "started"}
+                onClick={() => setUsesCode(true)}
+              >
+                {t("qr.useCode")}
+              </Button>
+            )}
           </>
         )}
       </Flex>

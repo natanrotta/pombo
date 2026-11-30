@@ -1,45 +1,13 @@
-import { memo } from "react";
-import {
-  Button,
-  chakra,
-  Separator,
-  Flex,
-  Heading,
-  Icon,
-  Text,
-  type FlexProps,
-  type StackProps,
-  type TextProps,
-} from "@chakra-ui/react";
-import {
-  AnimatePresence,
-  motion,
-  type MotionProps,
-  type Transition,
-} from "framer-motion";
-import type { ComponentType, PropsWithChildren, ReactNode } from "react";
-import { FiPlus } from "@/shared/components/icons";
+import { memo, type ReactNode } from "react";
+import { Box, Button, Flex, Heading, Icon, Link, Text } from "@chakra-ui/react";
+import { Link as RouterLink } from "react-router-dom";
+import { FiChevronRight, FiPlus } from "@/shared/components/icons";
 import type { IconType } from "@/shared/components/icons";
 import {
-  TRANSITION_DEFAULT,
-  TRANSITION_FAST,
-} from "@/shared/constants/animation";
-
-// framer-motion 12's motion factory and Chakra v3's polymorphic props collide on
-// `transition` (a Chakra token union vs a framer object) and on the drag
-// handlers. Re-typing the wrapper as the Chakra props plus only the framer
-// animation props we actually use sidesteps both clashes without `any`.
-type MotionOf<P> = PropsWithChildren<
-  Omit<P, keyof MotionProps> &
-    Pick<MotionProps, "initial" | "animate" | "exit" | "transition">
->;
-
-const MotionFlex = motion.create(Flex) as unknown as ComponentType<
-  MotionOf<FlexProps>
->;
-const MotionText = motion.create(Text) as unknown as ComponentType<
-  MotionOf<TextProps>
->;
+  PAGE_GUTTER_TOP_BLEED,
+  PAGE_GUTTER_X,
+  PAGE_GUTTER_X_BLEED,
+} from "@/shared/constants/layout";
 
 interface PageHeaderAction {
   label: string;
@@ -47,8 +15,12 @@ interface PageHeaderAction {
   icon?: IconType;
 }
 
-interface PageHeaderProps extends Omit<StackProps, keyof MotionProps> {
+interface PageHeaderProps {
   title: string;
+  /** The page's glyph, on a small tile before the title. */
+  icon: IconType;
+  /** The page above this one: a breadcrumb link before the title. */
+  parent?: { label: string; to: string };
   description?: string;
   count?: number;
   countLabel?: string;
@@ -56,114 +28,122 @@ interface PageHeaderProps extends Omit<StackProps, keyof MotionProps> {
   actions?: ReactNode;
 }
 
+/**
+ * The band across the top of every page: icon tile, optional breadcrumb, title
+ * and actions, closed by a hairline. It bleeds to the panel's edges and, on
+ * desktop, stays put while the page scrolls under it.
+ */
 function PageHeaderComponent({
   title,
+  icon: PageIcon,
+  parent,
   description,
   count,
   countLabel,
   primaryAction,
   actions,
-  children,
-  ...stackProps
-}: PropsWithChildren<PageHeaderProps>) {
-  const hasActions = primaryAction || actions;
-
+}: PageHeaderProps) {
   return (
-    <MotionFlex
-      direction="column"
-      gap={0}
-      mb={5}
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={TRANSITION_DEFAULT as Transition}
-      {...stackProps}
+    <Flex
+      align="center"
+      justify="space-between"
+      gap={3}
+      minH={14}
+      mx={PAGE_GUTTER_X_BLEED}
+      mt={PAGE_GUTTER_TOP_BLEED}
+      mb={{ base: 4, md: 6 }}
+      px={PAGE_GUTTER_X}
+      py={2}
+      position={{ lg: "sticky" }}
+      top={{ lg: 0 }}
+      zIndex={{ lg: 3 }}
+      bg={{ base: "bg.surface", lg: "bg.shell" }}
+      borderBottomWidth="1px"
+      borderColor="border.subtle"
+      data-cy="page-header"
     >
-      <Flex
-        justify="space-between"
-        align={{ base: "flex-start", md: "center" }}
-        direction={{ base: "column", md: "row" }}
-        gap={{ base: 3, md: 4 }}
-        pb={4}
-      >
-        <Flex direction="column" gap={0.5} minW={0}>
-          <Flex align="baseline" gap={2}>
-            {/* Lowercase mono + a green full stop — the design's page-title
-                signature (foundation § "Título"). */}
-            <Heading as="h1" textStyle="pageTitle" color="text.primary">
-              {title}
-              <chakra.span color="text.brand" aria-hidden="true">
-                .
-              </chakra.span>
-            </Heading>
-            <AnimatePresence>
-              {count !== undefined && (
-                <MotionText
-                  fontSize="sm"
-                  fontWeight="500"
-                  color="text.muted"
-                  whiteSpace="nowrap"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={TRANSITION_FAST as Transition}
-                >
-                  {count} {countLabel}
-                </MotionText>
-              )}
-            </AnimatePresence>
-          </Flex>
-          {description && (
-            <Text color="text.secondary" textStyle="body" maxW="2xl">
-              {description}
-            </Text>
-          )}
-          {children}
+      <Flex align="center" gap={3} minW={0} flex="1">
+        <Flex
+          align="center"
+          justify="center"
+          boxSize={8}
+          flexShrink={0}
+          borderRadius="lg"
+          bg="bg.surface"
+          borderWidth="1px"
+          borderColor="border.subtle"
+          boxShadow="shadow.control"
+          color="text.secondary"
+          aria-hidden
+        >
+          <Icon boxSize={4}>
+            <PageIcon />
+          </Icon>
         </Flex>
 
-        {hasActions && (
-          <Flex
-            align="center"
-            gap={2}
-            flexShrink={0}
-            w={{ base: "full", md: "auto" }}
-          >
-            {primaryAction && <PrimaryAction action={primaryAction} />}
-            {actions}
+        {parent && (
+          <Flex align="center" gap={2} flexShrink={0} color="text.muted">
+            <Link
+              asChild
+              fontSize="sm"
+              color="text.muted"
+              _hover={{ color: "text.primary" }}
+            >
+              <RouterLink to={parent.to}>{parent.label}</RouterLink>
+            </Link>
+            <Icon boxSize={3.5} aria-hidden>
+              <FiChevronRight />
+            </Icon>
           </Flex>
         )}
+
+        <Heading
+          as="h1"
+          textStyle="title"
+          color="text.primary"
+          truncate
+          title={title}
+        >
+          {title}
+        </Heading>
+
+        {count !== undefined && (
+          <Text fontSize="sm" color="text.muted" whiteSpace="nowrap">
+            {count} {countLabel}
+          </Text>
+        )}
+        {description && (
+          <Text
+            display={{ base: "none", xl: "block" }}
+            fontSize="sm"
+            color="text.muted"
+            truncate
+            title={description}
+          >
+            {description}
+          </Text>
+        )}
       </Flex>
-      <Separator borderColor="border.subtle" />
-    </MotionFlex>
+
+      {(primaryAction || actions) && (
+        <Flex align="center" gap={2} flexShrink={0}>
+          {actions}
+          {primaryAction && <PrimaryAction action={primaryAction} />}
+        </Flex>
+      )}
+    </Flex>
   );
 }
 
-/**
- * Split out so the icon component (which may come from the caller as
- * `action.icon`) can be bound to a capitalized local — JSX resolves a
- * lowercase tag to an intrinsic element.
- */
+/** Split out so the caller's icon can be bound to a capitalized local: JSX
+ *  resolves a lowercase tag to an intrinsic element. */
 function PrimaryAction({ action }: { action: PageHeaderAction }) {
   const ActionIcon = action.icon ?? FiPlus;
   return (
-    <Button
-      size="xs"
-      colorPalette="brand"
-      onClick={action.onClick}
-      borderRadius="md"
-      fontWeight="500"
-      fontSize={{ base: "sm", md: "xs" }}
-      h={{ base: "44px", md: "30px" }}
-      px={3}
-      flex={{ base: 1, md: "initial" }}
-      _active={{
-        transform: "scale(0.98)",
-      }}
-      transition="all 0.15s ease"
-      data-cy="page-header-primary-action"
-    >
-      <Icon boxSize={3.5}>
+    <Button onClick={action.onClick} data-cy="page-header-primary-action">
+      <Box asChild boxSize={4}>
         <ActionIcon />
-      </Icon>
+      </Box>
       {action.label}
     </Button>
   );

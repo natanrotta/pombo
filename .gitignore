@@ -13,6 +13,9 @@ out/
 .turbo/
 *.tsbuildinfo
 
+# Connector binary (scripts/connector-dev.mjs)
+apps/connector/bin/
+
 # Prisma generated client
 apps/api/src/generated/
 
@@ -64,10 +67,10 @@ Thumbs.db
 infra/.env.prod
 infra/deploy.env
 infra/data/secrets/
-infra/wireguard/wg0.conf
-infra/wireguard/*.key
-infra/wireguard/privatekey
-infra/wireguard/publickey
 infra/backup/backup.env
 *.age.key
 backup-age.key
+
+# Planning and task contracts stay on the machine: the code is the documentation.
+roadmaps/
+.claude/specs/

@@ -1,21 +1,28 @@
-import type { MessageStatusResponseDTO } from "@pombo/shared-types";
+import type {
+  MessageRecipientDTO,
+  MessageSource,
+  MessageStatusResponseDTO,
+  ReviewMessageDTO,
+} from "@pingo/shared-types";
 import { type MessageStatus } from "../value-object/message-status";
 import { type MessageType } from "../value-object/message-type";
+import type { OutgoingContent } from "../value-object/outgoing-content";
+
+/** Why a person refused a held message. */
+export const REJECTED_REASON = "rejected";
 
 export interface OutboxMessageProps {
   id: string;
   deviceId: string;
   idempotencyKey: string;
+  /** Tells an idempotent replay from a key reused for something else. */
+  requestHash: string;
+  source: MessageSource;
   toJid: string;
-  /** The content kind. `text` uses `text`; every rich kind uses `payload`. */
   type: MessageType;
-  /** Set only for `text` messages (getMessage asks Baileys for the original
-   *  text on a resend). Null for rich types. */
-  text: string | null;
-  /** The validated send body for rich (non-text) messages; null for `text`.
-   *  The drain reads it back to replay the original send. */
-  payload: unknown | null;
-  waMessageId: string | null;
+  /** null when it cannot be read. */
+  content: OutgoingContent | null;
+  isFirstContact: boolean;
   status: MessageStatus;
   failureReason: string | null;
   expiresAt: Date;
@@ -38,61 +45,53 @@ export class OutboxMessage {
     return this.props.deviceId;
   }
 
-  get idempotencyKey(): string {
-    return this.props.idempotencyKey;
+  get requestHash(): string {
+    return this.props.requestHash;
   }
 
   get toJid(): string {
     return this.props.toJid;
   }
 
-  get type(): MessageType {
-    return this.props.type;
-  }
-
-  get text(): string | null {
-    return this.props.text;
-  }
-
-  get payload(): unknown | null {
-    return this.props.payload;
-  }
-
-  get waMessageId(): string | null {
-    return this.props.waMessageId;
-  }
-
   get status(): MessageStatus {
     return this.props.status;
   }
 
-  get failureReason(): string | null {
-    return this.props.failureReason;
+  /** It can be queued again. An UNCERTAIN one may reach the person twice, so
+   *  this is always a person's decision. What a person rejected stays so. */
+  get canResend(): boolean {
+    return (
+      this.status === "UNCERTAIN" ||
+      (this.status === "FAILED" && this.props.failureReason !== REJECTED_REASON)
+    );
   }
 
-  get expiresAt(): Date {
-    return this.props.expiresAt;
-  }
-
-  get createdAt(): Date {
-    return this.props.createdAt;
-  }
-
-  get updatedAt(): Date {
-    return this.props.updatedAt;
-  }
-
-  /**
-   * Public status projection. The outbox stores `text`/`toJid` for protocol
-   * reasons — those are never leaked; the consumer only ever sees the status.
-   */
+  /** The status projection: never the recipient or the content. */
   public toJSON(): MessageStatusResponseDTO {
     return {
       messageId: this.id,
       status: this.status,
-      failureReason: this.failureReason,
-      createdAt: this.createdAt.toISOString(),
-      updatedAt: this.updatedAt.toISOString(),
+      failureReason: this.props.failureReason,
+      createdAt: this.props.createdAt.toISOString(),
+      updatedAt: this.props.updatedAt.toISOString(),
+    };
+  }
+
+  /** What a person needs to decide about the message. */
+  public toReview(recipient: MessageRecipientDTO): ReviewMessageDTO {
+    const { content } = this.props;
+    return {
+      id: this.id,
+      deviceId: this.deviceId,
+      recipient,
+      type: this.props.type,
+      source: this.props.source,
+      status: this.status,
+      failureReason: this.props.failureReason,
+      isFirstContact: this.props.isFirstContact,
+      text: content?.text ?? content?.emoji ?? null,
+      createdAt: this.props.createdAt.toISOString(),
+      expiresAt: this.props.expiresAt.toISOString(),
     };
   }
 }

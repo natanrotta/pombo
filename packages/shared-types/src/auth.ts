@@ -45,8 +45,8 @@ export interface MeResponseDTO {
  * Body of every endpoint that mints a full session (`sign-in`,
  * `email-verification/verify`). The session itself rides httpOnly cookies;
  * `token` is echoed for non-browser clients (the web ignores it) and
- * `csrfToken` is the value of the JS-readable `pombo_csrf` cookie. The refresh
- * token is never in the body — it lives only in the `pombo_rt` cookie.
+ * `csrfToken` is the value of the JS-readable `pingo_csrf` cookie. The refresh
+ * token is never in the body — it lives only in the `pingo_rt` cookie.
  */
 export interface SessionResponseDTO {
   user: MeResponseDTO;
@@ -83,6 +83,22 @@ export interface SignUpResponseDTO {
  * a full session; `kind` lets the FE pick the post-auth route.
  */
 export type GoogleSignInResponseDTO = { kind: "sign-in" | "sign-up" } & SessionResponseDTO;
+
+/**
+ * One row of `GET /dev/users` (local quick login). The `/dev` routes exist only
+ * with `NODE_ENV=local` and `DEV_QUICK_LOGIN_ENABLED=true`.
+ */
+export interface DevUserListItemDTO {
+  id: string;
+  name: string;
+  email: string;
+  accountId: string;
+  accountName: string;
+  avatarUrl: string | null;
+}
+
+/** `POST /dev/impersonate` response: the same body as a real sign-in. */
+export type DevImpersonateResponseDTO = SessionResponseDTO;
 
 /** `POST /auth/refresh` response. The rotated refresh token goes to the
  *  cookie only. */

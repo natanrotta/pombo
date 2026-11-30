@@ -1,0 +1,167 @@
+# The WhatsApp connector (`apps/connector`, Go) — Authority
+
+> How the connector is written and what must stay true. What its code does is in the code; how to
+> run it is in `apps/connector/README.md`. Where API files live is in `backend-modules.md`.
+
+## 1. Two services, one contract
+
+| | Connector (Go, whatsmeow) | API (Node) |
+|---|---|---|
+| Owns | the sockets, the session keys, the sending and its pace | who may do what: REST, MCP, dashboard, webhooks |
+| Writes | device status and history, events, chats, messages, send results | accounts, tokens, device settings, new sends and reviews, webhook deliveries |
+| Deploy | rare, and only when asked | any time: it touches no socket |
+
+**Postgres is the contract.** The API asks for a send by inserting an `outbox_message`; the
+connector tells what happened by inserting rows. The internal HTTP API exists only for what needs
+the live connection and an answer now (pair, pause, unlink, resolve a number, groups, read
+receipts, media). Something that must survive a restart goes in the database, not in a call.
+
+**Only unofficial devices exist for the connector.** The session is in `device_whatsapp`, which only
+a device of type `WHATSAPP` has, so every query about a device goes through it (`device` itself has
+only the `identifier`, the account and the name). An official device is the same as a missing one.
+Its sends are in a table of the API that the connector never uses. So the sweeps of `outbox_message`
+need no filter. The one exception is `convert-content`, which starts no session: it also converts
+what official devices had stored encrypted.
+
+- The tables belong to Prisma. The connector never creates or alters one: change `schema.prisma`,
+  create the migration, then the SQL in `internal/db`. whatsmeow keeps its own tables in the
+  `whatsmeow` schema.
+- The API is deployed first (it applies the migrations), and the running connector must keep
+  working on the new schema. So a change is additive; what the old connector uses is removed in a
+  later version.
+- Once, for the official WhatsApp, the schema started again from an empty database. The connector and the API of that
+  version only work with each other ("Reset the database", in `infra/RUNBOOK.md`). The rule above applies again since then.
+- Removing the encryption of the messages was one more exception: one planned stop, with all the parts updated
+  together ("Remove the encryption of the messages", in `infra/RUNBOOK.md`). The additive rule applies again since then.
+- The internal API is additive too: an API can run next to an older connector.
+
+## 2. Rules for the session (the reason this service exists)
+
+1. **One owner.** A Postgres advisory lock is taken before any socket opens. Losing it ends the
+   process: two owners of the same keys corrupt the session. So the connector needs a **direct**
+   connection to Postgres, never a pooler in transaction mode. At boot it waits up to 40 s for the
+   lock, so a replacement survives an old process whose connection the server still holds.
+2. **The supervisor decides every reconnection.** whatsmeow's own reconnection stays off. A new
+   kind of disconnect is a case in `policy.Classify`, with a test. The default for something
+   unknown is a limited number of attempts, spread over minutes, then a person. Server errors
+   (500 and 503) on login, and the 503 stream error, come from whatsmeow as a plain drop, which is
+   retried forever. A refused handshake has its own rule
+   (`policy.ClassifyDial`). "Restart now" (515) is obeyed at once only while pairing; at any other
+   time it is one more unknown disconnect.
+3. **Never reconnect when that is the mistake:** replaced (440), logged out, banned, or an outdated
+   client. A temporary ban is waited out, and a manual connect is refused until it ends.
+4. **Only a person starts a pairing.** A restart or a missing key never does.
+5. **Pausing keeps the keys.** Only an unlink, or WhatsApp itself, erases them. A shutdown never
+   logs out.
+6. **A backoff resets only after a stable period**, never just because it connected. The storm
+   breaker also survives a restart (it counts the connections in `device_connection_log`), so a
+   process that keeps restarting does not become a loop of logins. A manual connect clears it.
+7. **No connection without the database.** If something received cannot be saved, the session
+   reconnects, so that WhatsApp sends it again, but only after the database answers.
+8. **Order.** At boot: the lock, the sessions, then the internal API. On shutdown: the sessions and
+   the sends, then the API.
+9. **Session state changes in one goroutine** (the actor in `internal/session`). Other code asks it
+   to act. A callback of an old client must not change the state of the new one.
+
+## 3. Rules for messages
+
+1. **Received: save first, acknowledge later.** The message, its chat and its event are one
+   transaction, and WhatsApp gets the ack only after the commit. If the save fails, WhatsApp sends
+   it again; a repeated delivery changes nothing. The exception is what Postgres will always refuse
+   (`db.IsPermanent`): it is logged and skipped, or it would reconnect forever.
+2. **The event `seq` has no gaps and follows the commit order.** `db.AppendEvent` is the LAST
+   statement of a transaction: it locks the device's stream until the commit. The connector appends
+   what happens on WhatsApp. The API appends only the decisions about a message (approve, reject,
+   resend), through `core/database/append-device-event.ts`, which follows the same rules: change
+   both together. Right after the event, it calls `pg_notify('device_events', <device id>)`:
+   Postgres delivers it on the commit, so the API wakes up only for an event it can read. It only
+   saves time: the table says what happened.
+3. **Sent: the id before the socket.** The row gets its `wa_message_id` when it is claimed, so a
+   late receipt can still settle it. `message.status` mirrors how far each message of ours got,
+   the ones typed on the phone included, and it only moves forward. A receipt that arrives before a message typed on the phone is saved
+   has nothing to update, so that message can stay at "sent". `delivered_at` and `read_at` are when
+   the person got it and read it, and are set once; READ also fills `delivered_at`. (If the receipt
+   came before the message was saved, they are when the receipt was applied.) A "played" receipt
+   counts as READ. In a received message, `read_at` is when we marked it as read.
+4. **When in doubt, do not send again.** An error after the message may have left is `UNCERTAIN`:
+   only a receipt or a person moves it. Classify a new error in `internal/outbox/classify.go`, with
+   a test. The fallback is always ambiguous.
+5. **An `UNCERTAIN` or `FAILED` message does not hold its chat**: the next ones go out. A message
+   that a person resends later may arrive after them.
+6. **The pace belongs here** (gap, per-minute ceiling, one send at a time per number). A delay set
+   when a message is queued would release a burst after a reconnection.
+7. **Content is stored in clear, as JSON text.** `content` and `raw` are never `jsonb`: it refuses
+   `\u0000`, and a message that Postgres refuses is skipped and acknowledged (rule 1), so it is lost.
+   Only `wa.EncodeRaw` and `wa.DecodeRaw` know the format of `raw`: protojson when nothing is lost,
+   or else `pb:` and the exact bytes in base64. Never change it in a way that cannot read the old
+   one. `internal/crypt` is only for `convert-content`, and nothing new is sealed here.
+8. **The newest message of each chat is copied to `chat.last_message`, and the unread ones are
+   counted in `chat.unread_count`**, for the list of chats. Only the trigger `message_sync_chat` (in
+   the API's migrations) writes both, in the transaction that saves, updates, moves or deletes the
+   message: never write them from Go or from the API. A new way to change `content_type`,
+   `occurred_at` or another column it reads goes in the trigger too.
+9. **A chat is its `id`.** `message.chat_id` and the events point to it; the JID is only how
+   WhatsApp finds it, unique per device. `account_id` comes from `device`, when the chat is saved. A
+   device that is gone gives no row there (`db.ErrNotFound`), which is ignored and is not the same
+   as a message that is already stored. A message is unique by `(chat_id, wa_message_id)`, and
+   `reply_to_message_id` is looked up with that key when it is saved: null if that one is not stored.
+10. **A person has one chat.** When WhatsApp reveals the LID of a chat saved under the phone, the
+    chat changes its JID and **keeps its id**. If the LID already has a chat, the messages move to
+    it with their ids (one that both have is kept once), and only then the other chat is deleted:
+    deleting it first would delete its messages. Both chats are locked before that, in the order of
+    their ids. Unsent rows of the queue follow.
+11. **Bad timing must not become a reconnection.** A failed save makes the session reconnect. The
+    trigger locks the chat after the message (when marking as read too), and the saves do the
+    opposite. So `db.inTx` retries a deadlock, and also a chat whose new JID was taken meanwhile
+    (what runs inside it must be safe to repeat), and the API's purge never waits for a lock.
+
+## 4. Security
+
+- Never log a phone, a JID, a name, message content, a QR, a pairing code, a key or a token. Log the
+  device id, the status, the reason and WhatsApp's code. whatsmeow's own logger can print them, so
+  it stays behind our filter.
+- The internal API is never published, and every route but `/healthz` needs `CONNECTOR_TOKEN`. It
+  has no accounts: the API checks the tenant before each call.
+- A URL from a customer or an agent is fetched only by `internal/outbox/fetch.go`. It checks the
+  resolved address at the moment of the connection and limits size and time (`SEC-C6`).
+- A decoding error can quote the message: never log or return the original one.
+- whatsmeow's keys and the messages are **not** encrypted by the app. Whoever reads the `whatsmeow` schema controls
+  every paired number: treat the database and its backups as that secret.
+
+## 5. Code
+
+- Standard library first. A new dependency needs a reason.
+- `gofmt`, `go vet` and `go mod tidy -diff` are clean; CI checks them.
+- Packages: `policy` (pure decisions, no I/O), `session` (the actor), `outbox` (sending), `db` (all
+  the SQL), `wa` (whatsmeow types into ours), `crypt`, `config`, `httpapi`. `policy`, `wa` and
+  `crypt` import no other package of the connector.
+- Times are UTC. SQL is always parametrized.
+- Wrap errors with what was being done (`fmt.Errorf("claim: %w", err)`), and compare them with
+  `errors.Is` / `errors.As`.
+- Exported names have a comment, in English, about what the signature cannot say. The comment rules
+  are the ones in `backend-modules.md` §10.
+
+## 6. Tests
+
+A decision (reconnection, send error, pace, parsing) has a table test, without network. What depends
+on locks, order or transactions runs on a real Postgres:
+
+```bash
+cd apps/connector
+CONNECTOR_TEST_DATABASE_URL='postgresql://…' go test -race -count=1 -p 1 ./...
+```
+
+Use a **disposable** database with the Prisma migrations applied: the tests write to it. Without the
+variable they are skipped. `-p 1` because the packages share that database and its one lock.
+A test never connects to WhatsApp.
+
+## 7. Updating whatsmeow
+
+It is pinned to an exact version. WhatsApp changes without notice, and an old client ends up refused
+(`CLIENT_OUTDATED`: the pairing is kept, and the number waits for an update).
+
+1. Read the changes since the pinned version, above all `store`, `send`, `receipt` and the events.
+   Its tables migrate by themselves and **never go back**: take a backup first.
+2. Update it, then run the whole suite (§6) and the smoke-test.
+3. Try it on a spare number for at least a day (connect, drop the network, restart, send, receive)
+   before it reaches the important ones.

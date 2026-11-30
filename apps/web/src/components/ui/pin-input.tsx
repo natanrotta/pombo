@@ -27,7 +27,7 @@ export const PinInput = React.forwardRef<HTMLInputElement, PinInputProps>(
           <Group attached={attached}>
             {Array.from({ length: count }).map((_, index) => (
               // PinInput is a slot recipe, so the `input` recipe does not cover
-              // it — the emerald field language is applied here by hand.
+              // it — the field language is applied here by hand.
               <ChakraPinInput.Input
                 key={index}
                 index={index}

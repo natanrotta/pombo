@@ -1,48 +1,77 @@
-import { type DomainMessageStatus } from "@shared/provider/domain-event-bus.interface";
+import type {
+  DeviceAlertKind,
+  DeviceEventPayloads,
+  MessageErrorDTO,
+  MessageStatus,
+  OfficialDeviceStatus,
+  StoredMessageType,
+} from "@pingo/shared-types";
 
-export type WebhookType =
-  | "device.connected"
-  | "device.disconnected"
-  | "device.logged_out"
-  | "message.status"
-  | "message.sent";
+/** What each webhook type carries. `message.received` and `message.sent` have a
+ *  short preview: the full message is fetched through the API or MCP. */
+export interface WebhookData {
+  "device.connected": { identifier: string | null };
+  "device.disconnected": { reason: string | null };
+  "device.logged_out": { reason: string | null };
+  /** The session stopped for another reason and will not come back alone. */
+  "device.stopped": { status: string; reason: string | null };
+  "device.alert": {
+    kind: DeviceAlertKind;
+    reason: string | null;
+    until: string | null;
+  };
+  /** An official device started or stopped working. */
+  "device.official_status": {
+    status: OfficialDeviceStatus;
+    reason: string | null;
+  };
+  "message.received": {
+    messageId: string;
+    chatId: string;
+    /** null in an official device. */
+    chatJid: string | null;
+    phone: string | null;
+    senderName: string | null;
+    messageType: StoredMessageType;
+    preview: string | null;
+  };
+  "message.sent": {
+    /** The id the send returned; null for what the owner typed on the phone. */
+    messageId: string | null;
+    storedMessageId: string;
+    chatId: string;
+    /** null in an official device. */
+    chatJid: string | null;
+    phone: string | null;
+    messageType: StoredMessageType;
+    origin: "pingo" | "phone";
+  };
+  "message.status": {
+    messageId: string;
+    status: MessageStatus;
+    reason: string | null;
+    /** Official only, when it failed. */
+    error?: MessageErrorDTO;
+  };
+  /** Read the chats with the MCP tool `whatsapp_waiting_chats`. */
+  "chats.waiting": DeviceEventPayloads["chats.waiting"];
+}
+
+export type WebhookType = keyof WebhookData;
 
 /**
- * The semantic payload, discriminated by type. `dispatch-webhook` turns a
- * WebhookPayload into a full WebhookEvent by stamping eventId + timestamp.
+ * The POSTed envelope. `eventId` is stable across retries and manual resends,
+ * so the receiver can drop duplicates. `seq` is the position in the device's
+ * event log: passing it as the updates cursor continues from here.
  */
-export type WebhookPayload =
-  | {
-      type: "device.connected";
-      deviceId: string;
-      data: { identifier: string };
-    }
-  | {
-      type: "device.disconnected";
-      deviceId: string;
-      data: { reason: string };
-    }
-  | {
-      type: "device.logged_out";
-      deviceId: string;
-      data: Record<string, never>;
-    }
-  | {
-      type: "message.status";
-      deviceId: string;
-      data: { messageId: string; status: DomainMessageStatus };
-    }
-  | {
-      type: "message.sent";
-      deviceId: string;
-      data: { messageId: string; phone: string };
-    };
-
-/**
- * The envelope delivered to the consumer's per-event webhook URL. `eventId`
- * enables the consumer to deduplicate (at-least-once); `timestamp` is ISO 8601.
- */
-export type WebhookEvent = WebhookPayload & {
-  eventId: string;
-  timestamp: string;
-};
+export type WebhookEvent = {
+  [T in WebhookType]: {
+    eventId: string;
+    type: T;
+    deviceId: string;
+    seq: number;
+    /** When it happened, ISO-8601. */
+    timestamp: string;
+    data: WebhookData[T];
+  };
+}[WebhookType];

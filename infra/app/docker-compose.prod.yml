@@ -1,39 +1,48 @@
-# infra/app/docker-compose.prod.yml — API (host de APP, em /opt/pombo/app/infra/app)
+# infra/app/docker-compose.prod.yml — API + conector do WhatsApp
+# (em /opt/pingo/app/infra/app)
 #
-# Roda a imagem da API publicada no GHCR pelo build-api.yml (`yarn make-tag`).
-# Quem faz o cutover é o deploy-api.yml (`yarn deploy` / `yarn rollback`), no
-# runner self-hosted deste host; plano B: `make deploy-direct`. Ver DEPLOY.md e
-# .claude/knowledge/devops.md.
+# Roda as imagens do GHCR geradas pelo `yarn make-tag`. Quem faz o cutover é o
+# `yarn deploy` / `yarn rollback`, por SSH, e ele também envia ESTE arquivo, como
+# está no tag que sobe: editar à mão no servidor não dura. Ver DEPLOY.md.
 #
-# A API escuta em 3333 (API_PORT) e publica SÓ em 127.0.0.1 — quem expõe na
-# internet é o Caddy (docker-compose.caddy.yml), atrás do Cloudflare.
+# A API publica 3333 (API_PORT) SÓ em 127.0.0.1: quem expõe na internet é o Caddy
+# (docker-compose.caddy.yml), atrás do Cloudflare. O banco e os Redis estão na
+# mesma rede Docker `pingo` (infra/data) e são acessados pelo nome.
 #
-# Pré-requisitos no host: docker, túnel WireGuard ativo (DATABASE_URL/REDIS_HOST
-# apontam 10.8.0.2) e o env real ../.env.prod (modelo: infra/.env.prod.example;
-# chmod 640, grupo do runner — `make runner-setup`).
+# Pré-requisito: `make host-setup`, que cria a rede, o banco e os envs reais
+# ../.env.prod e ../.env.connector (modelos ao lado deles).
 #
-# UMA réplica: ela é a dona dos sockets do WhatsApp (WHATSAPP_ENABLED=true +
-# advisory lock no Postgres) e roda `prisma migrate deploy` no boot
+# SEMPRE diga o serviço no comando: `up -d api worker` ou `up -d connector`. Um `up -d`
+# solto recria todos, e recriar o conector derruba as conexões do WhatsApp por
+# alguns segundos. O deploy da API não mexe no conector; ele só é trocado quando
+# alguém pede (`yarn deploy` pergunta). Mudou um env? `make apply-env`.
+#
+# API: UMA réplica, porque ela roda `prisma migrate deploy` no boot
 # (apps/api/docker-entrypoint.sh). Uma réplica extra precisa de
-# WHATSAPP_ENABLED=false e RUN_MIGRATIONS=false.
+# RUN_MIGRATIONS=false.
+# Conector: UMA réplica, sempre. Ele é o dono das conexões do WhatsApp e guarda
+# um advisory lock no Postgres: uma segunda cópia se recusa a subir.
 
-name: pombo-app
+name: pingo-app
 
 services:
   api:
-    # ghcr.io/<owner>/pombo-api:<vX.Y|latest> — exportado pelo deploy-api.yml
-    # (ou pelo make deploy-direct) antes do `up`.
+    # ghcr.io/<owner>/pingo-api:vX.Y, SEM default: um `up -d` solto com uma
+    # :latest antiga rodaria outra história de migrations. O deploy exporta a
+    # variável e, depois do cutover, grava a versão no .env ao lado.
     image: ${API_IMAGE:?set API_IMAGE to your published API image}
-    container_name: pombo-api
+    container_name: pingo-api
     restart: unless-stopped
     env_file:
       - ../.env.prod
+    environment:
+      PROCESS_ROLE: web
     ports:
       - "127.0.0.1:3333:3333"   # só localhost; o Caddy expõe publicamente
     # Respeita o graceful shutdown (core/service/lifecycle: SIGTERM drena o HTTP,
-    # fecha os sockets do WhatsApp sem logout, filas BullMQ + eventBus +
-    # flowProducer). O app tem seu próprio teto (SHUTDOWN_TIMEOUT_MS, 30 s) —
-    # este valor precisa ficar ACIMA dele. Sem isso, deploy perde jobs em voo.
+    # os jobs de fundo e as filas BullMQ). O app tem seu próprio teto
+    # (SHUTDOWN_TIMEOUT_MS, 30 s) — este valor precisa ficar ACIMA dele. Sem
+    # isso, o deploy perde jobs em voo.
     stop_grace_period: 60s
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/healthz"]
@@ -47,22 +56,71 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # node_exporter — host metrics (CPU/RAM/disk/load). Runs in network_mode: host
-  # + pid: host to read the real host's /proc and /sys; bound ONLY to the
-  # WireGuard tunnel IP (10.8.0.1:9100), never exposed to the internet. The API
-  # scrapes it via METRICS_APP_URL.
-  node-exporter:
-    image: prom/node-exporter:v1.12.1
-    container_name: pombo-node-exporter
+  # A MESMA imagem da API, só que processando as filas e os timers (webhooks da
+  # Meta, envios do oficial, modelos, entrega aos clientes). Sem ele nada se
+  # perde, mas nada anda: o trabalho espera no Postgres. Pode ter mais de uma
+  # cópia. Suba sempre DEPOIS da API, que aplica as migrations.
+  worker:
+    image: ${API_IMAGE:?set API_IMAGE to your published API image}
+    container_name: pingo-worker
     restart: unless-stopped
-    network_mode: host
-    pid: host
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
-    command:
-      - "--path.procfs=/host/proc"
-      - "--path.sysfs=/host/sys"
-      - "--path.rootfs=/rootfs"
-      - "--web.listen-address=10.8.0.1:9100"
+    env_file:
+      - ../.env.prod
+    environment:
+      PROCESS_ROLE: worker
+      RUN_MIGRATIONS: "false"
+    # Sem `ports`: só responde ao healthcheck abaixo.
+    stop_grace_period: 60s   # acima do SHUTDOWN_TIMEOUT_MS, como na API
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  connector:
+    # ghcr.io/<owner>/pingo-connector:vX.Y, exportado só quando o conector vai ser
+    # trocado; depois, o .env ao lado guarda a versão que está no ar. O padrão
+    # existe para os comandos da API funcionarem antes disso: nunca é baixado.
+    image: ${CONNECTOR_IMAGE:-pingo-connector:not-set}
+    container_name: pingo-connector
+    restart: unless-stopped
+    env_file:
+      - ../.env.connector
+    # Sem `ports`: só a API fala com ele, pela rede interna do compose
+    # (CONNECTOR_URL=http://connector:4455). NUNCA publique esta porta: com ela e
+    # o token, dá para controlar todos os números.
+    #
+    # O Compose para o antigo e só depois cria o novo, como o lock exige. O
+    # desligamento espera o envio em andamento e fecha os sockets sem logout (até
+    # 25 s): este valor precisa ficar ACIMA disso.
+    stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4455/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    # Um problema de memória aqui não pode derrubar o resto do host. O Go começa
+    # a liberar memória antes do limite do container.
+    mem_limit: 1g
+    environment:
+      GOMEMLIMIT: 800MiB
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  default:
+    name: pingo
+    external: true

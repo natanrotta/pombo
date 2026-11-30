@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { FiSliders } from "@/shared/components/icons";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { ProfileTab } from "@/modules/settings/presentation/components/ProfileTab";
 
@@ -10,6 +11,7 @@ export function ProfilePage() {
   return (
     <>
       <PageHeader
+        icon={FiSliders}
         title={t("profilePage.title")}
         description={t("profilePage.description")}
       />

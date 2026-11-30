@@ -1,0 +1,46 @@
+import type { StoredContent } from "@pingo/shared-types";
+import { makeChat } from "@modules/conversations/test/chat.factory";
+import { ChatPreview } from "./chat-preview.entity";
+
+const lastMessage = (content: StoredContent | null) =>
+  new ChatPreview(makeChat(), {
+    id: "m",
+    senderName: "Ana",
+    fromMe: false,
+    status: null,
+    type: "text",
+    content,
+    sentAt: new Date("2025-01-01"),
+    errorReason: null,
+  }).toJSON().lastMessage;
+
+describe("ChatPreview", () => {
+  it("says which device the chat belongs to, and works with no message", () => {
+    expect(
+      new ChatPreview(makeChat({ deviceId: "d2" }), null).toJSON(),
+    ).toMatchObject({ deviceId: "d2", jid: "ana@lid", lastMessage: null });
+  });
+
+  it("has a short text, and no contact card", () => {
+    expect(
+      lastMessage({
+        text: "🐧".repeat(500),
+        contact: { name: "Beto", vcard: "BEGIN:VCARD" },
+      }),
+    ).toEqual({
+      id: "m",
+      senderName: "Ana",
+      fromMe: false,
+      status: null,
+      type: "text",
+      content: { text: "🐧".repeat(120), contact: { name: "Beto" } },
+      sentAt: "2025-01-01T00:00:00.000Z",
+      errorReason: null,
+    });
+    expect(lastMessage({ media: {} })?.content).toEqual({ media: {} });
+  });
+
+  it("keeps a content that cannot be opened as null", () => {
+    expect(lastMessage(null)?.content).toBeNull();
+  });
+});

@@ -1,31 +1,33 @@
 # Bugsnag / Observability — Model + `BS-*` Catalog (Authority)
 
-Single source of truth for **error reporting + stability monitoring** in Pombo. The `/bugsnag` skill and the `bugsnag-analyst` agent defer to this file. It owns the *standard* (how errors are reported, redacted, graded, and monitored); the spec owns *what* a given task delivers.
+Single source of truth for **error reporting + stability monitoring** in Pingo. The `/bugsnag` skill and the `bugsnag-analyst` agent defer to this file. It owns the *standard* (how errors are reported, redacted, graded, and monitored); the spec owns *what* a given task delivers.
 
-Pombo is a **multi-tenant WhatsApp gateway** (tenancy by `account_id`). The data that must never leave the process toward Bugsnag is **PII** — phone numbers (a WhatsApp JID *is* a phone number), message text, contact/group names, user e-mails — and **secrets** — Baileys session keys (`auth_key`), per-device `webhook_secret`, `pmb_…` API tokens, JWTs. The error reporter is a place these can leak (stack frames, breadcrumbs, request URLs/bodies, logger context). Treat every report as something that leaves the process toward a third party. The two failure modes this doc exists to prevent: **PII/secrets reaching Bugsnag** and **prod errors silently not being reported**.
+Pingo is a **multi-tenant WhatsApp gateway** (tenancy by `account_id`). The data that must never leave the process toward Bugsnag is **PII** — phone numbers (a WhatsApp JID *is* a phone number), message text, contact/group names, user e-mails — and **secrets** — the WhatsApp session keys (`whatsmeow` schema), `CONNECTOR_TOKEN`, `MESSAGE_ENCRYPTION_KEY`, per-device `webhook_secret`, `pgo_…` API tokens, JWTs. The error reporter is a place these can leak (stack frames, breadcrumbs, request URLs/bodies, logger context). Treat every report as something that leaves the process toward a third party. The two failure modes this doc exists to prevent: **PII/secrets reaching Bugsnag** and **prod errors silently not being reported**.
+
+The connector (`apps/connector`) does **not** report to Bugsnag: it logs to stdout (`make logs-connector`), and what needs the owner becomes a device status or a `device.alert` event.
 
 ---
 
 ## 1. Topology — projects, keys, stages
 
-The model is **one Bugsnag project per app per environment**. Each project has its own **notifier api_key** (a write-only ingestion key, safe to commit, same class as a Stripe publishable key). The **personal auth token** (Data Access API) is a different beast — account-wide, read+write, NEVER committed.
+The model is **one Bugsnag project per app per environment**. Each project has its own **notifier api_key** (a write-only ingestion key, safe to commit). The **personal auth token** (Data Access API) is a different beast — account-wide, read+write, NEVER committed.
 
-> **The real names, ids, and keys are NOT recorded here.** The table below is the *expected shape*, not a fact. On first use run `.claude/scripts/bugsnag/bugsnag.sh projects` (and `whoami` for the org slug), then fill `.claude/knowledge/bugsnag.md` § *Project → key map* from that output and `BUGSNAG_ORG_SLUG` in `.claude/.secrets/bugsnag.env`. Never invent or guess a key. If the account has fewer/more projects than this (e.g. no LOCAL project, or a `staging` API), the account wins — update the knowledge file, not this table.
+> **The real names, ids, and keys are NOT recorded here.** The table below is the *expected shape*, not a fact. The live account is the only source: run `.claude/scripts/bugsnag/bugsnag.sh projects` (and `whoami` for the org slug, which goes in `BUGSNAG_ORG_SLUG` of the gitignored `.claude/.secrets/bugsnag.env`). Never invent or guess a key. If the account has fewer or more projects than this (e.g. no LOCAL project, or a `staging` API), the account wins — fix this table in the same change.
 
 | Project (expected shape) | Type | Notifier api_key | releaseStage | Fed by |
 |---|---|---|---|---|
-| **Pombo API PROD** | express (node) | *(confirm via `bugsnag.sh projects`)* | `production` | `apps/api` in prod — `BUGSNAG_API_KEY` in `infra/.env.prod` on the app host (`env_file` of `infra/app/docker-compose.prod.yml`) |
-| **Pombo Web PROD** | react (browser) | *(confirm via `bugsnag.sh projects`)* | `production` | `apps/web` prod build (`vite build` ⇒ `MODE=production`) — `VITE_BUGSNAG_API_KEY` supplied at build time (see key rules) |
-| **Pombo API LOCAL** | express | *(confirm via `bugsnag.sh projects`)* | `local` | `apps/api` local dev — `BUGSNAG_API_KEY` in `apps/api/.env` (`.env.example` ships it blank) |
-| **Pombo Web (dev)** | react | *(confirm via `bugsnag.sh projects`)* | `development` | `apps/web` dev (`vite` ⇒ `MODE=development`) — `VITE_BUGSNAG_API_KEY` in `apps/web/.env` |
+| **Pingo API PROD** | express (node) | *(confirm via `bugsnag.sh projects`)* | `production` | `apps/api` in prod — `BUGSNAG_API_KEY` in `infra/.env.prod` on the app host (`env_file` of `infra/app/docker-compose.prod.yml`) |
+| **Pingo Web PROD** | react (browser) | *(confirm via `bugsnag.sh projects`)* | `production` | `apps/web` prod build (`vite build` ⇒ `MODE=production`) — `VITE_BUGSNAG_API_KEY` supplied at build time (see key rules) |
+| **Pingo API LOCAL** | express | *(confirm via `bugsnag.sh projects`)* | `local` | `apps/api` local dev — `BUGSNAG_API_KEY` in `apps/api/.env` (`.env.example` ships it blank) |
+| **Pingo Web (dev)** | react | *(confirm via `bugsnag.sh projects`)* | `development` | `apps/web` dev (`vite` ⇒ `MODE=development`) — `VITE_BUGSNAG_API_KEY` in `apps/web/.env` |
 
 **Key rules:**
 - **api ≠ web, prod ≠ non-prod.** A key belongs to exactly one project. Sending the local key from prod (or vice-versa) splits the signal across the wrong project — a silent misroute that looks like "prod not reporting". Always confirm `bugsnag projects` before wiring a key.
-- The **web** key is build-time (`VITE_*`, baked into the static bundle). The repo versions only `apps/web/.env.example` (blank) — there is **no committed `apps/web/.env.production`** today. In prod the key reaches the bundle either through the static host's build env or through an `apps/web/.env.production` you create (a notifier key is write-only, so committing it is acceptable — decide once, document in `knowledge/bugsnag.md`).
-- The **api** key is runtime (`BUGSNAG_API_KEY`, optional in `apps/api/src/core/config/env.ts`; read from the app host's `infra/.env.prod`). **`infra/.env.prod.example` does not list it yet** — add it under its `Observability` block when you wire prod, so the placeholder is documented next to `APP_VERSION`. They are NOT interchangeable with the web key.
+- The **web** key is build-time (`VITE_*`, baked into the static bundle). The repo versions only `apps/web/.env.example` (blank) — `apps/web/.env.production` is gitignored. In prod the key reaches the bundle through the static host's build env.
+- The **api** key is runtime (`BUGSNAG_API_KEY`, optional in `apps/api/src/core/config/schema/observability.schema.ts`; read from the app host's `infra/.env.prod`, and `infra/.env.prod.example` documents it under `OBSERVABILITY`). The two keys are NOT interchangeable.
 - `releaseStage` is set from `NODE_ENV` (api — enum `local | development | staging | production | test`) / `import.meta.env.MODE` (web). It is the dimension Bugsnag groups + targets on. Do not hardcode it.
 
-> **The deployed-API silent gap.** The API reporter **fail-open no-ops** when `BUGSNAG_API_KEY` is unset. In a deployed stage that silence is the bug: the prod project shows all-dashes (`release_stages: []` — never received an event) while the app runs fine. The fix is operational (set the env var on the app host + recreate the container) — see `knowledge/bugsnag.md` runbook. The code logs at **WARN** (`"BUGSNAG_API_KEY not configured - error tracking disabled"`) when the key is missing and `NODE_ENV ∈ {production, staging}`, so the gap is visible in pino (`make logs`); in `local`/`development`/`test` it logs at INFO (no key expected there).
+> **The deployed-API silent gap.** The API reporter **fail-open no-ops** when `BUGSNAG_API_KEY` is unset. In a deployed stage that silence is the bug: the prod project shows all-dashes (`release_stages: []` — never received an event) while the app runs fine. The fix is operational (set the env var on the app host + recreate the container) — see the runbook "prod não reporta" in `.claude/skills/bugsnag/SKILL.md`. The code logs at **WARN** (`"BUGSNAG_API_KEY not configured - error tracking disabled"`) when the key is missing and `NODE_ENV ∈ {production, staging}`, so the gap is visible in pino (`make logs`); in `local`/`development`/`test` it logs at INFO (no key expected there).
 
 ---
 
@@ -48,7 +50,7 @@ Both apps wrap Bugsnag behind a neutral `errorReporter` so a future backend swap
 - **Fail-open** — no key ⇒ reporter no-ops (`notify`/`leaveBreadcrumb` return early); the app never crashes for lack of Bugsnag.
 - **Loud in deployed stages** — api logs `warn` (not `info`) when the key is unset and `NODE_ENV ∈ {production, staging}`. Web logs a `console.info` only under `import.meta.env.DEV` (a shipped bundle stays silent). [`BS-C1`]
 - Only the express plugin's **`requestHandler`** is mounted (per-request breadcrumb isolation via AsyncLocalStorage; it also starts a Bugsnag *session* per request, which is what feeds session stability). The plugin's **`errorHandler` is never mounted** — `errorHandlerMiddleware` (last `app.use` in `app.ts`) is the single HTTP reporting funnel; mounting both double-reports. [`BS-H2`]
-- `autoDetectErrors` stays at its default (`true`) in both apps, but the API turns the two **process-level** types off (`enabledErrorTypes: { unhandledExceptions: false, unhandledRejections: false }`): `uncaughtException`/`unhandledRejection` (BullMQ workers, cron, Baileys socket callbacks) are owned by `core/service/lifecycle/graceful-shutdown.ts`, which reports through `errorReporter.notify` (awaited), runs the staged teardown and exits 1 — the SDK's own listeners would `process.exit(1)` right after delivery and race that teardown. The browser keeps `window.onerror`/`unhandledrejection` captured without a call site.
+- `autoDetectErrors` stays at its default (`true`) in both apps, but the API turns the two **process-level** types off (`enabledErrorTypes: { unhandledExceptions: false, unhandledRejections: false }`): `uncaughtException`/`unhandledRejection` (background timers, cron) are owned by `core/service/lifecycle/graceful-shutdown.ts`, which reports through `errorReporter.notify` (awaited), runs the staged teardown and exits 1 — the SDK's own listeners would `process.exit(1)` right after delivery and race that teardown. The browser keeps `window.onerror`/`unhandledrejection` captured without a call site.
 - `appVersion: env.APP_VERSION` (api — the git SHA/tag CI stamps into the image via `apps/api/Dockerfile` (`--build-arg APP_VERSION`); the same value `GET /api/health` returns) and `releaseStage` from `NODE_ENV`/`MODE`. [`BS-M3`]
 
 ---
@@ -67,9 +69,9 @@ Both apps wrap Bugsnag behind a neutral `errorReporter` so a future backend swap
 | API 429 from the global limiter (`app.ts`) and the public-token limiter (`public-rate-limit.middleware.ts`), and the 404 catch-all in `app.ts` | respond directly, never reach the error handler | — | **no** (only an `AppError` 429 thrown by app code is reported) |
 | API BullMQ job **terminal** failure (dead-lettered after all retries) | `bullmq-queue-provider.ts` (`worker.on("failed")`) | `error` | yes — `queue` tab `{queue, jobId, jobName, attemptsMade}` (opaque ids only; job payloads can carry PII) |
 | API BullMQ **infra** failure (worker/queue `error` events) | `bullmq-queue-provider.ts` `notifyInfraFailure` | `error` | yes — throttled to **1 notify per key per 5 min** (pino stays unthrottled) |
-| API process-level uncaught / unhandled rejection (workers, cron, Baileys socket callbacks) | `core/service/lifecycle/graceful-shutdown.ts` → `errorReporter.notify` (awaited), then the staged teardown, then exit 1. Bugsnag's own process listeners are OFF (`enabledErrorTypes`) so the SDK's `process.exit(1)` cannot race the teardown | `error` | yes (process-level) |
-| Web React tree crash reaching `GlobalErrorBoundary` | `GlobalErrorBoundary.tsx` | `error` | yes — `react` tab `{componentStack}`. **Chunk-load errors** (`isChunkLoadError`) auto-heal via `reloadForStaleChunk()` and are **not** reported |
-| Web crash caught by `RouteErrorBoundary` (routed pages) | `RouteErrorBoundary.tsx` | — | **no** — it only auto-heals stale chunks and renders a retry screen; it never calls `errorReporter`. A route-level render crash is therefore **invisible to Bugsnag** (known gap — fix through the standard flow, citing `BS-H3`) |
+| API process-level uncaught / unhandled rejection (timers) | `core/service/lifecycle/graceful-shutdown.ts` → `errorReporter.notify` (awaited), run alongside the staged teardown, then exit 1. Bugsnag's own process listeners are OFF (`enabledErrorTypes`) so the SDK's `process.exit(1)` cannot race the teardown | a crash must be `error` (`BS-H3`) | yes (process-level) |
+| Web React tree crash reaching `GlobalErrorBoundary` | `GlobalErrorBoundary.tsx` → `reportRenderError` | `error` | yes — `react` tab `{componentStack}`. **Chunk-load errors** (`isChunkLoadError`) auto-heal via `reloadForStaleChunk()` and are **not** reported |
+| Web crash caught by `RouteErrorBoundary` (routed pages: where real page crashes land) | `RouteErrorBoundary.tsx` → `reportRenderError` | `error` | yes — same `react` tab, and the same stale-chunk skip |
 | Web unhandled exception / rejection outside React | Bugsnag `autoDetectErrors` (default) | unhandled ⇒ `error` | yes |
 
 Rules:
@@ -85,7 +87,7 @@ Rules:
 PII and secrets must **never** reach Bugsnag. Four layers, all in place — a new field/payload must not regress them:
 
 1. **`redactedKeys`** (both apps) — applies across event metadata **and** breadcrumbs (so it also covers the logger context `PinoLoggerProvider` spreads into API breadcrumbs). Opaque structural ids (`account_id`, `deviceId`, `messageId`) are intentionally **kept** for triage/grouping. A new free-text/PII/secret field in a reported payload ⇒ add it here. [`BS-C2`]
-   - **API** (`core/service/error-reporter/index.ts`): `/^authorization$/i`, `/^cookie$/i`, `password`, `email`, `cpf`, `phone`, `notes`, `content` — plus two leftover names inherited from the starter template that map to no Pombo field (harmless; see the file). **Gap to close:** the Pombo-native names are missing — `text`, `message`, `caption`, `pushName`/`name`, `jid`/`remoteJid`/`from`/`to` (a JID is a phone number), `webhook_secret`, `token`, `secret`, `apiKey`. The pino `SENSITIVE_BODY_FIELDS` list in `core/http/logger.ts` is already broader (`message`, `text`, `token`, `refreshToken`, `otp`, …) — the two lists should converge (`SEC-M2`).
+   - **API** (`core/service/error-reporter/index.ts`): `/^authorization$/i`, `/^cookie$/i`, `password`, `email`, `cpf`, `phone`, `notes`, `content` — plus two leftover names inherited from the starter template that map to no Pingo field (harmless; see the file). **Gap to close:** the Pingo-native names are missing — `text`, `message`, `caption`, `pushName`/`name`, `jid`/`remoteJid`/`from`/`to` (a JID is a phone number), `webhook_secret`, `token`, `secret`, `apiKey`. The pino `SENSITIVE_BODY_FIELDS` list in `core/http/logger.ts` is already broader (`message`, `text`, `token`, `refreshToken`, `otp`, …) — the two lists should converge (`SEC-M2`).
    - **Web** (`shared/lib/error-reporter.ts`): `/^authorization$/i`, `/^cookie$/i`, `password`, `token`, `secret`, `apiKey`, `email`, `phone`.
 2. **`onError`** (defense in depth) — API: physically deletes `authorization`/`cookie` headers and `event.request.body`, reduces the user to an opaque id (drops email/name). Web: deletes `Authorization`/`Cookie`, reduces the user to an id, and strips query strings from `event.request.url` **and** every breadcrumb URL. On the API, query-string stripping lives in the error handler (`pathOnly()` on the `request` tab it attaches) and in pino, **not** in `onError` — the express plugin's auto-captured request data (`event.request.url`, and the `query`/`params` it adds to the `request` tab) is not touched by the facade. Confirm on a live event (`bugsnag raw .../latest_event`) before assuming a `?search=<phone>` cannot land. [`BS-C2` / `BS-C3`]
 3. **`onBreadcrumb`** — web strips PII-bearing query strings **at capture time** (a report-time-only strip leaves them in the in-memory breadcrumb buffer); api drops `/healthz` probe noise. [`BS-C3`]
@@ -99,9 +101,9 @@ PII and secrets must **never** reach Bugsnag. Four layers, all in place — a ne
 
 Bugsnag has **no public API to create visual dashboards**. The **Stability Center** (the screen with session/user stability + performance score) is a built-in per-project view — it exists automatically. So "monitoring" here is three concrete things:
 
-1. **Stability targets** — each project has `target_stability` (default `0.99`) + `critical_stability` (default `0.90`) + `stability_target_type` (`session` for the api/express projects, `user` for the web/react projects). These drive the green "ABOVE TARGET" / red badges. Settable via `PATCH /projects/{id}`. Keep the defaults unless there is a reason; record the confirmed values in `knowledge/bugsnag.md`.
+1. **Stability targets** — each project has `target_stability` (default `0.99`) + `critical_stability` (default `0.90`) + `stability_target_type` (`session` for the api/express projects, `user` for the web/react projects). These drive the green "ABOVE TARGET" / red badges. Settable via `PATCH /projects/{id}`. Keep the defaults unless there is a reason; read the current values from the account.
 2. **The terminal monitor** — `bugsnag monitor` prints a one-screen health view across every project in the org (receiving? top open errors?), and `bugsnag stability <project>` prints the session/user stability timeline. This is the agent-driven "dashboard". Pair it with `yarn monitor-status` (`GET /api/health` → `version` = the `app.version` Bugsnag groups on).
-3. **Saved searches (UI)** — curated inbox filters (e.g. "prod unhandled last 24h", "severity:error releaseStage:production"). Created in the Bugsnag UI; documented in `knowledge/bugsnag.md`. Not API-automatable.
+3. **Saved searches (UI)** — curated inbox filters (e.g. "prod unhandled last 24h", "severity:error releaseStage:production"). Created in the Bugsnag UI (inbox → filter → save). Not API-automatable.
 
 Monitoring rules:
 - "Is prod reporting?" is answered by `release_stages` being non-empty on the project (a project that never received an event has `[]`). [`BS-C1`]
@@ -126,9 +128,9 @@ Cite these in audits/reviews with `file:line`. Many overlap `SEC-*`/`B-*` — wh
 |---|---|---|
 | `BS-H1` | `initErrorReporter` not idempotent / called more than once ⇒ double `Bugsnag.start` | Keep the `started` guard; single call site (`main.ts` / `main.tsx`) |
 | `BS-H2` | Express plugin `errorHandler` mounted (double-report) or `requestHandler` not first | Mount only `requestHandler`, first; funnel through `errorHandlerMiddleware` |
-| `BS-H3` | New crash/`notify` call site without explicit `event.severity` (defaults to `warning`) — or a crash path that never notifies at all (e.g. a boundary that swallows) | Set `error` for crashes, `warning` for operational; route the crash to the facade |
+| `BS-H3` | A report whose severity does not match its kind: here the facade keeps the SDK default (`warning`), so a crash `notify` without an explicit `event.severity` is the usual case — or a crash path that never notifies at all (e.g. a boundary that swallows) | Set `error` for crashes, `warning` for operational; route the crash to the facade |
 | `BS-H4` | New deployed app/env reuses another project's key instead of its own project | One project + key + target per app per env |
-| `BS-H5` | Call site imports `@bugsnag/js` directly instead of the `errorReporter` facade | Go through the facade so a backend swap stays contained |
+| `BS-H5` | Anything but the two facade files imports `@bugsnag/*`, instead of going through `errorReporter` | Go through the facade so a backend swap stays contained |
 
 ### Medium / Low
 | Code | Smell | Fix |
@@ -150,5 +152,5 @@ Cite these in audits/reviews with `file:line`. Many overlap `SEC-*`/`B-*` — wh
 ---
 
 ## What this doc is NOT
-- Not a replacement for `security.md` (PII/secret rules live there too — this references them) or `devops.md`/`DEPLOY.md` (the app-host env injection and container recreate live there).
-- Not the runbook — operational steps (rotate token, set the prod env var, create saved searches) and the **confirmed** project→key map live in `knowledge/bugsnag.md`.
+- Not a replacement for `security.md` (PII/secret rules live there too — this references them) or `/devops` (the app-host env injection and container recreate: `DEPLOY.md`, `infra/`).
+- Not the runbook — the operational steps for "prod não reporta" live in `.claude/skills/bugsnag/SKILL.md`. The code and the live account are the final word: when this doc disagrees with them, fix this doc.

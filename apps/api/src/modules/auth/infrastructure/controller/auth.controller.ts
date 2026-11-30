@@ -8,7 +8,7 @@ import type {
   SignInResponseDTO,
   SignUpResponseDTO,
   VerifyEmailPinResponseDTO,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 import {
   SignInUseCase,
   SignUpUseCase,
@@ -179,7 +179,7 @@ export class AuthController {
       req.cookies?.[REFRESH_TOKEN_COOKIE] || req.body.refreshToken;
 
     // A session that can't be renewed is over: drop its cookies with the error
-    // so a dead `pombo_at` doesn't linger in the browser.
+    // so a dead `pingo_at` doesn't linger in the browser.
     const hasSessionCookie = carriesSessionCookie(req);
     if (!refreshToken) {
       if (hasSessionCookie) clearAuthCookies(res);

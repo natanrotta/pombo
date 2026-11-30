@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Flex, SimpleGrid, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { SectionCard } from "@/shared/components/ui/SectionCard";
@@ -6,65 +6,49 @@ import { SaveButton } from "@/shared/components/ui/SaveButton";
 import { FormField } from "@/shared/components/forms/FormField";
 import { useDetailPageController } from "@/shared/hooks/useDetailPageController";
 import { useUnsavedChangesGuard } from "@/shared/hooks/useUnsavedChangesGuard";
+import { WebhookSecretField } from "@/modules/devices/presentation/components/WebhookSecretField";
 import { useUpdateDeviceWebhooks } from "@/modules/devices/presentation/hooks/useDevices";
-import type {
-  Device,
-  DeviceWebhooks,
-  UpdateDeviceWebhooksInput,
-} from "@/modules/devices/domain/entities/Device";
+import {
+  toWebhookUrl,
+  validateWebhookUrl,
+} from "@/modules/devices/presentation/utils/webhookUrl";
+import {
+  DEVICE_CAPABILITIES,
+  type EventHook,
+} from "@/modules/devices/presentation/utils/deviceCapabilities";
+import type { Device } from "@/modules/devices/domain/entities/Device";
 
-type WebhooksForm = Record<keyof DeviceWebhooks, string>;
+/** Only the hooks of the type of the device: the others are never sent. */
+type WebhooksForm = Partial<Record<EventHook, string>>;
 
-const FIELDS: (keyof DeviceWebhooks)[] = [
-  "onConnect",
-  "onDisconnect",
-  "onMessageStatus",
-  "onSend",
-  "onReceive",
-];
-
-function seed(webhooks: DeviceWebhooks): WebhooksForm {
-  return {
-    onConnect: webhooks.onConnect ?? "",
-    onDisconnect: webhooks.onDisconnect ?? "",
-    onReceive: webhooks.onReceive ?? "",
-    onMessageStatus: webhooks.onMessageStatus ?? "",
-    onSend: webhooks.onSend ?? "",
-  };
-}
-
-const isHttpUrl = (value: string): boolean =>
-  /^https?:\/\//i.test(value.trim());
-
-// Empty string clears the hook (→ null); otherwise send the trimmed URL.
-const toPayloadValue = (value: string): string | null =>
-  value.trim() === "" ? null : value.trim();
+/** Builds one value per hook. */
+const mapHooks = <T,>(
+  hooks: readonly EventHook[],
+  value: (hook: EventHook) => T,
+): Partial<Record<EventHook, T>> =>
+  Object.fromEntries(hooks.map((hook) => [hook, value(hook)]));
 
 interface DeviceWebhooksSectionProps {
   device: Device;
 }
 
-/**
- * Per-event webhook URLs with autosave (1500ms debounce). `onReceive` is
- * persisted but dormant in this version (no inbound event fires it) — its
- * helper text says so.
- */
+/** Per-event webhook URLs with autosave (1500ms debounce). */
 export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
   const { t } = useTranslation("devices");
   const updateWebhooks = useUpdateDeviceWebhooks(device.id);
+  const hooks = DEVICE_CAPABILITIES[device.type].webhooks;
+  const validationSchema = useMemo(
+    () => mapHooks(hooks, () => validateWebhookUrl),
+    [hooks],
+  );
 
   const handleSave = useCallback(
     async (data: WebhooksForm) => {
-      const payload: UpdateDeviceWebhooksInput = {
-        onConnect: toPayloadValue(data.onConnect),
-        onDisconnect: toPayloadValue(data.onDisconnect),
-        onReceive: toPayloadValue(data.onReceive),
-        onMessageStatus: toPayloadValue(data.onMessageStatus),
-        onSend: toPayloadValue(data.onSend),
-      };
-      await updateWebhooks.mutateAsync(payload);
+      await updateWebhooks.mutateAsync(
+        mapHooks(hooks, (hook) => toWebhookUrl(data[hook] ?? "")),
+      );
     },
-    [updateWebhooks],
+    [updateWebhooks, hooks],
   );
 
   const {
@@ -80,13 +64,7 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
     delay: 1500,
     flushOnUnmount: true,
     autoSaveMessage: t("webhooks.saved"),
-    validationSchema: {
-      onConnect: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-      onDisconnect: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-      onReceive: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-      onMessageStatus: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-      onSend: (v) => (v === "" || isHttpUrl(v) ? null : "invalid_url"),
-    },
+    validationSchema,
   });
   useUnsavedChangesGuard(isDirty);
 
@@ -94,23 +72,21 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
   const seededRef = useRef(false);
   useEffect(() => {
     if (seededRef.current) return;
-    reset(seed(device.webhooks));
+    reset(mapHooks(hooks, (hook) => device.webhooks[hook] ?? ""));
     seededRef.current = true;
-  }, [device.webhooks, reset]);
+  }, [device.webhooks, hooks, reset]);
 
   return (
-    <SectionCard>
-      <Text textStyle="sectionTitle" color="text.primary" mb={1}>
+    <SectionCard data-cy="device-webhooks">
+      <Text textStyle="title" color="text.primary" mb={1}>
         {t("webhooks.title")}
       </Text>
       <Text textStyle="caption" color="text.muted" mb={4}>
         {t("webhooks.description")}
       </Text>
 
-      {/* Two columns from md up: the five hooks (plus the status card above)
-          then fit one screen without scrolling. */}
       <SimpleGrid columns={{ base: 1, md: 2 }} columnGap={4} rowGap={3}>
-        {FIELDS.map((field) => (
+        {hooks.map((field) => (
           <FormField
             key={field}
             label={t(`webhooks.${field}`)}
@@ -118,9 +94,6 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
             value={localData[field] ?? ""}
             onChange={(value) => handleFieldChange(field, value)}
             error={errors[field] ? t("webhooks.errors.invalid_url") : undefined}
-            helperText={
-              field === "onReceive" ? t("webhooks.onReceiveDormant") : undefined
-            }
           />
         ))}
       </SimpleGrid>
@@ -132,6 +105,14 @@ export function DeviceWebhooksSection({ device }: DeviceWebhooksSectionProps) {
           onClick={handleManualSave}
         />
       </Flex>
+
+      <WebhookSecretField
+        deviceId={device.id}
+        field="onReceiveSecret"
+        isConfigured={device.hasReceiveSecret}
+        title={t("receiveSecret.title")}
+        description={t("receiveSecret.description")}
+      />
     </SectionCard>
   );
 }

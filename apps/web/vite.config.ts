@@ -2,7 +2,7 @@ import { defineConfig, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import { execSync } from "node:child_process";
-import { aliases } from "./aliases";
+import { aliases, dedupe } from "./aliases";
 
 const enableHttps = process.env.VITE_HTTPS === "true";
 // `VITE_PORT` + `VITE_API_PROXY_TARGET` let the Playwright webServer (see
@@ -72,7 +72,7 @@ const devDepsNoImmutableCache = () => ({
 // guarantee into a gate instead of a convention.
 const DEV_ONLY_MODULE_DIR = "/src/modules/development/";
 const devOnlyModulesExcluded = () => ({
-  name: "pombo:dev-only-modules-excluded",
+  name: "pingo:dev-only-modules-excluded",
   apply: "build" as const,
   generateBundle(
     this: { error: (message: string) => never },
@@ -121,15 +121,20 @@ export default defineConfig(({ command }) => ({
         // `/api` is also an app route (the API token page). A browser
         // navigation asks for HTML and gets the SPA; only the client's own
         // calls reach the API.
-        bypass: (req) =>
-          req.headers.accept?.includes("text/html") ? "/index.html" : undefined,
+        bypass: (req) => {
+          // VITE_HTTPS opens this server to the network, and through the proxy
+          // every visitor looks local to the API: keep the passwordless login out.
+          if (enableHttps && /^\/api\/dev(\/|$)/i.test(req.url ?? "")) return false;
+          return req.headers.accept?.includes("text/html") ? "/index.html" : undefined;
+        },
       },
     },
   },
   resolve: {
     alias: aliases,
+    dedupe,
   },
-  // `@pombo/shared-types` is aliased to its TypeScript source (see aliases.ts),
+  // `@pingo/shared-types` is aliased to its TypeScript source (see aliases.ts),
   // so it is compiled like app code: no CJS interop and no dep pre-bundle that
   // goes stale when the package changes.
   build: {

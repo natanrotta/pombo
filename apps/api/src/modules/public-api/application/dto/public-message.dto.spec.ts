@@ -1,4 +1,5 @@
 import {
+  SendChatPublicDTOSchema,
   SendTextPublicDTOSchema,
   SendImagePublicDTOSchema,
   SendAudioPublicDTOSchema,
@@ -43,6 +44,16 @@ describe("public message DTOs", () => {
         }),
       ).toThrow();
     });
+  });
+
+  it("SendChatPublicDTOSchema needs a real chat id", () => {
+    expect(
+      SendChatPublicDTOSchema.parse({ chatJid: "99@lid", message: "oi" }),
+    ).toEqual({ chatJid: "99@lid", message: "oi" });
+    expect(
+      SendChatPublicDTOSchema.safeParse({ chatJid: "99", message: "oi" })
+        .success,
+    ).toBe(false);
   });
 
   describe("rich public DTOs", () => {

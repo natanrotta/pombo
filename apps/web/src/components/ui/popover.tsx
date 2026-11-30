@@ -7,7 +7,7 @@ interface PopoverContentProps extends ChakraPopover.ContentProps {
   portalRef?: React.RefObject<HTMLElement | null>;
 }
 
-/** Chrome ported from the v2 `Popover` theme override. */
+/** The chrome and the motion come from the theme's `popover` slot recipe. */
 export const PopoverContent = React.forwardRef<
   HTMLDivElement,
   PopoverContentProps
@@ -16,14 +16,7 @@ export const PopoverContent = React.forwardRef<
   return (
     <Portal disabled={!portalled} container={portalRef}>
       <ChakraPopover.Positioner>
-        <ChakraPopover.Content
-          ref={ref}
-          bg="bg.elevated"
-          borderColor="border.subtle"
-          color="text.primary"
-          boxShadow="shadow.panel"
-          {...rest}
-        />
+        <ChakraPopover.Content ref={ref} color="text.primary" {...rest} />
       </ChakraPopover.Positioner>
     </Portal>
   );
@@ -35,7 +28,7 @@ export const PopoverArrow = React.forwardRef<
 >(function PopoverArrow(props, ref) {
   return (
     <ChakraPopover.Arrow {...props} ref={ref}>
-      <ChakraPopover.ArrowTip bg="bg.elevated" />
+      <ChakraPopover.ArrowTip />
     </ChakraPopover.Arrow>
   );
 });

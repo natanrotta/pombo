@@ -22,27 +22,19 @@ export { IStorageProvider, UploadResult } from "./storage-provider.interface";
 export { ExternalDependencyHealth } from "./health.interface";
 export {
   IQueueProvider,
-  JobOptions,
-  JobData,
-  JobProcessor,
-  FailedJobSnapshot,
-  QueueHealthSnapshot,
-  QueueStatusSnapshot,
+  PendingWork,
+  QueueDefinition,
+  QueueFailure,
+  QueueHandler,
+  QueueJob,
+  QueueRegistration,
+  QueueStatus,
+  WorkSource,
+  WorkState,
 } from "./queue-provider.interface";
 export { IMailProvider, SendMailInput } from "./mail-provider.interface";
 export { IEventBus, EventBusSubscription } from "./event-bus.interface";
-export {
-  IDomainEventBus,
-  DomainEvent,
-  DomainEventType,
-  DomainMessageStatus,
-} from "./domain-event-bus.interface";
-export {
-  IFlowProducer,
-  FlowSpec,
-  FlowChildSpec,
-  FlowChildOptions,
-} from "./flow-producer.interface";
+export { IContentCipher } from "./content-cipher.interface";
 export {
   ICiProvider,
   CiRun,

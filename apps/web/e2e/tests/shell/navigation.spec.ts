@@ -10,11 +10,26 @@ test.describe("Shell Navigation", () => {
     await page.goto("/devices");
   });
 
-  test("navigates through every sidebar item and marks the active one", async ({ page }) => {
+  test("navigates through every rail item and marks the active one", async ({ page }) => {
     const targets = [
+      {
+        name: /^conversas$|^inbox$/i,
+        url: /\/inbox$/,
+        heading: /^conversas$|^inbox$/i,
+      },
+      {
+        name: /^modelos$|^templates$/i,
+        url: /\/templates$/,
+        heading: /^modelos$|^templates$/i,
+      },
+      {
+        name: /^aprovações$|^approvals$/i,
+        url: /\/approvals$/,
+        heading: /^aprovações$|^approvals$/i,
+      },
       { name: /^sandbox$/i, url: /\/sandbox$/, heading: /^sandbox$/i },
       { name: /^perfil$|^profile$/i, url: /\/perfil$/, heading: /^perfil$|^profile$/i },
-      { name: /^api$/i, url: /\/api$/, heading: /^api$/i },
+      { name: /^api$/i, url: /\/api$/, heading: /^api e mcp$|^api and mcp$/i },
       { name: /dispositivos|devices/i, url: /\/devices$/, heading: /dispositivos|devices/i },
     ];
 
@@ -26,16 +41,14 @@ test.describe("Shell Navigation", () => {
     }
   });
 
-  test("collapses the sidebar and keeps the choice after reload", async ({ page }) => {
-    expect(await shell.isSidebarCollapsed()).toBe(false);
+  test("shows the name of a rail icon on hover and on keyboard focus", async ({ page }) => {
+    await shell.navLink(/^sandbox$/i).hover();
+    await expect(shell.navTooltip(/^sandbox$/i)).toBeVisible();
 
-    await shell.toggleSidebarCollapse();
-    expect(await shell.isSidebarCollapsed()).toBe(true);
-    await expect(shell.collapseToggle).toHaveAccessibleName(/expandir menu|expand menu/i);
-
-    await page.reload();
-    expect(await shell.isSidebarCollapsed()).toBe(true);
-    await expect(shell.collapseToggle).toHaveAccessibleName(/expandir menu|expand menu/i);
+    await shell.navLink(/^sandbox$/i).focus();
+    await page.keyboard.press("Tab");
+    await expect(shell.navLink(/^api$/i)).toBeFocused();
+    await expect(shell.navTooltip(/^api$/i)).toBeVisible();
   });
 
   test("toggles color mode from the user menu", async () => {
@@ -111,6 +124,14 @@ test.describe("Shell Navigation", () => {
 
       await expect(page).toHaveURL(/\/sandbox$/);
       await expect(page.getByRole("heading", { level: 1, name: /^sandbox$/i })).toBeVisible();
+    });
+
+    test("shows every item, inside the bar", async () => {
+      const links = shell.mainNav.getByRole("link");
+      await expect(links).toHaveCount(7);
+      for (const link of await links.all()) {
+        await expect(link).toBeInViewport({ ratio: 1 });
+      }
     });
   });
 });

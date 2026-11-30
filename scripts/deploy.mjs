@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `yarn deploy` — sobe uma versão da API em produção, sem entrar no servidor.
+// `yarn deploy:actions` — sobe uma versão da API em produção, sem entrar no servidor.
 //
 // Faz perguntas sobre qual versão subir, dispara o deploy no GitHub Actions
 // (deploy-api.yml) — cutover LOCAL no host via runner self-hosted (sem SSH):
@@ -26,6 +26,7 @@ import {
   stream,
   canPullImage,
   ghcrLogin,
+  askConnector,
   dispatchAndWatch,
   printRunFailureLogs,
   askClose,
@@ -164,7 +165,7 @@ async function main() {
   // MANUAL (`yarn rollback`): o workflow nunca reverte sozinho. Opcionalmente o
   // operador pode re-rodar o smoke local do artefato exato.
   const owner = repo.split("/")[0];
-  const image = `ghcr.io/${owner}/pombo-api:${tag}`;
+  const image = `ghcr.io/${owner}/pingo-api:${tag}`;
   hr();
   info(
     `A imagem ${c.cyan(image)} já foi boot-verificada no build. O deploy re-verifica ` +
@@ -180,6 +181,9 @@ async function main() {
     }
   }
 
+  hr();
+  const withConnector = await askConnector();
+
   // Rollback de verdade = a versão pedida é NUMERICAMENTE anterior à que roda.
   const verNum = (v) => {
     const m = typeof v === "string" ? v.match(VERSION_RE) : null;
@@ -189,10 +193,18 @@ async function main() {
     tag !== "latest" && verNum(tag) !== null && verNum(running) !== null && verNum(tag) < verNum(running);
   hr();
   log(`Vou subir ${c.bold(c.green(tag))} em produção (acompanho cada step ao vivo):`);
-  log(c.dim("  · [1/4] pre-flight no host de APP: tag, API_URL, compose e .env.prod legível (falhou = PRODUÇÃO INTOCADA)"));
-  log(c.dim("  · [2/4] pull da imagem no GHCR (falhou = PRODUÇÃO INTOCADA)"));
-  log(c.dim("  · [3/4] cutover LOCAL (runner self-hosted, sem SSH): up --wait até HEALTHY — o antigo drena as filas, o novo migra no boot"));
-  log(c.dim("  · [4/4] verifico, de fora, a versão em /api/health"));
+  log(c.dim("  · [1/6] pre-flight no servidor: tag, API_URL, compose, .env.prod e .env.connector legíveis (falhou = PRODUÇÃO INTOCADA)"));
+  log(c.dim("  · [2/6] pull no GHCR (falhou = PRODUÇÃO INTOCADA)"));
+  log(c.dim("  · [3/6] cutover LOCAL da API (runner self-hosted, sem SSH): up --wait até HEALTHY — o antigo drena as filas, o novo migra no boot"));
+  log(c.dim("  · [4/6] verifico, de fora, a versão em /api/health"));
+  log(
+    c.dim(
+      withConnector
+        ? "  · [5/6] troco o conector: para o antigo e só depois sobe o novo (os números reconectam sozinhos)"
+        : "  · [5/6] o conector NÃO muda: as conexões do WhatsApp continuam no ar"
+    )
+  );
+  log(c.dim("  · [6/6] confirmo, por /api/health, que a API alcança o conector"));
   log(c.dim(`  · veredito honesto: sucesso · falhou SEM tocar produção · tocou e não confirmou (sugiro rollback p/ ${running ?? "a versão anterior"})`));
   if (isRollback) warn(`Isto é um ROLLBACK: produção sairia de ${running} para ${tag}.`);
   log("");
@@ -206,7 +218,10 @@ async function main() {
   }
 
   askClose();
-  const { ok: success, runId } = await dispatchAndWatch(DEPLOY_WF, [`tag=${tag}`]);
+  const { ok: success, runId } = await dispatchAndWatch(DEPLOY_WF, [
+    `tag=${tag}`,
+    `connector=${withConnector}`,
+  ]);
 
   const now = await prodVersion();
   if (success) {

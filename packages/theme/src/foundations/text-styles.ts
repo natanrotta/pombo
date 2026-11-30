@@ -1,91 +1,108 @@
 import { defineTextStyles } from "@chakra-ui/react";
 
-// The handoff's five voices. Mono carries structure (page titles, card titles,
-// labels, numbers); Sans carries prose.
+/**
+ * Semantic text styles — the vocabulary components use instead of loose
+ * `fontFamily` / `letterSpacing` props.
+ *
+ * Rules they encode (the source of truth is the type system table):
+ * - Titles: `heading`, weight 500 (the screen h1, `display`, 600),
+ *   `lineHeight: 1.2`, `-0.02em` (`display` tightens to `-0.025em`).
+ * - Body: `body`, weight 400 for text and 500 for emphasis/labels,
+ *   `letterSpacing: normal`. Never 300, never italic, bold (700) nowhere.
+ * - CAPS (`overline`): `body` 500, 11px, `0.08em`, uppercase.
+ * - Numbers compared vertically use `tabular-nums`; highlighted numbers
+ *   (`numeric`, `numericLg`) also switch to the `heading` family.
+ *
+ * `numeric` deliberately sets no size or weight so it composes with whatever
+ * the surrounding text already uses: `<Text fontSize="sm" textStyle="numeric">`.
+ */
 export const textStyles = defineTextStyles({
-  // Marketing-sized statement (auth screens).
+  /** Screen h1. */
   display: {
     value: {
       fontFamily: "heading",
-      fontWeight: "400",
-      fontSize: { base: "28px", md: "34px" },
-      lineHeight: "1.15",
-      letterSpacing: "-1.2px",
-    },
-  },
-  // Page title: lowercase mono, tight tracking — the screens pair it with a
-  // green full stop (`PageHeader` renders it).
-  pageTitle: {
-    value: {
-      fontFamily: "heading",
-      fontWeight: "400",
-      fontSize: { base: "22px", md: "27px" },
+      fontWeight: "600",
+      fontSize: { base: "2xl", md: "3xl" },
       lineHeight: "1.2",
-      letterSpacing: "-0.8px",
-      textTransform: "lowercase",
+      letterSpacing: "-0.025em",
     },
   },
-  // Card / section title.
-  sectionTitle: {
+  /** Card, modal and section titles. */
+  title: {
     value: {
       fontFamily: "heading",
       fontWeight: "500",
-      fontSize: "14.5px",
-      lineHeight: "1.3",
-      letterSpacing: "-0.2px",
+      fontSize: "md",
+      lineHeight: "1.2",
+      letterSpacing: "-0.02em",
     },
   },
-  // Field label and column header: tiny mono, uppercase, wide tracking.
-  eyebrow: {
+  /** The supporting line under a title. */
+  subtitle: {
     value: {
-      fontFamily: "heading",
-      fontWeight: "400",
-      fontSize: "10px",
-      lineHeight: "1.2",
-      letterSpacing: "1.2px",
-      textTransform: "uppercase",
+      fontFamily: "body",
+      fontWeight: "500",
+      fontSize: "sm",
+      lineHeight: "1.4",
+      letterSpacing: "normal",
     },
   },
   body: {
     value: {
       fontFamily: "body",
       fontWeight: "400",
-      fontSize: "13.5px",
+      fontSize: "sm",
       lineHeight: "1.6",
+      letterSpacing: "normal",
     },
   },
-  bodyStrong: {
+  /** Form labels, table headers, emphasized inline text. */
+  label: {
     value: {
       fontFamily: "body",
       fontWeight: "500",
-      fontSize: "13.5px",
-      lineHeight: "1.5",
+      fontSize: "sm",
+      lineHeight: "1.25rem",
+      letterSpacing: "normal",
     },
   },
   caption: {
     value: {
       fontFamily: "body",
       fontWeight: "400",
-      fontSize: "12.5px",
-      lineHeight: "1.45",
-    },
-  },
-  // Numbers, phones, tokens, timestamps.
-  mono: {
-    value: {
-      fontFamily: "mono",
-      fontWeight: "400",
-      fontSize: "12.5px",
+      fontSize: "xs",
       lineHeight: "1.4",
+      letterSpacing: "normal",
     },
   },
-  // The big number on a stat tile.
-  metric: {
+  /** CAPS eyebrows and section labels. */
+  overline: {
     value: {
-      fontFamily: "mono",
+      fontFamily: "body",
       fontWeight: "500",
-      fontSize: "26px",
-      lineHeight: "1",
+      fontSize: "11px",
+      lineHeight: "1.2",
+      letterSpacing: "0.08em",
+      textTransform: "uppercase",
+    },
+  },
+  /** Highlighted inline number: counters, phones, tokens, times. */
+  numeric: {
+    value: {
+      fontFamily: "heading",
+      fontVariantNumeric: "tabular-nums",
+      letterSpacing: "-0.01em",
+    },
+  },
+  /** KPI value. */
+  numericLg: {
+    value: {
+      fontFamily: "heading",
+      fontWeight: "500",
+      fontSize: { base: "2xl", md: "3xl" },
+      lineHeight: "1.1",
+      letterSpacing: "-0.02em",
+      fontVariantNumeric: "tabular-nums",
     },
   },
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { AppError } from "@/core/errors/AppError";
-import { ErrorCodes } from "@pombo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import commonPtBR from "@/shared/i18n/locales/pt-BR/common.json";
 
 const createMock = vi.fn();

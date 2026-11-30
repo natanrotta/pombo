@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { signWebhook } from "./hmac-signer";
+import { signWebhook, standardWebhookHeaders } from "./hmac-signer";
 
 describe("signWebhook", () => {
   it("produces a sha256=<hex> HMAC over `${timestamp}.${rawBody}`", () => {
@@ -24,5 +24,22 @@ describe("signWebhook", () => {
   it("changes when the secret changes", () => {
     const body = "{}";
     expect(signWebhook(body, 1, "s1")).not.toBe(signWebhook(body, 1, "s2"));
+  });
+});
+
+describe("standardWebhookHeaders", () => {
+  it("matches the reference example of the specification", () => {
+    expect(
+      standardWebhookHeaders(
+        "msg_p5jXN8AQM9LWM0D4loKWxJek",
+        '{"test": 2432232314}',
+        1_614_265_330,
+        "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      ),
+    ).toEqual({
+      "webhook-id": "msg_p5jXN8AQM9LWM0D4loKWxJek",
+      "webhook-timestamp": "1614265330",
+      "webhook-signature": "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=",
+    });
   });
 });

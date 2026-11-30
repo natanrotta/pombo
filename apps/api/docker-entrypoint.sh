@@ -1,5 +1,5 @@
 #!/bin/sh
-# Container entrypoint for @pombo/api (see Dockerfile, `runtime` stage).
+# Container entrypoint for @pingo/api (see Dockerfile, `runtime` stage).
 #
 # 1. migrate-on-boot — `prisma migrate deploy` against DATABASE_URL. Correct
 #    with ONE replica. Scaling to 2+ replicas turns this into a migration race:

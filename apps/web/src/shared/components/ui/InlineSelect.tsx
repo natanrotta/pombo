@@ -1,10 +1,19 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Box, chakra, Icon } from "@chakra-ui/react";
+import {
+  MenuContent,
+  MenuRadioItem,
+  MenuRadioItemGroup,
+  MenuRoot,
+  MenuTrigger,
+} from "@/components/ui/menu";
 import { FiChevronDown } from "@/shared/components/icons";
 
 export interface InlineSelectOption<T extends string> {
   value: T;
   label: string;
+  /** Before the label. Only the `menu` variant can show it. */
+  icon?: ReactNode;
 }
 
 interface InlineSelectProps<T extends string> {
@@ -13,6 +22,8 @@ interface InlineSelectProps<T extends string> {
   options: InlineSelectOption<T>[];
   ariaLabel: string;
   dataCy?: string;
+  /** `menu` when the options have icons: a native option is only text. */
+  variant?: "native" | "menu";
 }
 
 /**
@@ -22,12 +33,25 @@ interface InlineSelectProps<T extends string> {
  * and height, which would draw a second box inside the bar.
  */
 function InlineSelectComponent<T extends string>({
+  variant = "native",
+  ...props
+}: InlineSelectProps<T>) {
+  return variant === "menu" ? (
+    <MenuSelect {...props} />
+  ) : (
+    <NativeSelect {...props} />
+  );
+}
+
+type VariantProps<T extends string> = Omit<InlineSelectProps<T>, "variant">;
+
+function NativeSelect<T extends string>({
   value,
   onChange,
   options,
   ariaLabel,
   dataCy,
-}: InlineSelectProps<T>) {
+}: VariantProps<T>) {
   return (
     <Box position="relative" display="flex" alignItems="center" h="100%">
       <chakra.select
@@ -43,8 +67,7 @@ function InlineSelectComponent<T extends string>({
         pl={3}
         pr={8}
         color="text.secondary"
-        fontFamily="mono"
-        fontSize="12.5px"
+        fontSize="xs"
         cursor="pointer"
         transition="color 150ms ease"
         _hover={{ color: "text.primary" }}
@@ -65,6 +88,64 @@ function InlineSelectComponent<T extends string>({
         <FiChevronDown />
       </Icon>
     </Box>
+  );
+}
+
+function MenuSelect<T extends string>({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+  dataCy,
+}: VariantProps<T>) {
+  const selected = options.find((option) => option.value === value);
+
+  return (
+    <MenuRoot>
+      <MenuTrigger asChild>
+        <chakra.button
+          type="button"
+          data-cy={dataCy}
+          aria-label={selected ? `${ariaLabel}: ${selected.label}` : ariaLabel}
+          display="flex"
+          alignItems="center"
+          gap={1.5}
+          h="100%"
+          maxW="140px"
+          px={3}
+          color="text.secondary"
+          fontSize="xs"
+          cursor="pointer"
+          transition="color 150ms ease"
+          _hover={{ color: "text.primary" }}
+          _focusVisible={{
+            outline: "2px solid",
+            outlineColor: "border.focus",
+            outlineOffset: "-2px",
+          }}
+        >
+          {selected?.icon}
+          <chakra.span truncate>{selected?.label}</chakra.span>
+          <Icon boxSize={3} color="text.muted" flexShrink={0}>
+            <FiChevronDown />
+          </Icon>
+        </chakra.button>
+      </MenuTrigger>
+      <MenuContent maxH="320px" maxW="280px">
+        <MenuRadioItemGroup
+          value={value}
+          // Only offered values reach here.
+          onValueChange={(details) => onChange(details.value as T)}
+        >
+          {options.map((option) => (
+            <MenuRadioItem key={option.value} value={option.value}>
+              {option.icon}
+              <chakra.span truncate>{option.label}</chakra.span>
+            </MenuRadioItem>
+          ))}
+        </MenuRadioItemGroup>
+      </MenuContent>
+    </MenuRoot>
   );
 }
 

@@ -43,7 +43,9 @@ fi
 # Signature: either (a) a locator that targets sign-in/password fields, or
 # (b) a `page.goto("/sign-in")` / `/login` navigation. The latter is the
 # strongest single tell — an authenticated spec never navigates there.
-# global.setup.ts is excluded by the early `case` filter above.
+# global.setup.ts is excluded by the early `case` filter above. The auth specs
+# and Page Objects, and a spec that opens a signed-out context on purpose
+# (`storageState: { cookies: [], origins: [] }`), may reach the sign-in page.
 ec2_signal=""
 if grep -nEi 'page\.goto\(["'\''][./]*(sign-?in|login)' "$file" >/dev/null; then
   ec2_signal="goto-signin"
@@ -52,10 +54,12 @@ elif grep -nEi 'name: /sign in\|entrar/|name: /password\|senha/|name: /entrar\|s
 fi
 if [ -n "$ec2_signal" ]; then
   case "$file" in
-    *apps/web/e2e/tests/*signin*|*apps/web/e2e/tests/*login*|*apps/web/e2e/tests/*auth/*) ;;  # auth-flow specs may legitimately log in
+    *apps/web/e2e/tests/auth.spec.ts|*apps/web/e2e/tests/auth/*|*apps/web/e2e/pages/auth/*) ;;
     *)
-      lines="$(grep -nEi 'page\.goto\(["'\''][./]*(sign-?in|login)|name: /sign in\|entrar/|name: /password\|senha/' "$file" | head -3)"
-      warn "E-C2: looks like a manual login outside global.setup.ts (signal: ${ec2_signal}) — rely on the storageState already injected by the chromium project. Lines: $lines"
+      if ! grep -qE 'storageState: \{ cookies: \[\], origins: \[\] \}' "$file"; then
+        lines="$(grep -nEi 'page\.goto\(["'\''][./]*(sign-?in|login)|name: /sign in\|entrar/|name: /password\|senha/' "$file" | head -3)"
+        warn "E-C2: looks like a manual login outside global.setup.ts (signal: ${ec2_signal}) — rely on the storageState already injected by the chromium project. Lines: $lines"
+      fi
       ;;
   esac
 fi
@@ -70,8 +74,8 @@ fi
 
 # E-C4: hardcoded credentials / secrets in fixtures or specs
 if grep -nE '(password|senha|api[_-]?key|secret|token)["'\'']?\s*[:=]\s*["'\''][A-Za-z0-9!@#$%^&*\-_=+]{8,}' "$file" >/dev/null; then
-  # Allow the documented test password and obvious placeholders
-  unsafe="$(grep -nE '(password|senha|api[_-]?key|secret|token)["'\'']?\s*[:=]\s*["'\''][A-Za-z0-9!@#$%^&*\-_=+]{8,}' "$file" | grep -vE '123456|password123|test@|pombo\.dev|example' || true)"
+  # Allow the seed password, the sign-up specs' throwaway ones and obvious placeholders
+  unsafe="$(grep -nE '(password|senha|api[_-]?key|secret|token)["'\'']?\s*[:=]\s*["'\''][A-Za-z0-9!@#$%^&*\-_=+]{8,}' "$file" | grep -vE 'Demo1234!|StrongPass123!|weakpass|123456|password123|test@|pingo\.dev|example' || true)"
   if [ -n "$unsafe" ]; then
     warn "E-C4: possible hardcoded credential — verify it isn't a real secret. Lines: $(printf '%s' "$unsafe" | head -3)"
   fi
@@ -80,14 +84,19 @@ fi
 # E-H1: single-language literal in a Playwright locator call (getByText / getByRole / getByLabel / getByPlaceholder)
 # Heuristic: literal string (3+ letters) inside a *locator call* — NOT inside arbitrary object literals
 # like fillForm({ name: "test data" }), where the string is fixture data, not an assertion.
-if grep -nE 'getByText\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']\s*[),]|getByRole\([^)]+,\s*\{\s*name:\s*["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']|getByLabel\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']|getByPlaceholder\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']' "$file" >/dev/null; then
-  lines="$(grep -nE 'getByText\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']\s*[),]|getByRole\([^)]+,\s*\{\s*name:\s*["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']|getByLabel\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']|getByPlaceholder\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']' "$file" | head -3)"
-  warn "E-H1: literal text in a Playwright locator — use bilingual regex /pt|en/i (e.g. getByText(/criado|created/i)). Lines: $lines"
-fi
+case "$file" in
+  *apps/web/e2e/tests/design-system/*) ;;  # visual specs pin pt-BR (and the gallery is not translated)
+  *)
+    if grep -nE 'getByText\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']\s*[),]|getByRole\([^)]+,\s*\{\s*name:\s*["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']|getByLabel\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']|getByPlaceholder\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']' "$file" >/dev/null; then
+      lines="$(grep -nE 'getByText\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']\s*[),]|getByRole\([^)]+,\s*\{\s*name:\s*["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']|getByLabel\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']|getByPlaceholder\(["'\''][A-Za-zÀ-ÿ ]{3,}["'\'']' "$file" | head -3)"
+      warn "E-H1: literal text in a Playwright locator — use bilingual regex /pt|en/i (e.g. getByText(/criado|created/i)). Lines: $lines"
+    fi
+    ;;
+esac
 
 # E-H2: nth/first/last used to fix locator ambiguity
 # Skip POM fields that legitimately address a deliberate position (rare). Just count occurrences.
-nth_count="$(grep -cE '\.(first|last|nth)\(' "$file" 2>/dev/null || echo 0)"
+nth_count="$(grep -cE '\.(first|last|nth)\(' "$file" 2>/dev/null || true)"
 # Specs should be much stricter than POMs. POMs legitimately use .first() /
 # .last() for canonical card patterns (e.g. `card.getByRole("button").last()`
 # for the menu trigger); 5+ in a spec is almost always a sign of fragile
@@ -115,15 +124,17 @@ fi
 # E-M3: networkidle reminder — informational only, one warning per file.
 # networkidle is tolerated as legacy in this project (TanStack infinite-scroll races);
 # we just remind the agent that new waits should prefer expect(locator).toBeVisible().
-networkidle_count="$(grep -cE 'waitForLoadState\(["'\'']networkidle' "$file" 2>/dev/null || echo 0)"
+networkidle_count="$(grep -cE 'waitForLoadState\(["'\'']networkidle' "$file" 2>/dev/null || true)"
 if [ "${networkidle_count:-0}" -ge 6 ] 2>/dev/null; then
   warn "E-M3 reminder: ${networkidle_count} networkidle waits in this file — prefer expect(locator).toBeVisible({ timeout }) for new ones, and comment why if you keep an existing one."
 fi
 
-# E-M4: data-testid usage — flag for human review (often a code smell)
-if grep -nE 'getByTestId\(' "$file" >/dev/null; then
-  lines="$(grep -nE 'getByTestId\(' "$file" | head -3)"
-  warn "E-M4: getByTestId detected — verify role/label/text were tried first. If a testid is necessary, document why in the POM. Lines: $lines"
+# E-M4: a test id that is not one the app already exposes. Keep this list in
+# sync with patterns/e2e.md § The 5 selector rules.
+known_ids='app-modal(-primary|-cancel)?|confirm-dialog(-confirm|-cancel)?|entity-card|page-header-primary-action|filter-bar-search|save-button|empty-state-action|toast|language-option-.*|user-menu-(trigger|sign-out)|devices-add|sandbox-queue(-item)?|api-token|review-message|chat-message|google-signin|styleguide-.*'
+unknown_ids="$(grep -nE 'getByTestId\(' "$file" | grep -vE "getByTestId\([\"'\`](${known_ids})[\"'\`]" | head -3)"
+if [ -n "$unknown_ids" ]; then
+  warn "E-M4: new test id — verify role/label/text were tried first. If it is necessary, add the data-cy to the source component, document why in the POM and list it in patterns/e2e.md. Lines: $unknown_ids"
 fi
 
 exit 0

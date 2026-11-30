@@ -1,4 +1,4 @@
-# infra/app/Caddyfile — reverse proxy + TLS do host de APP
+# infra/app/Caddyfile — reverse proxy + TLS do servidor
 #
 # {$API_DOMAIN} (ex.: api.your-domain.tld, repassado pelo
 # docker-compose.caddy.yml) → container da API em localhost:3333.
@@ -10,17 +10,17 @@
 # `encode` que o alterem (um webhook de entrada assinado dependeria disso).
 #
 # ── TLS atrás do Cloudflare (proxy laranja) ──────────────────────────────────
-# Decisão: Cloudflare Origin Certificate na origem + SSL "Full (strict)". Gere o
-# cert em SSL/TLS → Origin Server e coloque os 2 arquivos em /etc/caddy/certs/
-# no host (chmod 600 na key) — montados pelo docker-compose.caddy.yml. Sem ACME.
+# Decisão: Cloudflare Origin Certificate na origem + SSL "Full (strict)". O
+# setup-host.sh gera a chave e o CSR em /etc/caddy/certs/, com um certificado
+# provisório; troque-o pelo do Cloudflare (infra/RUNBOOK.md › A). Sem ACME.
 # Alternativas (não usadas): DNS-01 com o plugin Cloudflare do Caddy, ou
 # registro "DNS only" só durante a 1ª emissão Let's Encrypt.
 #
 # ── IP real do cliente ───────────────────────────────────────────────────────
 # O X-Forwarded-For vira o CF-Connecting-IP, e a API confia em 1 proxy
 # (`trust proxy 1`) para o rate limit por IP. Esse header só é confiável se a
-# origem aceitar 80/443 APENAS dos IPs do Cloudflare (ufw) — ver o backlog em
-# .claude/knowledge/devops.md.
+# origem aceitar 80/443 APENAS dos IPs do Cloudflare: é o que o setup-host.sh
+# configura no ufw.
 
 {$API_DOMAIN} {
 	reverse_proxy localhost:3333 {
@@ -35,7 +35,7 @@
 	tls /etc/caddy/certs/origin.crt /etc/caddy/certs/origin.key
 
 	log {
-		output file /var/log/caddy/caddy-api.log
+		output stdout
 		format json
 	}
 }

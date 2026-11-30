@@ -14,14 +14,29 @@ export const DI_TOKENS = {
   UserRepository: "UserRepository",
   PasswordResetTokenRepository: "PasswordResetTokenRepository",
   EmailVerificationPinRepository: "EmailVerificationPinRepository",
+  /** Local quick login only: lists users across accounts. */
+  DevUserRepository: "DevUserRepository",
 
   // Account (tenancy + public-API credential)
   ApiTokenRepository: "ApiTokenRepository",
 
-  // WhatsApp Gateway (pombo)
+  // WhatsApp
   DevicesRepository: "DevicesRepository",
-  AuthStateRepository: "AuthStateRepository",
+  ConversationsRepository: "ConversationsRepository",
+  DeviceEventsRepository: "DeviceEventsRepository",
   OutboxRepository: "OutboxRepository",
+  WebhookDeliveriesRepository: "WebhookDeliveriesRepository",
+  AlertsRepository: "AlertsRepository",
+  RepliesRepository: "RepliesRepository",
+
+  // WhatsApp Official
+  OfficialAccountsRepository: "OfficialAccountsRepository",
+  OfficialInboxRepository: "OfficialInboxRepository",
+  OfficialOutboxRepository: "OfficialOutboxRepository",
+  MessageTemplatesRepository: "MessageTemplatesRepository",
+
+  // Queues
+  DeadLettersRepository: "DeadLettersRepository",
 
   // ── Providers ──────────────────────────────────────────────────────────
   CacheProvider: "CacheProvider",
@@ -35,32 +50,31 @@ export const DI_TOKENS = {
   JwtProvider: "JwtProvider",
   StorageProvider: "StorageProvider",
   QueueProvider: "QueueProvider",
-  FlowProducer: "FlowProducer",
   EventBus: "EventBus",
   LoggerProvider: "LoggerProvider",
   MailProvider: "MailProvider",
 
-  // WhatsApp Gateway (pombo) providers
-  /** Typed in-process domain event bus (session + message-status vocabulary).
-   *  Distinct from `EventBus` (Redis pub/sub for SSE). */
-  DomainEventBus: "DomainEventBus",
-  /** The WhatsApp gateway port. Bound to the disabled no-op or the Baileys
-   *  impl depending on `WHATSAPP_ENABLED`. */
+  /** Seals the receivers' webhook secrets, and fingerprints the sends. */
+  SecretCipher: "SecretCipher",
+  /** Seals the tokens of Meta, with a key that only the API has. */
+  CredentialsCipher: "CredentialsCipher",
+  /** Meta's Cloud API. */
+  MetaCloudApi: "MetaCloudApi",
+  /** What the API asks the connector to do. Bound to a no-op when
+   *  `WHATSAPP_ENABLED=false`. */
   WhatsAppGateway: "WhatsAppGateway",
-  /** Signs + delivers webhooks (HMAC-SHA256, bounded retries). */
+  /** Tells at once that a device has new events. */
+  DeviceEventsListener: "DeviceEventsListener",
+  /** Signs and POSTs one webhook. */
   WebhookSender: "WebhookSender",
-  /** Resolves an outbox row's original text from a waMessageId — injected into
-   *  the Baileys getMessage so `devices` never imports `messaging`. */
-  ResolveOutboxText: "ResolveOutboxText",
-  /** Per-device disconnect debouncer (collapses socket flaps). */
-  DisconnectDebouncer: "DisconnectDebouncer",
-  /** Per-device outbound send rate limiter (anti-ban throttle). */
-  SendRateLimiter: "SendRateLimiter",
-  /** Human send pacer — typing/jitter rhythm under the SendRateLimiter ceiling. */
-  SendPacer: "SendPacer",
 
   // ── Application services ──────────────────────────────────────────────
   AuthProfileBuilder: "AuthProfileBuilder",
+  /** Calls Meta for a device, and saves what an error says about it. */
+  OfficialMetaService: "OfficialMetaService",
+  StartTemplateSyncService: "StartTemplateSyncService",
+  /** Checks a token of Meta before it is saved. */
+  MetaTokenService: "MetaTokenService",
 
   // ── Config values ─────────────────────────────────────────────────────
   /** The parsed env object exposed through the `AppConfig` domain port, so

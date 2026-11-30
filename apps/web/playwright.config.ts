@@ -72,7 +72,7 @@ export default defineConfig({
     // server you might have running on :4000/:4444. Isolation includes the dep
     // cache: vite.config.ts switches this instance to node_modules/.vite-e2e,
     // so its fresh optimizer run never clobbers the dev server's .vite/deps.
-    command: `VITE_PORT=${E2E_WEB_PORT} VITE_API_PROXY_TARGET=${E2E_API_PROXY_TARGET} yarn dev`,
+    command: `VITE_PORT=${E2E_WEB_PORT} VITE_API_PROXY_TARGET=${E2E_API_PROXY_TARGET} VITE_DEV_QUICK_LOGIN=false yarn dev`,
     url: E2E_WEB_URL,
     // Never silently latch onto a stale Vite from a prior crashed run.
     // `scripts/e2e-run.ts` sweeps :3001 before bring-up, so the port is

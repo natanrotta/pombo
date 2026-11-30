@@ -1,0 +1,108 @@
+{
+  "title": "Conversas",
+  "description": "As mensagens dos seus números. Por padrão, ficam guardadas por 7 dias.",
+  "searchPlaceholder": "Buscar conversa...",
+  "device": "Dispositivo",
+  "filterDevice": "Filtrar por dispositivo",
+  "allDevices": "Todos",
+  "group": "Grupo",
+  "you": "Você",
+  "day": {
+    "today": "Hoje",
+    "yesterday": "Ontem"
+  },
+  "noMessages": "Sem mensagens",
+  "thread": "Mensagens com {{name}}",
+  "loadOlder": "Carregar mensagens anteriores",
+  "unreadable": "Não foi possível ler esta mensagem.",
+  "noDevice": {
+    "title": "Nenhum dispositivo ainda",
+    "description": "Conecte um número para ver as conversas dele aqui.",
+    "action": "Ir para dispositivos"
+  },
+  "empty": {
+    "title": "Nenhuma conversa ainda",
+    "description": "As conversas aparecem aqui quando chegam mensagens novas."
+  },
+  "noResults": {
+    "title": "Nenhum resultado",
+    "description": "Nenhuma conversa corresponde à busca."
+  },
+  "nothingOpen": {
+    "title": "Escolha uma conversa",
+    "description": "As mensagens aparecem aqui e se atualizam sozinhas."
+  },
+  "emptyThread": {
+    "title": "Nenhuma mensagem guardada",
+    "description": "As mensagens antigas são apagadas automaticamente."
+  },
+  "error": {
+    "title": "Não foi possível carregar",
+    "description": "Tentaremos de novo em instantes."
+  },
+  "markRead": {
+    "action": "Marcar como lida",
+    "done_one": "{{count}} mensagem marcada como lida.",
+    "done_other": "{{count}} mensagens marcadas como lidas."
+  },
+  "media": {
+    "open": "Abrir",
+    "download": "Baixar arquivo"
+  },
+  "reaction": {
+    "added": "Reagiu com {{emoji}}",
+    "removed": "Removeu a reação"
+  },
+  "reply": {
+    "label": "Responder",
+    "placeholder": "Escreva uma mensagem...",
+    "send": "Enviar mensagem",
+    "queued": "O número está sem conexão. A mensagem espera na fila e sai quando ele voltar, se o prazo não acabar antes.",
+    "blocked": "Este número não pode enviar agora. Veja o motivo e o que fazer na página do dispositivo.",
+    "notSent": "Não foi enviada.",
+    "retry": "Tentar de novo",
+    "attach": "Anexar arquivo",
+    "caption": "Legenda (opcional)",
+    "noCaption": "Um áudio é enviado sem legenda.",
+    "captionTooLong": "A legenda pode ter até {{max}} caracteres.",
+    "locked": "Só é possível enviar um modelo agora.",
+    "discard": "Descartar",
+    "sendTemplate": "Enviar modelo",
+    "unknown": "Sem resposta do servidor: ainda não sabemos se ela foi enviada. Verificar não envia duas vezes.",
+    "check": "Verificar"
+  },
+  "type": {
+    "text": "Texto",
+    "image": "Imagem",
+    "audio": "Áudio",
+    "video": "Vídeo",
+    "document": "Documento",
+    "sticker": "Figurinha",
+    "reaction": "Reação",
+    "location": "Localização",
+    "contact": "Contato",
+    "unsupported": "Este tipo de mensagem ainda não é compatível. Abra no celular.",
+    "template": "Modelo",
+    "interactive": "Resposta de botão ou lista",
+    "system": "Aviso do WhatsApp"
+  },
+  "unknownContact": "Contato sem identificação",
+  "unread_one": "{{count}} mensagem não lida",
+  "unread_other": "{{count}} mensagens não lidas",
+  "template": "Modelo: {{name}}",
+  "unsupportedOfficial": "Este tipo de mensagem ainda não é compatível.",
+  "window": {
+    "open": "Janela aberta: {{time}}",
+    "hours": "faltam {{hours}}h {{minutes}}min",
+    "minutes": "faltam {{minutes}} min",
+    "lessThanMinute": "falta menos de 1 min",
+    "closedTitle": "Só um modelo pode ser enviado",
+    "closed": "A janela de 24h fechou. Ela abre de novo quando a pessoa escrever.",
+    "never": "Esta pessoa ainda não escreveu para este número. A janela de 24h abre quando ela escrever."
+  },
+  "gone": {
+    "title": "Esta conversa não existe mais",
+    "description": "Ela pode ter sido unida a outra conversa da mesma pessoa, ou apagada. Procure na lista.",
+    "action": "Voltar para a lista"
+  }
+}

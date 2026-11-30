@@ -1,13 +1,16 @@
-import {
+import type {
   IWebhookSender,
-  WebhookDelivery,
+  WebhookRequest,
+  WebhookResult,
 } from "@modules/webhooks/domain/provider/webhook-sender.interface";
 
-/** Records deliveries instead of hitting the network — for specs. */
+/** Records what would be POSTed and answers with `result`. */
 export class FakeWebhookSender implements IWebhookSender {
-  public sent: WebhookDelivery[] = [];
+  readonly sent: WebhookRequest[] = [];
+  result: WebhookResult = { ok: true, statusCode: 200 };
 
-  async send(delivery: WebhookDelivery): Promise<void> {
-    this.sent.push(delivery);
+  async send(request: WebhookRequest): Promise<WebhookResult> {
+    this.sent.push(request);
+    return this.result;
   }
 }

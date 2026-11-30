@@ -18,28 +18,28 @@ describe("clearSessionScopedStorage", () => {
     expect(sessionStorage.getItem(STORAGE_KEYS.emailVerifyToken)).toBeNull();
   });
 
-  it("keeps the device preferences (language and sidebar)", () => {
+  it("keeps the device preferences (language and device list layout)", () => {
     localStorage.setItem(STORAGE_KEYS.language, "en");
-    localStorage.setItem(STORAGE_KEYS.sidebarCollapsed, "true");
+    localStorage.setItem(STORAGE_KEYS.devicesView, "list");
 
     clearSessionScopedStorage();
 
     expect(localStorage.getItem(STORAGE_KEYS.language)).toBe("en");
-    expect(localStorage.getItem(STORAGE_KEYS.sidebarCollapsed)).toBe("true");
+    expect(localStorage.getItem(STORAGE_KEYS.devicesView)).toBe("list");
   });
 
   it("leaves keys outside the app prefix untouched", () => {
-    localStorage.setItem("pombo-color-mode", "dark");
+    localStorage.setItem("pingo-color-mode", "dark");
     localStorage.setItem("third-party", "x");
 
     clearSessionScopedStorage();
 
-    expect(localStorage.getItem("pombo-color-mode")).toBe("dark");
+    expect(localStorage.getItem("pingo-color-mode")).toBe("dark");
     expect(localStorage.getItem("third-party")).toBe("x");
   });
 
   it("removes every matching key even when several are adjacent", () => {
-    for (let i = 0; i < 5; i += 1) localStorage.setItem(`@pombo-web:tmp-${i}`, String(i));
+    for (let i = 0; i < 5; i += 1) localStorage.setItem(`@pingo-web:tmp-${i}`, String(i));
 
     clearSessionScopedStorage();
 

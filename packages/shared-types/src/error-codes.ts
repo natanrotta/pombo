@@ -60,18 +60,50 @@ export const ErrorCodes = {
    *  use-case layer still owns the per-resource brute-force guard. */
   PUBLIC_RATE_LIMIT: "PUBLIC_RATE_LIMIT",
 
-  // Infrastructure
-  QUEUE_NOT_FOUND: "QUEUE_NOT_FOUND",
-
   // WhatsApp Gateway — devices
   DEVICE_NOT_FOUND: "DEVICE_NOT_FOUND",
   /** Registration with a name another device of the account already owns. */
   DEVICE_NAME_TAKEN: "DEVICE_NAME_TAKEN",
   /** `POST /devices/:id/connect` on a device whose socket is already live. */
   DEVICE_ALREADY_CONNECTED: "DEVICE_ALREADY_CONNECTED",
-  /** A read that needs a live socket (e.g. the group list) on an offline
-   *  device. */
+  /** An operation that needs a live session (groups, media, read receipts) on
+   *  an offline device. */
   DEVICE_OFFLINE: "DEVICE_OFFLINE",
+  /** Connecting while WhatsApp's temporary ban lasts. */
+  DEVICE_TEMP_BANNED: "DEVICE_TEMP_BANNED",
+  /** A pairing code for a device that still has its pairing. */
+  DEVICE_ALREADY_PAIRED: "DEVICE_ALREADY_PAIRED",
+  /** WhatsApp did not start the pairing in time: try again. */
+  PAIRING_UNAVAILABLE: "PAIRING_UNAVAILABLE",
+  /** An operation of one type of device, on a device of the other type. */
+  DEVICE_TYPE_MISMATCH: "DEVICE_TYPE_MISMATCH",
+  /** The service that owns the sessions did not answer. */
+  CONNECTOR_UNAVAILABLE: "CONNECTOR_UNAVAILABLE",
+  /** WhatsApp refused or failed the operation. */
+  WHATSAPP_REQUEST_FAILED: "WHATSAPP_REQUEST_FAILED",
+
+  // WhatsApp Official (Meta)
+  /** This Pingo has no Meta app configured. */
+  OFFICIAL_DISABLED: "OFFICIAL_DISABLED",
+  /** Meta does not accept the token, or it belongs to another app. */
+  OFFICIAL_TOKEN_INVALID: "OFFICIAL_TOKEN_INVALID",
+  /** The token cannot manage and send for this WhatsApp Business Account. */
+  OFFICIAL_TOKEN_NO_ACCESS: "OFFICIAL_TOKEN_NO_ACCESS",
+  /** The number does not belong to the WhatsApp Business Account. */
+  OFFICIAL_PHONE_NOT_FOUND: "OFFICIAL_PHONE_NOT_FOUND",
+  /** The number, or its business account, is already in use. */
+  OFFICIAL_ALREADY_REGISTERED: "OFFICIAL_ALREADY_REGISTERED",
+  /** Meta did not answer, or failed. */
+  META_UNAVAILABLE: "META_UNAVAILABLE",
+  /** Meta refused the operation. */
+  META_REQUEST_FAILED: "META_REQUEST_FAILED",
+  /** Outside of the 24 h window, only a template can be sent. */
+  WINDOW_CLOSED: "WINDOW_CLOSED",
+  TEMPLATE_NOT_FOUND: "TEMPLATE_NOT_FOUND",
+  /** It is not approved, or it has a part that Pingo cannot send. */
+  TEMPLATE_NOT_SENDABLE: "TEMPLATE_NOT_SENDABLE",
+  /** A variable or the file of the header is missing, or is one too many. */
+  TEMPLATE_VARIABLES_INVALID: "TEMPLATE_VARIABLES_INVALID",
 
   // WhatsApp Gateway — messaging
   MESSAGE_NOT_FOUND: "MESSAGE_NOT_FOUND",
@@ -80,21 +112,44 @@ export const ErrorCodes = {
   IDEMPOTENCY_KEY_CONFLICT: "IDEMPOTENCY_KEY_CONFLICT",
   /** The target number is not a WhatsApp account. */
   NUMBER_NOT_ON_WHATSAPP: "NUMBER_NOT_ON_WHATSAPP",
-  /** `connect` requested while the API runs with `WHATSAPP_ENABLED=false` —
-   *  there is no socket to open. */
+  /** The daily limit of people who never wrote to this number. */
+  FIRST_CONTACT_LIMIT: "FIRST_CONTACT_LIMIT",
+  /** WhatsApp restricted first contacts from this number for now. */
+  OUTREACH_PAUSED: "OUTREACH_PAUSED",
+  /** Approving, rejecting or resending a message whose state no longer allows
+   *  it. */
+  MESSAGE_STATE_CONFLICT: "MESSAGE_STATE_CONFLICT",
+
+  // Conversations
+  CHAT_NOT_FOUND: "CHAT_NOT_FOUND",
+  /** The message has no media, or WhatsApp no longer has it. */
+  MEDIA_UNAVAILABLE: "MEDIA_UNAVAILABLE",
+  MEDIA_TOO_LARGE: "MEDIA_TOO_LARGE",
+  /** The chat has a newer message than the one the caller read. */
+  CHAT_CHANGED: "CHAT_CHANGED",
+
+  /** A session operation while the API runs with `WHATSAPP_ENABLED=false`. */
   WA_GATEWAY_DISABLED: "WA_GATEWAY_DISABLED",
 
   // WhatsApp Gateway — webhooks
   /** An outbound fetch (webhook delivery) targeted a non-public address —
    *  SEC-C6 guard. */
   OUTBOUND_URL_BLOCKED: "OUTBOUND_URL_BLOCKED",
+  WEBHOOK_DELIVERY_NOT_FOUND: "WEBHOOK_DELIVERY_NOT_FOUND",
 
-  // WhatsApp Gateway — public API auth (Authorization: Bearer pmb_…)
-  /** No `Authorization: Bearer` API token on a public `/api/v1` route. */
+  // WhatsApp Gateway — API tokens (Authorization: Bearer pgo_…)
+  /** No `Authorization: Bearer` API token on `/api/v1` or `/api/mcp`. */
   API_TOKEN_MISSING: "API_TOKEN_MISSING",
   /** The presented API token is unknown OR revoked — the two are intentionally
    *  indistinguishable to the caller. */
   API_TOKEN_INVALID: "API_TOKEN_INVALID",
+  /** Revoking a token that does not exist or was already revoked. */
+  API_TOKEN_NOT_FOUND: "API_TOKEN_NOT_FOUND",
+  /** The token does not have the scope the operation needs. */
+  API_TOKEN_SCOPE_REQUIRED: "API_TOKEN_SCOPE_REQUIRED",
+  /** The token may not send to this recipient. */
+  RECIPIENT_NOT_ALLOWED: "RECIPIENT_NOT_ALLOWED",
+  MEDIA_URL_NOT_ALLOWED: "MEDIA_URL_NOT_ALLOWED",
 
   // Transport-level (HTTP status defaults). Used by AppError subclasses and by
   // middleware that responds outside of a thrown AppError (rate-limit, 404

@@ -1,5 +1,12 @@
+import type {
+  ConnectionLogEntryDTO,
+  WaitingSettings,
+} from "@pingo/shared-types";
 import { Device, type DeviceWebhooks } from "../entity/device.entity";
-import { type DeviceStatus } from "../value-object/device-status";
+import type {
+  AnyDevice,
+  OfficialDevice,
+} from "../entity/official-device.entity";
 
 export interface CreateDeviceData {
   accountId: string;
@@ -7,54 +14,80 @@ export interface CreateDeviceData {
   webhookSecret: string;
 }
 
-/** Partial per-event webhook update: only the provided keys are written
- *  (`null` clears a URL, an absent key leaves it unchanged). */
-export type UpdateDeviceWebhooksData = Partial<DeviceWebhooks>;
+/** Partial webhook update: only the provided keys are written (`null` clears,
+ *  an absent key leaves it unchanged). */
+export interface UpdateDeviceWebhooksData extends Partial<DeviceWebhooks> {
+  /** Already sealed. */
+  sealedReceiveSecret?: string | null;
+  sealedWaitingSecret?: string | null;
+  waiting?: { [K in keyof WaitingSettings]?: number | undefined };
+}
+
+export interface UpdateDeviceSettingsData {
+  requireApproval: boolean;
+}
 
 /**
- * The port the application depends on.
+ * Registration and settings of a device.
  *
- * Request-driven reads/writes are scoped to the caller's `accountId` (BASELINE
- * R1): a device that belongs to another account resolves to `null`, so the use
- * case raises `DEVICE_NOT_FOUND` (never a 403 — R3). Idempotency on the device
- * name is enforced per-account by the DB `@@unique([account_id, name])`.
+ * Nothing finds a device of the other type by accident. `findById` only knows
+ * the unofficial ones and `findOfficial` the official ones: on the other type
+ * they raise `DEVICE_TYPE_MISMATCH`. Only what really serves both uses `findAny`.
  *
- * The two `*Internal` / `updateStatus` methods are **system-triggered** (Baileys
- * session events + the `/health` probe), keyed by the device primary key with
- * NO tenant filter — their trigger is a socket the gateway already owns, not a
- * user request, so there is no requesting account to scope against.
+ * The session columns (`status` and
+ * what explains it) are written only by the connector: there is no method to
+ * change them here, and no cache, because a cached status would be stale the
+ * moment the connector wrote a new one.
  *
- * WARNING: a `Device` returned by a system-triggered method carries its real
- * `accountId`, but that value was NOT validated against a requesting account.
- * Never forward `device.accountId` from these paths into a tenant-scoped method
- * as a stand-in for a caller-supplied `accountId` — that would launder an
- * unvalidated tenant into a scoped query (confused deputy). Scoped queries must
- * always take the account from `req.auth.accountId`.
+ * Every request-driven method is scoped by `accountId` (R1): a device of
+ * another account resolves to `null`, or raises `DEVICE_NOT_FOUND` on a write
+ * (never a 403, R3).
+ *
+ * WARNING: a `Device` returned by a system method carries its real `accountId`,
+ * but nobody checked it against a caller. Never pass it to a scoped method in
+ * place of `req.auth.accountId` (confused deputy).
  */
 export interface IDevicesRepository {
   // ── Tenant-scoped (request-driven, R1) ──────────────────────────────────
   findById(accountId: string, id: string): Promise<Device | null>;
-  findByName(accountId: string, name: string): Promise<Device | null>;
-  list(accountId: string): Promise<Device[]>;
+  findOfficial(accountId: string, id: string): Promise<OfficialDevice | null>;
+  findAny(accountId: string, id: string): Promise<AnyDevice | null>;
+  findByName(accountId: string, name: string): Promise<AnyDevice | null>;
+  list(accountId: string): Promise<AnyDevice[]>;
+  /** An unofficial one. `IOfficialAccountsRepository` creates the others. */
   create(data: CreateDeviceData): Promise<Device>;
+  /** Setting `onWaiting` when it had no URL also starts `waitingSince`, and
+   *  clearing it ends it. */
   updateWebhooks(
     accountId: string,
     id: string,
     webhooks: UpdateDeviceWebhooksData,
+  ): Promise<AnyDevice>;
+  updateSettings(
+    accountId: string,
+    id: string,
+    settings: UpdateDeviceSettingsData,
   ): Promise<Device>;
   delete(accountId: string, id: string): Promise<void>;
-
-  // ── System-triggered (no tenant scope; keyed by device PK) ───────────────
-  /** Lookup by primary key for internal event handlers (e.g. webhook dispatch
-   *  reacting to a session event), which only carry the device id — there is no
-   *  requesting account to scope against. Never reachable from a user request. */
-  findByIdInternal(id: string): Promise<Device | null>;
-  /** All devices across every account — for the unauthenticated `/health`
-   *  aggregate only. Never expose behind a user request. */
-  listAll(): Promise<Device[]>;
-  updateStatus(
+  /** The newest `limit` status changes; empty for another account's device. */
+  listConnectionLog(
+    accountId: string,
     id: string,
-    status: DeviceStatus,
-    identifier?: string | null,
-  ): Promise<Device>;
+    limit: number,
+  ): Promise<ConnectionLogEntryDTO[]>;
+
+  // ── System-triggered (no tenant scope; never reachable from a request) ───
+  /** For the webhook jobs, which only know the device id. */
+  findByIdInternal(id: string): Promise<AnyDevice | null>;
+  /** For the alerts, of every account: the official devices, and the
+   *  unofficial ones that were paired at least once or are banned. */
+  listForAlertsInternal(): Promise<AnyDevice[]>;
+  /** The devices with `onWaiting` whose answers can leave now: the unofficial
+   *  ones that connected before `connectedBefore`, and the active official ones,
+   *  which have no session. */
+  listWaitingInternal(connectedBefore: Date): Promise<AnyDevice[]>;
+  /** The unofficial devices of every account, only counted, for `/health`. */
+  countInternal(): Promise<{ total: number; connected: number }>;
+  /** Purges the timeline across every account. Returns how many rows left. */
+  purgeConnectionLog(before: Date): Promise<number>;
 }

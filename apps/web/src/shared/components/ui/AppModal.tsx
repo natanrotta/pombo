@@ -24,6 +24,9 @@ interface AppModalProps extends PropsWithChildren {
   onPrimaryAction?: () => void;
   isPrimaryLoading?: boolean;
   isPrimaryDisabled?: boolean;
+  /** Nothing closes it (X, overlay, Esc, cancel), because what is running must
+   *  end here, such as a request that answers with a one-time secret. */
+  isLocked?: boolean;
   primaryColorScheme?: string;
   footerLeft?: ReactNode;
   /**
@@ -51,6 +54,7 @@ export function AppModal({
   onPrimaryAction,
   isPrimaryLoading,
   isPrimaryDisabled,
+  isLocked = false,
   primaryColorScheme = "brand",
   footerLeft,
   onCancelAction,
@@ -67,7 +71,7 @@ export function AppModal({
     <DialogRoot
       open={isOpen}
       onOpenChange={({ open }) => {
-        if (!open) onClose();
+        if (!open && !isLocked) onClose();
       }}
       size={size}
       scrollBehavior={scrollBehavior}
@@ -81,7 +85,10 @@ export function AppModal({
         <DialogHeader>
           <DialogTitle fontSize={{ base: "md", md: "lg" }}>{title}</DialogTitle>
         </DialogHeader>
-        <DialogCloseTrigger aria-label={t("actions.close")} />
+        <DialogCloseTrigger
+          aria-label={t("actions.close")}
+          disabled={isLocked}
+        />
         <DialogBody>{children}</DialogBody>
         <DialogFooter
           flexDirection={{ base: "column-reverse", sm: "row" }}
@@ -93,6 +100,7 @@ export function AppModal({
             variant="ghost"
             onClick={onCancelAction ?? onClose}
             loading={isCancelLoading}
+            disabled={isLocked}
             w={{ base: "full", sm: "auto" }}
           >
             {cancelActionLabel ?? t("actions.cancel")}

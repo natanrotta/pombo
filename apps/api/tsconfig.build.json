@@ -3,5 +3,5 @@
   "compilerOptions": {
     "declaration": false
   },
-  "exclude": ["node_modules", "dist", "src/**/*.spec.ts", "src/test/**"]
+  "exclude": ["node_modules", "dist", "src/**/*.spec.ts", "src/test/**", "src/modules/*/test/**"]
 }

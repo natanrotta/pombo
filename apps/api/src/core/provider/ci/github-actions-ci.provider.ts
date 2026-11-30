@@ -75,7 +75,7 @@ function errMessage(error: unknown): string {
 
 /**
  * Reads recent CI/CD runs from the GitHub Actions API for the admin "Deploys"
- * panel. Uses the native Node 22 `fetch` with an `AbortSignal.timeout` — no
+ * panel. Uses the native `fetch` with an `AbortSignal.timeout` — no
  * axios, no new dependency (same shape as NodeExporterMetricsProvider).
  *
  * Degradation is total and silent: no token → `not_configured`; all GitHub
@@ -235,7 +235,7 @@ export class GitHubActionsCiProvider implements ICiProvider {
       Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "pombo-admin",
+      "User-Agent": "pingo-admin",
     };
   }
 

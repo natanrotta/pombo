@@ -5,7 +5,7 @@ import {
   ALLOWED_IMAGE_MIME_TYPES,
   ErrorCodes,
   MAX_IMAGE_UPLOAD_BYTES,
-} from "@pombo/shared-types";
+} from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import settingsPtBR from "@/shared/i18n/locales/pt-BR/settings.json";
 import { renderWithProviders } from "@/test/render";

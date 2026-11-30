@@ -9,6 +9,8 @@ interface PasswordFieldProps {
   label: string;
   value: string;
   error?: string;
+  /** Optional helper copy rendered under the input when no error is present. */
+  helperText?: string;
   onChange: (value: string) => void;
   placeholder?: string;
   autoComplete?: string;
@@ -18,6 +20,7 @@ function PasswordFieldComponent({
   label,
   value,
   error,
+  helperText,
   onChange,
   placeholder,
   autoComplete,
@@ -26,7 +29,12 @@ function PasswordFieldComponent({
   const [isVisible, setIsVisible] = useState(false);
 
   return (
-    <Field invalid={Boolean(error)} label={label} errorText={error}>
+    <Field
+      invalid={Boolean(error)}
+      label={label}
+      errorText={error}
+      helperText={error ? undefined : helperText}
+    >
       <InputGroup
         endElement={
           <IconButton

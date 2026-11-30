@@ -31,12 +31,13 @@ cd "$root"
 git fetch origin develop --quiet 2>/dev/null || true
 
 # Compute changed backend source files vs develop.
-# Union of committed (merge-base...HEAD) AND working-tree changes, so the gate
-# works mid-task (before /finish-task commits) — uncommitted use cases without
-# specs used to slip through the three-dot-only diff.
+# Union of committed (merge-base...HEAD), working-tree AND untracked files, so
+# the gate works mid-task (before /finish-task commits) — `git diff` never
+# lists a new file that was not added yet.
 changed_committed="$(git diff --name-only --diff-filter=AM origin/develop...HEAD -- 'apps/api/src/**.ts' 2>/dev/null || true)"
 changed_working="$(git diff --name-only --diff-filter=AM origin/develop -- 'apps/api/src/**.ts' 2>/dev/null || true)"
-changed="$(printf '%s\n%s\n' "$changed_committed" "$changed_working" | sort -u | sed '/^$/d')"
+changed_untracked="$(git ls-files --others --exclude-standard -- 'apps/api/src/**.ts' 2>/dev/null || true)"
+changed="$(printf '%s\n%s\n%s\n' "$changed_committed" "$changed_working" "$changed_untracked" | sort -u | sed '/^$/d')"
 
 if [ -z "$changed" ]; then
   exit 0
@@ -48,6 +49,7 @@ while IFS= read -r f; do
   [ -z "$f" ] && continue
 
   # Skip test files, factories, mocks
+  [ -f "$f" ] || continue # added on the branch, deleted or renamed since
   case "$f" in
     *.spec.ts|*.test.ts) continue ;;
     */test/*|*.factory.ts|*.mock.ts) continue ;;
@@ -79,7 +81,7 @@ if [ "${#missing[@]}" -gt 0 ]; then
       echo "  - $entry"
     done
     echo ""
-    echo "Backend unit tests are mandatory in this project (see CLAUDE.md and patterns/backend.md § Tests)."
+    echo "Backend unit tests are mandatory in this project (see CLAUDE.md and .claude/patterns/backend.md § Tests)."
     echo "Create the specs (use the /test skill) and re-run /finish-task."
     echo ""
     echo "If a test is genuinely not required for a specific file (rare), invoke /finish-task with"

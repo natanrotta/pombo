@@ -1,0 +1,93 @@
+import type {
+  ChatMessageDTO,
+  DeliveryStatus,
+  MessageErrorDTO,
+  StoredContent,
+  StoredMessageSource,
+  StoredMessageType,
+} from "@pingo/shared-types";
+
+export interface ChatMessageProps {
+  id: string;
+  deviceId: string;
+  chatId: string;
+  /** null in an official chat. */
+  chatJid: string | null;
+  /** null until Meta accepts an official message. */
+  waMessageId: string | null;
+  senderName: string | null;
+  fromMe: boolean;
+  status: DeliveryStatus | null;
+  type: StoredMessageType;
+  hasMedia: boolean;
+  /** null when it cannot be read. */
+  content: StoredContent | null;
+  source: StoredMessageSource | null;
+  sentAt: Date;
+  deliveredAt: Date | null;
+  readAt: Date | null;
+  playedAt: Date | null;
+  failedAt: Date | null;
+  error: MessageErrorDTO | null;
+}
+
+const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
+
+/** A message of the short-lived inbox. */
+export class ChatMessage {
+  constructor(private readonly props: ChatMessageProps) {}
+
+  get id(): string {
+    return this.props.id;
+  }
+
+  get chatId(): string {
+    return this.props.chatId;
+  }
+
+  get chatJid(): string | null {
+    return this.props.chatJid;
+  }
+
+  get isReaction(): boolean {
+    return this.props.type === "reaction";
+  }
+
+  get hasMedia(): boolean {
+    return this.props.hasMedia;
+  }
+
+  get sentAt(): Date {
+    return this.props.sentAt;
+  }
+
+  /** Whether a person searching for `term` (already in lower case) would expect
+   *  to find this message. */
+  matches(term: string): boolean {
+    const { text, media, location, contact } = this.props.content ?? {};
+    return [text, media?.fileName, location?.name, contact?.name].some(
+      (value) => value?.toLowerCase().includes(term),
+    );
+  }
+
+  public toJSON(): ChatMessageDTO {
+    return {
+      id: this.id,
+      chatId: this.chatId,
+      chatJid: this.chatJid,
+      waMessageId: this.props.waMessageId,
+      senderName: this.props.senderName,
+      fromMe: this.props.fromMe,
+      status: this.props.status,
+      type: this.props.type,
+      content: this.props.content,
+      source: this.props.source,
+      sentAt: this.sentAt.toISOString(),
+      deliveredAt: iso(this.props.deliveredAt),
+      readAt: iso(this.props.readAt),
+      playedAt: iso(this.props.playedAt),
+      failedAt: iso(this.props.failedAt),
+      error: this.props.error,
+    };
+  }
+}

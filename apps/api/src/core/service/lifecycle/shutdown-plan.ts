@@ -2,10 +2,10 @@ import type { Server } from "node:http";
 import type { DependencyContainer } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { shutdownRateLimitStore } from "@core/http/middlewares/rate-limit-store";
+import type { IDeviceEventsListener } from "@modules/events/domain/provider/device-events-listener.interface";
 import type {
   ICacheProvider,
   IEventBus,
-  IFlowProducer,
   IQueueProvider,
 } from "@shared/provider";
 import type { ShutdownPlan } from "./graceful-shutdown";
@@ -13,12 +13,8 @@ import type { ShutdownPlan } from "./graceful-shutdown";
 export interface ShutdownPlanDeps {
   readonly container: Pick<DependencyContainer, "resolve">;
   readonly server: Pick<Server, "close">;
-  /**
-   * Closes the WhatsApp sockets (close(), NEVER logout() — that would unpair
-   * the number) and releases the advisory lock. No-op when the gateway is
-   * disabled or not up yet.
-   */
-  readonly stopWhatsAppGateway: () => Promise<void>;
+  /** Stops the background jobs and waits for the run in progress. */
+  readonly stopBackgroundJobs: () => Promise<void>;
 }
 
 const closeServer = (server: Pick<Server, "close">): Promise<void> =>
@@ -43,15 +39,24 @@ const closeServer = (server: Pick<Server, "close">): Promise<void> =>
 export function buildShutdownPlan({
   container,
   server,
-  stopWhatsAppGateway,
+  stopBackgroundJobs,
 }: ShutdownPlanDeps): ShutdownPlan {
   return [
     // 1. Stop accepting connections and drain in-flight requests FIRST, so no
     //    request below finds its queue/cache yanked away mid-flight.
     [{ name: "http-server", run: () => closeServer(server) }],
-    // 2. WhatsApp sockets + the single-replica advisory lock.
-    [{ name: "whatsapp-gateway", run: stopWhatsAppGateway }],
-    // 3. Everything that still produces or consumes on Redis.
+    // 2. The timers: alerts, sweeps and retention. And the new events.
+    [
+      { name: "background-jobs", run: stopBackgroundJobs },
+      {
+        name: "device-events",
+        run: () =>
+          container
+            .resolve<IDeviceEventsListener>(DI_TOKENS.DeviceEventsListener)
+            .shutdown(),
+      },
+    ],
+    // 3. The jobs in progress, then everything else on Redis.
     [
       {
         name: "queue",
@@ -61,11 +66,6 @@ export function buildShutdownPlan({
       {
         name: "event-bus",
         run: () => container.resolve<IEventBus>(DI_TOKENS.EventBus).shutdown(),
-      },
-      {
-        name: "flow-producer",
-        run: () =>
-          container.resolve<IFlowProducer>(DI_TOKENS.FlowProducer).shutdown(),
       },
     ],
     // 4. The remaining Redis clients.

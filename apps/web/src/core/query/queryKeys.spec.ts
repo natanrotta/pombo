@@ -6,7 +6,7 @@ describe("queryKeys", () => {
     it("nests narrow keys under the entity's `all` root", () => {
       expect(queryKeys.messaging.messageStatus("msg-1")[0]).toBe("messaging");
       expect(queryKeys.devices.list()[0]).toBe("devices");
-      expect(queryKeys.account.apiToken()[0]).toBe("account");
+      expect(queryKeys.account.apiTokens()[0]).toBe("account");
     });
   });
 
@@ -29,9 +29,9 @@ describe("queryKeys", () => {
   });
 
   describe("account namespace", () => {
-    it("exposes apiToken() under the account root", () => {
+    it("exposes apiTokens() under the account root", () => {
       expect(queryKeys.account.all).toEqual(["account"]);
-      expect(queryKeys.account.apiToken()).toEqual(["account", "api-token"]);
+      expect(queryKeys.account.apiTokens()).toEqual(["account", "api-tokens"]);
     });
   });
 
@@ -43,6 +43,29 @@ describe("queryKeys", () => {
         "message-status",
         "msg-1",
       ]);
+    });
+  });
+
+  describe("conversations namespace", () => {
+    it("keeps each device, search and chat apart", () => {
+      expect(queryKeys.conversations.chats("d1", "ana")).not.toEqual(
+        queryKeys.conversations.chats("d2", "ana"),
+      );
+      expect(queryKeys.conversations.messages("chat-1")).toEqual([
+        "conversations",
+        "messages",
+        "chat-1",
+      ]);
+    });
+
+    it("refreshes every list together, and never the older messages", () => {
+      const { allChats, chats, messages, olderMessages } =
+        queryKeys.conversations;
+      expect(chats("d1", "ana").slice(0, 2)).toEqual(allChats());
+      // A refresh covers every key that starts with the one it is given.
+      expect(olderMessages("chat-1", "p1").slice(0, 3)).not.toEqual(
+        messages("chat-1"),
+      );
     });
   });
 

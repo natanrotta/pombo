@@ -4,95 +4,28 @@
 
 Every backend skill (`/backend`, `/fullstack`, `/ai-backend`, `/architect`, `/code-review`, `/test`) MUST defer to this document. If a skill contradicts this file, this file wins. If you discover a divergence between this file and the actual code, update this file (PR + reviewer approval) — never let the skills drift.
 
-> **📁 Physical organization is MODULE-FIRST — see [`backend-modules.md`](./backend-modules.md).**
-> `apps/api/src` is organized `modules/<domain>/ · shared/ · core/ · test/`, NOT
-> layer-first. The **layer + type** names below (`domain/entity/`,
-> `application/use-case/`, `infrastructure/controller/`, …) are unchanged — they
-> now nest **inside each module** (e.g. `modules/devices/application/use-case/…`),
-> with singular type subfolders. This doc owns the request **lifecycle & patterns
-> (HOW)**; `backend-modules.md` owns **where a file goes (WHERE)**. The section
-> paths below are the real module-first locations (`modules/<domain>/…`, `core/…`, `shared/…`).
+> **Where a file goes is not in this doc.** Folder structure, file suffixes, module
+> list, `core/` and `shared/`, the dependency law and the comment policy live in
+> [`backend-modules.md`](./backend-modules.md), which wins on any path. This doc owns
+> **how** code is written: the request lifecycle and the patterns of each layer. Paths
+> below follow that structure (`modules/<m>/...`).
 
 ---
 
 ## Stack
 
-- **Runtime:** Node 20+ (tsx in dev, tsc + node in prod)
+- **Runtime:** Node 26 (`.nvmrc`, `engines >=26.13.0`; tsx in dev, tsc + node in prod)
 - **HTTP:** Express 4
-- **DB:** PostgreSQL + Prisma 7
-- **DI:** tsyringe (decorators + reflect-metadata)
-- **Validation:** Zod
-- **Queue:** BullMQ + Redis
-- **Logger:** Pino (`ILoggerProvider`) — never `console.log`
-- **Errors:** Sentry + custom `AppError` hierarchy
+- **DB:** PostgreSQL + Prisma 7 (`@prisma/adapter-pg`)
+- **DI:** tsyringe, always with explicit `DI_TOKENS`
+- **Validation:** Zod 3
+- **Queue:** BullMQ 5 + its own Redis, over rows in Postgres (§ Queues)
+- **WhatsApp:** the Go connector (`apps/connector`, `connector.md`) behind `IWhatsAppGateway`, off unless `WHATSAPP_ENABLED=true`
+- **Logger:** Pino through `ILoggerProvider` — never `console.*`
+- **Errors:** `AppError` hierarchy; reporting through the error-reporter facade (Bugsnag behind it, see `bugsnag.md`)
 - **i18n:** i18next (pt-BR primary, en, es)
+- **Wire contract:** `@pingo/shared-types`, shared with the web
 - **Tests:** Vitest 3.2 (globals)
-
----
-
-## Physical Structure (module-first)
-
-> The **module (feature) is the top-level unit**; the layer (domain → application →
-> infrastructure) is a subfolder inside it, and type subfolders are **singular**
-> (`entity/`, `use-case/`, `controller/`…). See `backend-modules.md` for the
-> canonical skeleton, the domain list, and the `shared/` + `core/` split.
-
-```
-apps/api/src/
-  modules/<domain>/            # the business — one folder per DOMAIN (7 today — see backend-modules.md)
-    domain/
-      entity/                  # <x>.entity.ts (+ .spec.ts co-located)
-      repository/              # <x>-repository.interface.ts (PORT — contract + Create/Update types)
-      provider/                # <x>-provider.interface.ts (module-owned PORT, only if any)
-    application/
-      use-case/{feature}/      # <action>-<x>.use-case.ts (one operation per file) + .spec.ts
-      dto/                     # <x>.dto.ts (Zod schemas + inferred types + response interfaces)
-      service/                 # domain-scoped app services (only if any)
-      interface/               # non-repository ports (AI strategies, etc.)
-    infrastructure/
-      controller/              # <x>.controller.ts — thin: resolve use case, return envelope
-      route/                   # <x>.routes.ts (feature routes; the aggregator lives in core/http)
-      repository/              # prisma-<x>-repository.ts (Prisma impl of the domain port)
-      provider/                # concrete adapters (the Baileys gateway, the HTTP webhook sender, the send pacer — only if any)
-    util/  constant/           # domain-flavored helpers / constants (business names)
-    test/                      # <x>.factory.ts (test data builders for THIS module)
-    <domain>.module.ts         # DI wiring: register<Domain>Module(container) — repo bindings only
-
-  shared/                      # pure kernel — ZERO domain knowledge, importable anywhere
-    error/                     # AppError hierarchy + ErrorCodes enum
-    i18n/                      # i18next config + locales/{pt-BR,en,es}/
-    util/                      # html, parse-expires-in, safe-s3-delete, with-cache (named by purpose)
-    constant/                  # defaults
-    policy/                    # (none yet) reusable authz helpers for an explicit post-read check
-    provider/                  # generic provider PORTS (ICacheProvider, IJwtProvider, IQueueProvider…)
-    dto/                       # common.dto (UuidParamSchema — the /:id route param every module shares)
-
-  core/                        # the chassis — boots the app, no business rule
-    http/                      # app.ts, routes/index.ts (aggregator), middlewares/, logger.ts, types/
-    container/                 # tsyringe DI composition root (index.ts) + tokens.ts + boot guards
-    config/                    # Zod-validated env: env.ts (dotenv + parse + exit) over schema/<concern>.schema.ts
-    database/                  # prisma/prisma-client.ts, prisma-error-mapper.ts (mapPrismaError)
-    provider/                  # concrete generic impls (RedisCache, BullMQQueue, S3Storage, Jwt, Bcrypt…)
-    service/                   # cross-cutting (error-reporter/Bugsnag, scheduler, lifecycle = graceful shutdown, whatsapp boot)
-    bootstrap/                 # BullMQ queue + processor registration (called from main.ts)
-
-  test/                        # cross-module test kit: mocks/ + factories/ (aggregator barrel)
-  scripts/                     # operational tools (seeds) — run by hand / CI
-  generated/                   # Prisma client (build artifact, gitignored) — via @generated alias
-  main.ts                      # bootstrap only: error reporter → shutdown plan → gateway boot → listen
-```
-
-**Path aliases:** `@modules/*` `@core/*` `@shared/*` `@test/*` `@generated/*`. The old
-`@domain` / `@application` / `@infrastructure` / `@tests` are **gone**. DI tokens are imported from
-`@core/container/tokens` (`DI_TOKENS.X` — typed string keys; never a bare string literal).
-
-**Dependency rule (inward only, unchanged):** `domain` ← `application` ← `infrastructure` inside each
-module. `modules/` may import `shared/` and `core/` (ports); `core/` may import `shared/`; `shared/`
-imports nobody. A module NEVER imports another module's `infrastructure/` — only its `domain/` or
-`application/`. The one external package any layer (domain included) may import is
-`@pombo/shared-types` — the zero-dependency wire contract — and in `domain/` only as `import type` /
-`export type` of a contract union or DTO. Violations are blocking. Full skeleton + "where do I put X?" cheat-sheet in
-[`backend-modules.md`](./backend-modules.md).
 
 ---
 
@@ -100,8 +33,8 @@ imports nobody. A module NEVER imports another module's `infrastructure/` — on
 
 For `POST /devices` (the real flow — `modules/devices`):
 
-1. `modules/devices/infrastructure/route/device.routes.ts` → router matches verb/path (mounted at `/devices` by `core/http/routes/index.ts`, behind the global + `userRateLimit` limiters)
-2. `authMiddleware()` — verifies the JWT from the `pombo_at` cookie, loads the user, attaches `req.auth = { userId, accountId, language, scope? }`
+1. `modules/devices/infrastructure/route/device.routes.ts` → router matches verb/path (mounted at `/devices` by `core/http/routes/index.ts`, behind the global limiter, CSRF and `userRateLimit`)
+2. `authMiddleware()` — verifies the JWT from the `pingo_at` cookie, loads the user, attaches `req.auth = { userId, accountId, language, scope? }`
 3. `validateRequest({ body: RegisterDeviceDTOSchema })` — Zod parse; on failure throws `ValidationError`
 4. `asyncHandler(controller.register.bind(controller))` — wraps async to forward rejections to error middleware
 5. `DeviceController.register(req, res)` — `container.resolve(RegisterDeviceUseCase).execute(req.auth.accountId, req.body)`
@@ -114,7 +47,7 @@ For `POST /devices` (the real flow — `modules/devices`):
 
 ## Patterns by Layer
 
-### Entity (`modules/<domain>/domain/entity/{entity}.entity.ts`)
+### Entity (`modules/<m>/domain/entity/<x>.entity.ts`)
 
 ```typescript
 // Illustrative — mirror `modules/devices/domain/entity/device.entity.ts` for the exact props.
@@ -140,15 +73,15 @@ export class Device {
   get name(): string { return this.props.name; }
   // ... one getter per field
 
-  public toJSON(): DeviceResponseDTO {   // wire DTO from @pombo/shared-types
+  public toJSON(): DeviceResponseDTO {   // wire DTO from @pingo/shared-types
     return { id: this.id, name: this.name, /* ... */ };  // never the webhookSecret
   }
 }
 ```
 
-**Rules:** immutable props, private; only getters; `toJSON()` controls serialization and is typed with the response DTO from `@pombo/shared-types` (the web consumes the same type; status/type unions and `DeviceWebhooks` are re-exported from the package, and a `*-status.spec.ts` pins each union to its Prisma enum; each request Zod schema is pinned to its DTO with `expectTypeOf<z.input<typeof Schema>>()` in the `*.dto.spec.ts`) — and a projection with a DIFFERENT exposure gets its own named method instead of a flag (`ApiToken.toMetadata()` hides the hash; never a `toJSON(includeSecret)`); no business behavior in entities (use cases own logic) — derived read-only getters over own state (`user.isActive`, `device.isConnected`) are fine and preferred over `status === "ACTIVE"` literals in use cases; nested relations as `Xxx[]` of IDs or nested entities.
+**Rules:** immutable props, private; only getters; `toJSON()` controls serialization and is typed with the response DTO from `@pingo/shared-types` (the web consumes the same type; status/type unions and `DeviceWebhooks` are re-exported from the package, and a `*-status.spec.ts` pins each union to its Prisma enum; each request Zod schema is pinned to its DTO with `expectTypeOf<z.input<typeof Schema>>()` in the `*.dto.spec.ts`, see § Wire contract) — and a projection with a DIFFERENT exposure gets its own named method instead of a flag (`ApiToken.toMetadata()` hides the hash; never a `toJSON(includeSecret)`); no business behavior in entities (use cases own logic) — derived read-only getters over own state (`user.isActive`, `device.isConnected`) are fine and preferred over `status === "ACTIVE"` literals in use cases; nested relations as `Xxx[]` of IDs or nested entities.
 
-### Repository Interface (`modules/<domain>/domain/repository/{entity}-repository.interface.ts`)
+### Repository Interface (`modules/<m>/domain/repository/<x>-repository.interface.ts`)
 
 ```typescript
 export interface CreateDeviceData { accountId: string; name: string; webhookSecret: string; }
@@ -165,14 +98,13 @@ export interface IDevicesRepository {
 
   // ── System-triggered (no tenant scope; keyed by PK) — documented, never reachable from a user request
   findByIdInternal(id: string): Promise<Device | null>;
-  listAll(): Promise<Device[]>;
-  updateStatus(id: string, status: DeviceStatus, identifier?: string | null): Promise<Device>;
+  countInternal(): Promise<{ total: number; connected: number }>;
 }
 ```
 
-**Rules:** every **request-driven** method takes `accountId` first (multi-tenancy — R1) and returns `null` on a miss (the use case turns it into `NotFoundError`, R3); **system-triggered** methods (socket events, the `/health` aggregate, cron) are suffixed `*Internal` / named `listAll` / `updateStatus`, documented in the interface, and never reachable from a user request; `Create*` has required fields; `Update*` is all-optional with `| null` for clearable fields; a paginated list returns `{ data, total }`.
+**Rules:** every **request-driven** method takes `accountId` first (multi-tenancy — R1) and returns `null` on a miss (the use case turns it into `NotFoundError`, R3); **system-triggered** methods (socket events, the `/health` aggregate, cron) are suffixed `*Internal`, documented in the interface, and never reachable from a user request; `Create*` has required fields; `Update*` is all-optional with `| null` for clearable fields; a paginated list returns `{ data, total }`.
 
-### Prisma Repository (`modules/<domain>/infrastructure/repository/prisma-{entity}-repository.ts`)
+### Prisma Repository (`modules/<m>/infrastructure/repository/prisma-<x>.repository.ts`)
 
 ```typescript
 @injectable()
@@ -202,9 +134,14 @@ export class PrismaDevicesRepository implements IDevicesRepository {
 }
 ```
 
-**Rules:** `@injectable()`; private `toEntity()` (snake_case → camelCase); a private `includeRelations` getter for a reusable join shape (with soft-delete on relations) when the entity has any; **every** Prisma catch → `mapPrismaError(error)`; soft-delete = `update({ deleted_at: new Date() })`, never physical, on user-facing records (`user`, `account`, …) — the documented exception is `device`: a deleted pairing is physically removed together with its Signal keys (`auth_key` cascades), because a stale session must not linger; `account_id` (+ `deleted_at: null` where the column exists) on every request-driven read; `prisma.$transaction` for multi-table writes; `Promise.all([findMany, count])` for paginated reads. A cache-aside decorator (`CachedDevicesRepository`, `cached-user-repository.ts`) wraps the Prisma repo when reads are hot — it evicts **after** the write and documents the sub-TTL stale window.
+**Rules:** `@injectable()`; private `toEntity()` (snake_case → camelCase); a private `includeRelations` getter for a reusable join shape (with soft-delete on relations) when the entity has any; **every** Prisma catch → `mapPrismaError(error)`; soft-delete = `update({ deleted_at: new Date() })`, never physical, on user-facing records (`user`, `account`, …) — the documented exception is `device`: a deleted pairing is physically removed together with its Signal keys (`auth_key` cascades), because a stale session must not linger; `account_id` (+ `deleted_at: null` where the column exists) on every request-driven read; `prisma.$transaction` for multi-table writes; `Promise.all([findMany, count])` for paginated reads. A cache-aside decorator (`CachedDevicesRepository`, `CachedUserRepository`) wraps the Prisma repo when reads are hot:
 
-### Use Case (`modules/<domain>/application/use-case/{feature}/{action}-{entity}.use-case.ts`)
+- **Evict after the write**, on every method that changes the row. A concurrent reader can still put the old row back, so a stale value lives for at most one TTL. Keep the TTL short on anything that revokes access or changes a webhook URL. A create needs no eviction, because its id was never read; give a create that starts updating an existing row one.
+- **Cache only what the inner read may return.** The wrapped read must filter `deleted_at: null`, otherwise a deleted row is cached and served as live.
+- **The codec round-trips every field**, secrets included (`webhookSecret`, the password hash). Dropping one makes a cache hit behave differently from a miss. This trusts Redis as an internal store, so never log a cached value and never share that Redis with another app.
+- **An entry keyed by id alone is checked against the caller's `accountId` after the read** (`CachedDevicesRepository.findById`). That check is the tenant scope on a hit, so never remove it.
+
+### Use Case (`modules/<m>/application/use-case/<feature>/<action>-<x>.use-case.ts`)
 
 ```typescript
 @injectable()
@@ -225,33 +162,37 @@ export class GetDeviceUseCase {
 }
 ```
 
-**Rules:** one operation per use case; `@injectable()` + `@inject(DI_TOKENS.X)` for **all** deps — including concrete classes (the dev runtime `tsx` does not emit `design:paramtypes`, see `backend-modules.md` § DI); receives validated DTOs, returns response DTOs; **never** touches `Request`/`Response`; throws `AppError` subclass with `ErrorCodes`; queues background jobs **after** successful mutations; evicts caches immediately after writes; the write-before-send contract for anything that leaves the process (persist the outbox row, **then** call the gateway/webhook — the id in the 202 must already be committed); use CAS for state transitions with concurrent access; use `safeS3Delete()` for file cleanup (idempotent).
+**Rules:** one operation per use case, in this order: preconditions (typed errors with `ErrorCodes`) → mutation through the repository → side effects (event, queue, cache eviction, file cleanup) → response DTO, never the raw entity; `@injectable()` + `@inject(DI_TOKENS.X)` for **all** deps — including concrete classes (the dev runtime `tsx` does not emit `design:paramtypes`, see `backend-modules.md` §5); receives validated DTOs, returns response DTOs; **never** touches `Request`/`Response`; throws `AppError` subclass with `ErrorCodes`; queues background jobs **after** successful mutations — except a job the mutation must never lose: queue it first with a deterministic `jobId`, abort the mutation if the queue is down, and make the job retry until the mutation it depends on is visible; evicts caches immediately after writes; the write-before-send contract for anything that leaves the process (persist the outbox row, **then** call the gateway/webhook — the id in the 202 must already be committed); use CAS for state transitions with concurrent access; use `safeS3Delete()` for file cleanup (idempotent).
 
-### DTO — Zod (`modules/<domain>/application/dto/{entity}.dto.ts`)
+- **Mutually exclusive inputs are a discriminated union**, with `?: never` on the side that must be absent. Two optional fields plus a `!` let a caller pass neither.
+- **Many variants of one flow share one use case.** Every surface (dashboard, REST, MCP) sends through `SendMessageUseCase`, so a rule written there holds for all of them. A variant is one more member of `OutgoingMessage`; `toContent` maps it to the fields the connector reads.
+- **A rule checked by concurrent requests is enforced by the database.** A read followed by a write lets two requests pass together. The first-contact limit counts and inserts under a lock on the device; a status change is a compare-and-set that returns whether it won.
+- **A replay is compared by a hash of what was asked** (`request_hash`), never of what was resolved from it: the same request stays the same even if WhatsApp now answers differently.
+
+### DTO — Zod (`modules/<m>/application/dto/<x>.dto.ts`)
 
 ```typescript
 export const RegisterDeviceDTOSchema = z.object({
-  name: z.string().trim().min(1).max(60),
+  name: z.string().trim().min(1).max(100),
 });
 
-const WebhookUrlSchema = z.string().trim().url()
+const webhookUrlField = z.string().url()
   .refine((v) => /^https?:\/\//i.test(v), { message: "Webhook URL must use http(s)" })
-  .nullable();
+  .nullable().optional();                         // null = clear, omit = unchanged
 
 export const UpdateDeviceWebhooksDTOSchema = z.object({
-  onMessageStatus: WebhookUrlSchema.optional(),   // null = clear, omit = unchanged
+  onMessageStatus: webhookUrlField,
   // ... one key per event
-});
+}).strict();
 
 export type RegisterDeviceDTO = z.infer<typeof RegisterDeviceDTOSchema>;
 export type UpdateDeviceWebhooksDTO = z.infer<typeof UpdateDeviceWebhooksDTOSchema>;
-
-export interface DeviceResponseDTO { id: string; accountId: string; name: string; status: DeviceStatus; ... }
+// The response type (DeviceResponseDTO) comes from @pingo/shared-types.
 ```
 
-**Reuse first:** `UuidParamSchema` from `shared/dto/common.dto.ts` for every `/:id` route param. **No custom messages on Zod checks** (`.uuid("…")`, `.min(1, "…")`): a schema-level message overrides the per-request error map that localizes validation errors (`validate-request.middleware.ts`) — the plain check is what makes `validation:string.uuid` apply. Always `.trim()` strings; use `z.coerce.date()` for date strings, `z.coerce.number()` for query numerics; nullable+optional means `null` clears and omit means unchanged.
+**Reuse first:** `UuidParamSchema` from `shared/dto/common.dto.ts` for every `/:id` route param. **No custom messages on Zod checks** (`.uuid("…")`, `.min(1, "…")`): a schema-level message overrides the per-request error map that localizes validation errors (`validate-request.middleware.ts`) — the plain check is what makes `validation:string.uuid` apply. Always `.trim()` strings; use `z.coerce.date()` for date strings, `z.coerce.number()` for query numerics; nullable+optional means `null` clears and omit means unchanged. A validator for a value the client picked from a list must accept **everything** that list returns. Check its shape, not an assumed narrow id format (the group JID is `/^[^@\s]+@g\.us$/`).
 
-### Controller (`modules/<domain>/infrastructure/controller/{entity}.controller.ts`)
+### Controller (`modules/<m>/infrastructure/controller/<x>.controller.ts`)
 
 ```typescript
 export class DeviceController {
@@ -265,7 +206,7 @@ export class DeviceController {
 
 **Rules:** thin (resolve + delegate + envelope); auth via `req.auth.{userId,accountId,language,scope?}` (session) or `req.apiAuth.{accountId,tokenId}` (public token API); **never** put business logic here; **never** catch errors (let them bubble to error middleware).
 
-### Route (`modules/<domain>/infrastructure/route/{entity}.routes.ts`)
+### Route (`modules/<m>/infrastructure/route/<x>.routes.ts`)
 
 ```typescript
 const deviceRoutes = Router();
@@ -281,11 +222,11 @@ deviceRoutes.get("/",
   asyncHandler(ctrl.list.bind(ctrl)));
 
 deviceRoutes.get("/:id",
-  validateRequest({ params: DeviceIdParamSchema }),
+  validateRequest({ params: UuidParamSchema }),
   asyncHandler(ctrl.getById.bind(ctrl)));
 
 deviceRoutes.patch("/:id/webhooks",
-  validateRequest({ params: DeviceIdParamSchema, body: UpdateDeviceWebhooksDTOSchema }),
+  validateRequest({ params: UuidParamSchema, body: UpdateDeviceWebhooksDTOSchema }),
   asyncHandler(ctrl.updateWebhooks.bind(ctrl)));
 
 export { deviceRoutes };
@@ -293,17 +234,20 @@ export { deviceRoutes };
 
 Register in `core/http/routes/index.ts`: `router.use("/devices", deviceRoutes)`. Declare `/bulk`-style literal routes **before** `/:id` to avoid conflicts (`B-M3`).
 
-**Middleware order:** `authMiddleware()` (or `apiTokenAuthMiddleware()` on `/api/v1/*`, or a scoped variant such as `emailVerificationAuthMiddleware()`) → `validateRequest({ params?, query?, body? })` → upload (when handling files) → `asyncHandler(handler)`. Rate limiters are mounted at the aggregator level (`core/http/routes/index.ts`: `authRateLimit` on `/auth`, `userRateLimit` after it; `publicRateLimit` / the per-token limiter on public surfaces).
+**Middleware order:** `authMiddleware()` (or `apiTokenAuthMiddleware()` on `/api/v1/*`, or a scoped variant such as `emailVerificationAuthMiddleware()`) → `validateRequest({ params?, query?, body? })` → upload (when handling files) → `asyncHandler(handler)`. Rate limiters: the global one in `app.ts`, `userRateLimit` in the aggregator after `/auth`, `authRateLimit` on each credential route of `auth.routes.ts`, and the per-token one inside the `/api/v1` router (`publicRateLimit` exists for the first unauthenticated public route, but no route uses it yet). Call every middleware factory (`authMiddleware()`, not `authMiddleware`). Mounting the factory itself hangs every request and never applies the guard (`B-C14`).
 
-### Dependency Injection (`core/container/index.ts`)
+### Dependency Injection (`modules/<m>/<m>.module.ts`)
 
 ```typescript
-container.registerSingleton<IDevicesRepository>(DI_TOKENS.DevicesRepository, PrismaDevicesRepository);
-container.registerSingleton<IJwtProvider>(DI_TOKENS.JwtProvider, JsonWebTokenJwtProvider);
-container.registerSingleton<IWebhookSender>(DI_TOKENS.WebhookSender, HttpWebhookSender);
+export function registerAccountModule(container: DependencyContainer): void {
+  container.registerSingleton<IApiTokenRepository>(
+    DI_TOKENS.ApiTokenRepository,
+    PrismaApiTokenRepository,
+  );
+}
 ```
 
-**Rules:** every token comes from `DI_TOKENS` (`core/container/tokens.ts` — typed keys, one place); all singletons; use cases are **not** registered (resolved per-request via `container.resolve(UseCase)` so request-scoped state is fresh); each module exposes `register<Domain>Module(container)` in `<domain>.module.ts` for its repo bindings, and `core/container/index.ts` composes them. Group registrations by category (repositories, providers, services, config values). Middleware factories capture their singletons **once** at creation time — never `container.resolve()` per request inside the handler (`knowledge/code-review.md`).
+**Rules:** every token lives in `core/container/tokens.ts`; every class of a module is registered in that module's `<m>.module.ts`; `core/container/index.ts` calls the `register<Module>Module` functions, then registers the generic providers, the WhatsApp gateway (Baileys or the disabled no-op, by `WHATSAPP_ENABLED`) and the config values; singletons only; use cases are not registered — controllers resolve them per request with `container.resolve(UseCase)` — unless they hold state, like `DrainOutboxUseCase`. Application code reads config through `DI_TOKENS.AppConfig`, never by importing `@core/config`. Never `@inject("String")` or `resolve("String")`. A new middleware factory captures its singletons once, when it is created. Both current auth guards still resolve them on every request; don't copy that. See `backend-modules.md` §5 for why the explicit token matters.
 
 ---
 
@@ -311,24 +255,28 @@ container.registerSingleton<IWebhookSender>(DI_TOKENS.WebhookSender, HttpWebhook
 
 ### Auth context
 
-`authMiddleware()` populates `req.auth = { userId, accountId, language, scope? }` (session JWT in the `pombo_at` cookie). `apiTokenAuthMiddleware()` populates `req.apiAuth = { accountId, tokenId }` on the public `/api/v1/*` surface (`pmb_` Bearer token, SHA-256 matched against the stored hash). Treat them as guaranteed inside any route after the middleware runs. Never trust a client-supplied `accountId` — always read the tenant from `req.auth.accountId` / `req.apiAuth.accountId`.
+`authMiddleware()` populates `req.auth = { userId, accountId, language, scope? }` (session JWT in the `pingo_at` cookie). `apiTokenAuthMiddleware()` populates `req.apiAuth = { accountId, tokenId }` on the public `/api/v1/*` surface (`pgo_` Bearer token, SHA-256 matched against the stored hash). Treat them as guaranteed inside any route after the middleware runs. Never trust a client-supplied `accountId` — always read the tenant from `req.auth.accountId` / `req.apiAuth.accountId`.
 
 ### Multi-tenancy
 
-Every request-driven read **and** write filters by `account_id`. In this repo the scoping lives in the **repository signature** — `findById(accountId, id)`, `updateWebhooks(accountId, id, …)`, `delete(accountId, id)` — so a use case cannot forget it: a row of another tenant resolves to `null` and the use case throws `NotFoundError` (never `ForbiddenError` — don't reveal that the resource exists in another tenant). Never write `if (!entity || entity.accountId !== callerAccountId)` after an unscoped read (`B-H11`); if a genuinely post-read check is ever needed, add a `shared/policy/ensure-same-account.ts` helper rather than an inline `if`.
+Every request-driven read **and** write filters by `account_id`. In this repo the scoping lives in the **repository signature** — `findById(accountId, id)`, `updateWebhooks(accountId, id, …)`, `delete(accountId, id)` — so a use case cannot forget it: a row of another tenant resolves to `null` and the use case throws `NotFoundError` (never `ForbiddenError` — don't reveal that the resource exists in another tenant). Never write `if (!entity || entity.accountId !== callerAccountId)` after an unscoped read (`B-H11`); if a genuinely post-read check is ever needed, add a `shared/util/ensure-same-account.ts` helper rather than an inline `if`.
 
-**System-triggered paths** (Baileys session events, the `/health` aggregate, cron) have no requesting account: their repository methods are suffixed `*Internal` / named `listAll` / `updateStatus`, keyed by the primary key, documented in the interface, and never reachable from a user request. A `Device` returned by such a path carries its real `accountId`, but that value was **not** validated against a caller — never forward it into a tenant-scoped method as a stand-in for `req.auth.accountId` (confused deputy). See `IDevicesRepository` for the canonical wording.
+`outbox_message`, `chat`, `message`, `device_event` and `webhook_delivery` have no `account_id`: their tenant is the device. A request path either loads the device with `findById(accountId, deviceId)` first, or uses a method whose query joins the device by account (`IOutboxRepository.findById(accountId, id)`). A miss is the resource's own not-found error.
+
+**System-triggered paths** (the background jobs, the `/health` aggregate) have no requesting account: their repository methods are suffixed `*Internal`, keyed by the primary key, documented in the interface, and never reachable from a user request. A `Device` returned by such a path carries its real `accountId`, but that value was **not** validated against a caller — never forward it into a tenant-scoped method as a stand-in for `req.auth.accountId` (confused deputy). See `IDevicesRepository` for the canonical wording.
+
+**One dev-only exception:** `IDevUserRepository` lists users across accounts for the local quick login. It is a separate port because `IUserRepository` has no list method on purpose, and only the routes in `dev.routes.ts`, behind `localOnlyMiddleware`, may use it (`security.md` §2).
 
 ### Soft delete
 
-Default. `delete()` = `update({ deleted_at: new Date() })`. Every read includes `deleted_at: null` in the `where` clause. Joins to soft-deletable relations include `where: { related: { deleted_at: null } }` in the include shape.
+Default. `delete()` = `update({ deleted_at: new Date() })`. Every read includes `deleted_at: null` in the `where` clause. Joins to soft-deletable relations include `where: { related: { deleted_at: null } }` in the include shape. Only `account` and `user` have the column today. A delete that must really remove data (a `device` with its Signal keys, expired outbox rows) is a documented exception, never the default.
 
 ### Error handling
 
 ```typescript
 throw new NotFoundError("Device not found", undefined, ErrorCodes.DEVICE_NOT_FOUND);
 throw new ConflictError("Email already in use", undefined, ErrorCodes.AUTH_EMAIL_ALREADY_EXISTS);
-throw new ValidationError("Invalid status", { field: ["..."] }, ErrorCodes.INVALID_STATUS);
+throw new BadRequestError("Invalid image file type", undefined, ErrorCodes.FILE_INVALID_TYPE);
 throw new InternalError("S3 upload failed", originalError, ErrorCodes.FILE_UPLOAD_FAILED);
 ```
 
@@ -344,7 +292,9 @@ throw new InternalError("S3 upload failed", originalError, ErrorCodes.FILE_UPLOA
 | `InternalError` | 500 | Unexpected error |
 | `ServiceUnavailableError` | 503 | External service down |
 
-When adding a new `ErrorCode`: (1) add to `shared/error/error-codes.ts`, (2) add translation to all 3 locale files (`shared/i18n/locales/{pt-BR,en,es}/errors.json`).
+`PaymentRequiredError` (402) and `GoneError` (410) also exist.
+
+When adding a new `ErrorCode`: (1) add it to `packages/shared-types/src/error-codes.ts` (`shared/error/error-codes.ts` only re-exports it) and run `yarn shared:build`, (2) add its translation to all 3 locale files (`shared/i18n/locales/{pt-BR,en,es}/errors.json`; `error-codes.spec.ts` fails on a missing one).
 
 ### Response envelope
 
@@ -379,23 +329,39 @@ When adding a new `ErrorCode`: (1) add to `shared/error/error-codes.ts`, (2) add
 
 ### Pagination
 
-No list endpoint paginates yet (device lists are per-account and small). The first one that needs it creates `PaginationQuerySchema` (`page`, `limit`, `search`, `sortBy`, `sortOrder`) in `shared/dto/common.dto.ts` and `buildPaginationMeta(total, limit, page)` in `shared/util/pagination.ts`. Default `limit=20`, max `limit=100`. Offset-based: `skip: (page-1)*limit, take: limit`. Use `Promise.all([findMany, count])` for parallel data + count.
+Every list is bounded: the device list is per-account and small, and the rest have a `limit` with a maximum. A list that grows while it is read uses a **cursor**, not an offset: an opaque position for messages (`nextBefore`, the time plus the id, because messages share a timestamp) and the `seq` of the event log. The first list that needs page numbers creates `PaginationQuerySchema` (`page`, `limit`, `search`, `sortBy`, `sortOrder`) in `shared/dto/common.dto.ts` and `buildPaginationMeta(total, limit, page)` in `shared/util/pagination.ts`, with `limit=20` by default and 100 at most.
+
+**A read that takes a phone, a chat id or a search is a `POST`** with the filter in the body: URLs end up in logs, proxies and browser history.
 
 ### Queues / Jobs (BullMQ)
 
-Bootstrap in `core/bootstrap/{feature}-queue.bootstrap.ts`:
+**Postgres keeps the work, and BullMQ only wakes a worker.** A job carries ids. The work is a row that was committed before, so losing the whole Redis loses nothing. It is tested: see `modules/whatsapp-official/infrastructure/job/official.e2e.redis.spec.ts`.
 
-```typescript
-export function bootstrapWebhookQueues(): void {
-  const queueProvider = container.resolve<IQueueProvider>(DI_TOKENS.QueueProvider);
-  queueProvider.createQueue("webhook-delivery");
-  queueProvider.registerProcessor("webhook-delivery",
-    createDispatchWebhookProcessor(/* injected deps */),
-    /* concurrency */ 3);
-}
-```
+Every queue has three parts, registered together in the owner's `infrastructure/job/` and listed in `core/service/background/queues.ts`:
 
-Call `bootstrap<Feature>Queues()` from `main.ts` (create `core/bootstrap/` on first use — today the gateway's periodic work is wired by `core/service/whatsapp/gateway-boot.ts` and the cron by `core/service/scheduler/cron.service.ts`; a BullMQ processor follows the shape above, next to the `IQueueProvider` / `IFlowProducer` ports). Defaults: 3 attempts, exponential backoff (1s base), `removeOnComplete: 100`, `removeOnFail: 200`. Job IDs should be deterministic when duplicate prevention matters (`jobId: ${entityType}:${entityId}`). Bull Board admin UI at `/admin/queues` (dev only).
+1. **A `QueueDefinition`** (`domain/value-object/`): name, Zod schema of the data, key, concurrency, attempts and backoff. The `mode` decides what a repeated call means:
+   - `once`: one job per key, for a row that is processed once. Never use it for "there is something new": a call made while the job runs would be dropped.
+   - `wake`: "look at this key". Calls close together become one job, and one made during a job runs after it. So do the calls for the same later second. The sweep uses `addMissing`, which has at most one job per key: a plain `add`, repeated while the queue is behind, would fill the Redis. Two jobs of a key can overlap, so the work claims its rows (CAS or a lease). It keeps the order of a chat or of a URL, and a slow one does not hold the others: work in a time slice, and then announce the key again.
+2. **A handler**, which can be repeated at any point and changes nothing the second time. Throw `PermanentError` when trying again is useless.
+3. **A `WorkSource`** over its rows: which ones nobody was told about (`claimPending`), how one fails, how it is reopened, and its state.
+
+Rules:
+
+- **Commit first, then `announce`** (never `add`) from a request: it never rejects, and the sweep covers a Redis that is down.
+- **A purge runs in batches** (`deleteInBatches`): a long delete holds back who writes.
+- **Everything ends done or in `queue_dead_letter`.** A last failure, a job that stalled too often and a row that waited longer than `stuckAfterMs` all go there. `fail` calls `recordDeadLetter(tx, …)` and marks its row in the same transaction, only when it returns true and `failure.work` is not null (the data of the job did not fit the queue: there is no row to point to, and Prisma ignores an `undefined` filter, so it would mark **every** row). Never build the `where` of an `updateMany` or a `deleteMany` from data that was not parsed. A failed job leaves Redis once that is saved. `MaintainQueuesUseCase` reconciles the rest, sweeps, redrives and closes what is over.
+- **A business failure is not a dead letter.** A message that Meta refused is `FAILED` with its reason, and a customer's URL that is down is `DEAD`. Both have their own screen.
+- **Work that must never be skipped** (an event log, a URL in order) has no failed state: `fail` only records it, the sweep keeps trying, and the dead letter closes by itself.
+- **An error is stored without its message**, unless it is an `AppError`: a library's message can quote its input (`describeError`).
+- Never rely on `jobId` to avoid doing something twice: it only works while the job exists. The database does, with a constraint or a claim.
+
+`PROCESS_ROLE` says what a process does: `web` answers requests, `worker` runs the queues and the timers, and `all` (the default) does both. Every role registers the queues and looks for problems, because a worker that is gone cannot tell. `QUEUE_CONCURRENCY` changes the concurrency of some queues. The sweep and the rest of the periodic work use `startRepeating`, which never overlaps two runs.
+
+A spec that needs the real thing is named `*.db.spec.ts` (`API_TEST_DATABASE_URL`) or `*.redis.spec.ts` (and `API_TEST_REDIS=host:port`). Both must be **disposable**.
+
+### Process lifecycle
+
+`core/service/lifecycle/` owns SIGTERM, SIGINT, `uncaughtException` and `unhandledRejection`. It runs the teardown in stages: stop accepting HTTP requests, stop the timers and the event listener, wait for the jobs in progress (and for their failures to be saved), then close the remaining Redis clients. Then it exits. `SHUTDOWN_TIMEOUT_MS` bounds the whole teardown. The plan resolves providers at shutdown time, so building it at boot opens no connection. The signal only arrives because `apps/api/docker-entrypoint.sh` ends with `exec node`: a shell as PID 1 swallows SIGTERM.
 
 ### When to queue vs sync (decision)
 
@@ -404,7 +370,8 @@ Call `bootstrap<Feature>Queues()` from `main.ts` (create `core/bootstrap/` on fi
 | Sending email/SMS/notification | **Yes** | External, can fail, retry |
 | Bulk delete (>10) | **Yes** | Risk of timeout; needs retry per item |
 | Heavy file ops (S3 cleanup, media processing) | **Yes** | Slow, user shouldn't wait |
-| Webhook delivery to the customer's URL | **Yes** (bounded retries) | External, can fail, must not block the send path |
+| Webhook delivery to the customer's URL | **Yes** — `webhook-delivery`, one job per URL | External, slow, can fail; each URL keeps its order |
+| A webhook of a provider | **Yes** — save the raw body, answer, then process | The provider must not wait, and repeats what is not answered |
 | LLM call / embedding generation | **Yes** | Expensive, slow, must retry |
 | Simple CRUD (create/get/update/list) | **No** | Fast; user expects immediate feedback |
 
@@ -426,86 +393,85 @@ Use `ILoggerProvider` (Pino) — never `console.log`. Structured fields: `accoun
 
 3 locales: pt-BR (default), en, es. `localeMiddleware` reads `Accept-Language` and sets `req.locale`. Error messages auto-translated by `errorHandlerMiddleware`. Add new ErrorCodes to **all 3** locale files.
 
+### Wire contract (`@pingo/shared-types`)
+
+Everything the web reads or sends is declared once in `packages/shared-types`: DTOs, status unions, `ErrorCodes`, upload limits. Only shapes the web never sees (the `/api/v1` DTOs) stay in the API.
+
+- **Unions are `as const` arrays** (`DEVICE_STATUSES` → `DeviceStatus`). The `*-status.spec.ts` next to the value object compares each array with the Prisma enum, at runtime and with `expectTypeOf`.
+- **Request schemas are pinned to their DTO** with `expectTypeOf<z.input<typeof Schema>>().toEqualTypeOf<RequestDTO>()`. Use `z.input`, not `z.infer`, because the client sends the input side. `yarn type-check` includes the specs, so a drift fails there.
+- **A response DTO describes the controller body, not the use-case output.** A use-case result may carry more (the refresh token that only goes to a cookie): keep it an API-internal type, and end the controller body with `satisfies ApiSuccessResponse<Dto>`.
+- **The API reads the built `dist`** (CommonJS), so run `yarn shared:build` after a change. The web reads the TypeScript source through `apps/web/aliases.ts`: a linked package that goes through Vite's pre-bundle goes stale and leaves the app blank. A package that only the web uses points `main`, `types` and `exports` at its source instead, as `@pingo/theme` does.
+
 ---
 
 ## Reuse-First Tables
 
 Before creating anything new, check this table.
 
-### Existing Providers (`core/container/index.ts` → DI tokens)
+### Existing Providers (`DI_TOKENS` → interface → implementation)
 
 | Token | Interface | Implementation | Purpose |
 |-------|-----------|----------------|---------|
-| `"JwtProvider"` | `IJwtProvider` | `JsonWebTokenJwtProvider` | Sign/verify tokens, refresh pairs |
-| `"HashProvider"` | `IHashProvider` | `BcryptHashProvider` | Password hashing |
-| `"CacheProvider"` | `ICacheProvider` | `RedisCacheProvider` | Generic Redis caching |
-| `"StorageProvider"` | `IStorageProvider` | `S3StorageProvider` | S3 upload / delete / signed URL |
-| `"QueueProvider"` | `IQueueProvider` | `BullMQQueueProvider` | Queues with retry/backoff |
-| `"LoggerProvider"` | `ILoggerProvider` | `PinoLoggerProvider` | Structured logging |
-| `"MailProvider"` | `IMailProvider` | (Resend impl) | Transactional e-mail |
-| `"EventBus"` | `IEventBus` | Redis pub/sub | Cross-process events (SSE fan-out) |
-| `"DomainEventBus"` | `IDomainEventBus` | in-process typed bus | Session + message-status vocabulary between modules |
-| `"FlowProducer"` | `IFlowProducer` | BullMQ flow producer | Parent/child job graphs |
-| `"DatabaseStatusProvider"` / `"NodeExporterMetricsProvider"` / `"CiProvider"` | `I*Provider` | Postgres probe / node_exporter / GitHub Actions | The `/api/health` + status surfaces |
-| `"WhatsAppGateway"` | `IWhatsAppGateway` (`modules/devices/domain/provider`) | `BaileysWhatsAppGateway` or `DisabledWhatsAppGateway` (by `WHATSAPP_ENABLED`) | The WhatsApp port |
-| `"WebhookSender"` | `IWebhookSender` (`modules/webhooks/domain/provider`) | `HttpWebhookSender` | Signs (HMAC-SHA256) + delivers webhooks with bounded retries |
-| `"SendRateLimiter"` / `"SendPacer"` | ports in `modules/messaging/domain/provider` | token bucket / human pacer | Anti-ban throttle + typing/jitter rhythm |
+| `JwtProvider` | `IJwtProvider` | `core/provider/jwt` | Sign/verify tokens, refresh pairs, scoped tokens |
+| `HashProvider` | `IHashProvider` | `core/provider/hash` (bcrypt) | Password hashing — never import `bcrypt` directly |
+| `CacheProvider` | `ICacheProvider` | `core/provider/cache` (Redis) | Generic caching |
+| `StorageProvider` | `IStorageProvider` | `core/provider/storage` (S3) | Upload / delete / signed URL |
+| `QueueProvider` | `IQueueProvider` | `core/provider/queue` (BullMQ) | Jobs over rows in Postgres (§ Queues) |
+| `DeadLettersRepository` | port in `modules/queues/domain/repository` | Prisma | What ran out of attempts |
+| `DeviceEventsListener` | port in `modules/events/domain/provider` | `PgDeviceEventsListener` | `LISTEN`: a device has new events, whoever wrote them |
+| `MetaCloudApi` | port in `modules/whatsapp-official/domain/provider` | `GraphMetaCloudApi` | Meta's Cloud API. Call it through `OfficialMetaService.call`, which saves what an error says about the device |
+| `CredentialsCipher` | `IContentCipher` | `core/provider/cipher` | Seals Meta's tokens, with a key that only the API has |
+| `LoggerProvider` | `ILoggerProvider` | `core/provider/logger` (Pino) | Structured logging; every line is also a Bugsnag breadcrumb |
+| `MailProvider` | `IMailProvider` | `core/provider/mail` (Resend, or the console without `RESEND_API_KEY`) | Transactional e-mail |
+| `EventBus` | `IEventBus` | `core/provider/event-bus` (Redis pub/sub) | Cross-process events (nothing publishes yet) |
+| `SecretCipher` | `IContentCipher` | `core/provider/cipher` (AES-256-GCM) | Seals the receivers' webhook secrets, each bound to its device and hook, and fingerprints the sends (`request_hash`). Message content is **not** encrypted |
+| `DatabaseStatusProvider` / `NodeExporterMetricsProvider` / `CiProvider` | `I*Provider` | Postgres probe / node_exporter / GitHub Actions | Status data (registered, no route serves them yet) |
+| `WhatsAppGateway` | `IWhatsAppGateway` (`modules/devices/domain/provider`) | `ConnectorWhatsAppGateway` or `DisabledWhatsAppGateway` (by `WHATSAPP_ENABLED`) | What needs the live connection |
+| `WebhookSender` | port in `modules/webhooks/domain/provider` | `HttpWebhookSender` | One signed attempt (HMAC-SHA256). Retries belong to the queue in Postgres |
+| `AppConfig` | `AppConfig` (`shared/provider/app-config.interface.ts`) | the parsed env | Config for application code |
 
-> Add a new **generic** provider port to `shared/provider/` (interface) and its concrete impl to `core/provider/<kind>/`; a **domain-flavored** port (like the gateway) lives in `modules/<domain>/domain/provider/` with its adapter in `modules/<domain>/infrastructure/provider/` (see `backend-modules.md` § port vs impl split). Every token is a `DI_TOKENS` entry.
+> Where a new port and its adapter go: `backend-modules.md` §4.
 
 ### Existing Services
 
 | Token | Class | Purpose |
 |-------|-------|---------|
-| `"AuthProfileBuilder"` | `modules/auth/application/service/auth-profile.builder.ts` (registered in `auth.module.ts`) | Builds the `/auth/me` profile |
-| — (called from `main.ts`) | `core/service/error-reporter/` · `core/service/scheduler/cron.service.ts` · `core/service/whatsapp/{advisory-lock,gateway-boot}.ts` · `core/service/lifecycle/` (SIGTERM/SIGINT + uncaught error → staged teardown → exit) | Bugsnag facade · node-cron · single-replica gateway lock + boot |
+| `AuthProfileBuilder` | `modules/auth/application/service/auth-profile.builder.ts` (registered in `auth.module.ts`) | Builds the `/auth/me` profile |
+| — (called from `main.ts`) | `core/service/error-reporter/` · `core/service/scheduler/cron.service.ts` (no job registered yet) · `core/service/background/{background-jobs,start-repeating}.ts` · `core/service/lifecycle/` (SIGTERM/SIGINT + uncaught error → staged teardown → exit) | Bugsnag facade · node-cron · the timers of the modules |
 
 ### Shared Utilities
 
 | Utility | Location | Purpose |
 |---------|----------|---------|
-| `buildPaginationMeta()` | `shared/util/pagination.ts` | `{ page, limit, total, totalPages }` |
 | `safeS3Delete()` | `shared/util/safe-s3-delete.ts` | Delete S3 object without throwing |
 | `extractS3Key()` | `shared/util/extract-s3-key.ts` | Extract object key from S3 URL |
-| `withCache()` | `shared/util/with-cache.ts` | Read-aside cache helper over `ICacheProvider` |
+| `withCache()`, `invalidateCache()` | `shared/util/with-cache.ts` | Read-aside cache over `ICacheProvider`, fail-open |
+| `assertSafeOutboundUrl()` | `shared/util/ssrf-guard.ts` | Required before any fetch to a URL a customer typed (`SEC-C6`) |
 | `parseExpiresIn()` | `shared/util/parse-expires-in.ts` | `15m` / `30d` → milliseconds |
+| `UuidParamSchema` | `shared/dto/common.dto.ts` | The `/:id` route param |
 | `mapPrismaError()` | `core/database/prisma/prisma-error-mapper.ts` | Translate Prisma errors → AppError |
 
 ---
 
 ## Naming Conventions
 
-| Type | Pattern | Example |
-|------|---------|---------|
-| Entity | `{entity}.entity.ts` | `device.entity.ts` |
-| Repo interface | `{entity}-repository.interface.ts` | `devices-repository.interface.ts` |
-| Repo impl | `prisma-{entity}-repository.ts` (or `.repository.ts`) | `prisma-devices.repository.ts` |
-| Use case | `{action}-{entity}.use-case.ts` | `register-device.use-case.ts` |
-| DTO | `{entity}.dto.ts` | `device.dto.ts` |
-| Controller | `{entity}.controller.ts` | `device.controller.ts` |
-| Route | `{entity}.routes.ts` | `device.routes.ts` |
-| Middleware | `{name}.middleware.ts` | `auth.middleware.ts` |
-| Provider interface | `{type}-provider.interface.ts` | `jwt-provider.interface.ts` |
-| Provider impl | `{impl}-{type}-provider.ts` | `bcrypt-hash-provider.ts` |
-| Queue bootstrap | `{feature}-queue.bootstrap.ts` | `webhook-queue.bootstrap.ts` |
-| Processor / job | `{action}-{entity}.processor.ts` · `{name}.job.ts` | `dispatch-webhook.processor.ts` · `prune-outbox.job.ts` |
-| Test | `*.spec.ts` (next to source) | `register-device.use-case.spec.ts` |
-| Factory | `{entity}.factory.ts` | `device.factory.ts` |
-| Mock | in `test/mocks/repositories.mock.ts` (or an `in-memory-*.repository.ts` in the module's `test/`) | `mockUserRepository()` · `InMemoryDevicesRepository` |
+File names, suffixes and folders: `backend-modules.md` §2.5 and §3.
 
-**Database (Prisma):** `snake_case` table + column names with `@@map`. UUID PKs. `created_at`/`updated_at` timestamps. `deleted_at DateTime?` for soft delete. `@@index([account_id])` on every multi-tenant table. Cascades: `Cascade` for owned deps, `SetNull` for optional refs.
+**Database (Prisma):** `snake_case` table + column names with `@@map`. UUID PKs. `created_at`/`updated_at` timestamps. `deleted_at DateTime?` for soft delete. `@@index([account_id])` on every multi-tenant table. Cascades: `Cascade` for owned deps, `SetNull` for optional refs. A new model goes in its owning module's block, and every schema change ships as a new migration (`backend-modules.md` §9).
 
 ---
 
 ## Tests
 
 - **Location:** `*.spec.ts` next to source (`register-device.use-case.spec.ts` next to `register-device.use-case.ts`)
-- **Factories:** `apps/api/src/modules/<domain>/test/{entity}.factory.ts` (sequential ids, fixed `new Date("2025-01-01")`)
-- **Mocks:** `apps/api/src/test/mocks/repositories.mock.ts`, `providers.mock.ts` (`MockOf<T>` with `vi.fn()`)
+- **Factories:** `modules/<owner>/test/<x>.factory.ts` (sequential ids, fixed `new Date("2025-01-01")`)
+- **Mocks:** `src/test/mocks/repositories.mock.ts`, `providers.mock.ts` (`MockOf<T>` with `vi.fn()`). When a spec needs real state, use the owner's `in-memory-<x>.repository.ts` or `fake-<x>.ts`, and `InMemoryCacheProvider` for real cache hits and misses. Its `increment` ignores the TTL, so it proves nothing about a counter that expires.
+- **Config:** `setup-env.ts` loads `.env`, then `.env.example` for what is missing. Test the real `envSchema` (`core/config/schema/`), never a copy of it.
 - **SUT name:** `sut` (System Under Test)
 - **Vitest globals:** do NOT import `describe`/`it`/`expect`
 - **Required scenarios per use case:** happy path, NotFoundError + code, ConflictError, ForbiddenError, edge cases (empty, null, pagination limits), side effects (queue called, cache invalidated, etc.)
 - **Required scenarios per DTO:** required fields valid + missing, optional present + absent, coercion (date/number), enums, UUID, limits
+- **A behavior worth documenting is a spec, not a comment** (`backend-modules.md` §10).
 
 See `/test` skill for the full template.
 
@@ -513,13 +479,15 @@ See `/test` skill for the full template.
 
 ## Adding a New Feature — Order of Operations
 
-1. **DB schema** — add model in `prisma/schema.prisma`; run `yarn db:migrate <name>`; `yarn db:generate`
-2. **Domain** — entity → repository interface
-3. **Application** — DTOs (Zod) → use case(s)
-4. **Infrastructure** — Prisma repository → controller → routes → register routes in `routes/index.ts`
-5. **Wiring** — register repository (and any new provider/service) in `core/container/index.ts`; add ErrorCodes; add translations in 3 locales
-6. **Background jobs** (if needed) — processor + bootstrap; call from `main.ts`
-7. **Tests** — factory + mock (if new entity/repo) → use case spec → DTO spec → entity spec → controller spec
-8. **Quality gate** — `yarn type-check && yarn lint && yarn test`
+1. **Place it** — decide the owning module with `backend-modules.md` §1 and §2.6 (existing aggregate or new module).
+2. **DB schema** — add the model in the owning module's block of `prisma/schema.prisma`; `yarn db:migrate --name <name>` (always a new migration: an applied one, the baseline included, is never edited or regenerated); `yarn db:generate`
+3. **Contract** — types the web reads go in `packages/shared-types`, then `yarn shared:build`
+4. **Domain** — entity → repository interface (and a provider interface if an external service is involved)
+5. **Application** — DTOs (Zod) → use case(s)
+6. **Infrastructure** — Prisma repository → controller → routes → mount in `core/http/routes/index.ts`; external adapter per `backend-modules.md` §4
+7. **Wiring** — tokens in `core/container/tokens.ts`; registrations in `<m>.module.ts`; ErrorCodes + 3 locales; new env vars in the schema and both templates
+8. **Background jobs** (if needed) — job + start call + shutdown step
+9. **Tests** — factory + mock (if new entity/repo) → use case spec → DTO spec → entity spec → controller spec
+10. **Quality gate** — `yarn type-check && yarn lint && yarn test`
 
 **Cross-reference:** see `.claude/patterns/code-review-checklist.md` for what gets flagged in review.

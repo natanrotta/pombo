@@ -1,31 +1,29 @@
-# infra/data/docker-compose.data.yml — STACK DE DADOS (host de DATA, em /opt/pombo/app/infra/data)
+# infra/data/docker-compose.data.yml — banco, Redis e métricas do servidor
+# (em /opt/pingo/app/infra/data)
 #
-# Postgres 15 + Redis (AOF, filas BullMQ) + node-exporter. Este host NÃO é
-# público. Ver .claude/knowledge/devops.md › Arquitetura.
+# Postgres 15 + dois Redis (cache, e filas com AOF) + node-exporter.
 #
-# Regra de ouro: o banco NUNCA é exposto na internet. O isolamento vem do
-# bind de porta no IP do túnel WireGuard (10.8.0.2) — quem fala com o banco
-# é só o host de APP pelo túnel.
+# Regra de ouro: nada aqui publica porta. A API, o worker e o conector alcançam
+# estes serviços pelo nome, na rede Docker `pingo` (criada pelo setup-host.sh).
+# NÃO adicione `ports`: o Docker fura o ufw, e a porta ficaria aberta na internet.
 #
-# Antes do túnel existir, troque "10.8.0.2" por "127.0.0.1" nas duas portas
-# para testar localmente, e religue em 10.8.0.2 depois que o WireGuard subir.
+# Quem sobe é o `make host-setup`. À mão, nesta pasta:
+#   docker compose -f docker-compose.data.yml up -d --wait
+# Acesso ao banco:
+#   ssh -t root@<servidor> docker exec -it pingo-db psql -U pingo
 #
-# Subir:   docker compose -f docker-compose.data.yml up -d
-# Validar: docker exec pombo-db psql -U pombo -c 'select version()'
-#
-# Segredos (NÃO versionados — gitignored — criar no host):
-#   - infra/data/secrets/db_password.txt   (senha do Postgres; chmod 600)
-#   - infra/data/.env com REDIS_PASSWORD=…  (lido pelo compose e pelo infra/status.sh)
+# Segredos (NÃO versionados; o setup-host.sh cria os dois):
+#   - infra/data/secrets/db_password.txt   (senha do Postgres)
+#   - infra/data/.env                      (senhas dos dois Redis)
 
-name: pombo-data
+name: pingo-data
 
 services:
   db:
     image: postgres:15-alpine
-    container_name: pombo-db
+    container_name: pingo-db
     restart: unless-stopped
-    # listen_addresses=* DENTRO do container (o processo não enxerga o IP do
-    # túnel do host); o isolamento real é o bind "10.8.0.2:5432:5432" abaixo.
+    # listen_addresses=* só vale dentro da rede do Docker: nenhuma porta é publicada.
     command:
       - "postgres"
       - "-c"
@@ -33,17 +31,15 @@ services:
       - "-c"
       - "max_connections=200"
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-pombo}
-      POSTGRES_USER: ${POSTGRES_USER:-pombo}
+      POSTGRES_DB: ${POSTGRES_DB:-pingo}
+      POSTGRES_USER: ${POSTGRES_USER:-pingo}
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
     secrets:
       - db_password
-    ports:
-      - "10.8.0.2:5432:5432"   # bind SÓ no IP do túnel WireGuard
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pombo} -d ${POSTGRES_DB:-pombo}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pingo} -d ${POSTGRES_DB:-pingo}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -51,11 +47,11 @@ services:
     deploy:
       resources:
         limits:
-          memory: 3g
+          memory: 2g
 
   redis:
     image: redis:7-alpine
-    container_name: pombo-redis
+    container_name: pingo-redis
     restart: unless-stopped
     environment:
       # Disponibiliza a senha DENTRO do container para o healthcheck abaixo
@@ -63,15 +59,19 @@ services:
       # HOST e não vira env do container; sem este bloco o healthcheck autentica
       # vazio e o container aparece "unhealthy" mesmo com o Redis 100% OK.
       REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD}
-    # AOF ligado (durabilidade dos jobs BullMQ) + senha obrigatória.
+    # Cache e limites de requisições. Pode descartar chaves com prazo quando
+    # encher, e por isso as filas NÃO ficam aqui (redis-queue, abaixo). O limite
+    # fica abaixo do limite do container: sem ele, o container é morto.
     command:
       - "redis-server"
       - "--appendonly"
       - "yes"
+      - "--maxmemory"
+      - "700mb"
+      - "--maxmemory-policy"
+      - "volatile-lru"
       - "--requirepass"
       - "${REDIS_PASSWORD:?defina REDIS_PASSWORD}"
-    ports:
-      - "10.8.0.2:6379:6379"   # bind SÓ no IP do túnel WireGuard
     volumes:
       - redisdata:/data
     healthcheck:
@@ -84,15 +84,43 @@ services:
         limits:
           memory: 1g
 
-  # node_exporter — host metrics (CPU/RAM/disk/load). Runs in network_mode: host
-  # + pid: host to read the real host's /proc and /sys; bound ONLY to the
-  # WireGuard tunnel IP (10.8.0.2:9100), never exposed to the internet. The API
-  # (APP host) scrapes it across the tunnel via METRICS_DATA_URL.
+  # Só as filas (BullMQ). `noeviction`: uma chave descartada quebraria uma fila,
+  # e encher dá um erro visível. Os jobs só têm ids: o trabalho está no Postgres,
+  # e perder este Redis inteiro não perde nada.
+  redis-queue:
+    image: redis:7-alpine
+    container_name: pingo-redis-queue
+    restart: unless-stopped
+    environment:
+      QUEUE_REDIS_PASSWORD: ${QUEUE_REDIS_PASSWORD:?defina QUEUE_REDIS_PASSWORD}
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "350mb"
+      - "--maxmemory-policy"
+      - "noeviction"
+      - "--requirepass"
+      - "${QUEUE_REDIS_PASSWORD:?defina QUEUE_REDIS_PASSWORD}"
+    volumes:
+      - redisqueuedata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$QUEUE_REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  # Métricas do servidor (CPU, RAM, disco). `pid: host` e os mounts leem o host
+  # real; a API acessa pela rede interna, em METRICS_APP_URL.
   node-exporter:
     image: prom/node-exporter:v1.12.1
-    container_name: pombo-node-exporter
+    container_name: pingo-node-exporter
     restart: unless-stopped
-    network_mode: host
     pid: host
     volumes:
       - /proc:/host/proc:ro
@@ -102,11 +130,16 @@ services:
       - "--path.procfs=/host/proc"
       - "--path.sysfs=/host/sys"
       - "--path.rootfs=/rootfs"
-      - "--web.listen-address=10.8.0.2:9100"
+
+networks:
+  default:
+    name: pingo
+    external: true
 
 volumes:
   pgdata:
   redisdata:
+  redisqueuedata:
 
 secrets:
   db_password:

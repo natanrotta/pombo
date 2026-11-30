@@ -1,11 +1,17 @@
-# deploy-api.yml — ship an already-published API image to production.
+# deploy-api.yml — ship an already-published version to production.
 #
-# Dispatched by `yarn deploy` / `yarn rollback` (scripts/deploy.mjs,
-# scripts/rollback.mjs). The cutover runs ON the APP host through the
+# The API always. The WhatsApp connector only when asked (`connector: true`):
+# replacing it drops the WhatsApp connections for a few seconds, and a deploy of
+# the API must never touch them. The API goes first, because it applies the
+# migrations the connector needs.
+#
+# The alternative to `yarn deploy`, which does the same over SSH, without Actions.
+# Dispatched by `yarn deploy:actions` / `yarn rollback:actions` (scripts/deploy.mjs,
+# scripts/rollback.mjs). The cutover runs ON the server through the
 # self-hosted runner registered by `make runner-setup` (infra/app/
-# setup-github-runner.sh) — no inbound SSH. The host keeps the repo checkout at
-# /opt/pombo/app, the real env at /opt/pombo/app/infra/.env.prod (readable by the
-# runner user) and the compose in /opt/pombo/app/infra/app. Without a runner the
+# setup-github-runner.sh) — no inbound SSH. The host keeps infra/ at
+# /opt/pingo/app, the real env at /opt/pingo/app/infra/.env.prod (readable by the
+# runner user) and the compose in /opt/pingo/app/infra/app. Without a runner the
 # fallback is `make deploy-direct` (same cutover, over SSH).
 #
 # Verdicts (what the operator sees):
@@ -22,6 +28,11 @@ on:
         description: "Image tag to ship (vX.Y, or latest)"
         required: true
         type: string
+      connector:
+        description: "Also replace the WhatsApp connector (drops its connections for a few seconds)"
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
   group: deploy-api
@@ -33,17 +44,19 @@ permissions:
 
 env:
   TAG: ${{ inputs.tag }}
-  APP_DIR: /opt/pombo/app/infra/app
-  ENV_PROD: /opt/pombo/app/infra/.env.prod
+  APP_DIR: /opt/pingo/app/infra/app
+  ENV_PROD: /opt/pingo/app/infra/.env.prod
+  ENV_CONNECTOR: /opt/pingo/app/infra/.env.connector
+  WITH_CONNECTOR: ${{ inputs.connector }}
   # The public API base (https://api.your-domain.tld) — a repository variable.
   API_URL: ${{ vars.API_URL }}
 
 jobs:
   cutover:
-    runs-on: [self-hosted, pombo-app]
+    runs-on: [self-hosted, pingo-app]
     timeout-minutes: 20
     steps:
-      - name: "[1/4] Pre-flight (fails = PRODUCTION UNTOUCHED)"
+      - name: "[1/6] Pre-flight (fails = PRODUCTION UNTOUCHED)"
         env:
           REPO_OWNER: ${{ github.repository_owner }}
         run: |
@@ -51,16 +64,29 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+$ || "$TAG" == "latest" ]] \
             || { echo "::error::tag must be vMAJOR.MINOR or latest (got '$TAG') — PRODUCTION UNTOUCHED"; exit 1; }
           OWNER="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
-          echo "IMAGE=ghcr.io/${OWNER}/pombo-api:${TAG}" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${OWNER}/pingo-api:${TAG}" >> "$GITHUB_ENV"
+          echo "CONNECTOR=ghcr.io/${OWNER}/pingo-connector:${TAG}" >> "$GITHUB_ENV"
           [ -n "$API_URL" ] \
             || { echo "::error::repository variable API_URL is not set — PRODUCTION UNTOUCHED"; exit 1; }
           [ -f "$APP_DIR/docker-compose.prod.yml" ] \
             || { echo "::error::$APP_DIR/docker-compose.prod.yml not found on the host — PRODUCTION UNTOUCHED"; exit 1; }
+          # `yarn deploy` sends this file; with Actions, it is copied by hand.
+          grep -q '^  worker:' "$APP_DIR/docker-compose.prod.yml" \
+            || { echo "::error::the compose file on the host has no worker, so nothing would process the queues — PRODUCTION UNTOUCHED. Update it first: make sync-compose"; exit 1; }
+          grep -q '^  connector:' "$APP_DIR/docker-compose.prod.yml" \
+            || { echo "::error::the compose file on the host has no connector — PRODUCTION UNTOUCHED. Update it first: make sync-compose"; exit 1; }
           [ -r "$ENV_PROD" ] \
             || { echo "::error::$ENV_PROD is not readable by $(id -un) — PRODUCTION UNTOUCHED. Fix: make runner-setup (chgrp ghrunner + chmod 640)"; exit 1; }
+          # Compose reads it even when only the API is deployed.
+          [ -r "$ENV_CONNECTOR" ] \
+            || { echo "::error::$ENV_CONNECTOR is missing or not readable by $(id -un) — PRODUCTION UNTOUCHED. Create it from infra/.env.connector.example, then: make runner-setup"; exit 1; }
+          if [ "$WITH_CONNECTOR" != "true" ] && ! docker ps --format '{{.Names}}' | grep -qx pingo-connector; then
+            echo "::error::the connector is not running, and this deploy would not start it: no number would be connected — PRODUCTION UNTOUCHED. Deploy again and replace the connector"
+            exit 1
+          fi
           docker compose version
 
-      - name: "[2/4] Pull the image (fails = PRODUCTION UNTOUCHED)"
+      - name: "[2/6] Pull the images (fails = PRODUCTION UNTOUCHED)"
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
@@ -69,19 +95,30 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
           docker pull "$IMAGE" \
             || { echo "::error::$IMAGE not found in GHCR — PRODUCTION UNTOUCHED (build it with yarn make-tag)"; exit 1; }
+          # Even when the connector stays: a version without one is older than it,
+          # and that API does not work on the current database.
+          docker pull "$CONNECTOR" \
+            || { echo "::error::$CONNECTOR not found in GHCR — PRODUCTION UNTOUCHED. A version older than the connector cannot run on this database: to go back to one, restore the backup (DEPLOY.md)"; exit 1; }
 
-      - name: "[3/4] Cutover — compose up --wait"
+      - name: "[3/6] API cutover — compose up --wait"
         working-directory: ${{ env.APP_DIR }}
         run: |
           set -euo pipefail
           export API_IMAGE="$IMAGE"
-          if ! docker compose -f docker-compose.prod.yml up -d --wait --wait-timeout 300 api; then
+          if ! docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 300 api; then
             echo "::error::the new container did not turn healthy — production was touched; consider: yarn rollback"
             docker compose -f docker-compose.prod.yml logs --no-color --tail=200 api
             exit 1
           fi
+          # After the API, which applies the migrations. It runs the same image:
+          # queues, timers and webhooks.
+          if ! docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 120 worker; then
+            echo "::error::the API is fine, but the new worker did not turn healthy: nothing in the queues is processed (nothing is lost). Check the log below; consider: yarn rollback"
+            docker compose -f docker-compose.prod.yml logs --no-color --tail=200 worker
+            exit 1
+          fi
 
-      - name: "[4/4] Verify from outside (/api/health)"
+      - name: "[4/6] Verify from outside (/api/health)"
         run: |
           set -euo pipefail
           for attempt in 1 2 3 4 5 6; do
@@ -97,7 +134,40 @@ jobs:
           echo "::error::/api/health did not confirm $TAG — production was touched; consider: yarn rollback. Last body: $BODY"
           exit 1
 
-      # The runner is long-lived and shared by every job on the APP host: never
+      # Last: the API is up and the migrations are applied. Compose stops the old
+      # connector before it creates the new one, as the database lock requires.
+      - name: "[5/6] Connector cutover (only when asked)"
+        if: env.WITH_CONNECTOR == 'true'
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          export API_IMAGE="$IMAGE" CONNECTOR_IMAGE="$CONNECTOR"
+          if ! docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 180 connector; then
+            echo "::error::the API is fine, but the new connector did not turn healthy: the numbers may be offline. Check the log below; consider: yarn rollback, replacing the connector too"
+            docker compose -f docker-compose.prod.yml logs --no-color --tail=200 connector
+            exit 1
+          fi
+          echo "✅ connector: $CONNECTOR"
+
+      # A healthy container is not enough: with a different CONNECTOR_TOKEN or
+      # CONNECTOR_URL, the API cannot use it.
+      - name: "[6/6] Verify that the API reaches the connector"
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5 6; do
+            BODY="$(curl -fsS --max-time 8 "$API_URL/api/health" || true)"
+            echo "attempt $attempt: ${BODY:-<no answer>}"
+            if echo "$BODY" | grep -q '"connector":"up"'; then echo "✅ confirmed"; exit 0; fi
+            if echo "$BODY" | grep -q '"ok":true' && ! echo "$BODY" | grep -q '"gateway"'; then
+              echo "::warning::WhatsApp is off (WHATSAPP_ENABLED=false)"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::the API is up, but it cannot use the connector. 'unauthorized' = CONNECTOR_TOKEN differs between .env.prod and .env.connector; 'down' = check CONNECTOR_URL and the connector's logs. Last body: $BODY"
+          exit 1
+
+      # The runner is long-lived and shared by every job on the server: never
       # leave the registry credential behind in ~/.docker/config.json.
       - name: Log out of GHCR
         if: always()

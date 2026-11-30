@@ -8,6 +8,8 @@ import {
 } from "@core/http/middlewares";
 import {
   RegisterDeviceDTOSchema,
+  RequestPairingCodeDTOSchema,
+  UpdateDeviceSettingsDTOSchema,
   UpdateDeviceWebhooksDTOSchema,
 } from "@modules/devices/application/dto/device.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
@@ -47,6 +49,30 @@ deviceRoutes.get(
   asyncHandler(deviceController.listGroups.bind(deviceController)),
 );
 
+deviceRoutes.get(
+  "/:id/connection-log",
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(deviceController.listConnectionLog.bind(deviceController)),
+);
+
+deviceRoutes.post(
+  "/:id/pairing-code",
+  validateRequest({
+    params: UuidParamSchema,
+    body: RequestPairingCodeDTOSchema,
+  }),
+  asyncHandler(deviceController.requestPairingCode.bind(deviceController)),
+);
+
+deviceRoutes.patch(
+  "/:id/settings",
+  validateRequest({
+    params: UuidParamSchema,
+    body: UpdateDeviceSettingsDTOSchema,
+  }),
+  asyncHandler(deviceController.updateSettings.bind(deviceController)),
+);
+
 deviceRoutes.patch(
   "/:id/webhooks",
   validateRequest({
@@ -66,6 +92,12 @@ deviceRoutes.post(
   "/:id/disconnect",
   validateRequest({ params: UuidParamSchema }),
   asyncHandler(deviceController.disconnect.bind(deviceController)),
+);
+
+deviceRoutes.post(
+  "/:id/unlink",
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(deviceController.unlink.bind(deviceController)),
 );
 
 deviceRoutes.delete(

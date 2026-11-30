@@ -3,7 +3,7 @@ import { PinInput } from "@/components/ui/pin-input";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
-import { ErrorCodes } from "@pombo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { AppError } from "@/core/errors/AppError";
 import { useAuth } from "@/modules/auth/presentation/context/useAuth";

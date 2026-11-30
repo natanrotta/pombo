@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ErrorCodes } from "@pombo/shared-types";
+import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import { STORAGE_KEYS } from "@/shared/constants/storageKeys";
 import { HttpAuthRepository } from "./HttpAuthRepository";

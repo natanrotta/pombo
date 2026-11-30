@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Button, Flex, Icon, Input, Link, Stack, Text } from "@chakra-ui/react";
 import { Field } from "@/components/ui/field";
 import { Controller, useForm } from "react-hook-form";
@@ -6,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import { FiArrowRight } from "@/shared/components/icons";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
+import { lazyWithRetry } from "@/app/router/lazyWithRetry";
 import { isRateLimitError } from "@/core/errors/AppError";
 import { useAuth } from "@/modules/auth/presentation/context/useAuth";
 import { resolveSignInRedirect } from "@/modules/auth/presentation/utils/postAuthDestination";
@@ -19,6 +21,18 @@ import {
   buildSignInSchema,
   type SignInFormValues,
 } from "@/modules/auth/domain/schemas";
+
+// Local quick login. Vite replaces both values at build time, so a production
+// build drops the import (and fails if it ever leaks: see vite.config.ts). The
+// e2e server turns it off to keep the page identical to production.
+const DevQuickLogin =
+  import.meta.env.MODE === "development" && import.meta.env.VITE_DEV_QUICK_LOGIN !== "false"
+    ? lazyWithRetry(() =>
+        import("@/modules/development/presentation/components/DevQuickLogin").then((m) => ({
+          default: m.DevQuickLogin,
+        })),
+      )
+    : null;
 
 export function SignInPage() {
   const { t, i18n } = useTranslation("auth");
@@ -164,6 +178,12 @@ export function SignInPage() {
           </Link>
         </Text>
       </AuthCard>
+
+      {DevQuickLogin && (
+        <Suspense fallback={null}>
+          <DevQuickLogin />
+        </Suspense>
+      )}
     </AuthSplitLayout>
   );
 }

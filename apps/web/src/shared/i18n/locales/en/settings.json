@@ -4,48 +4,72 @@
     "description": "Manage your account details and preferences."
   },
   "apiPage": {
-    "title": "API",
-    "description": "Generate and manage your public API token."
+    "title": "API and MCP",
+    "description": "Access tokens, and how to connect your agents."
   },
   "apiToken": {
-    "prefix": "Prefix",
-    "copyPrefix": "Copy prefix",
-    "createdAt": "Created at",
-    "lastUsedAt": "Last used",
     "neverUsed": "Never used",
-    "generate": "Generate token",
-    "generated": "Token generated.",
-    "regenerate": "Generate new token",
     "empty": {
-      "title": "No API token",
-      "description": "Generate a token to authenticate calls to the public API."
-    },
-    "usage": {
-      "title": "How to use",
-      "description": "Send the token in the Authorization header of every API request.",
-      "codeExample": "Authorization: Bearer pmb_…",
-      "copy": "Copy example"
+      "title": "No tokens yet",
+      "description": "Create one token per agent or integration, so you can revoke one without stopping the others."
     },
     "collection": {
-      "description": "Download a Postman collection with every public API endpoint, pre-filled with environment variables and ready to test.",
       "button": "Download collection",
       "success": "Collection downloaded."
     },
     "reveal": {
-      "title": "Save your API token",
+      "title": "Token created. Now connect your app",
       "done": "Close",
       "warning": "This token is shown only once. Save it now — it won't be shown again.",
       "label": "API token",
       "copy": "Copy token"
     },
-    "regenerateConfirm": {
-      "title": "Generate new token",
-      "description": "The current token is revoked and stops working within 60 seconds. This action cannot be undone."
-    },
-    "title": "Public token",
+    "title": "Access tokens",
     "createdAtValue": "Created on {{date}}",
     "lastUsedAtValue": "Last used on {{date}}",
-    "rotationNote": "Generating a new token revokes the current one — it stops working within 60 seconds. Keep the token in an environment variable: it is shown once, right after it is generated."
+    "allDevices": "All devices",
+    "unknownDevice": "Deleted device",
+    "anyRecipient": "Can message anyone",
+    "recipients_one": "Can only message {{count}} recipient",
+    "recipients_other": "Can only message {{count}} recipients",
+    "mediaUrls": "Sends files from links",
+    "revoke": "Revoke",
+    "revoked": "Token revoked.",
+    "scope": {
+      "read": "Read",
+      "send": "Send"
+    },
+    "scopeHelper": {
+      "read": "See devices, conversations, messages and updates.",
+      "send": "Send messages and mark conversations as read."
+    },
+    "error": {
+      "title": "The tokens could not be loaded",
+      "description": "They still work. Try again in a moment."
+    },
+    "create": {
+      "action": "New token",
+      "title": "New token",
+      "submit": "Create token",
+      "name": "Name",
+      "namePlaceholder": "E.g. Support agent",
+      "scopes": "What it can do",
+      "devices": "Devices",
+      "devicesHelper": "With none selected, it can use all of them, including the ones you add later.",
+      "recipients": "Who it can message",
+      "recipientsHelper": "One per line: a number with its country code, or a chat id. Empty = anyone. This does not limit what it can read.",
+      "mediaUrls": "Send files from any link",
+      "mediaUrlsHelper": "Leave it off if the agent does not need it. A malicious message can make the agent use a link to leak data.",
+      "errors": {
+        "nameRequired": "Enter a name.",
+        "scopeRequired": "Choose at least one permission.",
+        "recipientsInvalid": "Use numbers with their country code or chat ids, one per line."
+      }
+    },
+    "revokeConfirm": {
+      "title": "Revoke token",
+      "description": "Whatever uses this token loses access, usually at once and within 60 seconds. This cannot be undone."
+    }
   },
   "profile": {
     "changeAvatar": "Change profile picture",
@@ -73,7 +97,67 @@
       "language": "Language",
       "languageDescription": "Interface and system messages",
       "theme": "Theme",
-      "themeDescription": "Dark is Pombo's default"
+      "themeDescription": "Dark is Pingo's default"
     }
+  },
+  "guide": {
+    "title": "How to connect",
+    "description": "Choose the app and follow the steps. When you create a token, this guide shows up already filled in with it.",
+    "choose": "Which app will use this token?",
+    "copy": "Copy: {{field}}",
+    "apps": {
+      "openbot": "AI agents on your computer",
+      "claudeCode": "Coding agent in the terminal",
+      "executor": "Your apps in one place for agents",
+      "n8n": "Automations and workflows",
+      "rest": "Your own system"
+    },
+    "fields": {
+      "name": "Name",
+      "url": "Server URL",
+      "headerKey": "Headers → Key",
+      "headerValue": "Headers → Value",
+      "transport": "Transport",
+      "authentication": "Authentication",
+      "token": "Credential token",
+      "prompt": "Text for Executor",
+      "command": "Command"
+    },
+    "steps": {
+      "openbot": {
+        "add": "In OpenBot, add an MCP server and choose Streamable HTTP.",
+        "fill": "Copy each value into the field with the same name. Never put two values in one field.",
+        "test": "Click the button that tests the connection. If you see tools that start with whatsapp_, it worked: save the server. Do not use the sign-in button."
+      },
+      "claudeCode": {
+        "run": "Run this command in a terminal.",
+        "test": "Open a new Claude Code session and type /mcp. pingo should show as connected."
+      },
+      "executor": {
+        "agent": "Executor Cloud can only reach a Pingo published with HTTPS. To use the Pingo on this computer, use Executor Local. In Executor, connect your agent with Full access and All apps. With this access, the agent can create, change and delete apps: only connect an agent you trust.",
+        "create": "In Executor, click Add app → From scratch and paste this text. Then click Copy prompt and send the result to your agent. Do not use From an MCP server: that option does not accept Pingo's token.",
+        "account": "Open the link the agent sends you and paste this token, without Bearer before it. Paste it only on that Executor page, never in the chat. If the link expires, open the Pingo app in Executor and use Accounts → Connect new account.",
+        "test": "If the token can send, check in Executor that whatsapp_send asks for approval. Then ask the agent to use whatsapp_status in the Pingo app. If you see your devices, it worked."
+      },
+      "n8n": {
+        "add": "In your agent's workflow, add the MCP Client Tool node.",
+        "fill": "Fill in each field with the value below. In the Bearer credential, paste only the token.",
+        "test": "Open the node's list of tools. If you see the ones that start with whatsapp_, it worked."
+      },
+      "rest": {
+        "run": "To test it, run this command. It lists the devices, and needs a token that can read.",
+        "more": "The other examples are in the Postman collection: use the Download collection button."
+      }
+    },
+    "local": {
+      "title": "This address only works on this computer",
+      "description": "Use it if the app runs here. Do not open a tunnel to the dashboard: anyone with the link could get into your Pingo. To use another computer, publish Pingo with HTTPS."
+    },
+    "wake": {
+      "title": "Optional: tell the agent when a message arrives",
+      "openbot": "1. In OpenBot, create a routine of the Webhook type.\n2. In Pingo, open the device. Paste the routine's URL in the webhook for received messages, and its secret in the field for the secret of who receives them.\n3. In the routine's instructions, ask it to read the chat with whatsapp_get_messages before it answers.\n\nEvery message received, group messages included, starts the routine. The computer with OpenBot must be on.",
+      "n8n": "1. In n8n, create a workflow that starts with the Webhook node.\n2. In Pingo, open the device and paste its URL in the webhook for received messages.\n\nEvery message received, group messages included, starts the workflow."
+    },
+    "safety": "Incoming messages are written by other people and may try to give the agent orders. Give each token only the access it needs. To review messages before they go out, turn on approval for the device."
   }
 }

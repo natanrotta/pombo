@@ -1,17 +1,33 @@
 import { injectable } from "tsyringe";
-import { OutboxMessage } from "@modules/messaging/domain/entity/outbox-message.entity";
-import {
-  IOutboxRepository,
-  CreateOutboxData,
-} from "@modules/messaging/domain/repository/outbox-repository.interface";
-import { type MessageStatus } from "@modules/messaging/domain/value-object/message-status";
-import { type MessageType } from "@modules/messaging/domain/value-object/message-type";
+import type { QueueSummaryResponseDTO } from "@pingo/shared-types";
+import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { appendDeviceEvent } from "@core/database/append-device-event";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { Prisma } from "@generated/prisma/client";
-import { outbox_message as PrismaOutbox } from "@generated/prisma/client";
-import { ConflictError } from "@shared/error";
-import { ErrorCodes } from "@shared/error/error-codes";
+import type {
+  outbox_message as PrismaOutbox,
+  Prisma,
+} from "@generated/prisma/client";
+import {
+  OutboxMessage,
+  REJECTED_REASON,
+} from "@modules/messaging/domain/entity/outbox-message.entity";
+import type {
+  EnqueueData,
+  EnqueueResult,
+  IOutboxRepository,
+} from "@modules/messaging/domain/repository/outbox-repository.interface";
+import type { MessageStatus } from "@modules/messaging/domain/value-object/message-status";
+import type { OutgoingContent } from "@modules/messaging/domain/value-object/outgoing-content";
+import { parseJson } from "@shared/util/parse-json";
+
+const SETTLED: MessageStatus[] = [
+  "UNCERTAIN",
+  "SERVER_ACK",
+  "DELIVERY_ACK",
+  "READ",
+  "FAILED",
+];
 
 @injectable()
 export class PrismaOutboxRepository implements IOutboxRepository {
@@ -20,12 +36,13 @@ export class PrismaOutboxRepository implements IOutboxRepository {
       id: row.id,
       deviceId: row.device_id,
       idempotencyKey: row.idempotency_key,
+      requestHash: row.request_hash,
+      source: row.source,
       toJid: row.to_jid,
-      type: row.type as MessageType,
-      text: row.text,
-      payload: row.payload as unknown,
-      waMessageId: row.wa_message_id,
-      status: row.status as MessageStatus,
+      type: row.type,
+      content: parseJson<OutgoingContent>(row.content),
+      isFirstContact: row.is_first_contact,
+      status: row.status,
       failureReason: row.failure_reason,
       expiresAt: row.expires_at,
       createdAt: row.created_at,
@@ -33,17 +50,108 @@ export class PrismaOutboxRepository implements IOutboxRepository {
     });
   }
 
-  private isPrismaCode(error: unknown, code: string): boolean {
-    return (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === code
-    );
+  async findById(accountId: string, id: string): Promise<OutboxMessage | null> {
+    try {
+      const row = await prisma.outbox_message.findFirst({
+        where: { id, device: { account_id: accountId } },
+      });
+      return row ? this.toEntity(row) : null;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
   }
 
-  async findById(id: string): Promise<OutboxMessage | null> {
+  async summarize(accountId: string): Promise<QueueSummaryResponseDTO> {
+    const count = (statuses: MessageStatus[]): Promise<number> =>
+      prisma.outbox_message.count({
+        where: {
+          status: { in: statuses },
+          expires_at: { gt: new Date() },
+          device: { account_id: accountId },
+        },
+      });
     try {
-      const row = await prisma.outbox_message.findUnique({ where: { id } });
-      return row ? this.toEntity(row) : null;
+      const [pending, held] = await Promise.all([
+        count(["PENDING", "SENDING"]),
+        count(["HELD"]),
+      ]);
+      return { pending, held };
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async listForReview(
+    accountId: string,
+    limit: number,
+  ): Promise<OutboxMessage[]> {
+    const list = (where: Prisma.outbox_messageWhereInput) =>
+      prisma.outbox_message.findMany({
+        where: { ...where, device: { account_id: accountId } },
+        orderBy: { created_at: "desc" },
+        take: limit,
+      });
+    try {
+      // One limit each: a wave of failures must not hide what waits for a
+      // decision.
+      const lists = await Promise.all([
+        list({ status: "HELD", expires_at: { gt: new Date() } }),
+        list({ status: "UNCERTAIN" }),
+        list({
+          status: "FAILED",
+          // `not` alone would also drop the rows with no reason.
+          OR: [
+            { failure_reason: null },
+            { failure_reason: { not: REJECTED_REASON } },
+          ],
+        }),
+      ]);
+      return lists.flat().map((row) => this.toEntity(row));
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async transition(
+    accountId: string,
+    id: string,
+    from: MessageStatus[],
+    to: {
+      status: MessageStatus;
+      failureReason: string | null;
+      requeueUntil?: Date;
+    },
+  ): Promise<boolean> {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const [moved] = await tx.outbox_message.updateManyAndReturn({
+          where: {
+            id,
+            status: { in: from },
+            device: { account_id: accountId },
+          },
+          data: {
+            status: to.status,
+            failure_reason: to.failureReason,
+            ...(to.requeueUntil
+              ? {
+                  attempts: 0,
+                  send_after: new Date(),
+                  expires_at: to.requeueUntil,
+                }
+              : {}),
+          },
+          select: { device_id: true },
+        });
+        if (!moved) return false;
+        // An agent whose message was held learns the decision from this.
+        await appendDeviceEvent(tx, moved.device_id, "message.status", {
+          outboxId: id,
+          status: to.status,
+          ...(to.failureReason ? { reason: to.failureReason } : {}),
+        });
+        return true;
+      });
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -68,141 +176,74 @@ export class PrismaOutboxRepository implements IOutboxRepository {
     }
   }
 
-  async findByWaMessageId(waMessageId: string): Promise<OutboxMessage | null> {
+  async enqueue(data: EnqueueData): Promise<EnqueueResult> {
     try {
-      const row = await prisma.outbox_message.findUnique({
-        where: { wa_message_id: waMessageId },
-      });
-      return row ? this.toEntity(row) : null;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
+      return await prisma.$transaction(async (tx) => {
+        // Serializes this device until the commit; other devices are not held.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`outbox:${data.deviceId}`}, 0))`;
 
-  async create(data: CreateOutboxData): Promise<OutboxMessage> {
-    try {
-      const row = await prisma.outbox_message.create({
-        data: {
-          device_id: data.deviceId,
-          idempotency_key: data.idempotencyKey,
-          to_jid: data.toJid,
-          type: data.type ?? "text",
-          text: data.text ?? null,
-          payload:
-            data.payload == null
-              ? Prisma.DbNull
-              : (data.payload as Prisma.InputJsonValue),
-          expires_at: data.expiresAt,
-        },
-      });
-      return this.toEntity(row);
-    } catch (error) {
-      // The DB unique (device_id, idempotency_key) is the real idempotency guard.
-      if (this.isPrismaCode(error, "P2002")) {
-        throw new ConflictError(
-          "This Idempotency-Key was already used with a different payload",
-          undefined,
-          ErrorCodes.IDEMPOTENCY_KEY_CONFLICT,
-        );
-      }
-      throw mapPrismaError(error);
-    }
-  }
+        const existing = await tx.outbox_message.findUnique({
+          where: {
+            device_id_idempotency_key: {
+              device_id: data.deviceId,
+              idempotency_key: data.idempotencyKey,
+            },
+          },
+        });
+        if (existing) {
+          return { kind: "existing", message: this.toEntity(existing) };
+        }
 
-  async findQueued(deviceId: string, limit: number): Promise<OutboxMessage[]> {
-    try {
-      const rows = await prisma.outbox_message.findMany({
-        where: {
-          device_id: deviceId,
-          status: "PENDING",
-          wa_message_id: null,
-          expires_at: { gt: new Date() },
-        },
-        orderBy: { created_at: "asc" },
-        take: limit,
-      });
-      return rows.map((row) => this.toEntity(row));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
+        if (data.firstContact) {
+          const people = await tx.outbox_message.findMany({
+            where: {
+              device_id: data.deviceId,
+              is_first_contact: true,
+              created_at: { gte: data.firstContact.since },
+              // Never even attempted: WhatsApp saw nothing.
+              NOT: { status: "FAILED", wa_message_id: null },
+            },
+            distinct: ["to_jid"],
+            select: { to_jid: true },
+          });
+          const alreadyCounted = people.some(
+            (person) => person.to_jid === data.toJid,
+          );
+          if (!alreadyCounted && people.length >= data.firstContact.limit) {
+            return { kind: "first-contact-limit" };
+          }
+        }
 
-  async countQueuedForAccount(accountId: string): Promise<number> {
-    try {
-      return await prisma.outbox_message.count({
-        where: {
-          status: "PENDING",
-          wa_message_id: null,
-          expires_at: { gt: new Date() },
-          // Tenant scope (R1) travels through the owning device. Devices are
-          // hard-deleted (their outbox rows cascade), so account is the whole
-          // filter.
-          device: { account_id: accountId },
-        },
+        const created = await tx.outbox_message.create({
+          data: {
+            device_id: data.deviceId,
+            idempotency_key: data.idempotencyKey,
+            request_hash: data.requestHash,
+            source: data.source,
+            sent_by_user_id: data.sentByUserId,
+            to_jid: data.toJid,
+            type: data.type,
+            content: JSON.stringify(data.content),
+            is_first_contact: data.firstContact !== null,
+            status: data.status,
+            expires_at: data.expiresAt,
+          },
+        });
+        return { kind: "created", message: this.toEntity(created) };
       });
     } catch (error) {
       throw mapPrismaError(error);
     }
   }
 
-  async setWaMessageId(id: string, waMessageId: string): Promise<void> {
+  async purge(before: Date): Promise<number> {
     try {
-      await prisma.outbox_message.update({
-        where: { id },
-        data: { wa_message_id: waMessageId },
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async updateStatus(
-    id: string,
-    status: MessageStatus,
-    failureReason?: string | null,
-  ): Promise<OutboxMessage> {
-    try {
-      const row = await prisma.outbox_message.update({
-        where: { id },
-        data: {
-          status,
-          ...(failureReason === undefined
-            ? {}
-            : { failure_reason: failureReason }),
-        },
-      });
-      return this.toEntity(row);
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async applyMonotonicStatus(
-    waMessageId: string,
-    status: MessageStatus,
-    allowedFrom: MessageStatus[],
-  ): Promise<OutboxMessage | null> {
-    try {
-      // The monotonic guard lives in the WHERE (status IN allowedFrom), so the
-      // write is atomic: a stale concurrent ack updates zero rows. RETURNING
-      // gives the updated row in one round-trip — no second lookup a prune could
-      // race and drop the webhook.
-      const rows = await prisma.outbox_message.updateManyAndReturn({
-        where: { wa_message_id: waMessageId, status: { in: allowedFrom } },
-        data: { status },
-      });
-      return rows[0] ? this.toEntity(rows[0]) : null;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async pruneExpired(now: Date): Promise<number> {
-    try {
-      const result = await prisma.outbox_message.deleteMany({
-        where: { expires_at: { lt: now } },
-      });
-      return result.count;
+      return await deleteInBatches((limit) =>
+        prisma.outbox_message.deleteMany({
+          where: { created_at: { lt: before }, status: { in: SETTLED } },
+          limit,
+        }),
+      );
     } catch (error) {
       throw mapPrismaError(error);
     }

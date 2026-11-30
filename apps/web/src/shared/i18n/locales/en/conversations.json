@@ -1,0 +1,108 @@
+{
+  "title": "Inbox",
+  "description": "Your numbers' messages. By default, they are kept for 7 days.",
+  "searchPlaceholder": "Search conversations...",
+  "device": "Device",
+  "filterDevice": "Filter by device",
+  "allDevices": "All",
+  "group": "Group",
+  "you": "You",
+  "day": {
+    "today": "Today",
+    "yesterday": "Yesterday"
+  },
+  "noMessages": "No messages",
+  "thread": "Messages with {{name}}",
+  "loadOlder": "Load older messages",
+  "unreadable": "This message could not be read.",
+  "noDevice": {
+    "title": "No devices yet",
+    "description": "Connect a number to see its conversations here.",
+    "action": "Go to devices"
+  },
+  "empty": {
+    "title": "No conversations yet",
+    "description": "Conversations show up here when new messages arrive."
+  },
+  "noResults": {
+    "title": "No results",
+    "description": "No conversation matches the search."
+  },
+  "nothingOpen": {
+    "title": "Choose a conversation",
+    "description": "Its messages show up here and update by themselves."
+  },
+  "emptyThread": {
+    "title": "No stored messages",
+    "description": "Old messages are deleted automatically."
+  },
+  "error": {
+    "title": "It could not be loaded",
+    "description": "We will try again in a moment."
+  },
+  "markRead": {
+    "action": "Mark as read",
+    "done_one": "{{count}} message marked as read.",
+    "done_other": "{{count}} messages marked as read."
+  },
+  "media": {
+    "open": "Open",
+    "download": "Download file"
+  },
+  "reaction": {
+    "added": "Reacted with {{emoji}}",
+    "removed": "Removed a reaction"
+  },
+  "reply": {
+    "label": "Reply",
+    "placeholder": "Write a message...",
+    "send": "Send message",
+    "queued": "This number is offline. The message waits in the queue and goes out when it is back, unless it expires first.",
+    "blocked": "This number cannot send now. See why, and what to do, on the device page.",
+    "notSent": "It was not sent.",
+    "retry": "Try again",
+    "attach": "Attach a file",
+    "caption": "Caption (optional)",
+    "noCaption": "An audio is sent with no caption.",
+    "captionTooLong": "A caption can have up to {{max}} characters.",
+    "locked": "Only a template can be sent now.",
+    "discard": "Discard",
+    "sendTemplate": "Send template",
+    "unknown": "No answer from the server: we do not know yet whether it was sent. Checking does not send it twice.",
+    "check": "Check"
+  },
+  "type": {
+    "text": "Text",
+    "image": "Image",
+    "audio": "Audio",
+    "video": "Video",
+    "document": "Document",
+    "sticker": "Sticker",
+    "reaction": "Reaction",
+    "location": "Location",
+    "contact": "Contact",
+    "unsupported": "This kind of message is not supported yet. Open it on the phone.",
+    "template": "Template",
+    "interactive": "Reply to a button or a list",
+    "system": "WhatsApp notice"
+  },
+  "unknownContact": "Unidentified contact",
+  "unread_one": "{{count}} unread message",
+  "unread_other": "{{count}} unread messages",
+  "template": "Template: {{name}}",
+  "unsupportedOfficial": "This kind of message is not supported yet.",
+  "window": {
+    "open": "Window open: {{time}}",
+    "hours": "{{hours}}h {{minutes}}min left",
+    "minutes": "{{minutes}} min left",
+    "lessThanMinute": "less than 1 min left",
+    "closedTitle": "Only a template can be sent",
+    "closed": "The 24-hour window has closed. It opens again when the person writes.",
+    "never": "This person has not written to this number yet. The 24-hour window opens when they write."
+  },
+  "gone": {
+    "title": "This conversation no longer exists",
+    "description": "It may have been joined to another conversation with the same person, or erased. Look for it in the list.",
+    "action": "Back to the list"
+  }
+}

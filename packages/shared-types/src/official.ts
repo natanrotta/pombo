@@ -1,0 +1,212 @@
+// ------------------------------------------------------------------
+// WhatsApp Official — Meta's Cloud API (`/api/official/*`). Nothing here is
+// shared with the sends of the unofficial devices.
+// ------------------------------------------------------------------
+
+import type { MessageErrorDTO } from "./meta-errors.js";
+import type { MessageStatus } from "./messaging.js";
+
+/** Mirrors the Prisma `official_device_status` enum. `PENDING_WEBHOOK` can
+ *  already send, but Meta has not called Pingo yet. `CREDENTIALS_INVALID` needs
+ *  a new token, and `BLOCKED` is solved at Meta. */
+export const OFFICIAL_DEVICE_STATUSES = [
+  "PENDING_WEBHOOK",
+  "ACTIVE",
+  "CREDENTIALS_INVALID",
+  "BLOCKED",
+] as const;
+
+export type OfficialDeviceStatus = (typeof OFFICIAL_DEVICE_STATUSES)[number];
+
+/** `POST /official/devices` body. Everything but the name comes from Meta's
+ *  console. */
+export interface RegisterOfficialDeviceRequestDTO {
+  name: string;
+  token: string;
+  /** The id of the WhatsApp Business Account (WABA), and not the one of the
+   *  business portfolio. */
+  businessId: string;
+  phoneId: string;
+}
+
+/** `PATCH /official/devices/:id/credentials` body. The devices of one WABA share
+ *  the token. */
+export interface UpdateOfficialCredentialsRequestDTO {
+  token: string;
+}
+
+/** `GET /official/setup`: what to paste in Meta's console. */
+export interface OfficialSetupDTO {
+  /** This Pingo has no Meta app, so nothing official works. */
+  enabled: boolean;
+  callbackUrl: string;
+  verifyToken: string;
+  /** The webhook fields to subscribe to. */
+  fields: string[];
+}
+
+// Limits of Meta.
+export const OFFICIAL_TEXT_MAX = 4096;
+export const OFFICIAL_CAPTION_MAX = 1024;
+
+const MB = 1024 * 1024;
+
+/** What an official device can send, and how big. */
+export const OFFICIAL_MEDIA = {
+  image: {
+    maxBytes: 5 * MB,
+    mimeTypes: ["image/jpeg", "image/png", "image/webp"],
+  },
+  audio: {
+    maxBytes: 16 * MB,
+    mimeTypes: [
+      "audio/aac",
+      "audio/amr",
+      "audio/mpeg",
+      "audio/mp4",
+      "audio/ogg",
+    ],
+  },
+  document: {
+    maxBytes: 100 * MB,
+    mimeTypes: [
+      "text/plain",
+      "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.ms-excel",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.ms-powerpoint",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ],
+  },
+} as const satisfies Record<
+  string,
+  { maxBytes: number; mimeTypes: readonly string[] }
+>;
+
+export type OfficialMediaType = keyof typeof OFFICIAL_MEDIA;
+
+/** `POST /official/devices/:id/media` 201. Meta keeps the file for 30 days. */
+export interface OfficialMediaUploadDTO {
+  mediaId: string;
+  type: OfficialMediaType;
+  mimeType: string;
+  fileName: string;
+  sizeBytes: number;
+}
+
+/** A file that was uploaded before. The token API also accepts a public URL,
+ *  which Meta fetches. */
+export type OfficialMediaSource =
+  { mediaId: string; url?: never } | { url: string; mediaId?: never };
+
+export type OfficialMessageContent =
+  | { type: "text"; text: string }
+  | { type: "image"; media: OfficialMediaSource; caption?: string }
+  | { type: "audio"; media: OfficialMediaSource }
+  | {
+      type: "document";
+      media: OfficialMediaSource;
+      fileName: string;
+      caption?: string;
+    }
+  | {
+      type: "template";
+      templateId: string;
+      /** By `TemplateVariable.key`. */
+      variables: Record<string, string>;
+      /** For a template with a file in its header. */
+      headerMedia?: OfficialMediaSource;
+    };
+
+export type OfficialMessageType = OfficialMessageContent["type"];
+
+/** A chat of the inbox, or a phone (only its digits count). */
+export type OfficialRecipient =
+  { chatId: string; phone?: never } | { phone: string; chatId?: never };
+
+/** `POST /official/devices/:id/messages` body, with an `Idempotency-Key`
+ *  header. Outside of the 24 h window, only a template can be sent. */
+export interface SendOfficialMessageRequestDTO {
+  to: OfficialRecipient;
+  message: OfficialMessageContent;
+  /** A message of the same chat, which this one answers. */
+  replyToMessageId?: string;
+}
+
+/** 202: accepted, NOT delivered. The message is already in the chat, with this
+ *  id, and its state changes there. */
+export interface SendOfficialMessageResponseDTO {
+  messageId: string;
+  chatId: string;
+  status: MessageStatus;
+}
+
+/** `GET /official/messages/:id` and its `/api/v1` equal. */
+export interface OfficialMessageStatusDTO {
+  messageId: string;
+  chatId: string;
+  status: MessageStatus;
+  error: MessageErrorDTO | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** What a send has to fill in. */
+export interface TemplateVariable {
+  /** `header.1`, `body.first_name`, `button.0`. */
+  key: string;
+  component: "header" | "body" | "button";
+  /** The number or the name in the braces; of a button, its text. */
+  label: string;
+  /** Given when the template was created. */
+  example: string | null;
+}
+
+export type TemplateHeaderMedia = "image" | "document";
+
+/** A template to show and to fill in. */
+export interface MessageTemplateDTO {
+  id: string;
+  name: string;
+  language: string;
+  /** Meta's own values (`MARKETING`, `UTILITY`, …). New ones can appear. */
+  category: string;
+  /** Only `APPROVED` can be sent. New values can appear. */
+  status: string;
+  quality: string | null;
+  rejectedReason: string | null;
+  /** Approved, and made only of what Pingo knows how to send. */
+  canSend: boolean;
+  /** With the variables as they are: `Hi {{1}}`. */
+  header: string | null;
+  headerMedia: TemplateHeaderMedia | null;
+  body: string;
+  footer: string | null;
+  buttons: string[];
+  variables: TemplateVariable[];
+  updatedAt: string;
+}
+
+/** Mirrors the Prisma `template_sync_status` enum. */
+export const TEMPLATE_SYNC_STATUSES = ["RUNNING", "DONE", "FAILED"] as const;
+
+export type TemplateSyncStatus = (typeof TEMPLATE_SYNC_STATUSES)[number];
+
+export interface TemplateSyncDTO {
+  status: TemplateSyncStatus;
+  savedTemplates: number;
+  /** A `MetaErrorReason`, when it failed. */
+  errorReason: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+/** `GET /official/devices/:id/templates`. The devices of one WABA have the same
+ *  ones. */
+export interface MessageTemplatesDTO {
+  templates: MessageTemplateDTO[];
+  /** The newest import; `null` when there was none. */
+  sync: TemplateSyncDTO | null;
+}

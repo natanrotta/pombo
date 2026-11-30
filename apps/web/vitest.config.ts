@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
-import { aliases } from "./aliases";
+import { aliases, dedupe } from "./aliases";
 
 /**
  * Vitest config for web unit/component tests. Kept separate from `vite.config.ts`
@@ -17,6 +17,10 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Node 26 ships its own `localStorage` global (undefined without
+    // `--localstorage-file`), which shadows jsdom's. Turn it off in the workers.
+    pool: "forks",
+    poolOptions: { forks: { execArgv: ["--no-experimental-webstorage"] } },
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: false,
@@ -26,5 +30,6 @@ export default defineConfig({
   },
   resolve: {
     alias: aliases,
+    dedupe,
   },
 });

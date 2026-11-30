@@ -1,13 +1,17 @@
-# build-api.yml — cut a version of the API image: vX.Y.
+# build-api.yml — cut a version of the API and connector images: vX.Y.
 #
-# Dispatched by `yarn make-tag` (scripts/make-tag.mjs) — never on push. Order:
+# The alternative to `yarn make-tag`, which does the same on your machine.
+# Dispatched by `yarn make-tag:actions` (scripts/make-tag.mjs) — never on push. Order:
 #   1. validate the version and refuse an existing tag
-#   2. backend unit tests
-#   3. docker build (loaded locally, NOT pushed yet)
-#   4. boot smoke-test of that exact image (docker-compose.smoke.yml: ephemeral
-#      Postgres + Redis, `prisma migrate deploy`, /healthz) — a wiring/DI error,
-#      a missing env var or a broken migration fails HERE, not in production
-#   5. push :vX.Y + :latest to GHCR and create the git tag
+#   2. unit tests of the API and of the connector
+#   3. docker build of both (loaded locally, NOT pushed yet)
+#   4. boot smoke-test of those exact images (docker-compose.smoke.yml:
+#      ephemeral Postgres + Redis, `prisma migrate deploy`, both /healthz) — a
+#      wiring/DI error, a missing env var or a broken migration fails HERE, not
+#      in production
+#   5. push :vX.Y + :latest of both to GHCR and create the git tag
+# Both images get every version, but a deploy only replaces the connector when
+# asked to (deploy-api.yml).
 # A failure anywhere before step 5 leaves no image and no tag — nothing to deploy.
 name: build-api
 
@@ -31,6 +35,7 @@ env:
   VERSION: ${{ inputs.version }}
   DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
   JWT_SECRET: ci-only-jwt-secret-not-a-real-secret-32c
+  MESSAGE_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
 jobs:
   build:
@@ -52,23 +57,31 @@ jobs:
             echo "::error::tag $VERSION already exists — pick the next version"; exit 1
           fi
           OWNER="$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')"
-          echo "IMAGE=ghcr.io/${OWNER}/pombo-api" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${OWNER}/pingo-api" >> "$GITHUB_ENV"
+          echo "CONNECTOR=ghcr.io/${OWNER}/pingo-connector" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
 
-      - name: "[2/5] Backend unit tests"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/connector/go.mod
+          cache-dependency-path: apps/connector/go.sum
+
+      # The connector's database tests need Postgres: they run in ci.yml.
+      - name: "[2/5] Unit tests"
         run: |
           yarn install --frozen-lockfile
           yarn shared:build
-          yarn workspace @pombo/api type-check
-          yarn workspace @pombo/api test
+          yarn workspace @pingo/api type-check
+          yarn workspace @pingo/api test
+          (cd apps/connector && go vet ./... && go test ./...)
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: "[3/5] Build the image (not pushed yet)"
+      - name: "[3/5] Build the images (not pushed yet)"
         run: |
           docker buildx build \
             --file apps/api/Dockerfile --target runtime \
@@ -77,22 +90,30 @@ jobs:
             --cache-from type=gha --cache-to type=gha,mode=max \
             --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" \
             --load .
+          docker buildx build \
+            --build-arg APP_VERSION="$VERSION" \
+            --cache-from type=gha,scope=connector \
+            --cache-to type=gha,mode=max,scope=connector \
+            --tag "$CONNECTOR:$VERSION" --tag "$CONNECTOR:latest" \
+            --load apps/connector
 
-      - name: "[4/5] Boot smoke-test of the exact image"
+      - name: "[4/5] Boot smoke-test of the exact images"
         env:
           API_IMAGE: ${{ env.IMAGE }}:${{ env.VERSION }}
+          CONNECTOR_IMAGE: ${{ env.CONNECTOR }}:${{ env.VERSION }}
+          COMPOSE_PROFILES: connector
         run: |
           set -euo pipefail
           if ! docker compose -f docker-compose.smoke.yml up --wait --wait-timeout 180; then
-            echo "::error::boot smoke-test failed — the image does not boot, migrate or answer /healthz"
-            docker compose -f docker-compose.smoke.yml logs --no-color api | tail -n 200
+            echo "::error::boot smoke-test failed — an image does not boot, migrate or answer /healthz"
+            docker compose -f docker-compose.smoke.yml logs --no-color api connector | tail -n 200
             exit 1
           fi
-          echo "boot smoke-test: the image boots, migrates and answers /healthz"
+          echo "boot smoke-test: both images boot and answer /healthz"
 
       - name: Tear down the smoke stack
         if: always()
-        run: docker compose -f docker-compose.smoke.yml down -v --remove-orphans || true
+        run: API_IMAGE=unused docker compose -f docker-compose.smoke.yml --profile connector down -v --remove-orphans || true
 
       - uses: docker/login-action@v3
         with:
@@ -100,9 +121,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: "[5/5] Publish the image and the git tag"
+      - name: "[5/5] Publish the images and the git tag"
         run: |
           set -euo pipefail
+          docker push "$CONNECTOR:$VERSION"
+          docker push "$CONNECTOR:latest"
           docker push "$IMAGE:$VERSION"
           docker push "$IMAGE:latest"
           git config user.name "github-actions[bot]"

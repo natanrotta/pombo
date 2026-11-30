@@ -1,4 +1,5 @@
 import { httpClient } from "@/core/http/httpClient";
+import { newIdempotencyKey } from "@/shared/utils/idempotencyKey";
 import type { MessagingRepository } from "@/modules/messaging/domain/repositories/MessagingRepository";
 import type {
   SendTextInput,
@@ -7,26 +8,31 @@ import type {
   SendVideoInput,
   SendDocumentInput,
   SendGroupInput,
+  SendChatInput,
+  ReviewAction,
+  ReviewMessage,
   SendMessageResult,
   MessageStatusResult,
   QueueSummary,
 } from "@/modules/messaging/domain/entities/Message";
-
-/** A unique idempotency key per send. `crypto.randomUUID` only exists in a
- *  secure context (HTTPS/localhost), so fall back to a non-crypto unique string
- *  on plain-HTTP dev origins — uniqueness (not entropy) is all the header needs. */
-function newIdempotencyKey(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `pmb-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
 
 // The httpClient response interceptor unwraps `{ ok, data }` → each call
 // resolves to the inner `data` directly.
 export class HttpMessagingRepository implements MessagingRepository {
   sendText(deviceId: string, input: SendTextInput): Promise<SendMessageResult> {
     return this.send(`/devices/${deviceId}/messages`, input);
+  }
+
+  sendToChat(
+    deviceId: string,
+    input: SendChatInput,
+    idempotencyKey: string,
+  ): Promise<SendMessageResult> {
+    return this.send(
+      `/devices/${deviceId}/messages/chat`,
+      input,
+      idempotencyKey,
+    );
   }
 
   sendGroupText(
@@ -78,14 +84,30 @@ export class HttpMessagingRepository implements MessagingRepository {
     return httpClient.get<never, QueueSummary>("/messages/queue", { signal });
   }
 
-  /** Every send needs a unique Idempotency-Key (required by the endpoint). The
-   *  sandbox is throwaway, so a fresh key per click is exactly right. */
+  listForReview(signal?: AbortSignal): Promise<ReviewMessage[]> {
+    return httpClient.get<never, ReviewMessage[]>("/messages/review", {
+      signal,
+    });
+  }
+
+  review(
+    messageId: string,
+    action: ReviewAction,
+  ): Promise<MessageStatusResult> {
+    return httpClient.post<never, MessageStatusResult>(
+      `/messages/${messageId}/${action}`,
+    );
+  }
+
+  /** Every send needs an Idempotency-Key. In the Sandbox each click is a new
+   *  message, so it gets a fresh one. */
   private send<TInput>(
     path: string,
     input: TInput,
+    idempotencyKey = newIdempotencyKey(),
   ): Promise<SendMessageResult> {
     return httpClient.post<TInput, SendMessageResult>(path, input, {
-      headers: { "Idempotency-Key": newIdempotencyKey() },
+      headers: { "Idempotency-Key": idempotencyKey },
     });
   }
 }

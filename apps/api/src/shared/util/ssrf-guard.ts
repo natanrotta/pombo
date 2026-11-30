@@ -133,6 +133,17 @@ export function isPrivateAddress(ip: string): boolean {
   return true;
 }
 
+/** The address may be fine: it just could not be checked now. */
+export class UnresolvedHostError extends BadRequestError {}
+
+function unresolved(): UnresolvedHostError {
+  return new UnresolvedHostError(
+    "Outbound URL blocked: host does not resolve",
+    undefined,
+    ErrorCodes.OUTBOUND_URL_BLOCKED,
+  );
+}
+
 function blocked(reason: string): BadRequestError {
   return new BadRequestError(
     `Outbound URL blocked: ${reason}`,
@@ -143,7 +154,8 @@ function blocked(reason: string): BadRequestError {
 
 /**
  * Throws `BadRequestError(OUTBOUND_URL_BLOCKED)` unless `rawUrl` is an
- * `http(s)` URL whose host resolves ONLY to public addresses.
+ * `http(s)` URL whose host resolves ONLY to public addresses. A failure to
+ * resolve, which may pass, is an `UnresolvedHostError`.
  *
  * Resolution happens here, at call time, so the caller must invoke this right
  * before each `fetch` (not once at validation time): a hostname can change what
@@ -174,9 +186,9 @@ export async function assertSafeOutboundUrl(rawUrl: string): Promise<void> {
   try {
     addresses = await lookup(host, { all: true, verbatim: true });
   } catch {
-    throw blocked("host does not resolve");
+    throw unresolved();
   }
-  if (addresses.length === 0) throw blocked("host does not resolve");
+  if (addresses.length === 0) throw unresolved();
   // ALL records must be public — a mixed answer is the rebinding trick.
   if (addresses.some((entry) => isPrivateAddress(entry.address))) {
     throw blocked("host resolves to a private address");

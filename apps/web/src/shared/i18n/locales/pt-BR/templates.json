@@ -1,0 +1,91 @@
+{
+  "title": "Modelos",
+  "description": "Os modelos de mensagem aprovados pela Meta.",
+  "device": "Dispositivo oficial",
+  "searchPlaceholder": "Buscar por nome ou texto...",
+  "filter": {
+    "status": "Filtrar por status",
+    "language": "Filtrar por idioma",
+    "category": "Filtrar por categoria",
+    "any": {
+      "status": "Todos os status",
+      "language": "Todos os idiomas",
+      "category": "Todas as categorias"
+    }
+  },
+  "status": {
+    "APPROVED": "Aprovado",
+    "PENDING": "Em análise",
+    "REJECTED": "Recusado",
+    "PAUSED": "Pausado",
+    "DISABLED": "Desativado",
+    "IN_APPEAL": "Em recurso",
+    "PENDING_DELETION": "Sendo excluído",
+    "DELETED": "Excluído",
+    "LIMIT_EXCEEDED": "Limite atingido",
+    "ARCHIVED": "Arquivado"
+  },
+  "category": {
+    "MARKETING": "Marketing",
+    "UTILITY": "Utilidade",
+    "AUTHENTICATION": "Autenticação"
+  },
+  "quality": {
+    "GREEN": "alta",
+    "YELLOW": "média",
+    "RED": "baixa"
+  },
+  "qualityValue": "Qualidade {{quality}}",
+  "headerMedia": {
+    "image": "Imagem",
+    "document": "Documento"
+  },
+  "rejectedReason": "Motivo da recusa: {{reason}}",
+  "notSupported": "Aprovado, mas tem uma parte que o Pingo ainda não envia.",
+  "showMore": "Mostrar mais ({{count}})",
+  "sync": {
+    "action": "Atualizar modelos",
+    "running_one": "Importando da Meta: {{count}} modelo salvo até agora.",
+    "running_other": "Importando da Meta: {{count}} modelos salvos até agora.",
+    "done": "Atualizado em {{date}}.",
+    "failed": "A atualização falhou",
+    "failedDescription": "Os modelos que já estavam aqui foram mantidos. Tente de novo em instantes."
+  },
+  "empty": {
+    "title": "Nenhum modelo por aqui",
+    "description": "Clique em Atualizar modelos para importar os modelos da sua conta na Meta.",
+    "syncing": "Eles aparecem aqui conforme são importados."
+  },
+  "noResults": {
+    "title": "Nenhum resultado",
+    "description": "Nenhum modelo corresponde à busca ou aos filtros."
+  },
+  "error": {
+    "title": "Não foi possível carregar",
+    "description": "Tente de novo em instantes."
+  },
+  "noDevice": {
+    "title": "Nenhum dispositivo oficial",
+    "description": "Os modelos são da API oficial do WhatsApp. Adicione um dispositivo desse tipo para ver os seus.",
+    "action": "Ir para dispositivos"
+  },
+  "picker": {
+    "title": "Escolher modelo",
+    "empty": {
+      "title": "Nenhum modelo pronto para enviar",
+      "description": "Só os modelos aprovados aparecem aqui. Atualize a lista se você criou um há pouco.",
+      "action": "Ir para modelos"
+    },
+    "nothingToFill": "Este modelo não tem nada para preencher.",
+    "headerFile": "Arquivo do cabeçalho",
+    "required": "Preencha para enviar.",
+    "tooLong": "Use até {{max}} caracteres.",
+    "example": "Ex.: {{example}}",
+    "preview": "Prévia",
+    "variable": {
+      "header": "Cabeçalho: {{label}}",
+      "body": "Texto: {{label}}",
+      "button": "Final do link do botão \"{{label}}\""
+    }
+  }
+}

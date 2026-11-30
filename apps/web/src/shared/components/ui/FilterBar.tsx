@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from "react";
-import { Box, chakra, Flex, Icon, Text } from "@chakra-ui/react";
-import { FiX } from "@/shared/components/icons";
+import { Box, chakra, Flex, Icon } from "@chakra-ui/react";
+import { FiSearch, FiX } from "@/shared/components/icons";
 import { useTranslation } from "react-i18next";
 
 interface FilterBarProps {
@@ -12,8 +12,8 @@ interface FilterBarProps {
 }
 
 /**
- * The list filter: one bordered row with a mono `/` prompt, the query, and an
- * optional control after a rule (design foundation § "controles").
+ * The list filter: one bordered row with a search icon, the query, and an
+ * optional control after a rule.
  *
  * The input is a `chakra.input` rather than the shared `FormField`: it carries
  * no label or error, and it has to sit flush inside the bar's own border.
@@ -35,6 +35,7 @@ function FilterBarComponent({
       borderWidth="1px"
       borderColor="border.default"
       borderRadius="md"
+      boxShadow="shadow.control"
       transition="border-color 150ms ease"
       _focusWithin={{ borderColor: "border.focus" }}
     >
@@ -48,9 +49,9 @@ function FilterBarComponent({
         px={3}
         cursor="text"
       >
-        <Text textStyle="mono" color="text.brand" userSelect="none">
-          /
-        </Text>
+        <Icon boxSize={4} color="text.muted" aria-hidden>
+          <FiSearch />
+        </Icon>
         <chakra.input
           data-cy="filter-bar-search"
           type="text"
@@ -64,9 +65,8 @@ function FilterBarComponent({
           outline="none"
           bg="transparent"
           color="text.primary"
-          fontFamily="mono"
-          fontSize={{ base: "16px", md: "13.5px" }}
-          _placeholder={{ color: "text.muted" }}
+          fontSize={{ base: "16px", md: "sm" }}
+          _placeholder={{ color: "text.placeholder" }}
         />
         {searchValue && (
           <chakra.button

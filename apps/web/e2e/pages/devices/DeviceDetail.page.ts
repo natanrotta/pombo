@@ -5,7 +5,8 @@ type WebhookField =
   | "onDisconnect"
   | "onReceive"
   | "onMessageStatus"
-  | "onSend";
+  | "onSend"
+  | "onAlert";
 
 const WEBHOOK_FIELD_LABELS: Record<WebhookField, RegExp> = {
   onConnect: /ao conectar|on connect/i,
@@ -13,6 +14,7 @@ const WEBHOOK_FIELD_LABELS: Record<WebhookField, RegExp> = {
   onReceive: /ao receber|on receive/i,
   onMessageStatus: /status da mensagem|message status/i,
   onSend: /ao enviar|on send/i,
+  onAlert: /^alertas$|^alerts$/i,
 };
 
 /** A single device's `/devices/:id` detail: status/actions header, the
@@ -20,10 +22,18 @@ const WEBHOOK_FIELD_LABELS: Record<WebhookField, RegExp> = {
  *  delete confirm dialog. */
 export class DeviceDetailPage {
   readonly page: Page;
-  readonly backButton: Locator;
+  /** The breadcrumb link, in the page header (the rail has its own link). */
+  readonly devicesBreadcrumb: Locator;
   readonly connectButton: Locator;
   readonly disconnectButton: Locator;
   readonly deleteButton: Locator;
+
+  // Official devices only
+  readonly setupTitle: Locator;
+  readonly newTokenInput: Locator;
+  readonly replaceTokenButton: Locator;
+  readonly tokenReplacedToast: Locator;
+  readonly accessLostTitle: Locator;
 
   readonly qrModal: Locator;
   readonly qrGatewayDisabledTitle: Locator;
@@ -34,16 +44,38 @@ export class DeviceDetailPage {
   readonly webhooksSavedToast: Locator;
   readonly webhookInvalidUrlError: Locator;
 
+  readonly waitingSection: Locator;
+  readonly waitingUrlInput: Locator;
+  readonly waitingMaxChatsInput: Locator;
+  readonly waitingSaveButton: Locator;
+  readonly waitingSavedToast: Locator;
+
   readonly confirmDialog: Locator;
   readonly confirmDeleteButton: Locator;
   readonly confirmCancelButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.backButton = page.getByRole("button", { name: /^voltar$|^back$/i });
+    this.devicesBreadcrumb = page
+      .getByTestId("page-header")
+      .getByRole("link", { name: /^dispositivos$|^devices$/i });
     this.connectButton = page.getByRole("button", { name: /^conectar$|^connect$/i });
     this.disconnectButton = page.getByRole("button", { name: /^desconectar$|^disconnect$/i });
     this.deleteButton = page.getByRole("button", { name: /^excluir$|^delete$/i });
+
+    this.setupTitle = page.getByText(
+      /falta configurar o webhook na meta|the webhook still has to be set up at meta/i,
+    );
+    this.newTokenInput = page.getByLabel(
+      /^novo token de acesso$|^new access token$/i,
+    );
+    this.replaceTokenButton = page.getByRole("button", {
+      name: /^trocar token$|^replace token$/i,
+    });
+    this.tokenReplacedToast = page.getByText(/^token trocado|^token replaced/i);
+    this.accessLostTitle = page.getByText(
+      /o pingo perdeu o acesso à meta|pingo lost its access to meta/i,
+    );
 
     this.qrModal = page.getByTestId("app-modal");
     this.qrGatewayDisabledTitle = page.getByText(
@@ -54,11 +86,21 @@ export class DeviceDetailPage {
     );
     this.qrRetryButton = page.getByRole("button", { name: /tentar de novo|try again/i });
 
-    this.saveButton = page.getByTestId("save-button");
+    this.saveButton = page.getByTestId("device-webhooks").getByTestId("save-button");
     this.webhooksSavedToast = page.getByText(/webhooks salvos|webhooks saved/i);
     this.webhookInvalidUrlError = page.getByText(
       /use uma url http\(s\) válida|use a valid http\(s\) url/i,
     );
+
+    this.waitingSection = page.getByTestId("waiting-chats");
+    this.waitingUrlInput = this.waitingSection.getByLabel(
+      /^url do aviso$|^notification url$/i,
+    );
+    this.waitingMaxChatsInput = this.waitingSection.getByLabel(
+      /^limite de conversas$|^chat limit$/i,
+    );
+    this.waitingSaveButton = this.waitingSection.getByTestId("save-button");
+    this.waitingSavedToast = page.getByText(/aviso salvo|notification saved/i);
 
     this.confirmDialog = page.getByRole("alertdialog");
     this.confirmDeleteButton = this.confirmDialog.getByRole("button", {

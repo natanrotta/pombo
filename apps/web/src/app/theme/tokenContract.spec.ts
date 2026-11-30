@@ -1,28 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import {
-  badgeRecipe,
-  buttonRecipe,
-  colors,
-  fieldBase,
-  inputRecipe,
-  semanticTokens,
-  shadows,
-  textareaRecipe,
-} from "@pombo/theme";
+import { defaultConfig } from "@chakra-ui/react";
+import * as pingoTheme from "@pingo/theme";
+import { colors, semanticTokens } from "@pingo/theme";
 import { system } from "@/app/theme";
 
 /**
  * Guards the design system at the seam where a new design gets applied: the
- * foundation values in `@pombo/theme` can change freely, but three things must
- * hold, and nothing else in the toolchain checks them.
+ * foundation values in `@pingo/theme` can change freely, but these must hold, and nothing else in the toolchain checks them.
  *
  *  1. Every semantic token has a light AND a dark value — a token without
  *     `_dark` renders its light value on the dark canvas.
  *  2. No value falls in the yellow/orange/amber range (hard project rule;
  *     warnings are purple).
- *  3. Every token the app names in a color/shadow/textStyle prop exists.
+ *  3. The interface is black and gray: color only marks a state (`status.*`),
+ *     a connected device's pulse, or paints the sky behind the glass.
+ *  4. The pairs of text and surface that carry the UI reach WCAG AA, and the
+ *     rail icons reach 3:1 over any part of the sky.
+ *  5. Every token the app names in a color/shadow/textStyle prop exists.
  *     Chakra types these props as open strings, so a missing token
  *     type-checks, lints and renders — the declaration is just dropped.
  */
@@ -43,11 +39,9 @@ function collectLeaves(node: unknown, prefix: string, out: Leaf[]): Leaf[] {
 
 const semanticLeaves = collectLeaves(semanticTokens, "", []);
 
-/** Tokens whose light and dark values are identical ON PURPOSE. Empty since
- *  the design handoff landed: every semantic value, including the decorative
- *  glows, now differs between modes. Any identical pair is a forgotten dark
- *  value. */
-const SAME_IN_BOTH_MODES = new Set<string>([]);
+/** Tokens whose light and dark values are identical ON PURPOSE: aliases of
+ *  another token. Any other identical pair is a forgotten dark value. */
+const SAME_IN_BOTH_MODES = new Set<string>(["shadows.shadow.lg", "shadows.shadow.panel"]);
 
 function rawStrings(value: unknown): string[] {
   if (typeof value === "string") return [value];
@@ -96,6 +90,17 @@ function literalColors(text: string): { literal: string; r: number; g: number; b
 function isWarm(r: number, g: number, b: number): boolean {
   const { hue, sat } = hueAndSaturation(r, g, b);
   return sat >= 0.35 && hue >= 15 && hue <= 70;
+}
+
+/** Where color is allowed. Error rings are part of the error state. */
+const COLORED_TOKEN =
+  /^colors\.(status|bg\.sky)\.|^shadows\.(shadow\.live(Low|High)|input-error)$/;
+const COLORED_PALETTE_REF = /\{colors\.(red|pink|purple|cyan|blue|teal|green)\./;
+
+/** More than a warm or cool trace of gray. Channel spread, not HSL saturation,
+ *  which explodes near black and white. */
+function isColored(r: number, g: number, b: number): boolean {
+  return Math.max(r, g, b) - Math.min(r, g, b) > 10;
 }
 
 const WARM_PALETTE_REF = /\{colors\.(yellow|orange|amber)\./;
@@ -178,25 +183,167 @@ function knownTokens(category: "colors" | "shadows" | "textStyles"): Set<string>
   return new Set(system.tokens.categoryMap.get(category)?.keys() ?? []);
 }
 
+/** Every recipe the package exports (a new one is covered by its name). */
+const RECIPES = Object.entries(pingoTheme).filter(([name]) =>
+  /Recipe$|^fieldBase$/.test(name),
+);
+
+// ── contrast ─────────────────────────────────────────────────────────────────
+type Rgb = [number, number, number];
+type Mode = "_light" | "_dark";
+
+/** The literal value of a color token in one mode, through its references. */
+function literalOf(token: string, mode: Mode): string {
+  const read = (root: unknown): unknown =>
+    token.split(".").reduce<unknown>(
+      (node, key) => (node as Record<string, unknown> | undefined)?.[key],
+      root,
+    );
+  // Semantic first, then our palette, then Chakra's (the status hues).
+  const leaf = (read(semanticTokens.colors) ??
+    read(colors) ??
+    read(defaultConfig.theme?.tokens?.colors)) as
+    | { value?: unknown }
+    | undefined;
+  const value = leaf?.value;
+  const text =
+    typeof value === "string" ? value : (value as Record<Mode, string> | undefined)?.[mode];
+  if (!text) throw new Error(`Unknown color token: ${token}`);
+
+  const reference = /^\{colors\.([\w.-]+)\}$/.exec(text);
+  return reference ? literalOf(reference[1]!, mode) : text;
+}
+
+/** Paints `color` (hex or rgba) over an opaque `under`. */
+function over(color: string, under: Rgb): Rgb {
+  const [first] = literalColors(color);
+  if (!first) throw new Error(`Not a color: ${color}`);
+  const alpha = Number(/rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(color)?.[1] ?? 1);
+  return [first.r, first.g, first.b].map(
+    (channel, i) => channel * alpha + under[i]! * (1 - alpha),
+  ) as Rgb;
+}
+
+function contrast(a: Rgb, b: Rgb): number {
+  const luminance = (rgb: Rgb) => {
+    const [r, g, bl] = rgb.map((channel) => {
+      const c = channel / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as Rgb;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (high + 0.05) / (low + 0.05);
+}
+
+const AA = 4.5;
+/** [text, the surfaces under it, from the bottom up]. */
+const TEXT_PAIRS: [text: string, surfaces: string[]][] = [
+  ["text.onBrand", ["bg.surface", "bg.brand.solid"]],
+  ["text.onBrand", ["bg.surface", "bg.brand.solid-hover"]],
+  ["text.onBrand", ["bg.surface", "bg.brand.solid-active"]],
+  ...["text.primary", "text.secondary", "text.muted", "text.brand"].flatMap((text) =>
+    ["bg.canvas", "bg.shell", "bg.surface", "bg.elevated"].map(
+      (surface): [string, string[]] => [text, [surface]],
+    ),
+  ),
+  // The header band of a list.
+  ["text.muted", ["bg.surface", "bg.muted"]],
+  ["text.onInk", ["bg.ink"]],
+  ...["success", "error", "info", "warning"].map((status): [string, string[]] => [
+    `status.${status}.fg`,
+    ["bg.surface", `status.${status}.bg`],
+  ]),
+];
+
+const SKY = ["bg.sky.high", "bg.sky.mid", "bg.sky.low"];
+/** WCAG's minimum for icons. */
+const AA_ICON = 3;
+
+function ratioOf(text: string, surfaces: string[], mode: Mode): number {
+  const background = surfaces.reduce<Rgb>(
+    (under, surface) => over(literalOf(surface, mode), under),
+    [255, 255, 255],
+  );
+  return contrast(over(literalOf(text, mode), background), background);
+}
+
 describe("design token contract", () => {
+  it.each(["_light", "_dark"] as const)("keeps UI text at WCAG AA (%s)", (mode) => {
+    const failures = TEXT_PAIRS.map(
+      ([text, surfaces]) =>
+        [`${text} on ${surfaces.join(" + ")}`, ratioOf(text, surfaces, mode)] as const,
+    ).filter(([, ratio]) => ratio < AA);
+
+    expect(failures).toEqual([]);
+  });
+
+  it.each(["_light", "_dark"] as const)("keeps content on the sky readable (%s)", (mode) => {
+    const failures = SKY.flatMap((sky) =>
+      // With and without a cloud on top.
+      [[sky], [sky, "bg.sky.cloud"]].flatMap((backdrop) => [
+        // The auth screen's headline sits straight on the sky.
+        ["text.primary", backdrop, AA] as const,
+        // Rail icons: at rest, on hover and active.
+        ["text.rail", [...backdrop, "bg.frame"], AA_ICON] as const,
+        ["text.primary", [...backdrop, "bg.frame", "bg.nav-hover"], AA_ICON] as const,
+        ["text.primary", [...backdrop, "bg.frame", "bg.nav-active"], AA_ICON] as const,
+      ]),
+    )
+      .map(
+        ([text, surfaces, minimum]) =>
+          [`${text} on ${surfaces.join(" + ")}`, ratioOf(text, [...surfaces], mode), minimum] as const,
+      )
+      .filter(([, ratio, minimum]) => ratio < minimum);
+
+    expect(failures).toEqual([]);
+  });
+
+  it("uses color only for states and the sky", () => {
+    const offenders = [
+      ...collectLeaves(colors, "colors.", []),
+      ...semanticLeaves.filter(({ path: tokenPath }) => !COLORED_TOKEN.test(tokenPath)),
+    ].flatMap(({ path: tokenPath, value }) =>
+      rawStrings(value)
+        .filter(
+          (text) =>
+            COLORED_PALETTE_REF.test(text) ||
+            literalColors(text).some(({ r, g, b }) => isColored(r, g, b)),
+        )
+        .map((text) => `${tokenPath}: ${text}`),
+    );
+
+    expect(offenders).toEqual([]);
+  });
+
   it("gives every semantic token a light and a dark value", () => {
     expect(semanticLeaves.length).toBeGreaterThan(0);
     const missingDark = semanticLeaves
       .filter(({ value }) => {
         if (!value || typeof value !== "object") return true;
         const pair = value as Record<string, unknown>;
-        return typeof pair.base !== "string" || typeof pair._dark !== "string";
+        return typeof pair._light !== "string" || typeof pair._dark !== "string";
       })
       .map(({ path: tokenPath }) => tokenPath);
 
     expect(missingDark).toEqual([]);
   });
 
+  it("is not overridden by Chakra's own tokens of the same name", () => {
+    const merged = collectLeaves(system._config.theme?.semanticTokens, "", []);
+    const final = new Map(merged.map(({ path: tokenPath, value }) => [tokenPath, value]));
+
+    // An extra key (Chakra's `_light` next to our `base`) wins in its mode.
+    for (const { path: tokenPath, value } of semanticLeaves) {
+      expect(final.get(tokenPath), tokenPath).toEqual(value);
+    }
+  });
+
   it("only lets the allow-listed tokens share one value across modes", () => {
     const identical = semanticLeaves
       .filter(({ value }) => {
-        const pair = value as { base?: unknown; _dark?: unknown };
-        return pair.base === pair._dark;
+        const pair = value as { _light?: unknown; _dark?: unknown };
+        return pair._light === pair._dark;
       })
       .map(({ path: tokenPath }) => tokenPath);
 
@@ -207,7 +354,6 @@ describe("design token contract", () => {
     const offenders: string[] = [];
     const values = [
       ...collectLeaves(colors, "colors.", []),
-      ...collectLeaves(shadows, "shadows.", []),
       ...semanticLeaves,
     ];
     for (const { path: tokenPath, value } of values) {
@@ -221,8 +367,7 @@ describe("design token contract", () => {
       }
     }
     // Recipes hand-write CSS (shadows, palette names) outside the token tree.
-    const recipes = { badgeRecipe, buttonRecipe, fieldBase, inputRecipe, textareaRecipe };
-    for (const [name, recipe] of Object.entries(recipes)) {
+    for (const [name, recipe] of RECIPES) {
       for (const text of rawStrings(recipe)) {
         if (WARM_PALETTE.test(text) || WARM_NAMED_COLOR.test(text)) {
           offenders.push(`recipes.${name}: ${text}`);

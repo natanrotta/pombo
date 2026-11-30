@@ -1,6 +1,6 @@
 import { NumberInput as ChakraNumberInput } from "@chakra-ui/react";
 import * as React from "react";
-import { fieldBase } from "@pombo/theme";
+import { fieldBase } from "@pingo/theme";
 
 export interface NumberInputProps extends ChakraNumberInput.RootProps {}
 

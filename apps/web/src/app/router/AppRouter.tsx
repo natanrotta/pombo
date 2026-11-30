@@ -54,6 +54,21 @@ const DeviceDetailPage = lazyWithRetry(() =>
     default: m.DeviceDetailPage,
   }))
 );
+const InboxPage = lazyWithRetry(() =>
+  import("@/modules/conversations/presentation/pages/InboxPage").then((m) => ({
+    default: m.InboxPage,
+  }))
+);
+const TemplatesPage = lazyWithRetry(() =>
+  import("@/modules/templates/presentation/pages/TemplatesPage").then((m) => ({
+    default: m.TemplatesPage,
+  }))
+);
+const ApprovalsPage = lazyWithRetry(() =>
+  import("@/modules/messaging/presentation/pages/ApprovalsPage").then((m) => ({
+    default: m.ApprovalsPage,
+  }))
+);
 const SandboxPage = lazyWithRetry(() =>
   import("@/modules/messaging/presentation/pages/SandboxPage").then((m) => ({
     default: m.SandboxPage,
@@ -158,6 +173,9 @@ export function AppRouter() {
           element={<DeviceDetailPage />}
         />
 
+        <Route path={ROUTE_PATHS.inbox} element={<InboxPage />} />
+        <Route path={ROUTE_PATHS.templates} element={<TemplatesPage />} />
+        <Route path={ROUTE_PATHS.approvals} element={<ApprovalsPage />} />
         <Route path={ROUTE_PATHS.sandbox} element={<SandboxPage />} />
 
         <Route path={ROUTE_PATHS.profile} element={<ProfilePage />} />

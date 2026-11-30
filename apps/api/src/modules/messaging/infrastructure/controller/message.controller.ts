@@ -1,92 +1,92 @@
 import { Request, Response } from "express";
 import { container } from "tsyringe";
+import type { MediaBody } from "@modules/messaging/application/dto/message.dto";
+import { toMediaMessage } from "@modules/messaging/application/dto/message.dto";
 import {
-  SendTextMessageUseCase,
-  SendRichMessageUseCase,
   GetMessageStatusUseCase,
-  CountQueuedMessagesUseCase,
+  GetQueueSummaryUseCase,
+  ListReviewMessagesUseCase,
+  type ReviewAction,
+  ReviewMessageUseCase,
+  SendMessageUseCase,
 } from "@modules/messaging/application/use-case/messages";
-import { type RichMessageType } from "@modules/messaging/domain/value-object/message-type";
+import type { SendRecipient } from "@modules/messaging/application/use-case/messages/send-message.use-case";
+import type { MediaMessageType } from "@modules/messaging/domain/value-object/message-type";
+import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
 /**
- * Messaging endpoints (send text / image / audio / video / document, and poll a
- * message's status). All sit behind the JWT auth middleware — see
- * `message.routes.ts`. `202` = accepted + socket alive, NOT delivered.
+ * Sends and their follow-up, for the dashboard. `202` means queued, NOT
+ * delivered.
  */
 export class MessageController {
   async send(req: Request, res: Response): Promise<Response> {
-    const { id } = req.params as { id: string };
-    const idempotencyKey = this.requireIdempotencyKey(req);
-
-    const useCase = container.resolve(SendTextMessageUseCase);
-    const result = await useCase.execute({
-      accountId: req.auth.accountId,
-      deviceId: id,
-      phone: req.body.phone,
-      text: req.body.text,
-      idempotencyKey,
-    });
-    return res.status(202).json({ ok: true, data: result });
+    const { phone, text } = req.body;
+    return this.enqueue(req, res, { phone }, { type: "text", text });
   }
 
-  /** Send a text message to a WhatsApp group. Reuses the text send pipeline —
-   *  the body's `groupJid` is a canonical `<id>@g.us`, so the use case skips the
-   *  user-only JID resolution. */
-  async sendToGroup(req: Request, res: Response): Promise<Response> {
-    const { id } = req.params as { id: string };
-    const idempotencyKey = this.requireIdempotencyKey(req);
+  async sendToChat(req: Request, res: Response): Promise<Response> {
+    const { chatJid, text, quotedMessageId } = req.body;
+    return this.enqueue(
+      req,
+      res,
+      { chatJid },
+      { type: "text", text, quotedMessageId },
+    );
+  }
 
-    const useCase = container.resolve(SendTextMessageUseCase);
-    const result = await useCase.execute({
-      accountId: req.auth.accountId,
-      deviceId: id,
-      groupJid: req.body.groupJid,
-      text: req.body.text,
-      idempotencyKey,
-    });
-    return res.status(202).json({ ok: true, data: result });
+  async sendToGroup(req: Request, res: Response): Promise<Response> {
+    const { groupJid, text } = req.body;
+    return this.enqueue(
+      req,
+      res,
+      { chatJid: groupJid },
+      { type: "text", text },
+    );
   }
 
   sendImage = (req: Request, res: Response): Promise<Response> =>
-    this.sendRich(req, res, "image");
+    this.sendMedia(req, res, "image");
   sendAudio = (req: Request, res: Response): Promise<Response> =>
-    this.sendRich(req, res, "audio");
+    this.sendMedia(req, res, "audio");
   sendVideo = (req: Request, res: Response): Promise<Response> =>
-    this.sendRich(req, res, "video");
+    this.sendMedia(req, res, "video");
   sendDocument = (req: Request, res: Response): Promise<Response> =>
-    this.sendRich(req, res, "document");
+    this.sendMedia(req, res, "document");
 
-  /** Shared rich-send path — the body was validated by the route's per-type Zod
-   *  schema, so `phone` + the type-specific payload are already well-formed. */
-  private async sendRich(
+  private async sendMedia(
     req: Request,
     res: Response,
-    type: RichMessageType,
+    type: MediaMessageType,
+  ): Promise<Response> {
+    const { phone, ...body } = req.body as MediaBody & { phone: string };
+    return this.enqueue(req, res, { phone }, toMediaMessage(type, body));
+  }
+
+  private async enqueue(
+    req: Request,
+    res: Response,
+    recipient: SendRecipient,
+    message: OutgoingMessage,
   ): Promise<Response> {
     const { id } = req.params as { id: string };
     const idempotencyKey = this.requireIdempotencyKey(req);
-    const { phone, ...payload } = req.body as {
-      phone: string;
-      [key: string]: unknown;
-    };
-
-    const useCase = container.resolve(SendRichMessageUseCase);
-    const result = await useCase.execute({
+    const data = await container.resolve(SendMessageUseCase).execute({
       accountId: req.auth.accountId,
       deviceId: id,
-      phone,
+      recipient,
+      message,
       idempotencyKey,
-      type,
-      payload,
+      source: "dashboard",
+      userId: req.auth.userId,
     });
-    return res.status(202).json({ ok: true, data: result });
+    return res.status(202).json({ ok: true, data });
   }
 
   private requireIdempotencyKey(req: Request): string {
-    const idempotencyKey = req.header("idempotency-key");
-    if (!idempotencyKey || idempotencyKey.trim().length === 0) {
+    const idempotencyKey = req.header("idempotency-key")?.trim();
+    if (!idempotencyKey) {
       throw new BadRequestError(
         "The Idempotency-Key header is required",
         undefined,
@@ -99,14 +99,41 @@ export class MessageController {
   async getStatus(req: Request, res: Response): Promise<Response> {
     const { id } = req.params as { id: string };
     const useCase = container.resolve(GetMessageStatusUseCase);
-    const result = await useCase.execute(req.auth.accountId, id);
-    return res.status(200).json({ ok: true, data: result });
+    const data = await useCase.execute(req.auth.accountId, id);
+    return res.status(200).json({ ok: true, data });
   }
 
-  /** How many messages are waiting to be sent for this account. */
   async getQueueSummary(req: Request, res: Response): Promise<Response> {
-    const useCase = container.resolve(CountQueuedMessagesUseCase);
-    const result = await useCase.execute(req.auth.accountId);
-    return res.status(200).json({ ok: true, data: result });
+    const useCase = container.resolve(GetQueueSummaryUseCase);
+    const data = await useCase.execute(req.auth.accountId);
+    return res.status(200).json({ ok: true, data });
+  }
+
+  async listForReview(req: Request, res: Response): Promise<Response> {
+    const useCase = container.resolve(ListReviewMessagesUseCase);
+    const data = await useCase.execute(req.auth.accountId);
+    return res.status(200).json({ ok: true, data });
+  }
+
+  approve = (req: Request, res: Response): Promise<Response> =>
+    this.review(req, res, "approve");
+  reject = (req: Request, res: Response): Promise<Response> =>
+    this.review(req, res, "reject");
+  resend = (req: Request, res: Response): Promise<Response> =>
+    this.review(req, res, "resend");
+
+  private async review(
+    req: Request,
+    res: Response,
+    action: ReviewAction,
+  ): Promise<Response> {
+    const { id } = req.params as { id: string };
+    const data = await container.resolve(ReviewMessageUseCase).execute({
+      accountId: req.auth.accountId,
+      userId: req.auth.userId,
+      messageId: id,
+      action,
+    });
+    return res.status(200).json({ ok: true, data });
   }
 }

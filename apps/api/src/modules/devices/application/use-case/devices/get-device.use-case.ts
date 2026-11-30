@@ -1,7 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
-import type { DeviceResponseDTO } from "@pombo/shared-types";
+import type { DeviceResponseDTO } from "@pingo/shared-types";
 import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -14,7 +14,7 @@ export class GetDeviceUseCase {
   ) {}
 
   async execute(accountId: string, id: string): Promise<DeviceResponseDTO> {
-    const device = await this.devicesRepository.findById(accountId, id);
+    const device = await this.devicesRepository.findAny(accountId, id);
     if (!device) {
       throw new NotFoundError(
         "Device not found",

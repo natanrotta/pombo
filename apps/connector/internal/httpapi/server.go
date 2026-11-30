@@ -1,0 +1,403 @@
+// Package httpapi is the private API the Pingo API uses for what cannot wait in
+// a table: pairing, lookups and media. It is never exposed to the internet.
+package httpapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+
+	"pingo/connector/internal/db"
+	"pingo/connector/internal/session"
+	"pingo/connector/internal/wa"
+)
+
+const (
+	maxBody        = 16 << 10
+	requestTimeout = 45 * time.Second
+	mediaTimeout   = 2 * time.Minute
+	// maxDownloads bounds the memory that files can take at once.
+	maxDownloads = 2
+)
+
+type Server struct {
+	manager *session.Manager
+	db      *db.DB
+	token   [sha256.Size]byte
+	log     *slog.Logger
+	// downloads has one slot per file that may be in memory.
+	downloads chan struct{}
+}
+
+func New(manager *session.Manager, database *db.DB, token string, log *slog.Logger) *Server {
+	return &Server{
+		manager: manager, db: database,
+		token: sha256.Sum256([]byte(token)), log: log,
+		downloads: make(chan struct{}, maxDownloads),
+	}
+}
+
+func (s *Server) Handler() http.Handler {
+	private := http.NewServeMux()
+	private.HandleFunc("GET /v1/status", s.status)
+	private.HandleFunc("POST /v1/sessions/{id}/connect", s.handle(requestTimeout, s.connect))
+	private.HandleFunc("POST /v1/sessions/{id}/pause", s.handle(requestTimeout, s.pause))
+	private.HandleFunc("POST /v1/sessions/{id}/logout", s.handle(requestTimeout, s.logout))
+	private.HandleFunc("GET /v1/sessions/{id}/pairing", s.handle(requestTimeout, s.pairing))
+	private.HandleFunc("POST /v1/sessions/{id}/pairing-code", s.handle(requestTimeout, s.pairingCode))
+	private.HandleFunc("GET /v1/sessions/{id}/groups", s.handle(requestTimeout, s.groups))
+	private.HandleFunc("POST /v1/sessions/{id}/resolve", s.handle(requestTimeout, s.resolve))
+	private.HandleFunc("POST /v1/sessions/{id}/read", s.handle(requestTimeout, s.read))
+	private.HandleFunc("GET /v1/sessions/{id}/media/{messageID}", s.handle(mediaTimeout, s.media))
+
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", s.health)
+	root.Handle("/v1/", s.authenticate(private))
+	return root
+}
+
+// health proves the process and its database. Sessions are left out on purpose:
+// restarting the service because one number dropped would drop them all.
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	if err := s.db.Ping(ctx); err != nil {
+		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	_, _ = w.Write([]byte("ok"))
+}
+
+func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
+	total, connected := s.manager.Status()
+	writeJSON(w, http.StatusOK, map[string]int{"sessions": total, "connected": connected})
+}
+
+// authenticate compares hashes, so neither the content nor the length of the
+// token leaks through timing.
+func (s *Server) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		hash := sha256.Sum256([]byte(given))
+		if !ok || subtle.ConstantTimeCompare(hash[:], s.token[:]) != 1 {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type request struct {
+	*http.Request
+	w       http.ResponseWriter
+	session *session.Session
+	id      string
+}
+
+// online returns the client, or ErrNotConnected.
+func (r request) online() (*whatsmeow.Client, error) {
+	client := r.session.Client()
+	if client == nil {
+		return nil, session.ErrNotConnected
+	}
+	return client, nil
+}
+
+func (r request) decode(into any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(r.w, r.Body, maxBody))
+	if err := decoder.Decode(into); err != nil {
+		return errInvalid
+	}
+	return nil
+}
+
+var (
+	errInvalid          = errors.New("invalid request")
+	errMediaUnavailable = errors.New("the media is no longer available")
+)
+
+// handle runs fn with the device's session. fn returns the JSON body, or nil
+// when it has already written the response.
+func (s *Server) handle(
+	timeout time.Duration, fn func(ctx context.Context, r request) (any, error),
+) http.HandlerFunc {
+	return func(w http.ResponseWriter, httpRequest *http.Request) {
+		ctx, cancel := context.WithTimeout(httpRequest.Context(), timeout)
+		defer cancel()
+		id := httpRequest.PathValue("id")
+		found, err := s.manager.Get(ctx, id)
+		if err == nil {
+			var body any
+			body, err = fn(ctx, request{httpRequest, w, found, id})
+			if err == nil {
+				if body != nil {
+					writeJSON(w, http.StatusOK, body)
+				}
+				return
+			}
+		}
+		status, code := errorCode(err)
+		if status >= 500 && status != http.StatusServiceUnavailable {
+			// Only the route: the path and the query can carry a number.
+			s.log.Error("request failed", "route", httpRequest.Pattern, "deviceId", id, "error", err)
+		}
+		writeError(w, status, code)
+	}
+}
+
+func errorCode(err error) (int, string) {
+	for target, response := range map[error]struct {
+		status int
+		code   string
+	}{
+		db.ErrNotFound:                             {http.StatusNotFound, "not_found"},
+		errInvalid:                                 {http.StatusBadRequest, "invalid_request"},
+		session.ErrNotConnected:                    {http.StatusConflict, "not_connected"},
+		session.ErrAlreadyConnected:                {http.StatusConflict, "already_connected"},
+		session.ErrAlreadyPaired:                   {http.StatusConflict, "already_paired"},
+		session.ErrTempBanned:                      {http.StatusConflict, "temporarily_banned"},
+		session.ErrPairingNotReady:                 {http.StatusServiceUnavailable, "pairing_unavailable"},
+		session.ErrStopping:                        {http.StatusServiceUnavailable, "stopping"},
+		errMediaUnavailable:                        {http.StatusGone, "media_unavailable"},
+		session.ErrMediaTooLarge:                   {http.StatusRequestEntityTooLarge, "media_too_large"},
+		whatsmeow.ErrPhoneNumberTooShort:           {http.StatusBadRequest, "invalid_phone"},
+		whatsmeow.ErrPhoneNumberIsNotInternational: {http.StatusBadRequest, "invalid_phone"},
+	} {
+		if errors.Is(err, target) {
+			return response.status, response.code
+		}
+	}
+	return http.StatusBadGateway, "whatsapp_error"
+}
+
+func (s *Server) connect(ctx context.Context, r request) (any, error) {
+	return struct{}{}, r.session.Connect(ctx)
+}
+
+func (s *Server) pause(ctx context.Context, r request) (any, error) {
+	return struct{}{}, r.session.Pause(ctx)
+}
+
+func (s *Server) logout(ctx context.Context, r request) (any, error) {
+	return struct{}{}, r.session.Logout(ctx)
+}
+
+func (s *Server) pairing(_ context.Context, r request) (any, error) {
+	var qr *string
+	if code := r.session.QR(); code != "" {
+		qr = &code
+	}
+	return map[string]*string{"qr": qr}, nil
+}
+
+func (s *Server) pairingCode(ctx context.Context, r request) (any, error) {
+	var body struct {
+		Phone string `json:"phone"`
+	}
+	if err := r.decode(&body); err != nil {
+		return nil, err
+	}
+	code, err := r.session.PairingCode(ctx, body.Phone)
+	return map[string]string{"code": code}, err
+}
+
+type group struct {
+	JID  string `json:"jid"`
+	Name string `json:"name"`
+}
+
+func (s *Server) groups(ctx context.Context, r request) (any, error) {
+	client, err := r.online()
+	if err != nil {
+		return nil, err
+	}
+	joined, err := client.GetJoinedGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([]group, 0, len(joined))
+	for _, info := range joined {
+		groups = append(groups, group{JID: info.JID.String(), Name: info.Name})
+	}
+	return map[string][]group{"groups": groups}, nil
+}
+
+type resolved struct {
+	Exists bool   `json:"exists"`
+	JID    string `json:"jid,omitempty"`
+	Phone  string `json:"phone,omitempty"`
+}
+
+// resolve asks WhatsApp for the real address of a number. It is not always what
+// was typed: Brazilian numbers exist with and without the ninth digit.
+func (s *Server) resolve(ctx context.Context, r request) (any, error) {
+	var body struct {
+		Phone string `json:"phone"`
+	}
+	if err := r.decode(&body); err != nil {
+		return nil, err
+	}
+	if !isDigits(body.Phone) {
+		return nil, errInvalid
+	}
+	client, err := r.online()
+	if err != nil {
+		return nil, err
+	}
+	results, err := client.IsOnWhatsApp(ctx, []string{"+" + body.Phone})
+	if err != nil {
+		return nil, err
+	}
+	if len(results) == 0 || !results[0].IsIn {
+		return resolved{}, nil
+	}
+	chat, err := wa.CanonicalChat(ctx, client.Store.LIDs, results[0].JID, results[0].PhoneNumber)
+	if err != nil {
+		return nil, err
+	}
+	return resolved{Exists: true, JID: chat.JID, Phone: chat.Phone}, nil
+}
+
+func (s *Server) read(ctx context.Context, r request) (any, error) {
+	var body struct {
+		ChatJID string `json:"chatJid"`
+	}
+	if err := r.decode(&body); err != nil {
+		return nil, err
+	}
+	chat, err := types.ParseJID(body.ChatJID)
+	if err != nil || !wa.IsConversation(chat) {
+		return nil, errInvalid
+	}
+	client, err := r.online()
+	if err != nil {
+		return nil, err
+	}
+	unread, err := s.db.UnreadMessages(ctx, r.id, body.ChatJID)
+	if err != nil {
+		return nil, err
+	}
+	// In a group, one receipt covers the messages of one sender.
+	bySender := make(map[string][]types.MessageID)
+	for _, message := range unread {
+		bySender[message.SenderJID] = append(bySender[message.SenderJID], message.WaID)
+	}
+	for senderJID, ids := range bySender {
+		sender, err := types.ParseJID(senderJID)
+		if err != nil {
+			return nil, err
+		}
+		if err := client.MarkRead(ctx, ids, time.Now(), chat, sender); err != nil {
+			return nil, err
+		}
+		if err := s.db.MarkRead(ctx, r.id, body.ChatJID, ids); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]int{"read": len(unread)}, nil
+}
+
+func (s *Server) media(ctx context.Context, r request) (any, error) {
+	stored, err := s.db.FindMessage(ctx, r.id, r.PathValue("messageID"))
+	if err != nil {
+		return nil, err
+	}
+	message, err := wa.DecodeRaw(stored.Raw)
+	if err != nil {
+		// Not the original error, which can quote the message.
+		return nil, errors.New("the stored message cannot be read")
+	}
+	file, mimeType, name := attachment(message)
+	if file == nil {
+		return nil, db.ErrNotFound
+	}
+	// What the sender declared. The download itself is limited too, in case it
+	// is a lie (see session.MaxMediaBytes).
+	if file.GetFileLength() > session.MaxMediaBytes {
+		return nil, session.ErrMediaTooLarge
+	}
+	client, err := r.online()
+	if err != nil {
+		return nil, err
+	}
+	select {
+	case s.downloads <- struct{}{}:
+		defer func() { <-s.downloads }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	data, err := client.Download(ctx, file)
+	if errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) ||
+		errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) ||
+		errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
+		return nil, errMediaUnavailable
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	header := r.w.Header()
+	// The type and the name come from a stranger. The API decides how to serve
+	// the bytes; here they travel as opaque data.
+	header.Set("Content-Type", "application/octet-stream")
+	header.Set("X-Media-Type", url.QueryEscape(mimeType))
+	header.Set("X-Media-Name", url.QueryEscape(name))
+	header.Set("Content-Length", strconv.Itoa(len(data)))
+	_, _ = r.w.Write(data)
+	return nil, nil
+}
+
+type downloadable interface {
+	whatsmeow.DownloadableMessage
+	GetFileLength() uint64
+}
+
+func attachment(m *waE2E.Message) (file downloadable, mimeType, name string) {
+	switch {
+	case m.ImageMessage != nil:
+		return m.ImageMessage, m.ImageMessage.GetMimetype(), ""
+	case m.VideoMessage != nil:
+		return m.VideoMessage, m.VideoMessage.GetMimetype(), ""
+	case m.AudioMessage != nil:
+		return m.AudioMessage, m.AudioMessage.GetMimetype(), ""
+	case m.DocumentMessage != nil:
+		return m.DocumentMessage, m.DocumentMessage.GetMimetype(), m.DocumentMessage.GetFileName()
+	case m.StickerMessage != nil:
+		return m.StickerMessage, m.StickerMessage.GetMimetype(), ""
+	}
+	return nil, "", ""
+}
+
+func isDigits(s string) bool {
+	if len(s) < 8 || len(s) > 15 {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func writeError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error": code})
+}

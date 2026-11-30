@@ -1,7 +1,14 @@
-import { createSystem, defaultConfig, defineConfig } from "@chakra-ui/react";
-// Palettes, semantic aliases, type scale, radii, shadows and component recipes
-// live in `@pombo/theme`. Everything below is web-only surface styling.
-import { pomboThemeConfig } from "@pombo/theme";
+import {
+  createSystem,
+  defaultConfig,
+  defineConfig,
+  defineRecipe,
+  defineSlotRecipe,
+} from "@chakra-ui/react";
+import { fieldAnatomy } from "@chakra-ui/react/anatomy";
+// Palettes, semantic aliases, type scale, radii, elevation, motion and the
+// component recipes live in `@pingo/theme`. Everything below is web-only.
+import { pingoThemeConfig } from "@pingo/theme";
 
 /**
  * Preserved from the pre-v3 theme so a returning user keeps the color mode they
@@ -9,30 +16,67 @@ import { pomboThemeConfig } from "@pombo/theme";
  * `components/ui/provider`, which also keeps `defaultTheme="system"` — the OS
  * preference wins on the very first visit, the explicit choice sticks after.
  */
-export const COLOR_MODE_STORAGE_KEY = "pombo-color-mode";
+export const COLOR_MODE_STORAGE_KEY = "pingo-color-mode";
+
+// The web app's button sizes, one step tighter than the shared theme.
+const webButtonRecipe = defineRecipe({
+  variants: {
+    size: {
+      "2xs": { h: "6", minW: "6", px: "2" },
+      xs: { h: "7", minW: "7", px: "2.5" },
+      sm: { h: "8", minW: "8", px: "3" },
+      md: { h: "9", minW: "9", px: "3.5" },
+      lg: { h: "10", minW: "10", px: "4", textStyle: "sm" },
+      xl: { h: "11", minW: "11", px: "5", textStyle: "sm" },
+    },
+  },
+});
+
+// Every form label reads the same: a small, medium-weight caption, one step
+// under the field's own text — never a second headline in the card.
+const webFieldRecipe = defineSlotRecipe({
+  slots: fieldAnatomy.keys(),
+  base: {
+    label: {
+      fontSize: "xs",
+      fontWeight: "500",
+      color: "text.secondary",
+      lineHeight: "1.4",
+    },
+  },
+});
 
 const config = defineConfig({
   globalCss: {
+    html: {
+      // Geist at 400/500 renders thinner and crisper on macOS this way. The
+      // vendor-prefixed names are outside Chakra's typed props: spread in.
+      ...{
+        WebkitFontSmoothing: "antialiased",
+        MozOsxFontSmoothing: "grayscale",
+      },
+      textRendering: "optimizeLegibility",
+    },
     body: {
       bg: "bg.canvas",
       color: "text.primary",
-      textStyle: "body",
+      fontFamily: "body",
+      fontSize: "sm",
       minH: "100vh",
-      // The one texture in the system: a faint accent dot grid, 22px apart,
-      // over the whole canvas (design foundation § "Textura").
-      backgroundImage:
-        "radial-gradient(rgba(18, 164, 94, 0.05) 1px, transparent 0)",
-      backgroundSize: "22px 22px",
-      _dark: {
-        backgroundImage:
-          "radial-gradient(rgba(63, 224, 138, 0.055) 1px, transparent 0)",
-      },
     },
-    "*::placeholder": {
-      color: "text.muted",
+    "::selection": { bg: "bg.active", color: "text.primary" },
+    // Thin, neutral scrollbars: the default thick ones are the loudest chrome
+    // on a quiet page.
+    "*": {
+      scrollbarWidth: "thin",
+      scrollbarColor: "var(--chakra-colors-border-strong) transparent",
     },
+    // An empty field never reads like a filled (or bold) value.
+    "*::placeholder": { color: "text.placeholder", fontWeight: "400" },
   },
   theme: {
+    recipes: { button: webButtonRecipe },
+    slotRecipes: { field: webFieldRecipe },
     keyframes: {
       // A live device breathes; nothing else in the UI glows.
       livePulse: {
@@ -44,23 +88,8 @@ const config = defineConfig({
         "0%, 100%": { opacity: "1" },
         "50%": { opacity: "0.35" },
       },
-      // The auth screen's brand mark: it floats, sends out a ring, and the
-      // highlighted word in the headline sweeps.
-      brandFloat: {
-        "0%, 100%": { transform: "translateY(0)" },
-        "50%": { transform: "translateY(-5px)" },
-      },
-      brandRing: {
-        "0%": { transform: "scale(0.9)", opacity: "0.5" },
-        "70%": { transform: "scale(1.5)", opacity: "0" },
-        "100%": { opacity: "0" },
-      },
-      brandSweep: {
-        "0%": { backgroundPosition: "0% 50%" },
-        "100%": { backgroundPosition: "200% 50%" },
-      },
     },
   },
 });
 
-export const system = createSystem(defaultConfig, pomboThemeConfig, config);
+export const system = createSystem(defaultConfig, pingoThemeConfig, config);

@@ -1,24 +1,23 @@
 /* eslint-disable no-console -- CLI script: console output is the intended UX */
 /**
- * Development seed — minimal boilerplate.
- *
- * Run: yarn seed (or `npx tsx prisma/seed.ts`)
- *
- * Creates a single demo user so you can sign in immediately after wiring up
- * the database:
+ * Local seed: the test user every dev environment has.
  *
  *   · email:    demo@example.com
  *   · password: Demo1234!
  *
- * The password is hashed with bcrypt (SALT_ROUNDS = 10) at seed time — the
- * same algorithm the runtime `BcryptHashProvider` uses — so the demo
- * credentials work through the normal sign-in flow. The seed is idempotent:
- * it upserts on the unique `email`.
+ * `yarn dev` runs it on every start (`db:prepare`), so it is idempotent: it
+ * creates the user, or puts an existing one back in a state that can sign in
+ * (password, active, e-mail verified, not deleted). The user's devices,
+ * messages and sessions are left alone. It refuses any database that is not
+ * local (see src/core/database/local-database-guard.ts).
  */
 import "dotenv/config";
 import * as bcrypt from "bcrypt";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { assertLocalDatabase } from "../src/core/database/local-database-guard";
+
+assertLocalDatabase(process.env);
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -31,7 +30,13 @@ async function main(): Promise<void> {
 
   const user = await prisma.user.upsert({
     where: { email: DEMO_EMAIL },
-    update: {},
+    update: {
+      password: passwordHash,
+      status: "ACTIVE",
+      email_verified: true,
+      deleted_at: null,
+      account: { update: { deleted_at: null } },
+    },
     create: {
       name: "Demo User",
       email: DEMO_EMAIL,

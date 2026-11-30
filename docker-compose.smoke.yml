@@ -1,4 +1,4 @@
-# docker-compose.smoke.yml — BOOT SMOKE-TEST of the API production image.
+# docker-compose.smoke.yml — BOOT SMOKE-TEST of the production images.
 #
 # Boots the SAME image that ships to production (${API_IMAGE}) against an
 # ephemeral Postgres + Redis, runs the `prisma migrate deploy` from the
@@ -14,28 +14,33 @@
 #     API_IMAGE=<the not-yet-pushed tag> and runs `up --wait` BEFORE the push.
 #   `yarn deploy`: offers the same smoke of the published image as an optional
 #     local pre-flight.
-#   By hand: API_IMAGE=ghcr.io/<owner>/pombo-api:vX.Y \
+#   By hand: API_IMAGE=ghcr.io/<owner>/pingo-api:vX.Y \
 #     docker compose -f docker-compose.smoke.yml up --wait --wait-timeout 180
 #     (then `down -v`).
 #
-# PASS/FAIL = the `api` service healthcheck. `up --wait` exits 0 when it turns
+# With `--profile connector` and CONNECTOR_IMAGE it also boots the connector on
+# the database the API just migrated (CI does): its healthcheck proves that it
+# opened the database, took the lock and created whatsmeow's tables. It has no
+# paired device, so it never talks to WhatsApp.
+#
+# PASS/FAIL = the healthchecks of `api` (and `connector`). `up --wait` exits 0 when it turns
 # healthy; non-zero if the container crashes/exits or never gets healthy within
 # start_period. No `restart:` on purpose: a bad boot EXITS (fail fast).
 
-name: pombo-smoke
+name: pingo-smoke
 
 services:
   postgres-smoke:
     image: postgres:15-alpine
     environment:
-      POSTGRES_DB: pombo_smoke
+      POSTGRES_DB: pingo_smoke
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: smoke
     # In-RAM DB: boots fast and vanishes on stop.
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d pombo_smoke"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pingo_smoke"]
       interval: 2s
       timeout: 2s
       retries: 30
@@ -51,8 +56,8 @@ services:
 
   api:
     # The image UNDER TEST. CI sets API_IMAGE=<freshly built, not-yet-published
-    # tag>; `yarn deploy` uses the tag being shipped. It boots with the defaults
-    # of the env schema (API_PORT=3333, WHATSAPP_ENABLED=false).
+    # tag>; `yarn deploy` uses the tag being shipped. It boots on the schema's
+    # default port (API_PORT=3333).
     image: ${API_IMAGE:?set API_IMAGE to your published API image}
     depends_on:
       postgres-smoke:
@@ -63,10 +68,22 @@ services:
       # NODE_ENV=production exercises the production boot path. Every value below
       # is DISPOSABLE (exists only so the boot passes) — never a real secret.
       NODE_ENV: production
-      DATABASE_URL: postgresql://postgres:smoke@postgres-smoke:5432/pombo_smoke?schema=public
+      DATABASE_URL: postgresql://postgres:smoke@postgres-smoke:5432/pingo_smoke?schema=public
       REDIS_HOST: redis-smoke
       REDIS_PORT: "6379"
       JWT_SECRET: smoke-only-jwt-secret-not-a-real-secret-32c
+      WHATSAPP_ENABLED: "true"
+      CONNECTOR_URL: http://connector:4455
+      CONNECTOR_TOKEN: &connector-token smoke-only-connector-token-not-a-real-secret
+      # `openssl rand -base64 32`, for this stack only.
+      MESSAGE_ENCRYPTION_KEY: c21va2Utb25seS1rZXktbm90LWEtcmVhbC1zZWNyZXQ=
+      # So the queues, the timers and the official WhatsApp boot too.
+      PROCESS_ROLE: all
+      WHATSAPP_OFFICIAL_ENABLED: "true"
+      META_APP_ID: "1"
+      META_APP_SECRET: smoke-only-app-secret
+      META_WEBHOOK_VERIFY_TOKEN: smoke-only-verify-token-for-the-boot-check
+      OFFICIAL_CREDENTIALS_KEY: c21va2Utb25seS1vZmZpY2lhbC1rZXktbm90LXJlYWw=
     # /healthz is plain text and does NOT touch the DB. start_period covers
     # `prisma migrate deploy` + the container boot.
     healthcheck:
@@ -75,3 +92,19 @@ services:
       timeout: 5s
       retries: 12
       start_period: 90s
+
+  connector:
+    profiles: ["connector"]
+    image: ${CONNECTOR_IMAGE:-pingo-connector:not-set}
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:smoke@postgres-smoke:5432/pingo_smoke?schema=public
+      CONNECTOR_TOKEN: *connector-token
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4455/healthz"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+      start_period: 20s

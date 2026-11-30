@@ -1,57 +1,40 @@
 import { GetDeviceQrUseCase } from "./get-device-qr.use-case";
-import { RegisterDeviceUseCase } from "./register-device.use-case";
-import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway";
+import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { ErrorCodes } from "@shared/error/error-codes";
 
-const ACCOUNT_A = "account-a";
-const ACCOUNT_B = "account-b";
-
-const setup = async () => {
+describe("GetDeviceQrUseCase", () => {
   const devices = new InMemoryDevicesRepository();
   const gateway = new FakeWhatsAppGateway();
-  const { id } = await new RegisterDeviceUseCase(devices).execute(ACCOUNT_A, {
-    name: "phone",
-  });
   const sut = new GetDeviceQrUseCase(devices, gateway);
-  return { devices, gateway, id, sut };
-};
 
-describe("GetDeviceQrUseCase", () => {
-  it("returns the QR when the device is QR_PENDING", async () => {
-    const { devices, gateway, id, sut } = await setup();
-    await devices.updateStatus(id, "QR_PENDING");
-    gateway.setQr(id, "qr-code-string");
-
-    const result = await sut.execute(ACCOUNT_A, id);
-
-    expect(result).toEqual({ status: "QR_PENDING", qr: "qr-code-string" });
+  beforeEach(() => {
+    gateway.calls.length = 0;
+    gateway.qr = "qr-data";
   });
 
-  it("returns qr:null when the device is not QR_PENDING (even if the gateway holds one)", async () => {
-    const { devices, gateway, id, sut } = await setup();
-    await devices.updateStatus(id, "CONNECTING");
-    gateway.setQr(id, "stale-qr");
-
-    const result = await sut.execute(ACCOUNT_A, id);
-
-    expect(result).toEqual({ status: "CONNECTING", qr: null });
+  it("returns the code while the device waits for a scan", async () => {
+    const device = devices.seed({ accountId: "a", status: "QR_PENDING" });
+    expect(await sut.execute("a", device.id)).toEqual({
+      status: "QR_PENDING",
+      qr: "qr-data",
+    });
   });
 
-  it("returns qr:null when QR_PENDING but the gateway has no QR yet", async () => {
-    const { devices, id, sut } = await setup();
-    await devices.updateStatus(id, "QR_PENDING");
-
-    const result = await sut.execute(ACCOUNT_A, id);
-
-    expect(result).toEqual({ status: "QR_PENDING", qr: null });
+  it("does not ask for a code in any other status", async () => {
+    const device = devices.seed({ accountId: "a", status: "CONNECTED" });
+    expect(await sut.execute("a", device.id)).toEqual({
+      status: "CONNECTED",
+      qr: null,
+    });
+    expect(gateway.calls).toEqual([]);
   });
 
-  it("throws DEVICE_NOT_FOUND for a device owned by another account (R3)", async () => {
-    const { id, sut } = await setup();
-
-    await expect(sut.execute(ACCOUNT_B, id)).rejects.toMatchObject({
+  it("never shows the code of another account's device", async () => {
+    const device = devices.seed({ accountId: "a", status: "QR_PENDING" });
+    await expect(sut.execute("b", device.id)).rejects.toMatchObject({
       code: ErrorCodes.DEVICE_NOT_FOUND,
     });
+    expect(gateway.calls).toEqual([]);
   });
 });

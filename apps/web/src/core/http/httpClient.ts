@@ -1,5 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
-import { ErrorCodes, type ApiErrorResponse } from "@pombo/shared-types";
+import { ErrorCodes, type ApiErrorResponse } from "@pingo/shared-types";
 import i18n from "@/shared/i18n";
 import { AppError } from "@/core/errors/AppError";
 import { STORAGE_KEYS } from "@/shared/constants/storageKeys";
@@ -18,9 +18,9 @@ declare module "axios" {
   }
 }
 
-const CSRF_COOKIE = "pombo_csrf";
+const CSRF_COOKIE = "pingo_csrf";
 
-/** Double-submit CSRF cookie reader (`pombo_csrf` → `X-CSRF-Token`). */
+/** Double-submit CSRF cookie reader (`pingo_csrf` → `X-CSRF-Token`). */
 function getCsrfToken(): string | null {
   const match = document.cookie.match(new RegExp(`(?:^|; )${CSRF_COOKIE}=([^;]*)`));
   return match ? decodeURIComponent(match[1]) : null;
@@ -34,7 +34,7 @@ export const httpClient = axios.create({
 });
 
 httpClient.interceptors.request.use((config) => {
-  // The session JWT rides the httpOnly `pombo_at` cookie (sent automatically
+  // The session JWT rides the httpOnly `pingo_at` cookie (sent automatically
   // because `withCredentials` is true) — it is never read from JS. The only
   // Bearer we still attach is the scoped `email:verify` token during signup,
   // and ONLY on its own routes, so it can't shadow the session cookie elsewhere
@@ -65,7 +65,7 @@ let isRefreshing = false;
 let failedQueue: { resolve: () => void; reject: (err: unknown) => void }[] = [];
 
 // With cookie-based auth there is no token to hand back to queued requests —
-// the refreshed `pombo_at` cookie is already on the browser, so each queued
+// the refreshed `pingo_at` cookie is already on the browser, so each queued
 // request just retries. Resolve on success, reject (the original error) on a
 // failed refresh.
 function processQueue(error: unknown) {
@@ -92,6 +92,16 @@ const SESSION_REFRESH_CODES = new Set<string>([
   ErrorCodes.AUTH_TOKEN_REVOKED,
   ErrorCodes.AUTH_NO_TOKEN,
 ]);
+
+/** A request for a file gets its error as a file too. */
+async function readErrorBody(data: unknown): Promise<unknown> {
+  if (!(data instanceof Blob)) return data;
+  try {
+    return JSON.parse(await data.text());
+  } catch {
+    return undefined;
+  }
+}
 
 let onAuthExpired: (() => void) | null = null;
 
@@ -138,7 +148,8 @@ httpClient.interceptors.response.use(
     const { status } = error.response;
     // Every API error body is the shared envelope; a proxy/CDN error page may
     // not be, hence the optional chaining on `apiError` below.
-    const apiError = (error.response.data as Partial<ApiErrorResponse> | undefined)?.error;
+    const errorBody = await readErrorBody(error.response.data);
+    const apiError = (errorBody as Partial<ApiErrorResponse> | undefined)?.error;
 
     // Only an APP-token 401 (expired/invalid JWT) should attempt refresh/logout.
     // A domain 401 (e.g. wrong password on a sensitive action) must
@@ -210,7 +221,7 @@ httpClient.interceptors.response.use(
 
       try {
         // Refresh token rides the httpOnly cookie; the backend sets a fresh
-        // `pombo_at` cookie on success. We don't touch the token in JS —
+        // `pingo_at` cookie on success. We don't touch the token in JS —
         // replay the queued + original requests with the new cookie attached.
         // Raw axios skips the request interceptor, so the CSRF double-submit
         // header is attached here — the API rejects the refresh without it

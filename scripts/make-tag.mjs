@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `yarn make-tag` — gera a tag da versão (vX.Y) e a publica.
+// `yarn make-tag:actions` — gera a tag da versão (vX.Y) e a publica.
 //
 // Faz perguntas sobre a versão e dispara o build no GitHub Actions
 // (build-api.yml): roda os testes → builda a imagem no GHCR → cria o git tag
@@ -109,7 +109,7 @@ async function main() {
   // (O build-api.yml revalida no passo [2/5] de qualquer forma — isto é o
   // fail-fast local.)
   hr();
-  if (!runCheck("testes unitários do backend", "yarn", ["workspace", "@pombo/api", "test"])) {
+  if (!runCheck("testes unitários do backend", "yarn", ["workspace", "@pingo/api", "test"])) {
     if (!(await confirm("Os testes do backend falharam. Gerar o build mesmo assim? (o CI vai revalidar)"))) {
       warn("Cancelado — nada foi disparado.");
       askClose();

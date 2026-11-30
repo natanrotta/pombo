@@ -1,5 +1,6 @@
 import { type Page, type Route } from "@playwright/test";
 import { test, expect } from "../../fixtures/auth.fixture";
+import { createMockDevice } from "../../fixtures/test-data";
 import { SandboxPage } from "../../pages/messaging/SandboxPage.page";
 
 /**
@@ -20,22 +21,12 @@ import { SandboxPage } from "../../pages/messaging/SandboxPage.page";
  * final report for the E-H4 trade-off).
  */
 
-const CONNECTED_DEVICE = {
+const CONNECTED_DEVICE = createMockDevice({
   id: "e2e-sandbox-device",
   name: "Sandbox E2E Device",
   identifier: "5511999998888",
   status: "CONNECTED",
-  webhooks: {
-    onConnect: null,
-    onDisconnect: null,
-    onReceive: null,
-    onMessageStatus: null,
-    onSend: null,
-  },
-  lastConnectedAt: new Date().toISOString(),
-  createdAt: new Date().toISOString(),
-  updatedAt: new Date().toISOString(),
-};
+});
 
 /** Mocks `GET /devices` with a single connected device so the composer
  *  renders instead of the empty state. Must be registered before `goto()`. */

@@ -9,10 +9,8 @@ interface DialogContentProps extends ChakraDialog.ContentProps {
 }
 
 /**
- * The chrome below is the v2 `Modal` theme override, moved here: v3 renders
- * dialogs exclusively through this snippet, so one definition point beats a
- * slotRecipe that would have to survive a config merge. `rest` stays last so a
- * call site can still override (e.g. a flush-content viewer dialog).
+ * The chrome (surface, radius, elevation, blurred backdrop) and the motion come
+ * from the theme's `dialog` slot recipe.
  */
 export const DialogContent = React.forwardRef<
   HTMLDivElement,
@@ -28,17 +26,10 @@ export const DialogContent = React.forwardRef<
 
   return (
     <Portal disabled={!portalled} container={portalRef}>
-      {/* The live dialogs (AppModal, ConfirmDialog) both overrode the v2 theme
-          overlay with this lighter scrim, so it is the real default here. */}
-      {backdrop && (
-        <ChakraDialog.Backdrop bg="blackAlpha.300" backdropFilter="blur(2px)" />
-      )}
+      {backdrop && <ChakraDialog.Backdrop />}
       <ChakraDialog.Positioner>
         <ChakraDialog.Content
           ref={ref}
-          borderRadius="2xl"
-          bg="bg.elevated"
-          boxShadow="shadow.lg"
           overflow="hidden"
           {...rest}
           asChild={false}
@@ -58,7 +49,7 @@ export const DialogHeader = React.forwardRef<
     <ChakraDialog.Header
       ref={ref}
       fontSize="md"
-      fontWeight="600"
+      fontWeight="500"
       color="text.primary"
       pb="2"
       {...props}

@@ -19,7 +19,7 @@ describe("AppVersion", () => {
     renderWithProviders(
       <div onClick={onRowClick}>
         <AppVersion />
-      </div>
+      </div>,
     );
     await userEvent.click(screen.getByText("test"));
     expect(onRowClick).not.toHaveBeenCalled();

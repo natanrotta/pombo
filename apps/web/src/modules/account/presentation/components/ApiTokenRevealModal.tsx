@@ -1,8 +1,9 @@
-import { Box, Flex, Icon, Text } from "@chakra-ui/react";
+import { Box, Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { FiAlertTriangle } from "@/shared/components/icons";
 import { AppModal } from "@/shared/components/ui/AppModal";
+import { Notice } from "@/shared/components/ui/Notice";
 import { CopyButton } from "@/shared/components/ui/CopyButton";
+import { ConnectionGuide } from "@/modules/account/presentation/components/ConnectionGuide";
 import { FormField } from "@/shared/components/forms/FormField";
 
 interface ApiTokenRevealModalProps {
@@ -11,8 +12,11 @@ interface ApiTokenRevealModalProps {
   onClose: () => void;
 }
 
-/** Shows a freshly generated token — the only time it is ever visible. */
-export function ApiTokenRevealModal({ token, onClose }: ApiTokenRevealModalProps) {
+/** Shows a new token, the only time it is visible, and how to use it. */
+export function ApiTokenRevealModal({
+  token,
+  onClose,
+}: ApiTokenRevealModalProps) {
   const { t } = useTranslation("settings");
 
   return (
@@ -22,22 +26,11 @@ export function ApiTokenRevealModal({ token, onClose }: ApiTokenRevealModalProps
       title={t("apiToken.reveal.title")}
       primaryActionLabel={t("apiToken.reveal.done")}
       onPrimaryAction={onClose}
+      size="lg"
+      scrollBehavior="inside"
     >
       <Flex direction="column" gap={4}>
-        <Flex
-          align="flex-start"
-          gap={3}
-          bg="status.warning.bg"
-          borderRadius="md"
-          p={3}
-        >
-          <Icon color="status.warning.fg" mt={0.5}>
-            <FiAlertTriangle />
-          </Icon>
-          <Text fontSize="sm" color="text.primary">
-            {t("apiToken.reveal.warning")}
-          </Text>
-        </Flex>
+        <Notice>{t("apiToken.reveal.warning")}</Notice>
         <Box>
           <Text fontSize="xs" color="text.secondary" mb={1}>
             {t("apiToken.reveal.label")}
@@ -48,7 +41,6 @@ export function ApiTokenRevealModal({ token, onClose }: ApiTokenRevealModalProps
               value={token ?? ""}
               onChange={() => undefined}
               readOnly
-              fontFamily="mono"
               fontSize="sm"
             />
             <CopyButton
@@ -56,6 +48,12 @@ export function ApiTokenRevealModal({ token, onClose }: ApiTokenRevealModalProps
               ariaLabel={t("apiToken.reveal.copy")}
             />
           </Flex>
+        </Box>
+        <Box>
+          <Text as="h3" textStyle="title" color="text.primary" mb={3}>
+            {t("guide.choose")}
+          </Text>
+          <ConnectionGuide token={token ?? undefined} />
         </Box>
       </Flex>
     </AppModal>

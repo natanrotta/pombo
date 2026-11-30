@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `yarn rollback` — reverte a API para uma versão anterior, de forma GUIADA.
+// `yarn rollback:actions` — reverte a API para uma versão anterior, de forma GUIADA.
 //
 // Diferente do `yarn deploy` (que oferece a versão mais nova), aqui a PRIMEIRA
 // pergunta é QUAL versão ANTERIOR reenviar. Nada é automático: você escolhe a
@@ -24,6 +24,7 @@ import {
   choose,
   confirm,
   confirmChoice,
+  askConnector,
   dispatchAndWatch,
   printRunFailureLogs,
   askClose,
@@ -100,11 +101,21 @@ async function main() {
   }
 
   hr();
+  const withConnector = await askConnector();
+
+  hr();
   log(`Vou REVERTER produção para ${c.bold(c.green(tag))} (acompanho cada step ao vivo):`);
   if (running) log(c.dim(`  · produção sai de ${running} → ${tag}`));
-  log(c.dim("  · cutover LOCAL no host de APP (runner self-hosted, sem SSH): pull da vX.Y + up --wait (drena as filas)"));
+  log(c.dim("  · cutover LOCAL no servidor (runner self-hosted, sem SSH): pull da vX.Y + up --wait (drena as filas)"));
   log(c.dim("  · o container aplica as migrations pendentes no boot e verifico /api/health de fora"));
-  warn("Migrations não são revertidas: a versão antiga precisa aceitar o schema atual (migrations aditivas).");
+  log(
+    c.dim(
+      withConnector
+        ? `  · depois troco o conector pelo da ${tag} (as conexões caem por alguns segundos)`
+        : "  · o conector NÃO muda: as conexões do WhatsApp continuam no ar"
+    )
+  );
+  warn("Migrations não são revertidas: a versão antiga precisa aceitar o schema atual. Uma versão anterior ao conector não aceita, e o deploy a recusa (para voltar a ela, restaure o backup).");
   log(c.dim("  · se falhar, mostro o erro aqui pra você escolher outra versão"));
   warn("As imagens antigas seguem no GHCR — rollback é subir uma delas, sem rebuild.");
   log("");
@@ -118,7 +129,10 @@ async function main() {
   }
 
   askClose();
-  const { ok: success, runId } = await dispatchAndWatch(DEPLOY_WF, [`tag=${tag}`]);
+  const { ok: success, runId } = await dispatchAndWatch(DEPLOY_WF, [
+    `tag=${tag}`,
+    `connector=${withConnector}`,
+  ]);
 
   const now = await prodVersion();
   if (success) {

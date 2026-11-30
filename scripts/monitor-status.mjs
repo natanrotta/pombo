@@ -3,7 +3,7 @@
 // Consulta os serviços em paralelo e imprime um painel alinhado:
 //
 //   Backend  → GET /api/health           versão · estável · uptime · gateway · migrations
-//   Banco    → SSH no host de DATA        status · migração · versão
+//   Banco    → SSH no servidor do banco        status · migração · versão
 //   App      → GET WEB_URL/version.json   status · versão
 //   Site     → GET SITE_URL/              status
 //
@@ -12,7 +12,7 @@
 //
 // Por que SSH no Banco? /api/health omite de propósito os internos do banco
 // (migrations, versão do Postgres) — expô-los sem auth seria fingerprint. O
-// caminho tokenless e já autorizado é o SSH no host de DATA (o mesmo do
+// caminho tokenless e já autorizado é o SSH no servidor do banco (o mesmo do
 // `make db-status`). Sem SSH, o bloco degrada: infere "no ar" pelo /api/health.
 //
 // Read-only: não dispara deploy, não escreve nada. Sai 0 quando os serviços
@@ -103,12 +103,12 @@ async function frontendProbe(base, { versioned }) {
 }
 
 // ── SSH probe (Banco) ─────────────────────────────────────────────────────────
-// Roda um script curto no host de DATA e emite `chave=valor` parseável. Hardcode dos
+// Roda um script curto no servidor do banco e emite `chave=valor` parseável. Hardcode dos
 // nomes de container/credenciais = os mesmos defaults do infra/status.sh.
 const DB_REMOTE = `set -uo pipefail
-PG_CONTAINER=pombo-db
-PG_USER=pombo
-PG_DB=pombo
+PG_CONTAINER=pingo-db
+PG_USER=pingo
+PG_DB=pingo
 q(){ docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" -tAc "$1" 2>/dev/null; }
 if docker exec "$PG_CONTAINER" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
   echo "reachable=1"
@@ -124,7 +124,7 @@ else
   echo "reachable=0"
 fi`;
 
-/** SSH no host de DATA e lê o Postgres. Nunca lança: sem chave/host/timeout →
+/** SSH no servidor do banco e lê o Postgres. Nunca lança: sem chave/host/timeout →
  *  { ssh:false }. BatchMode=yes garante que nunca trava pedindo senha. */
 function dbProbe({ timeoutMs = 12000 } = {}) {
   return new Promise((resolve) => {
@@ -209,7 +209,7 @@ function head(name, target, dot, label, meta) {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 async function main() {
-  log(c.bold("\n📊  Pombo — status de produção"));
+  log(c.bold("\n📊  Pingo — status de produção"));
 
   // No targets configured → nothing to monitor. The repo ships them EMPTY on
   // purpose so it never probes/SSHes into an unrelated host. Configure and retry.
@@ -276,8 +276,21 @@ async function main() {
       "gateway",
       devices
         ? `${c.cyan(`${devices.connected}/${devices.total}`)} ${c.dim("dispositivos conectados")}`
-        : c.yellow("desligado (WHATSAPP_ENABLED=false)")
+        : apiBody.gateway
+          ? c.red("sem contagem: o banco não respondeu")
+          : c.yellow("desligado (WHATSAPP_ENABLED=false)")
     );
+    if (apiBody.gateway) {
+      const text = {
+        up: c.green("✓ no ar"),
+        unauthorized: c.red("✗ recusou a API (CONNECTOR_TOKEN diferente)"),
+      };
+      row(
+        "conector",
+        text[apiBody.gateway.connector] ??
+          c.red("✗ sem resposta: nenhum número está conectado de verdade")
+      );
+    }
     // migrations: fonte de verdade é o SSH; sem ele, infere do boot healthy
     // (o container só fica healthy DEPOIS do prisma migrate deploy no boot).
     if (db.ssh && db.reachable === "1" && db.applied !== undefined) {
@@ -301,7 +314,7 @@ async function main() {
   if (!DATA_HOST && !api) {
     skipped("Banco", "DATA_HOST");
   } else if (db.ssh && db.reachable === "1") {
-    head("Banco", `host de DATA ${DATA_HOST} · via SSH`, GREEN_DOT, c.bold(c.green("NO AR")), null);
+    head("Banco", `servidor ${DATA_HOST} · via SSH`, GREEN_DOT, c.bold(c.green("NO AR")), null);
     row("status", "aceitando conexões");
     if (db.migrations === "absent") {
       row("migração", c.yellow("sem _prisma_migrations (a API ainda não migrou)"));
@@ -317,7 +330,7 @@ async function main() {
     const pgNum = db.pg_version ? db.pg_version.split(" ")[0] : null;
     row("versão", pgNum ? `PostgreSQL ${pgNum}` : "PostgreSQL ?");
   } else if (db.ssh && db.reachable === "0") {
-    head("Banco", `host de DATA ${DATA_HOST} · via SSH`, RED_DOT, c.bold(c.red("FORA")), null);
+    head("Banco", `servidor ${DATA_HOST} · via SSH`, RED_DOT, c.bold(c.red("FORA")), null);
     row("status", c.red("Postgres não responde (pg_isready falhou)"));
   } else {
     // Sem SSH (ou DATA_HOST não definido): infere pelo Backend (a API não sobe
@@ -325,7 +338,7 @@ async function main() {
     const inferred = apiOk;
     head(
       "Banco",
-      DATA_HOST ? `host de DATA ${DATA_HOST}` : "DATA_HOST não definido",
+      DATA_HOST ? `servidor ${DATA_HOST}` : "DATA_HOST não definido",
       inferred ? YELLOW_DOT : RED_DOT,
       inferred ? c.bold(c.yellow("NO AR (inferido)")) : c.bold(c.red("DESCONHECIDO")),
       DATA_HOST ? "SSH indisponível" : null
@@ -336,8 +349,8 @@ async function main() {
         ? "no ar — inferido do /api/health (a API não sobe sem o banco)"
         : c.red("sem SSH e a API não respondeu — não dá pra inferir")
     );
-    row("migração", c.dim("— (requer SSH no host de DATA)"));
-    row("versão", c.dim("— (requer SSH no host de DATA)"));
+    row("migração", c.dim("— (requer SSH no servidor do banco)"));
+    row("versão", c.dim("— (requer SSH no servidor do banco)"));
   }
 
   // ── App / Site ────────────────────────────────────────────────────────────

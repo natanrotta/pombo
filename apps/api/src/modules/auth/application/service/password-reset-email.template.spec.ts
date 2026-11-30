@@ -3,15 +3,15 @@ import { renderPasswordResetEmail } from "./password-reset-email.template";
 describe("renderPasswordResetEmail", () => {
   const baseVars = {
     userName: "Dra. Marina",
-    resetUrl: "https://app.pombo.com/reset/TOKEN123",
+    resetUrl: "https://app.example.com/reset/TOKEN123",
     ttlMinutes: 30,
-    logoUrl: "https://app.pombo.com/pombo-icon.svg",
+    logoUrl: "https://app.example.com/pingo-icon.svg",
   };
 
   describe("locale resolution", () => {
     it("defaults to pt-BR when locale is omitted", () => {
       const { subject } = renderPasswordResetEmail(baseVars);
-      expect(subject).toBe("Redefinição de senha — Pombo");
+      expect(subject).toBe("Redefinição de senha — Pingo");
     });
 
     it("renders English when locale is 'en'", () => {
@@ -19,7 +19,7 @@ describe("renderPasswordResetEmail", () => {
         ...baseVars,
         locale: "en",
       });
-      expect(subject).toBe("Reset your password — Pombo");
+      expect(subject).toBe("Reset your password — Pingo");
       expect(html).toContain('lang="en"');
       expect(html).toContain("Reset password");
     });
@@ -29,7 +29,7 @@ describe("renderPasswordResetEmail", () => {
         ...baseVars,
         locale: "es",
       });
-      expect(subject).toBe("Restablecer contraseña — Pombo");
+      expect(subject).toBe("Restablecer contraseña — Pingo");
       expect(html).toContain('lang="es"');
     });
 
@@ -38,7 +38,7 @@ describe("renderPasswordResetEmail", () => {
         ...baseVars,
         locale: "en-US",
       });
-      expect(subject).toBe("Reset your password — Pombo");
+      expect(subject).toBe("Reset your password — Pingo");
     });
 
     it("falls back to pt-BR for unknown locales", () => {
@@ -46,7 +46,7 @@ describe("renderPasswordResetEmail", () => {
         ...baseVars,
         locale: "xx-YY",
       });
-      expect(subject).toBe("Redefinição de senha — Pombo");
+      expect(subject).toBe("Redefinição de senha — Pingo");
     });
   });
 
@@ -54,7 +54,7 @@ describe("renderPasswordResetEmail", () => {
     it("includes the user name, reset URL and TTL", () => {
       const { html } = renderPasswordResetEmail(baseVars);
       expect(html).toContain("Dra. Marina");
-      expect(html).toContain("https://app.pombo.com/reset/TOKEN123");
+      expect(html).toContain("https://app.example.com/reset/TOKEN123");
       expect(html).toContain("30 minutos");
     });
 
@@ -65,10 +65,10 @@ describe("renderPasswordResetEmail", () => {
       expect(result.text).toContain("Dra. Marina");
     });
 
-    it("renders the Pombo logo image with the absolute URL", () => {
+    it("renders the Pingo logo image with the absolute URL", () => {
       const { html } = renderPasswordResetEmail(baseVars);
-      expect(html).toContain('src="https://app.pombo.com/pombo-icon.svg"');
-      expect(html).toContain('alt="Pombo"');
+      expect(html).toContain('src="https://app.example.com/pingo-icon.svg"');
+      expect(html).toContain('alt="Pingo"');
     });
   });
 

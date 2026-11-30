@@ -1,4 +1,5 @@
 import { Logger } from "pino";
+import type { ApiTokenScope } from "@pingo/shared-types";
 
 declare global {
   namespace Express {
@@ -28,14 +29,17 @@ declare global {
         userId: string;
       };
       /**
-       * Public-API auth context, set by `apiTokenAuthMiddleware()` on the
-       * `/api/v1/*` routes. Carries the account the `pmb_` token belongs to
-       * (every query scopes by it) and the token id (rate-limit key + last-used
-       * stamp). Present ONLY on the public surface.
+       * API token context, set by `apiTokenAuthMiddleware()` on `/api/v1` and
+       * `/api/mcp`: the account (every query scopes by it) and what the token
+       * may do (`ApiAccess` in the `account` module). Present only there.
        */
       apiAuth?: {
         accountId: string;
         tokenId: string;
+        scopes: ApiTokenScope[];
+        deviceIds: string[];
+        allowedRecipients: string[];
+        allowMediaUrls: boolean;
       };
     }
   }

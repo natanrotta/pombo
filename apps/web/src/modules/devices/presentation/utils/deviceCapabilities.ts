@@ -1,0 +1,85 @@
+import type {
+  Device,
+  DeviceType,
+  DeviceWebhooks,
+} from "@/modules/devices/domain/entities/Device";
+
+/** `onWaiting` has a section of its own. */
+export type EventHook = Exclude<keyof DeviceWebhooks, "onWaiting">;
+
+/** What the sandbox can send. */
+type SendType =
+  "text" | "image" | "audio" | "video" | "document" | "group" | "template";
+
+interface DeviceCapabilities {
+  /** The webhooks that make sense. Only these are shown and saved. */
+  webhooks: readonly EventHook[];
+  sendTypes: readonly SendType[];
+  /** Files are uploaded first. Otherwise, a send takes a URL or base64. */
+  uploadsMedia: boolean;
+  /** A phone needs its country code, because nothing looks the number up. */
+  needsCountryCode: boolean;
+  /** Message templates, the only thing to send out of the 24 h window. */
+  hasTemplates: boolean;
+  /** A person can only be answered freely for 24 h. It also has no groups. */
+  hasMessagingWindow: boolean;
+  /** Its chats show how many messages were not marked as read. */
+  showsUnread: boolean;
+  /** The statuses in which a message can leave now. */
+  sendableStatuses: ReadonlySet<Device["status"]>;
+  onlineStatus: Device["status"];
+  /** Almost there: it waits for a person, or for Meta. */
+  pendingStatuses: ReadonlySet<Device["status"]>;
+}
+
+/**
+ * What each type of device can do. Ask here instead of comparing the type.
+ * (Components that need the fields of one type narrow it once, at their root.)
+ */
+export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
+  WHATSAPP: {
+    webhooks: [
+      "onConnect",
+      "onDisconnect",
+      "onReceive",
+      "onSend",
+      "onMessageStatus",
+      "onAlert",
+    ],
+    sendTypes: ["text", "image", "audio", "video", "document", "group"],
+    uploadsMedia: false,
+    needsCountryCode: false,
+    hasTemplates: false,
+    hasMessagingWindow: false,
+    showsUnread: false,
+    sendableStatuses: new Set(["CONNECTED"]),
+    onlineStatus: "CONNECTED",
+    pendingStatuses: new Set(["QR_PENDING", "CONNECTING"]),
+  },
+  WHATSAPP_OFFICIAL: {
+    webhooks: ["onReceive", "onSend", "onMessageStatus", "onAlert"],
+    sendTypes: ["text", "image", "audio", "document", "template"],
+    uploadsMedia: true,
+    needsCountryCode: true,
+    hasTemplates: true,
+    hasMessagingWindow: true,
+    showsUnread: true,
+    sendableStatuses: new Set(["ACTIVE", "PENDING_WEBHOOK"]),
+    onlineStatus: "ACTIVE",
+    pendingStatuses: new Set(["PENDING_WEBHOOK"]),
+  },
+};
+
+type DeviceState = Pick<Device, "type" | "status">;
+
+export type DevicePhase = "online" | "pending" | "offline";
+
+/** The state of any device, for counters, filters and cards. */
+export function devicePhase({ type, status }: DeviceState): DevicePhase {
+  const { onlineStatus, pendingStatuses } = DEVICE_CAPABILITIES[type];
+  if (status === onlineStatus) return "online";
+  return pendingStatuses.has(status) ? "pending" : "offline";
+}
+
+export const canSendNow = ({ type, status }: DeviceState): boolean =>
+  DEVICE_CAPABILITIES[type].sendableStatuses.has(status);

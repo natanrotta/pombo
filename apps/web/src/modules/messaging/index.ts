@@ -15,5 +15,6 @@ export {
   useMessageStatus,
   type SendMessageArgs,
 } from "@/modules/messaging/presentation/hooks/useSendMessage";
-export { useQueuedMessages } from "@/modules/messaging/presentation/hooks/useQueuedMessages";
+export { MessageStatusIcon } from "@/modules/messaging/presentation/components/MessageStatusIcon";
+export { MessageStatusBadge } from "@/modules/messaging/presentation/components/MessageStatusBadge";
 export { SandboxPage } from "@/modules/messaging/presentation/pages/SandboxPage";

@@ -26,14 +26,19 @@
       "document": "Document URL"
     },
     "mediaPlaceholder": "https://... or base64",
-    "mediaHelper": "Provide a public URL or the base64 content.",
+    "mediaHelper": "It starts with a sample file. To use another one, paste a public URL or base64 content.",
     "fileName": "File name",
     "fileNamePlaceholder": "document.pdf",
     "caption": "Caption",
     "captionPlaceholder": "Optional caption",
     "count": "Quantity",
     "countHelper": "Queue several messages to watch the queue and the humanized pacing (typing + jitter) in action.",
-    "textCount": "{{count}} characters"
+    "textCount": "{{count}} characters",
+    "chooseTemplate": "Choose a template",
+    "changeTemplate": "Change template",
+    "useTemplate": "Use template",
+    "finalPhone": "It goes to {{phone}}.",
+    "otherCountry": "For another country, start with + and its code. Without them, the number can be read as Brazilian."
   },
   "type": {
     "text": "Text",
@@ -41,18 +46,51 @@
     "audio": "Audio",
     "video": "Video",
     "document": "Document",
-    "group": "Group"
+    "group": "Group",
+    "template": "Template"
   },
   "recent": {
-    "title": "Recently sent",
+    "title": "Recent numbers",
     "remove": "Remove from suggestions"
+  },
+  "ready": {
+    "title": "Ready messages",
+    "names": {
+      "greeting": "Greeting",
+      "question": "Question",
+      "formatted": "With formatting",
+      "long": "Long text",
+      "withCaption": "With a caption",
+      "noCaption": "No caption",
+      "sample": "Sample audio"
+    },
+    "texts": {
+      "greeting": "Hi! This is a test message from Pingo. 🐧",
+      "question": "Hi, how are you? Can you confirm that you got this message?",
+      "formatted": "*Bold*, _italic_ and ~strikethrough~.\n\n- First item\n- Second item",
+      "long": "This is a longer test message, to see how the text looks on the phone.\n\nIt has more than one paragraph, accents (café, naïve) and emojis 🎉✅.\n\nIf you read this far, sending long texts works."
+    },
+    "captions": {
+      "image": "Test image from Pingo 🐧",
+      "video": "Test video from Pingo",
+      "document": "Test document from Pingo"
+    },
+    "fileName": "pingo-sample.pdf"
   },
   "status": {
     "PENDING": "Pending",
     "SERVER_ACK": "Sent",
     "DELIVERY_ACK": "Delivered",
     "READ": "Read",
-    "FAILED": "Failed"
+    "FAILED": "Failed",
+    "HELD": "Waiting for approval",
+    "SENDING": "Sending",
+    "UNCERTAIN": "Not confirmed",
+    "PLAYED": "Played"
+  },
+  "groupStatus": {
+    "DELIVERY_ACK": "Delivered to at least one person",
+    "READ": "Read by at least one person"
   },
   "errors": {
     "deviceRequired": "Select a device.",
@@ -61,7 +99,10 @@
     "textRequired": "Type a message.",
     "mediaRequired": "Provide the media URL or base64.",
     "groupRequired": "Select a group.",
-    "countInvalid": "Enter a value between 1 and 20."
+    "countInvalid": "Enter a value between 1 and 20.",
+    "templateRequired": "Choose a template.",
+    "tooLong": "Use up to {{max}} characters.",
+    "fileRequired": "Choose a file."
   },
   "actions": {
     "send": "Send",
@@ -70,7 +111,11 @@
   "queue": {
     "title": "Live queue",
     "item": "Message {{index}}/{{total}}",
-    "pacingPending": "Waiting on the humanized pacing: it goes out after the earlier messages and pauses.",
+    "dismiss": {
+      "title": "Discard this send?",
+      "description": "The message may have been sent. After you discard it, it can't be checked any more, and sending it again can send it twice."
+    },
+    "pacingPending": "In the queue: Pingo leaves a gap between messages to protect the number.",
     "empty": {
       "title": "No send yet",
       "description": "Send one or more test messages to watch the queue drain here in real time."
@@ -79,5 +124,34 @@
   },
   "success": "{{total}} message(s) queued for sending.",
   "ready_one": "{{count}} device ready",
-  "ready_other": "{{count}} devices ready"
+  "ready_other": "{{count}} devices ready",
+  "failure": {
+    "rejected": "Rejected in the dashboard",
+    "expired": "It took too long to send",
+    "no_confirmation": "WhatsApp did not confirm it. It may have been sent.",
+    "not_recorded": "The result was lost. It may have been sent.",
+    "interrupted": "The connector stopped while sending. It may have been sent.",
+    "connection_lost": "The connection dropped before sending",
+    "preparation_failed": "The message could not be prepared",
+    "lookup_failed": "The recipient could not be looked up",
+    "lookup_rejected": "WhatsApp refused to look up the recipient",
+    "server_busy": "WhatsApp is busy",
+    "rejected_by_whatsapp": "WhatsApp refused the message",
+    "reachout_timelock": "WhatsApp restricted messages to new contacts",
+    "new_contact_limit": "WhatsApp limited new contacts",
+    "invalid_content": "Invalid content",
+    "invalid_recipient": "Invalid recipient",
+    "invalid_media": "Invalid file",
+    "unsupported_media": "File format not supported",
+    "media_too_large": "The file is too large",
+    "media_url_blocked": "The file address is not allowed",
+    "media_unavailable": "The file could not be downloaded",
+    "message_not_found": "The quoted message no longer exists",
+    "restored_backup": "Restored from a backup: it may already have been sent.",
+    "not_on_whatsapp": "This number is not on WhatsApp",
+    "not_allowed_in_group": "This number cannot send to this group",
+    "not_in_group": "This number is not in the group",
+    "group_not_found": "The group was not found"
+  },
+  "windowHint": "In the official API, this only reaches who wrote to this number in the last 24 hours. To anybody else, send a template."
 }

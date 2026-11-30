@@ -3,16 +3,34 @@
   "configurations": [
     {
       "name": "web",
-      "runtimeExecutable": "yarn",
-      "runtimeArgs": ["web:up"],
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/with-node.mjs",
+        "yarn",
+        "web:up"
+      ],
       "port": 4000,
       "autoPort": false
     },
     {
       "name": "api",
-      "runtimeExecutable": "yarn",
-      "runtimeArgs": ["backend:up"],
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/with-node.mjs",
+        "yarn",
+        "backend:up"
+      ],
       "port": 4444
+    },
+    {
+      "name": "connector",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/with-node.mjs",
+        "yarn",
+        "connector:up"
+      ],
+      "port": 4455
     }
   ]
 }

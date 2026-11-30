@@ -22,7 +22,7 @@ function wrapper({ children }: PropsWithChildren) {
 
 describe("useColorMode", () => {
   it("keeps the pre-v3 storage key so a returning user's choice survives", () => {
-    expect(COLOR_MODE_STORAGE_KEY).toBe("pombo-color-mode");
+    expect(COLOR_MODE_STORAGE_KEY).toBe("pingo-color-mode");
   });
 
   it("resolves to light rather than reporting an unresolved mode as dark", () => {

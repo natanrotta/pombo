@@ -1,14 +1,13 @@
 /**
- * The single Pombo transactional-e-mail standard. Every outgoing e-mail is
+ * The single Pingo transactional-e-mail standard. Every outgoing e-mail is
  * built from this one layout so the brand (logo, palette, card chrome, footer
  * tagline) never drifts between templates.
  *
- * Design language mirrors the web app's brand foundations
- * (`apps/web/src/app/theme/foundations/colors.ts`): a single emerald identity
- * (`#10b981` accent, `#059669` button, `#047857` "green text") over faintly
- * green-slate neutrals — NOT a generic slate/blue palette.
+ * Design language mirrors the web app (`packages/theme`): black and gray, with
+ * no brand color. An e-mail client can't read the theme, so the values are
+ * copied here.
  *
- * The chrome (doctype, `<head>`, canvas, card, header with the Pombo logo, and
+ * The chrome (doctype, `<head>`, canvas, card, header with the Pingo logo, and
  * the footer band + tagline) is owned here. Each template only produces its
  * unique inner `bodyHtml` (and the small `footerHtml` note) and hands it over.
  *
@@ -20,7 +19,7 @@
 
 import { escapeHtml } from "@shared/util/html";
 
-/** The three locales every Pombo e-mail supports; defaults to pt-BR. */
+/** The three locales every Pingo e-mail supports; defaults to pt-BR. */
 export type EmailLocale = "pt-BR" | "en" | "es";
 
 const SUPPORTED_LOCALES: readonly EmailLocale[] = ["pt-BR", "en", "es"];
@@ -46,39 +45,38 @@ export function stripHtml(value: string): string {
 }
 
 /**
- * The Pombo e-mail palette — the emerald brand identity plus the green-slate
- * neutral ramp, kept in one place so both the layout and every template pull
- * the same colors. Values track the web theme's `brand`/`neutral` ramps.
+ * The Pingo e-mail palette: ink on paper, like the web app. It lives here so the
+ * layout and every template pull the same colors. The grays are the web theme's
+ * `neutral` ramp.
  */
 export const EMAIL_PALETTE = {
-  canvas: "#f5f7f6", // page background (surface.subtle)
-  card: "#ffffff", // card background (surface.DEFAULT)
-  footerBg: "#f5f7f6", // footer band
-  textStrong: "#171d1a", // headlines, brand, emphasis (neutral.900)
-  textBody: "#39433d", // body copy (neutral.700)
-  textSecondary: "#4a564f", // secondary copy (neutral.600)
-  textMuted: "#647069", // fine print / footer (neutral.500)
-  textFaint: "#8f9c96", // faint labels (neutral.400)
-  border: "#d6deda", // dividers, card border (neutral.200)
-  brand: "#10b981", // accent identity (brand.500)
-  brandButton: "#059669", // primary button fill (brand.600)
-  brandLink: "#047857", // readable "green text" for links (brand.700)
-  codeBg: "#ecfdf5", // emerald tint for the code box (brand.50)
-  codeBorder: "#a7f3d0", // emerald border (brand.200)
-  codeText: "#065f46", // strong emerald digits (brand.800)
+  canvas: "#f5f5f5", // page background (neutral.100)
+  card: "#ffffff", // card background
+  footerBg: "#fafafa", // footer band (neutral.50)
+  textStrong: "#1c1a19", // headlines, brand, emphasis (neutral.900)
+  textBody: "#3d3a37", // body copy (neutral.700)
+  textSecondary: "#55524e", // secondary copy (neutral.600)
+  textMuted: "#6b6966", // fine print / footer (neutral.500)
+  textFaint: "#6b6966", // tagline under the card (neutral.500)
+  border: "#eaeaea", // dividers, card border (neutral.200)
+  brandButton: "#1c1a19", // primary button fill (neutral.900)
+  brandLink: "#1c1a19", // links (neutral.900): pair with an underline
+  codeBg: "#f5f5f5", // code box (neutral.100)
+  codeBorder: "#d4d3d1", // code box border (neutral.300)
+  codeText: "#1c1a19", // code digits (neutral.900)
 } as const;
 
-export interface PomboEmailLayoutVars {
+export interface PingoEmailLayoutVars {
   locale: EmailLocale;
   /** Used for the document `<title>`. */
   subject: string;
   /** Hidden preheader shown by inbox clients before the body. */
   previewText: string;
-  /** Brand name (e.g. "Pombo"), rendered in the header and logo alt. */
+  /** Brand name (e.g. "Pingo"), rendered in the header and logo alt. */
   brand: string;
   /** One-line brand tagline under the card. */
   brandTagline: string;
-  /** Absolute URL to the Pombo logo (relative paths don't resolve in e-mail). */
+  /** Absolute URL to the Pingo logo (relative paths don't resolve in e-mail). */
   logoUrl: string;
   /** Controlled HTML for the card body (caller escapes user input). */
   bodyHtml: string;
@@ -87,10 +85,10 @@ export interface PomboEmailLayoutVars {
 }
 
 /**
- * Wraps the caller's `bodyHtml` / `footerHtml` in the shared Pombo chrome and
+ * Wraps the caller's `bodyHtml` / `footerHtml` in the shared Pingo chrome and
  * returns the full HTML document.
  */
-export function renderPomboEmailLayout(vars: PomboEmailLayoutVars): string {
+export function renderPingoEmailLayout(vars: PingoEmailLayoutVars): string {
   const p = EMAIL_PALETTE;
   const logoUrlSafe = escapeHtml(vars.logoUrl);
   const brandSafe = escapeHtml(vars.brand);
@@ -110,7 +108,7 @@ export function renderPomboEmailLayout(vars: PomboEmailLayoutVars): string {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${p.canvas};padding:40px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;width:100%;background-color:${p.card};border-radius:16px;box-shadow:0 1px 3px rgba(23,29,26,0.06);border:1px solid ${p.border};overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;width:100%;background-color:${p.card};border-radius:16px;box-shadow:0 1px 3px rgba(20,20,18,0.06);border:1px solid ${p.border};overflow:hidden;">
             <tr>
               <td style="padding:36px 40px 8px 40px;">
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
@@ -147,7 +145,7 @@ export function renderPomboEmailLayout(vars: PomboEmailLayoutVars): string {
 }
 
 /**
- * A bulletproof (table-based) emerald CTA button in the Pombo brand color.
+ * A bulletproof (table-based) CTA button in the Pingo ink color.
  * `href` and `label` are escaped here.
  */
 export function renderEmailButton(href: string, label: string): string {

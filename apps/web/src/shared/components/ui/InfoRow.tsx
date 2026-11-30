@@ -18,18 +18,18 @@ export const InfoRow = memo(function InfoRow({
 }: InfoRowProps) {
   return (
     <Stack gap={1.5}>
-      <Text textStyle="eyebrow" color="text.muted">
+      <Text textStyle="caption" color="text.muted">
         {label}
       </Text>
       {action ? (
         <Flex align="center" gap={1}>
-          <Text textStyle="bodyStrong" color="text.primary">
+          <Text textStyle="label" color="text.primary">
             {value}
           </Text>
           {action}
         </Flex>
       ) : (
-        <Text textStyle="bodyStrong" color="text.primary">
+        <Text textStyle="label" color="text.primary">
           {value}
         </Text>
       )}

@@ -6,7 +6,7 @@ import { ResetPasswordPage } from "../../pages/auth/ResetPasswordPage.page";
  * `/forgot-password` → `/reset-password` flow.
  *
  * Every test starts signed out (E-C2) with the locale pinned to pt-BR — a
- * fresh, empty storage state has no `@pombo-web:language` key, so without
+ * fresh, empty storage state has no `@pingo-web:language` key, so without
  * this the app falls back to the runner's `navigator.language`.
  *
  * `RequestPasswordResetUseCase` (apps/api) always answers success, even for

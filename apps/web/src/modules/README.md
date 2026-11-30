@@ -20,7 +20,7 @@ modules/<name>/
 
 ## Layered rules
 
-- `presentation/` may import from `domain/` and from the module's own `infrastructure/repositories`, but NOT from another module's infrastructure.
+- `presentation/` may import from `domain/`, but never from `infrastructure/` (ESLint forbids it): it reaches a repository through a hook and `@/core/di/repositories`.
 - `infrastructure/` implements interfaces declared in `domain/` and is wired in `@/core/di/repositories`.
 - `domain/` is framework-agnostic — no React, no Chakra, no Axios.
 - Cross-module usage goes through the target module's `index.ts` barrel, never deep into `presentation/` or `infrastructure/`.

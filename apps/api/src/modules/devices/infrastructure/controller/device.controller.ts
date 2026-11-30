@@ -6,9 +6,13 @@ import {
   GetDeviceUseCase,
   GetDeviceQrUseCase,
   ListDeviceGroupsUseCase,
+  ListConnectionLogUseCase,
+  RequestPairingCodeUseCase,
   UpdateDeviceWebhooksUseCase,
+  UpdateDeviceSettingsUseCase,
   ConnectDeviceUseCase,
   DisconnectDeviceUseCase,
+  UnlinkDeviceUseCase,
   DeleteDeviceUseCase,
 } from "@modules/devices/application/use-case/devices";
 
@@ -51,10 +55,45 @@ export class DeviceController {
     return res.status(200).json({ ok: true, data: result });
   }
 
+  async listConnectionLog(req: Request, res: Response): Promise<Response> {
+    const { id } = req.params as { id: string };
+    const useCase = container.resolve(ListConnectionLogUseCase);
+    const result = await useCase.execute(req.auth.accountId, id);
+    return res.status(200).json({ ok: true, data: result });
+  }
+
+  async requestPairingCode(req: Request, res: Response): Promise<Response> {
+    const { id } = req.params as { id: string };
+    const useCase = container.resolve(RequestPairingCodeUseCase);
+    const result = await useCase.execute(
+      req.auth.accountId,
+      id,
+      req.body.phone,
+    );
+    return res.status(200).json({ ok: true, data: result });
+  }
+
+  async updateSettings(req: Request, res: Response): Promise<Response> {
+    const { id } = req.params as { id: string };
+    const useCase = container.resolve(UpdateDeviceSettingsUseCase);
+    const result = await useCase.execute(
+      req.auth.accountId,
+      id,
+      req.body,
+      req.auth.userId,
+    );
+    return res.status(200).json({ ok: true, data: result });
+  }
+
   async updateWebhooks(req: Request, res: Response): Promise<Response> {
     const { id } = req.params as { id: string };
     const useCase = container.resolve(UpdateDeviceWebhooksUseCase);
-    const result = await useCase.execute(req.auth.accountId, id, req.body);
+    const result = await useCase.execute(
+      req.auth.accountId,
+      id,
+      req.body,
+      req.auth.userId,
+    );
     return res.status(200).json({ ok: true, data: result });
   }
 
@@ -72,10 +111,21 @@ export class DeviceController {
     return res.status(200).json({ ok: true, data: result });
   }
 
+  async unlink(req: Request, res: Response): Promise<Response> {
+    const { id } = req.params as { id: string };
+    const useCase = container.resolve(UnlinkDeviceUseCase);
+    const result = await useCase.execute(
+      req.auth.accountId,
+      id,
+      req.auth.userId,
+    );
+    return res.status(200).json({ ok: true, data: result });
+  }
+
   async remove(req: Request, res: Response): Promise<Response> {
     const { id } = req.params as { id: string };
     const useCase = container.resolve(DeleteDeviceUseCase);
-    await useCase.execute(req.auth.accountId, id);
+    await useCase.execute(req.auth.accountId, id, req.auth.userId);
     return res.status(204).send();
   }
 }

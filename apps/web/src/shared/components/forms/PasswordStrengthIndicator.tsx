@@ -21,13 +21,14 @@ function getStrength(password: string): number {
   return RULES.filter((rule) => rule.test(password)).length;
 }
 
-const STRENGTH_COLORS: Record<number, string> = {
-  0: "gray.200",
-  1: "red.400",
-  2: "purple.300",
-  3: "purple.400",
-  4: "blue.400",
-  5: "green.400",
+// Literal token names: the token contract spec reads them from the source.
+const STRENGTH_COLORS: Record<number, { bar: string; text: string }> = {
+  0: { bar: "bg.active", text: "text.muted" },
+  1: { bar: "status.error.solid", text: "status.error.fg" },
+  2: { bar: "status.warning.solid", text: "status.warning.fg" },
+  3: { bar: "status.warning.solid", text: "status.warning.fg" },
+  4: { bar: "status.info.solid", text: "status.info.fg" },
+  5: { bar: "status.success.solid", text: "status.success.fg" },
 };
 
 const STRENGTH_KEYS: Record<number, string> = {
@@ -62,14 +63,14 @@ export function PasswordStrengthIndicator({
             h="3px"
             flex={1}
             borderRadius="full"
-            bg={i < strength ? color : "gray.200"}
+            bg={i < strength ? color.bar : "bg.active"}
             transition="background 0.2s"
           />
         ))}
       </HStack>
 
       <HStack justify="space-between">
-        <Text fontSize="xs" color={color} fontWeight="600">
+        <Text fontSize="xs" color={color.text} fontWeight="500">
           {strengthKey ? t(strengthKey) : ""}
         </Text>
       </HStack>
@@ -81,7 +82,7 @@ export function PasswordStrengthIndicator({
             <HStack key={rule.key} gap={1.5}>
               <Box
                 as={passed ? FiCheck : FiX}
-                color={passed ? "green.500" : "gray.400"}
+                color={passed ? "status.success.fg" : "text.muted"}
                 boxSize={3}
               />
               <Text

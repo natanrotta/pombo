@@ -36,6 +36,7 @@ test.describe("Device Create", () => {
     const { name } = createUniqueDevice();
 
     await listPage.clickAdd();
+    await listPage.chooseWhatsAppType();
     await listPage.fillCreateName(name);
     await listPage.submitCreateForm();
 
@@ -53,6 +54,7 @@ test.describe("Device Create", () => {
   // ── Negative path ──────────────────────────────────────────────────────
   test("rejects an empty device name and keeps the modal open", async () => {
     await listPage.clickAdd();
+    await listPage.chooseWhatsAppType();
     await listPage.submitCreateForm();
 
     await expect(listPage.createNameError).toBeVisible();
@@ -80,6 +82,12 @@ test.describe("Device Webhook Edit", () => {
     } catch {
       // Best-effort cleanup — never fail the test on cleanup.
     }
+  });
+
+  test("goes back to the list through the breadcrumb", async ({ page }) => {
+    await detailPage.devicesBreadcrumb.click();
+
+    await expect(page).toHaveURL(/\/devices$/);
   });
 
   test("autosaves a webhook URL and keeps it after reload", async ({ page }) => {

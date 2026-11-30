@@ -2,23 +2,40 @@
 // Devices — `/api/devices/*` wire contract. Dates are ISO-8601 strings.
 // ------------------------------------------------------------------
 
-/** Lifecycle of a WhatsApp device socket. Mirrors the Prisma `device_status`
- *  enum (pinned by the API's wire-contract spec). Only `CONNECTED` can send. */
+import type { OfficialDeviceStatus } from "./official.js";
+
+/** `WHATSAPP` is the unofficial one, a session of the connector.
+ *  `WHATSAPP_OFFICIAL` is Meta's Cloud API. It never changes. Mirrors the Prisma
+ *  `device_type` enum. */
+export const DEVICE_TYPES = ["WHATSAPP", "WHATSAPP_OFFICIAL"] as const;
+
+export type DeviceType = (typeof DEVICE_TYPES)[number];
+
+/** Lifecycle of a WhatsApp session, written by the connector. Mirrors the
+ *  Prisma `device_status` enum. Only `CONNECTED` can send. */
 export const DEVICE_STATUSES = [
   "DISCONNECTED",
   "CONNECTING",
   "QR_PENDING",
   "CONNECTED",
   "LOGGED_OUT",
+  "REPLACED",
+  "TEMP_BANNED",
+  "BANNED",
+  "CLIENT_OUTDATED",
+  "NEEDS_OPERATOR",
 ] as const;
 
 export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
 
+/** The main phone is worth a warning after this many days without a sign of
+ *  life: WhatsApp unlinks the device after about 14. */
+export const PHONE_SILENT_DAYS = 10;
+
 /**
  * Per-event webhook delivery URLs. One HMAC `webhookSecret` (per device) signs
  * every event; each URL is where that event type is POSTed. `null` means
- * "don't deliver this event". `onReceive` is stored but dormant — inbound
- * messages are not processed yet.
+ * "don't deliver this event".
  */
 export interface DeviceWebhooks {
   onConnect: string | null;
@@ -26,23 +43,99 @@ export interface DeviceWebhooks {
   onReceive: string | null;
   onMessageStatus: string | null;
   onSend: string | null;
+  onAlert: string | null;
+  /** One call for many chats that wait for an answer (`WaitingSettings`). */
+  onWaiting: string | null;
 }
 
-/** `GET /devices`, `GET /devices/:id`, `PATCH /devices/:id/webhooks`. Never
- *  carries the `webhookSecret`. */
-export interface DeviceResponseDTO {
+/** When `onWaiting` is called, and what the agent then gets. The limit that is
+ *  reached first decides. */
+export interface WaitingSettings {
+  /** This many chats have new messages. */
+  maxChats: number;
+  /** A new message has waited this long. */
+  maxWaitMinutes: number;
+  /** How many messages of each chat the agent gets, new and old together. */
+  messagesPerChat: number;
+}
+
+/** What each setting accepts. */
+export const WAITING_LIMITS = {
+  maxChats: { min: 1, max: 100 },
+  maxWaitMinutes: { min: 1, max: 1440 },
+  messagesPerChat: { min: 1, max: 50 },
+} as const satisfies Record<
+  keyof WaitingSettings,
+  { min: number; max: number }
+>;
+
+/** What both types have. */
+interface DeviceBaseDTO {
   id: string;
   name: string;
-  /** The paired WhatsApp number — `null` until pairing. */
-  identifier: string | null;
-  status: DeviceStatus;
   webhooks: DeviceWebhooks;
-  lastConnectedAt: string | null;
+  /** `onReceive` is also signed with the receiver's secret. The secret itself is
+   *  never returned. */
+  hasReceiveSecret: boolean;
+  /** Like `hasReceiveSecret`, for `onWaiting`. */
+  hasWaitingSecret: boolean;
+  waiting: WaitingSettings;
   createdAt: string;
   updatedAt: string;
 }
 
-/** `POST /devices` body. */
+/** An unofficial device. */
+export interface WhatsAppDeviceDTO extends DeviceBaseDTO {
+  type: "WHATSAPP";
+  /** The paired WhatsApp number — `null` until pairing. */
+  identifier: string | null;
+  status: DeviceStatus;
+  /** Machine-readable cause of the last change (`connection_lost`, …). New
+   *  values can appear: show the status when the reason is not known. */
+  statusReason: string | null;
+  /** WhatsApp's own code for the last change, when it sent one. */
+  statusCode: number | null;
+  statusChangedAt: string | null;
+  /** End of a temporary ban. */
+  resumeAt: string | null;
+  /** Last sign of life of the main phone. WhatsApp unlinks the device after
+   *  about 14 days without it. */
+  phoneLastSeenAt: string | null;
+  /** While in the future, messages to people who never wrote are refused. */
+  outreachPausedUntil: string | null;
+  /** Sends from the API and MCP wait for a person. */
+  requireApproval: boolean;
+  lastConnectedAt: string | null;
+}
+
+/** An official device. It has no session, so it is never connected or
+ *  disconnected, and nothing of Meta's token is ever returned. */
+export interface OfficialDeviceDTO extends DeviceBaseDTO {
+  type: "WHATSAPP_OFFICIAL";
+  /** The number (digits). */
+  identifier: string;
+  status: OfficialDeviceStatus;
+  /** A `MetaErrorReason`, or what Meta's health check said. New values can
+   *  appear. */
+  statusReason: string | null;
+  statusChangedAt: string;
+  wabaId: string;
+  phoneNumberId: string;
+  /** The number as Meta writes it. */
+  displayPhoneNumber: string;
+  verifiedName: string | null;
+  /** `GREEN`, `YELLOW`, `RED` or another value of Meta. */
+  qualityRating: string | null;
+  /** `null` when the token does not expire. */
+  tokenExpiresAt: string | null;
+  firstWebhookAt: string | null;
+}
+
+/** `GET /devices`, `GET /devices/:id` and the PATCHes. Never carries the
+ *  `webhookSecret`. */
+export type DeviceResponseDTO = WhatsAppDeviceDTO | OfficialDeviceDTO;
+
+/** `POST /devices` body: an unofficial device. */
 export interface RegisterDeviceRequestDTO {
   /** 1–100 chars, unique within the account (`DEVICE_NAME_TAKEN`). */
   name: string;
@@ -56,7 +149,20 @@ export interface RegisterDeviceResponseDTO {
 
 /** `PATCH /devices/:id/webhooks` body. Partial: an absent key leaves the URL
  *  unchanged, `null` clears it. Unknown keys are rejected. */
-export type UpdateDeviceWebhooksRequestDTO = Partial<DeviceWebhooks>;
+export interface UpdateDeviceWebhooksRequestDTO extends Partial<DeviceWebhooks> {
+  /** `whsec_<base64>`, created by who receives `onReceive` (an OpenBot routine,
+   *  for example). With it, that webhook also carries the Standard Webhooks
+   *  headers (https://www.standardwebhooks.com). */
+  onReceiveSecret?: string | null;
+  /** The same, for `onWaiting`. */
+  onWaitingSecret?: string | null;
+  waiting?: Partial<WaitingSettings>;
+}
+
+/** `PATCH /devices/:id/settings` body. */
+export interface UpdateDeviceSettingsRequestDTO {
+  requireApproval: boolean;
+}
 
 /** `GET /devices/:id/qr` — polled while pairing. `qr` is non-null only while
  *  `status === "QR_PENDING"`; `{ QR_PENDING, null }` is a legal transient. */
@@ -66,16 +172,37 @@ export interface DeviceQrResponseDTO {
   qr: string | null;
 }
 
+/** `POST /devices/:id/pairing-code` body: the number being paired. */
+export interface RequestPairingCodeRequestDTO {
+  phone: string;
+}
+
+/** `POST /devices/:id/pairing-code` 200. Typed on the phone under Linked
+ *  devices; it lasts about two and a half minutes. */
+export interface PairingCodeResponseDTO {
+  /** `ABCD-1234`. */
+  code: string;
+}
+
 /** `GET /devices/:id/groups` item. `jid` (`<id>@g.us`) is the recipient of a
- *  group send. Needs a live socket (`DEVICE_OFFLINE` otherwise). */
+ *  group send. Needs a live session (`DEVICE_OFFLINE` otherwise). */
 export interface DeviceGroupDTO {
   jid: string;
   name: string;
 }
 
-/** `POST /devices/:id/connect` (202 — accepted, not connected yet) and
- *  `POST /devices/:id/disconnect` (200). */
+/** `POST /devices/:id/{connect,disconnect,unlink}`. Disconnect keeps the
+ *  pairing; unlink erases it. */
 export interface DeviceConnectionResponseDTO {
   id: string;
   status: DeviceStatus;
+}
+
+/** `GET /devices/:id/connection-log` item, newest first. Kept for 90 days. */
+export interface ConnectionLogEntryDTO {
+  id: string;
+  status: DeviceStatus;
+  reason: string | null;
+  code: number | null;
+  createdAt: string;
 }

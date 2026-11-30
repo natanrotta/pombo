@@ -1,5 +1,6 @@
 export {
   mockUserRepository,
+  mockDevUserRepository,
   mockPasswordResetTokenRepository,
   mockEmailVerificationPinRepository,
 } from "./repositories.mock";
@@ -14,8 +15,7 @@ export {
   mockMailProvider,
   mockDatabaseStatusProvider,
   mockNodeExporterMetricsProvider,
-  mockSendRateLimiter,
-  mockSendPacer,
+  fakeContentCipher,
   mockAppConfig,
 } from "./providers.mock";
 

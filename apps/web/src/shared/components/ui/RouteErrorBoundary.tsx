@@ -79,7 +79,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
             maxW="md"
             w="full"
           >
-            <Icon boxSize={10} color="purple.500" mb={4}>
+            <Icon boxSize={10} color="status.warning.fg" mb={4}>
               <FiAlertTriangle />
             </Icon>
             <Text fontSize="lg" fontWeight="600" color="text.primary" mb={2}>

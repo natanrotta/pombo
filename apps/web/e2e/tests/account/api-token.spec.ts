@@ -1,64 +1,97 @@
 import { test, expect } from "../../fixtures/auth.fixture";
+import { apiTokenApi } from "../../fixtures/api-client";
+import { uniqueName } from "../../fixtures/test-data";
 import { ApiTokenPage } from "../../pages/account/ApiTokenPage.page";
 
-/**
- * API token lifecycle (`/api`).
- *
- * The account has exactly one active token at a time and there is no delete
- * endpoint — regenerating IS the reset, so every test calls
- * `generateOrRegenerateToken()` / `ensureTokenExists()` first to reach a known
- * state instead of assuming the account starts empty (the seed account may
- * already carry a token from a previous run). No `afterEach` cleanup: leaving
- * a freshly generated token behind is the correct, idempotent-safe baseline
- * for the next run — there's nothing to delete it back to.
- */
+/** API tokens (`/api`): one token per agent, shown once, revoked one by one. */
 test.describe("API Token", () => {
   let apiTokenPage: ApiTokenPage;
+  let name: string;
 
   test.beforeEach(async ({ page }) => {
+    name = uniqueName("E2E Token");
     apiTokenPage = new ApiTokenPage(page);
     await apiTokenPage.goto();
   });
 
-  test("generates a token, reveals it once with a copy action, and the summary shows its prefix", async () => {
-    await apiTokenPage.generateOrRegenerateToken();
-
-    const revealedToken = await apiTokenPage.getRevealedToken();
-    expect(revealedToken).toMatch(/^pmb_/);
-    await expect(apiTokenPage.revealCopyButton).toBeVisible();
-
-    await apiTokenPage.closeReveal();
-
-    await expect(apiTokenPage.visiblePrefix).toBeVisible();
-    expect(await apiTokenPage.getVisiblePrefix()).toMatch(/^pmb_/);
+  test.afterEach(async () => {
+    try {
+      const tokens = await apiTokenApi.list();
+      for (const token of tokens.filter((item) => item.name === name)) {
+        await apiTokenApi.revoke(token.id);
+      }
+    } catch {
+      // Best-effort cleanup — never fail the test on cleanup.
+    }
   });
 
-  test("regenerating through the confirm dialog issues a token with a different prefix", async () => {
-    await apiTokenPage.ensureTokenExists();
-    const previousPrefix = await apiTokenPage.getVisiblePrefix();
+  test("creates a token that only reads, reveals it once and lists its prefix", async ({
+    page,
+  }) => {
+    await apiTokenPage.openCreate();
+    // The safest token is the default.
+    await expect(apiTokenPage.readScope).toBeChecked();
+    await expect(apiTokenPage.sendScope).not.toBeChecked();
+    await expect(apiTokenPage.recipientsInput).not.toBeVisible();
 
-    await apiTokenPage.regenerateButton.click();
-    await expect(apiTokenPage.confirmDialog).toBeVisible();
-    // The confirm's own copy is the only place the ~60s revocation window is
-    // communicated to the user — worth pinning so a copy change is caught.
+    await apiTokenPage.nameInput.fill(name);
+    await apiTokenPage.submitCreate();
+
+    await expect(apiTokenPage.revealTokenInput).toHaveValue(/^pgo_/);
+    await expect(apiTokenPage.revealCopyButton).toBeVisible();
+    const token = await apiTokenPage.revealTokenInput.inputValue();
+    await apiTokenPage.closeReveal();
+
+    const card = apiTokenPage.cardByName(name);
+    await expect(card.getByText(/^pgo_/)).toBeVisible();
+    await expect(card.getByText(/^enviar$|^send$/i)).not.toBeVisible();
+
+    // It never comes back, not even after a reload.
+    await page.reload();
+    await expect(card).toBeVisible();
+    await expect(page.getByText(token)).not.toBeVisible();
+  });
+
+  test("a token that sends can be limited to some recipients", async () => {
+    await apiTokenPage.openCreate();
+    await apiTokenPage.nameInput.fill(name);
+    await apiTokenPage.toggle(apiTokenPage.sendScope);
+    await expect(apiTokenPage.mediaUrlsOption).not.toBeChecked();
+    await apiTokenPage.recipientsInput.fill("5511999990000");
+    await apiTokenPage.submitCreate();
+    await apiTokenPage.closeReveal();
+
+    await expect(apiTokenPage.cardByName(name)).toContainText(
+      /envia só para 1 destinatário|can only message 1 recipient/i,
+    );
+  });
+
+  test("revokes a token through the confirm dialog", async ({ page }) => {
+    await apiTokenPage.openCreate();
+    await apiTokenPage.nameInput.fill(name);
+    await apiTokenPage.submitCreate();
+    await apiTokenPage.closeReveal();
+
+    await apiTokenPage.clickRevoke(name);
+    // The only place that tells the user about the revocation window.
     await expect(apiTokenPage.confirmDialog).toContainText(
       /60 segundos|60 seconds/i,
     );
     await apiTokenPage.confirmConfirmButton.click();
 
-    await expect(apiTokenPage.revealModal).toBeVisible();
-    const newToken = await apiTokenPage.getRevealedToken();
-    expect(newToken).toMatch(/^pmb_/);
-    await apiTokenPage.closeReveal();
-
-    expect(await apiTokenPage.getVisiblePrefix()).not.toBe(previousPrefix);
+    await expect(
+      page
+        .getByTestId("toast")
+        .filter({ hasText: /token revogado|token revoked/i }),
+    ).toBeVisible();
+    await expect(apiTokenPage.cardByName(name)).not.toBeVisible();
   });
 
   test("downloads the Postman collection as a JSON file", async ({ page }) => {
     const download = await apiTokenPage.downloadCollection();
 
     expect(download.suggestedFilename()).toBe(
-      "pombo-api.postman_collection.json",
+      "pingo-api.postman_collection.json",
     );
     await expect(
       page
@@ -68,12 +101,37 @@ test.describe("API Token", () => {
   });
 
   // ── Negative path ──────────────────────────────────────────────────────
-  test("canceling the regenerate confirm keeps the current prefix", async () => {
-    await apiTokenPage.ensureTokenExists();
-    const prefixBefore = await apiTokenPage.getVisiblePrefix();
+  test("rejects a token with no name, no scope or a bad recipient", async () => {
+    await apiTokenPage.openCreate();
+    await apiTokenPage.toggle(apiTokenPage.readScope);
+    await apiTokenPage.submitCreate();
+    await expect(apiTokenPage.nameError).toBeVisible();
+    await expect(apiTokenPage.scopeError).toBeVisible();
 
-    await apiTokenPage.cancelRegenerateConfirm();
+    await apiTokenPage.nameInput.fill(name);
+    await apiTokenPage.toggle(apiTokenPage.sendScope);
+    await apiTokenPage.recipientsInput.fill("Ana");
+    await apiTokenPage.submitCreate();
+    await expect(apiTokenPage.recipientsError).toBeVisible();
 
-    expect(await apiTokenPage.getVisiblePrefix()).toBe(prefixBefore);
+    expect((await apiTokenApi.list()).map((token) => token.name)).not.toContain(
+      name,
+    );
+  });
+
+  test("canceling the revoke keeps the token", async () => {
+    await apiTokenPage.openCreate();
+    await apiTokenPage.nameInput.fill(name);
+    await apiTokenPage.submitCreate();
+    await apiTokenPage.closeReveal();
+
+    await apiTokenPage.clickRevoke(name);
+    await apiTokenPage.confirmCancelButton.click();
+
+    await expect(apiTokenPage.confirmDialog).not.toBeVisible();
+    await expect(apiTokenPage.cardByName(name)).toBeVisible();
+    expect((await apiTokenApi.list()).map((token) => token.name)).toContain(
+      name,
+    );
   });
 });

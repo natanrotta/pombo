@@ -26,14 +26,19 @@
       "document": "URL do documento"
     },
     "mediaPlaceholder": "https://... ou base64",
-    "mediaHelper": "Informe uma URL pública ou o conteúdo em base64.",
+    "mediaHelper": "Já vem com um arquivo de exemplo. Para usar outro, cole uma URL pública ou o conteúdo em base64.",
     "fileName": "Nome do arquivo",
     "fileNamePlaceholder": "documento.pdf",
     "caption": "Legenda",
     "captionPlaceholder": "Legenda opcional",
     "count": "Quantidade",
     "countHelper": "Enfileira várias mensagens para ver a fila e o ritmo humanizado (digitando + variação) na prática.",
-    "textCount": "{{count}} caracteres"
+    "textCount": "{{count}} caracteres",
+    "chooseTemplate": "Escolher modelo",
+    "changeTemplate": "Trocar modelo",
+    "useTemplate": "Usar modelo",
+    "finalPhone": "Vai para {{phone}}.",
+    "otherCountry": "Para outro país, comece com + e o código dele. Sem isso, o número pode ser lido como brasileiro."
   },
   "type": {
     "text": "Texto",
@@ -41,18 +46,51 @@
     "audio": "Áudio",
     "video": "Vídeo",
     "document": "Documento",
-    "group": "Grupo"
+    "group": "Grupo",
+    "template": "Modelo"
   },
   "recent": {
-    "title": "Recém enviados",
+    "title": "Números recentes",
     "remove": "Remover das sugestões"
+  },
+  "ready": {
+    "title": "Mensagens prontas",
+    "names": {
+      "greeting": "Saudação",
+      "question": "Pergunta",
+      "formatted": "Com formatação",
+      "long": "Texto longo",
+      "withCaption": "Com legenda",
+      "noCaption": "Sem legenda",
+      "sample": "Áudio de exemplo"
+    },
+    "texts": {
+      "greeting": "Olá! Esta é uma mensagem de teste do Pingo. 🐧",
+      "question": "Oi, tudo bem? Pode me confirmar se esta mensagem chegou?",
+      "formatted": "*Negrito*, _itálico_ e ~riscado~.\n\n- Primeiro item\n- Segundo item",
+      "long": "Esta é uma mensagem de teste mais longa, para ver como o texto aparece no celular.\n\nEla tem mais de um parágrafo, acentuação (ação, café, você) e emojis 🎉✅.\n\nSe você leu até aqui, o envio de textos longos está funcionando."
+    },
+    "captions": {
+      "image": "Imagem de teste do Pingo 🐧",
+      "video": "Vídeo de teste do Pingo",
+      "document": "Documento de teste do Pingo"
+    },
+    "fileName": "pingo-exemplo.pdf"
   },
   "status": {
     "PENDING": "Pendente",
     "SERVER_ACK": "Enviada",
     "DELIVERY_ACK": "Entregue",
     "READ": "Lida",
-    "FAILED": "Falhou"
+    "FAILED": "Falhou",
+    "HELD": "Aguardando aprovação",
+    "SENDING": "Enviando",
+    "UNCERTAIN": "Sem confirmação",
+    "PLAYED": "Reproduzida"
+  },
+  "groupStatus": {
+    "DELIVERY_ACK": "Entregue a pelo menos uma pessoa",
+    "READ": "Lida por pelo menos uma pessoa"
   },
   "errors": {
     "deviceRequired": "Selecione um dispositivo.",
@@ -61,7 +99,10 @@
     "textRequired": "Digite uma mensagem.",
     "mediaRequired": "Informe a URL ou o base64 da mídia.",
     "groupRequired": "Selecione um grupo.",
-    "countInvalid": "Informe de 1 a 20."
+    "countInvalid": "Informe de 1 a 20.",
+    "templateRequired": "Escolha um modelo.",
+    "tooLong": "Use até {{max}} caracteres.",
+    "fileRequired": "Escolha um arquivo."
   },
   "actions": {
     "send": "Enviar",
@@ -70,7 +111,11 @@
   "queue": {
     "title": "Fila em tempo real",
     "item": "Mensagem {{index}}/{{total}}",
-    "pacingPending": "Aguardando o ritmo humanizado: a mensagem sai depois das anteriores e das pausas.",
+    "dismiss": {
+      "title": "Descartar este envio?",
+      "description": "A mensagem pode ter sido enviada. Depois de descartar, não dá mais para verificar, e enviar de novo pode mandá-la duas vezes."
+    },
+    "pacingPending": "Na fila: o Pingo espera um intervalo entre os envios para proteger o número.",
     "empty": {
       "title": "Nenhum envio ainda",
       "description": "Envie uma ou mais mensagens de teste para acompanhar a fila drenar aqui em tempo real."
@@ -79,5 +124,34 @@
   },
   "success": "{{total}} mensagem(ns) na fila de envio.",
   "ready_one": "{{count}} device pronto",
-  "ready_other": "{{count}} devices prontos"
+  "ready_other": "{{count}} devices prontos",
+  "failure": {
+    "rejected": "Recusada no painel",
+    "expired": "O prazo para enviar acabou",
+    "no_confirmation": "O WhatsApp não confirmou. Ela pode ter sido enviada.",
+    "not_recorded": "O resultado do envio se perdeu. Ela pode ter sido enviada.",
+    "interrupted": "O conector parou durante o envio. Ela pode ter sido enviada.",
+    "connection_lost": "A conexão caiu antes do envio",
+    "preparation_failed": "Falha ao preparar a mensagem",
+    "lookup_failed": "Falha ao consultar o destinatário",
+    "lookup_rejected": "O WhatsApp recusou a consulta do destinatário",
+    "server_busy": "O WhatsApp está ocupado",
+    "rejected_by_whatsapp": "O WhatsApp recusou a mensagem",
+    "reachout_timelock": "O WhatsApp restringiu mensagens para novos contatos",
+    "new_contact_limit": "O WhatsApp limitou os novos contatos",
+    "invalid_content": "Conteúdo inválido",
+    "invalid_recipient": "Destinatário inválido",
+    "invalid_media": "Arquivo inválido",
+    "unsupported_media": "Formato de arquivo não aceito",
+    "media_too_large": "O arquivo é grande demais",
+    "media_url_blocked": "O endereço do arquivo não é permitido",
+    "media_unavailable": "Não foi possível baixar o arquivo",
+    "message_not_found": "A mensagem citada não existe mais",
+    "restored_backup": "Backup restaurado: ela pode já ter sido enviada.",
+    "not_on_whatsapp": "Este número não tem WhatsApp",
+    "not_allowed_in_group": "Este número não pode enviar neste grupo",
+    "not_in_group": "Este número não está no grupo",
+    "group_not_found": "O grupo não foi encontrado"
+  },
+  "windowHint": "Na API oficial, isto só chega a quem escreveu para este número nas últimas 24 horas. Para os outros, envie um modelo."
 }
