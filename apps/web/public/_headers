@@ -1,5 +1,5 @@
-# Cloudflare Pages response headers.
-# https://developers.cloudflare.com/pages/configuration/headers/
+# Cloudflare Workers response headers (static assets).
+# https://developers.cloudflare.com/workers/static-assets/headers/
 #
 # JS and CSS keep the default cache: the SPA fallback answers an old hash with
 # index.html and status 200, and that must never stay cached under that path.
@@ -9,4 +9,5 @@
   Referrer-Policy: strict-origin-when-cross-origin
 
 /version.json
+  ! Cache-Control
   Cache-Control: no-store

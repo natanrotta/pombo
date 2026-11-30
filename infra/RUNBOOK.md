@@ -48,21 +48,24 @@ shell (or `make VAR=…`) wins over it. A target whose host is unset fails befor
    `/etc/caddy/certs/origin.crt` on the server, and then
    `cd /opt/pingo/app/infra/app && docker compose -f docker-compose.caddy.yml restart`.
 4. **SSL/TLS → Overview:** mode **Full (strict)**.
-5. **Web:** Workers & Pages → Create → Pages → connect the repository:
+5. **Web:** Workers & Pages → Create application → connect the repository. It becomes a Worker that only serves the
+   static files (`wrangler.jsonc`, at the root):
 
    | Field | Value |
    |---|---|
-   | Production branch | `main` |
-   | Framework preset | None |
+   | Project name | `pingo` (the same as `name` in `wrangler.jsonc`) |
    | Build command | `yarn build:web` |
-   | Build output directory | `apps/web/dist` |
-   | Root directory | the repository root (blank) |
-   | Variable `VITE_API_URL` | `https://api.<domain>/api` |
-   | Optional variables | `VITE_GOOGLE_CLIENT_ID`, `VITE_BUGSNAG_API_KEY` |
+   | Deploy command | `npx wrangler deploy` |
+   | Preview command | `npx wrangler preview` (not used) |
+   | Enable Preview builds | off |
+   | Protect with Cloudflare Access | off |
+   | Advanced settings › build variable `VITE_API_URL` | `https://api.<domain>/api` |
+   | Optional build variables | `VITE_GOOGLE_CLIENT_ID`, `VITE_BUGSNAG_API_KEY` |
 
-   Node comes from `.nvmrc`; the routes and the response headers, from `apps/web/public/_redirects` and `_headers`.
-   Then add the custom domain, `app.<domain>`. The login only works there: its cookies belong to `.<domain>`, so
-   `*.pages.dev` cannot sign in. Turn the preview deployments off if you do not use them.
+   They have to be **build** variables: Vite reads them during the build, so a change needs a new build. The production
+   branch is `main`. Node comes from `.nvmrc`, and Yarn from `packageManager` in `package.json`.
+   Then add the custom domain, `app.<domain>`, in the Worker's settings. The login only works there: its cookies belong
+   to `.<domain>`, so `*.workers.dev` cannot sign in.
 
 ### First deploy
 

@@ -65,7 +65,7 @@ The **API** (HTTP and MCP) runs as a single replica because it migrates on boot.
 ## Provision from scratch
 
 1. **Server:** `make host-setup` — packages, Docker, swap, firewall, SSH by key only, secrets, database, Redis and Caddy.
-2. **Cloudflare:** DNS, the origin certificate and Cloudflare Pages.
+2. **Cloudflare:** DNS, the origin certificate and Cloudflare Workers.
 3. **First version:** `yarn make-tag`, then `yarn deploy`.
 4. **Backup on day one**, and then `yarn monitor-status`, all green.
 
