@@ -67,6 +67,16 @@ describe("envSchema, with the official API on", () => {
     }
   });
 
+  it.each(REQUIRED)("an empty %s is the same as none", (name) => {
+    for (const NODE_ENV of ["local", "production"]) {
+      const env = { ...OFFICIAL, NODE_ENV, [name]: "" };
+      expect(issuesOf(env)).toEqual([name]);
+      expect(issuesOf({ ...env, WHATSAPP_OFFICIAL_ENABLED: "false" })).toEqual(
+        [],
+      );
+    }
+  });
+
   it("only gives tokens to a Meta over https once deployed", () => {
     const issues = (NODE_ENV: string) =>
       issuesOf({
