@@ -11,7 +11,7 @@ yarn monitor-status   # health of the services on one screen (Backend · Banco �
 
 **A deploy never drops the WhatsApp connections by itself.** Each version has two images, the API and the **connector** (the service that owns the WhatsApp sessions). `yarn deploy` always ships the API and asks whether to replace the connector too; the default keeps the running one. Replace it on the first deploy, or when the version changes `apps/connector`: the numbers drop for a few seconds and come back by themselves, with no new pairing.
 
-Nothing builds or ships the API on push — cutting and shipping a version is always explicit. Only the static web deploys on its own (Cloudflare Pages, on push to `main`).
+Nothing builds or ships the API on push — cutting and shipping a version is always explicit. Only the static web deploys on its own (Cloudflare Workers, on push to `main`).
 
 ## Prerequisites (once)
 
@@ -107,7 +107,7 @@ make ssh-app                  # SSH into the server
 - **`.env.connector`:** next to it (template `infra/.env.connector.example`), also outside the image and created by `make host-setup`. `DATABASE_URL` and `CONNECTOR_TOKEN` must match `.env.prod`. After a change: `make deploy-direct-connector TAG=<its version>`.
 - **Never run `docker compose up -d` without a service name** on the server: it can recreate the connector too, which drops the connections.
 - **The version that introduces the connector:** it erases the old Baileys sessions and the messages still in the queue, so **every number must be paired again**. It also removes tables the previous version needs, so `yarn rollback` across it does not work: take a backup first (`make backup-now`), and go back by restoring it. The API tokens that already exist become **send-only** (files from URLs included): create new ones for agents, with only the access each one needs. Create `.env.connector`, add the new variables to `.env.prod`, and answer "replace" for the connector.
-- **Web:** automatic on push to `main` (Cloudflare Pages, `infra/RUNBOOK.md` › A). Its `VITE_*` variables are configured there, not in `infra/`.
+- **Web:** automatic on push to `main` (Cloudflare Workers, `infra/RUNBOOK.md` › A). Its `VITE_*` variables are configured there, not in `infra/`.
 
 ## Database backup
 

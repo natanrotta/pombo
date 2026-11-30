@@ -109,7 +109,7 @@ yarn test:e2e --update-snapshots   # accept an intended visual change (gallery +
 
 ## Deploy
 
-A static build on a CDN / static host (Cloudflare Pages), deployed on push to `main`. Build command: `yarn build:web`; output: `apps/web/dist`. The generated `dist/version.json` (commit, branch, build time) is what `yarn monitor-status` reads to show the live commit. See [`DEPLOY.md`](../../DEPLOY.md).
+A static build on a CDN / static host (Cloudflare Workers), deployed on push to `main`. Build command: `yarn build:web`; output: `apps/web/dist`. The generated `dist/version.json` (commit, branch, build time) is what `yarn monitor-status` reads to show the live commit. See [`DEPLOY.md`](../../DEPLOY.md).
 
 ## Testing
 

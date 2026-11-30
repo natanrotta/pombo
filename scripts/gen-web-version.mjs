@@ -1,10 +1,10 @@
 // gen-web-version.mjs — grava <outDir>/version.json no build do web (host
-// estático, ex.: Cloudflare Pages), pra dar pra confirmar DE FORA qual commit
+// estático, ex.: Cloudflare Workers), pra dar pra confirmar DE FORA qual commit
 // está no ar — o equivalente web do `version` em /api/health da API. É o que o
 // bloco "App" do `yarn monitor-status` lê.
 //
 // Roda no `yarn build:web` (package.json raiz), DEPOIS do turbo e FORA da task
-// cacheada — então sempre pega o CF_PAGES_COMMIT_SHA do build atual.
+// cacheada — então sempre pega o WORKERS_CI_COMMIT_SHA do build atual.
 // Uso: node scripts/gen-web-version.mjs <outDir>   (ex.: apps/web/dist)
 import { writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
@@ -28,10 +28,10 @@ const gitSha = () => {
 };
 
 const version = {
-  // O Cloudflare Pages injeta CF_PAGES_COMMIT_SHA/BRANCH no build. Fallback p/
+  // O Cloudflare Workers injeta WORKERS_CI_COMMIT_SHA/BRANCH no build. Fallback p/
   // git (build local) ou "unknown".
-  commit: process.env.CF_PAGES_COMMIT_SHA || gitSha(),
-  branch: process.env.CF_PAGES_BRANCH || "unknown",
+  commit: process.env.WORKERS_CI_COMMIT_SHA || gitSha(),
+  branch: process.env.WORKERS_CI_BRANCH || "unknown",
   builtAt: new Date().toISOString(),
 };
 

@@ -74,3 +74,6 @@ backup-age.key
 # Planning and task contracts stay on the machine: the code is the documentation.
 roadmaps/
 .claude/specs/
+
+# Local cache of the Cloudflare CLI
+.wrangler/
