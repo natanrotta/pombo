@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `yarn deploy` — sobe uma versão da API em produção, sem entrar no servidor.
+// `yarn deploy:actions` — sobe uma versão da API em produção, sem entrar no servidor.
 //
 // Faz perguntas sobre qual versão subir, dispara o deploy no GitHub Actions
 // (deploy-api.yml) — cutover LOCAL no host via runner self-hosted (sem SSH):
@@ -193,7 +193,7 @@ async function main() {
     tag !== "latest" && verNum(tag) !== null && verNum(running) !== null && verNum(tag) < verNum(running);
   hr();
   log(`Vou subir ${c.bold(c.green(tag))} em produção (acompanho cada step ao vivo):`);
-  log(c.dim("  · [1/6] pre-flight no host de APP: tag, API_URL, compose, .env.prod e .env.connector legíveis (falhou = PRODUÇÃO INTOCADA)"));
+  log(c.dim("  · [1/6] pre-flight no servidor: tag, API_URL, compose, .env.prod e .env.connector legíveis (falhou = PRODUÇÃO INTOCADA)"));
   log(c.dim("  · [2/6] pull no GHCR (falhou = PRODUÇÃO INTOCADA)"));
   log(c.dim("  · [3/6] cutover LOCAL da API (runner self-hosted, sem SSH): up --wait até HEALTHY — o antigo drena as filas, o novo migra no boot"));
   log(c.dim("  · [4/6] verifico, de fora, a versão em /api/health"));

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# infra/status-app.sh — snapshot de saúde do host de APP (API + Caddy + versão + gateway + túnel + disco).
+# infra/status-app.sh — snapshot de saúde do servidor (API + Caddy + versão + gateway + disco).
 #
 # Responde "subiu? qual versão? tá saudável?" numa tela só. Read-only.
 # Uso (da sua máquina):  make app-status        (repassa o API_URL do infra/deploy.env)
 #      (no host):        API_URL=https://api.your-domain.tld bash /opt/pingo/app/infra/status-app.sh
 #
-# Par do infra/status.sh (que cobre o host de DATA: Postgres/Redis/backup).
+# Par do infra/status.sh (que cobre o banco: Postgres/Redis/backup).
 set -uo pipefail
 
 API_LOCAL="${API_LOCAL:-http://127.0.0.1:3333}"
@@ -77,20 +77,6 @@ else
   else
     c_wn "público não respondeu — checar Cloudflare/Caddy/cert"
   fi
-fi
-
-echo; echo "## Túnel WireGuard (→ host de DATA)"
-if ip link show wg0 >/dev/null 2>&1; then
-  ADDR=$(ip -4 -o addr show wg0 | awk '{print $4}')
-  c_ok "wg0 UP — $ADDR"
-  HS=$(wg show wg0 latest-handshakes 2>/dev/null | awk '{print $2}' | sort -rn | head -1)
-  if [ "${HS:-0}" -gt 0 ] 2>/dev/null; then
-    AGO=$(( $(date +%s) - HS )); c_ok "último handshake há ${AGO}s"
-  else
-    c_no "sem handshake — banco inacessível pelo túnel"
-  fi
-else
-  c_no "wg0 AUSENTE — túnel não está no ar"
 fi
 
 echo; echo "## Disco"

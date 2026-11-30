@@ -1,11 +1,11 @@
 // Shared helpers for the guided deploy CLI (`yarn make-tag` · `yarn deploy` ·
 // `yarn rollback` · `yarn monitor-status`).
 //
-// These scripts are the operator-facing layer on top of the GitHub Actions
-// workflows (build-api.yml + deploy-api.yml), which they dispatch with
-// `gh workflow run`. They use the operator's local `gh` login — never the API's
-// GITHUB_ACTIONS_TOKEN — so nothing here reads or prints a secret. Zero external
-// deps: Node built-ins only (child_process, readline/promises, fetch).
+// `make-tag` / `deploy` build and ship from the operator's machine (Docker +
+// SSH). The `:actions` variants dispatch the GitHub Actions workflows instead
+// (build-api.yml + deploy-api.yml) with `gh workflow run`. All of them use the
+// operator's local `gh` login, never the API's GITHUB_ACTIONS_TOKEN. Zero
+// external deps: Node built-ins only (child_process, readline/promises, fetch).
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -24,7 +24,8 @@ import { stdin, stdout } from "node:process";
 //   API_URL   e.g. https://api.your-domain.tld   (the deployed API base)
 //   WEB_URL   e.g. https://app.your-domain.tld   (web frontend, for monitor)
 //   SITE_URL  e.g. https://your-domain.tld        (marketing site, for monitor)
-//   DATA_HOST the DB host reachable over SSH       (never public)
+//   APP_HOST  the server, over SSH
+//   DATA_HOST only when the database lives on another host (default: APP_HOST)
 //   SSH_USER  defaults to "root"
 export const DEPLOY_ENV_FILE = fileURLToPath(new URL("../../infra/deploy.env", import.meta.url));
 if (existsSync(DEPLOY_ENV_FILE)) process.loadEnvFile(DEPLOY_ENV_FILE);
@@ -38,8 +39,10 @@ export const DEPLOY_REF = process.env.DEPLOY_REF || "main";
 
 export const WEB_URL = (process.env.WEB_URL || "").trim().replace(/\/+$/, "");
 export const SITE_URL = (process.env.SITE_URL || "").trim().replace(/\/+$/, "");
-/** DB host reached over SSH for the DB/migrations snapshot. Empty by default. */
-export const DATA_HOST = (process.env.DATA_HOST || "").trim();
+/** The server: API, worker, connector, Caddy and, today, the database too. */
+export const APP_HOST = (process.env.APP_HOST || "").trim();
+/** Where Postgres runs, for the DB/migrations snapshot over SSH. */
+export const DATA_HOST = (process.env.DATA_HOST || "").trim() || APP_HOST;
 export const SSH_USER = (process.env.SSH_USER || "").trim() || "root";
 
 /** Fail fast unless the deploy target is configured. Keeps deploy/rollback from
@@ -52,6 +55,15 @@ export function requireDeployTarget() {
         "  (ex.: https://api.your-domain.tld) — ou exporte API_URL no shell. Ver DEPLOY.md.",
     );
   }
+}
+
+/** The images of a version: ghcr.io/<owner>/pingo-{api,connector}. IMAGE (the
+ *  API one) overrides the default, and the connector follows it. */
+export function imageNames(repo) {
+  const owner = repo.split("/")[0].toLowerCase();
+  const api = (process.env.IMAGE || "").trim() || `ghcr.io/${owner}/pingo-api`;
+  if (!api.endsWith("/pingo-api")) fail(`IMAGE inválida: "${api}". Ela precisa terminar em /pingo-api.`);
+  return { owner, api, connector: api.replace(/pingo-api$/, "pingo-connector") };
 }
 
 // ── Colors (auto-off when not a TTY or NO_COLOR is set) ──────────────────────
@@ -613,7 +625,7 @@ export async function dispatchAndWatch(workflow, inputs = []) {
  * straight to analysis — no SSH, no browser. Extracts the meaningful lines
  * (crash stack, migration status, `::error::` annotations) from the run:
  * `--log-failed` covers both the build boot-smoke and the deploy cutover — each
- * dumps the container's logs ON the failed step (the runner is on the APP host,
+ * dumps the container's logs ON the failed step (the runner is on the server,
  * so no SSH is involved). The full log is the fallback. Best-effort and always
  * prints how to see the full log.
  */

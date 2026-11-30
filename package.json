@@ -62,9 +62,12 @@
     "db:reset": "yarn prisma:reset",
     "db:seed": "yarn seed",
     "db:reset-seed": "yarn reset-seed",
-    "make-tag": "node scripts/make-tag.mjs",
-    "deploy": "node scripts/deploy.mjs",
-    "rollback": "node scripts/rollback.mjs",
+    "make-tag": "node scripts/make-tag-local.mjs",
+    "deploy": "node scripts/deploy-local.mjs",
+    "rollback": "node scripts/deploy-local.mjs",
+    "make-tag:actions": "node scripts/make-tag.mjs",
+    "deploy:actions": "node scripts/deploy.mjs",
+    "rollback:actions": "node scripts/rollback.mjs",
     "monitor-status": "node scripts/monitor-status.mjs"
   },
   "resolutions": {

@@ -6,7 +6,7 @@
 # backup-db.sh (os DAILY_RETENTION_COUNT dumps mais recentes).
 #
 # Agenda: os systemd timers do install-backup.sh (domingo 04:00 · dia 1 05:00).
-# Alternativa por cron (host de DATA):
+# Alternativa por cron (servidor):
 #   semanal:  0 4 * * 0  . /etc/pingo/backup.env && /opt/pingo/backup-promote.sh weekly  >> /var/log/pingo-backup.log 2>&1
 #   mensal:   0 5 1 * *  . /etc/pingo/backup.env && /opt/pingo/backup-promote.sh monthly >> /var/log/pingo-backup.log 2>&1
 

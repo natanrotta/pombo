@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# infra/status.sh — snapshot de saúde do host de DATA (Postgres + Redis + túnel + disco + backup).
+# infra/status.sh — snapshot de saúde do banco (Postgres + Redis + disco + backup).
 #
 # Responde "está tudo ok?" numa tela só. Read-only: não altera nada.
 # Uso (da sua máquina):  make db-status
@@ -40,7 +40,7 @@ if docker exec "$PG_CONTAINER" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2
     c_ok "migrations aplicadas: ${APPLIED:-0} (última: ${LAST:-—})"
     [ "${PENDING:-0}" != "0" ] && c_no "migrations incompletas/falhas: $PENDING" || true
   else
-    c_wn "sem _prisma_migrations — a API ainda não subiu (esperado antes do host de APP)"
+    c_wn "sem _prisma_migrations — a API ainda não subiu (esperado antes do 1º deploy)"
   fi
   TBLS=$(psqlq "select count(*) from information_schema.tables where table_schema='public';")
   c_ok "tabelas no schema public: ${TBLS:-0}"
@@ -64,29 +64,6 @@ if [ -f "$DATA_DIR/.env" ]; then
   [ "$POLICY" = "noeviction" ] && c_ok "filas — política: noeviction" || c_no "filas — política: ${POLICY:-?} (tem que ser noeviction)"
 else
   c_wn "$DATA_DIR/.env não encontrado — pulei o Redis"
-fi
-
-echo; echo "## Túnel WireGuard"
-if ip link show wg0 >/dev/null 2>&1; then
-  ADDR=$(ip -4 -o addr show wg0 | awk '{print $4}')
-  c_ok "wg0 UP — $ADDR"
-  PEERS=$(wg show wg0 peers 2>/dev/null)
-  if [ -z "$PEERS" ]; then
-    c_wn "nenhum peer (o host de APP ainda não entrou no túnel)"
-  else
-    while read -r pk; do
-      [ -z "$pk" ] && continue
-      HS=$(wg show wg0 latest-handshakes 2>/dev/null | awk -v k="$pk" '$1==k{print $2}')
-      if [ "${HS:-0}" -gt 0 ] 2>/dev/null; then
-        AGO=$(( $(date +%s) - HS ))
-        c_ok "peer ${pk:0:12}… handshake há ${AGO}s"
-      else
-        c_wn "peer ${pk:0:12}… sem handshake ainda"
-      fi
-    done <<< "$PEERS"
-  fi
-else
-  c_no "wg0 AUSENTE — túnel não está no ar"
 fi
 
 echo; echo "## Disco"

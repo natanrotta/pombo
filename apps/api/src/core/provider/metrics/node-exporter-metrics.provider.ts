@@ -8,7 +8,7 @@ import {
 import { env } from "../../config";
 
 /** How long we wait for a node_exporter scrape before giving up. The agent is
- *  on the WireGuard LAN, so this is generous; a slow host degrades the panel,
+ *  on the private network, so this is generous; a slow host degrades the panel,
  *  never the endpoint. */
 const SCRAPE_TIMEOUT_MS = 2000;
 

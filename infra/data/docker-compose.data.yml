@@ -1,21 +1,20 @@
-# infra/data/docker-compose.data.yml — STACK DE DADOS (host de DATA, em /opt/pingo/app/infra/data)
+# infra/data/docker-compose.data.yml — banco, Redis e métricas do servidor
+# (em /opt/pingo/app/infra/data)
 #
-# Postgres 15 + Redis (AOF, filas BullMQ) + node-exporter. Este host NÃO é
-# público. Ver .claude/skills/devops/reference.md › Arquitetura.
+# Postgres 15 + dois Redis (cache, e filas com AOF) + node-exporter.
 #
-# Regra de ouro: o banco NUNCA é exposto na internet. O isolamento vem do
-# bind de porta no IP do túnel WireGuard (10.8.0.2) — quem fala com o banco
-# é só o host de APP pelo túnel.
+# Regra de ouro: nada aqui publica porta. A API, o worker e o conector alcançam
+# estes serviços pelo nome, na rede Docker `pingo` (criada pelo setup-host.sh).
+# NÃO adicione `ports`: o Docker fura o ufw, e a porta ficaria aberta na internet.
 #
-# Antes do túnel existir, troque "10.8.0.2" por "127.0.0.1" nas duas portas
-# para testar localmente, e religue em 10.8.0.2 depois que o WireGuard subir.
+# Quem sobe é o `make host-setup`. À mão, nesta pasta:
+#   docker compose -f docker-compose.data.yml up -d --wait
+# Acesso ao banco:
+#   ssh -t root@<servidor> docker exec -it pingo-db psql -U pingo
 #
-# Subir:   docker compose -f docker-compose.data.yml up -d
-# Validar: docker exec pingo-db psql -U pingo -c 'select version()'
-#
-# Segredos (NÃO versionados — gitignored — criar no host):
-#   - infra/data/secrets/db_password.txt   (senha do Postgres; chmod 600)
-#   - infra/data/.env com REDIS_PASSWORD=…  (lido pelo compose e pelo infra/status.sh)
+# Segredos (NÃO versionados; o setup-host.sh cria os dois):
+#   - infra/data/secrets/db_password.txt   (senha do Postgres)
+#   - infra/data/.env                      (senhas dos dois Redis)
 
 name: pingo-data
 
@@ -24,8 +23,7 @@ services:
     image: postgres:15-alpine
     container_name: pingo-db
     restart: unless-stopped
-    # listen_addresses=* DENTRO do container (o processo não enxerga o IP do
-    # túnel do host); o isolamento real é o bind "10.8.0.2:5432:5432" abaixo.
+    # listen_addresses=* só vale dentro da rede do Docker: nenhuma porta é publicada.
     command:
       - "postgres"
       - "-c"
@@ -38,8 +36,6 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
     secrets:
       - db_password
-    ports:
-      - "10.8.0.2:5432:5432"   # bind SÓ no IP do túnel WireGuard
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -51,7 +47,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 3g
+          memory: 2g
 
   redis:
     image: redis:7-alpine
@@ -76,8 +72,6 @@ services:
       - "volatile-lru"
       - "--requirepass"
       - "${REDIS_PASSWORD:?defina REDIS_PASSWORD}"
-    ports:
-      - "10.8.0.2:6379:6379"   # bind SÓ no IP do túnel WireGuard
     volumes:
       - redisdata:/data
     healthcheck:
@@ -109,8 +103,6 @@ services:
       - "noeviction"
       - "--requirepass"
       - "${QUEUE_REDIS_PASSWORD:?defina QUEUE_REDIS_PASSWORD}"
-    ports:
-      - "10.8.0.2:6380:6379"   # bind SÓ no IP do túnel WireGuard
     volumes:
       - redisqueuedata:/data
     healthcheck:
@@ -123,15 +115,12 @@ services:
         limits:
           memory: 512m
 
-  # node_exporter — host metrics (CPU/RAM/disk/load). Runs in network_mode: host
-  # + pid: host to read the real host's /proc and /sys; bound ONLY to the
-  # WireGuard tunnel IP (10.8.0.2:9100), never exposed to the internet. The API
-  # (APP host) scrapes it across the tunnel via METRICS_DATA_URL.
+  # Métricas do servidor (CPU, RAM, disco). `pid: host` e os mounts leem o host
+  # real; a API acessa pela rede interna, em METRICS_APP_URL.
   node-exporter:
     image: prom/node-exporter:v1.12.1
     container_name: pingo-node-exporter
     restart: unless-stopped
-    network_mode: host
     pid: host
     volumes:
       - /proc:/host/proc:ro
@@ -141,7 +130,11 @@ services:
       - "--path.procfs=/host/proc"
       - "--path.sysfs=/host/sys"
       - "--path.rootfs=/rootfs"
-      - "--web.listen-address=10.8.0.2:9100"
+
+networks:
+  default:
+    name: pingo
+    external: true
 
 volumes:
   pgdata:

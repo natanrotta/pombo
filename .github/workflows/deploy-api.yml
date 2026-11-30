@@ -5,10 +5,11 @@
 # the API must never touch them. The API goes first, because it applies the
 # migrations the connector needs.
 #
-# Dispatched by `yarn deploy` / `yarn rollback` (scripts/deploy.mjs,
-# scripts/rollback.mjs). The cutover runs ON the APP host through the
+# The alternative to `yarn deploy`, which does the same over SSH, without Actions.
+# Dispatched by `yarn deploy:actions` / `yarn rollback:actions` (scripts/deploy.mjs,
+# scripts/rollback.mjs). The cutover runs ON the server through the
 # self-hosted runner registered by `make runner-setup` (infra/app/
-# setup-github-runner.sh) — no inbound SSH. The host keeps the repo checkout at
+# setup-github-runner.sh) — no inbound SSH. The host keeps infra/ at
 # /opt/pingo/app, the real env at /opt/pingo/app/infra/.env.prod (readable by the
 # runner user) and the compose in /opt/pingo/app/infra/app. Without a runner the
 # fallback is `make deploy-direct` (same cutover, over SSH).
@@ -69,11 +70,11 @@ jobs:
             || { echo "::error::repository variable API_URL is not set — PRODUCTION UNTOUCHED"; exit 1; }
           [ -f "$APP_DIR/docker-compose.prod.yml" ] \
             || { echo "::error::$APP_DIR/docker-compose.prod.yml not found on the host — PRODUCTION UNTOUCHED"; exit 1; }
-          # The host's checkout is updated by hand: an old one cannot run the connector.
+          # `yarn deploy` sends this file; with Actions, it is copied by hand.
           grep -q '^  worker:' "$APP_DIR/docker-compose.prod.yml" \
-            || { echo "::error::the compose file on the host has no worker, so nothing would process the queues — PRODUCTION UNTOUCHED. Update it first: git -C /opt/pingo/app pull"; exit 1; }
+            || { echo "::error::the compose file on the host has no worker, so nothing would process the queues — PRODUCTION UNTOUCHED. Update it first: make sync-compose"; exit 1; }
           grep -q '^  connector:' "$APP_DIR/docker-compose.prod.yml" \
-            || { echo "::error::the compose file on the host has no connector — PRODUCTION UNTOUCHED. Update it first: git -C /opt/pingo/app pull"; exit 1; }
+            || { echo "::error::the compose file on the host has no connector — PRODUCTION UNTOUCHED. Update it first: make sync-compose"; exit 1; }
           [ -r "$ENV_PROD" ] \
             || { echo "::error::$ENV_PROD is not readable by $(id -un) — PRODUCTION UNTOUCHED. Fix: make runner-setup (chgrp ghrunner + chmod 640)"; exit 1; }
           # Compose reads it even when only the API is deployed.
@@ -166,7 +167,7 @@ jobs:
           echo "::error::the API is up, but it cannot use the connector. 'unauthorized' = CONNECTOR_TOKEN differs between .env.prod and .env.connector; 'down' = check CONNECTOR_URL and the connector's logs. Last body: $BODY"
           exit 1
 
-      # The runner is long-lived and shared by every job on the APP host: never
+      # The runner is long-lived and shared by every job on the server: never
       # leave the registry credential behind in ~/.docker/config.json.
       - name: Log out of GHCR
         if: always()

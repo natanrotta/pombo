@@ -1,6 +1,7 @@
 # build-api.yml — cut a version of the API and connector images: vX.Y.
 #
-# Dispatched by `yarn make-tag` (scripts/make-tag.mjs) — never on push. Order:
+# The alternative to `yarn make-tag`, which does the same on your machine.
+# Dispatched by `yarn make-tag:actions` (scripts/make-tag.mjs) — never on push. Order:
 #   1. validate the version and refuse an existing tag
 #   2. unit tests of the API and of the connector
 #   3. docker build of both (loaded locally, NOT pushed yet)
