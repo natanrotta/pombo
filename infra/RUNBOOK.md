@@ -64,8 +64,17 @@ shell (or `make VAR=…`) wins over it. A target whose host is unset fails befor
 
    They have to be **build** variables: Vite reads them during the build, so a change needs a new build. The production
    branch is `main`. Node comes from `.nvmrc`, and Yarn from `packageManager` in `package.json`.
-   Then add the custom domain, `app.<domain>`, in the Worker's settings. The login only works there: its cookies belong
-   to `.<domain>`, so `*.workers.dev` cannot sign in.
+   Then add the custom domain in the Worker's settings: `WEB_URL`, which can be the domain itself or a subdomain such
+   as `app.<domain>`. The login only works there: its cookies belong to `.<domain>`, so `*.workers.dev` cannot sign in.
+
+### Change the domain
+
+1. Change `API_URL` and `WEB_URL` in `infra/deploy.env`, on your machine.
+2. On the server, change `ALLOWED_ORIGIN`, `FRONTEND_URL`, `COOKIE_DOMAIN`, `API_PUBLIC_URL` and `MAIL_FROM` in
+   `.env.prod` (an existing file is never changed by the script).
+3. `make host-setup`, for Caddy and a new CSR (the key stays), and then `make apply-env`.
+4. Repeat "Cloudflare" above for the new domain: DNS, certificate, SSL, `VITE_API_URL` (it needs a new build) and the
+   custom domain. Everybody has to sign in again.
 
 ### First deploy
 
