@@ -38,10 +38,16 @@ function mapToAuthUser(data: MeResponseDTO): AuthUser {
 /** Cookie-authenticated `/auth/me`; resolves only with a valid session. A 401
  *  means "not signed in", so the probe opts out of the interceptor's
  *  session-expired redirect (public pages must not bounce to /sign-in). */
-function fetchSessionUser(): Promise<MeResponseDTO> {
-  return httpClient.get<never, MeResponseDTO>("/auth/me", {
+async function fetchSessionUser(): Promise<MeResponseDTO> {
+  const data = await httpClient.get<never, MeResponseDTO | undefined>("/auth/me", {
     skipSessionExpiredRedirect: true,
   });
+  // With a wrong VITE_API_URL, the web host answers this with its index.html and
+  // status 200. Only a real user is a session.
+  if (typeof data?.id !== "string" || !data.id) {
+    throw new AppError("The session probe returned no user", "INVALID_RESPONSE", 0);
+  }
+  return data;
 }
 
 export class HttpAuthRepository implements AuthRepository {

@@ -45,6 +45,17 @@ describe("HttpAuthRepository.getCurrentUser", () => {
     expect(postMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["an HTML page", "<!doctype html><html></html>"],
+    ["an empty body", undefined],
+    ["an object without a user", {}],
+  ])("is signed out when the probe answers 200 with %s", async (_name, body) => {
+    getMock.mockResolvedValueOnce(body);
+
+    await expect(repository.getCurrentUser()).resolves.toBeNull();
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
   it("renews an expired access token once and returns the restored session", async () => {
     getMock.mockRejectedValueOnce(expired()).mockResolvedValueOnce(ME);
     postMock.mockResolvedValueOnce({ token: "t", csrfToken: "c" });
