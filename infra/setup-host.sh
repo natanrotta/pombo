@@ -32,10 +32,15 @@ for url in "$API_URL" "$WEB_URL"; do
 done
 API_DOMAIN="${API_URL#https://}"
 WEB_DOMAIN="${WEB_URL#https://}"
-# Os cookies de login valem para a API e o web: os dois precisam ser irmãos.
-COOKIE_DOMAIN=".${WEB_DOMAIN#*.}"
+# Os cookies de login valem para a API e o web: a API fica num subdomínio do web
+# (dominio.tld e api.dominio.tld), ou os dois são irmãos (app. e api.dominio.tld).
+if [[ "$API_DOMAIN" == *".$WEB_DOMAIN" ]]; then
+  COOKIE_DOMAIN=".$WEB_DOMAIN"
+else
+  COOKIE_DOMAIN=".${WEB_DOMAIN#*.}"
+fi
 [[ "$API_DOMAIN" == *"$COOKIE_DOMAIN" && "${COOKIE_DOMAIN#.}" == *.* ]] \
-  || die "API_URL e WEB_URL precisam ser irmãos, como api.dominio.tld e app.dominio.tld."
+  || die "API_URL e WEB_URL precisam do mesmo domínio, como dominio.tld e api.dominio.tld."
 
 # Só na primeira vez: atualizar o Docker reinicia todos os containers, e o
 # WhatsApp cairia junto. Depois, as correções de segurança do Ubuntu entram pelo
@@ -208,12 +213,15 @@ start_caddy() {
   log "Caddy"
   install -d -m 0755 "$CERTS"
   if [ ! -s "$CERTS/origin.key" ]; then
-    (umask 077 && openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$API_DOMAIN" \
-      -addext "subjectAltName=DNS:$API_DOMAIN" \
-      -keyout "$CERTS/origin.key" -out "$CERTS/origin.csr" 2>/dev/null)
-    chmod 644 "$CERTS/origin.csr"
+    (umask 077 && openssl genrsa -out "$CERTS/origin.key" 2048 2>/dev/null)
   fi
-  if [ ! -s "$CERTS/origin.crt" ]; then
+  # O domínio mudou: a chave continua, e só o CSR e o certificado são outros.
+  if ! openssl req -in "$CERTS/origin.csr" -noout -text 2>/dev/null | grep -qE "DNS:${API_DOMAIN//./\\.}\$"; then
+    openssl req -new -key "$CERTS/origin.key" -subj "/CN=$API_DOMAIN" \
+      -addext "subjectAltName=DNS:$API_DOMAIN" -out "$CERTS/origin.csr"
+  fi
+  if ! openssl x509 -in "$CERTS/origin.crt" -noout -checkhost "$API_DOMAIN" 2>/dev/null | grep -q "does match"; then
+    if [ -s "$CERTS/origin.crt" ]; then mv "$CERTS/origin.crt" "$CERTS/origin.crt.prev"; fi
     openssl x509 -req -days 365 -in "$CERTS/origin.csr" -signkey "$CERTS/origin.key" \
       -copy_extensions copy -out "$CERTS/origin.crt" 2>/dev/null
   fi
