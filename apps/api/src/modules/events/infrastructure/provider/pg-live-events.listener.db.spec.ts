@@ -1,0 +1,330 @@
+import { randomUUID } from "node:crypto";
+import type { LiveEventDTO } from "@pingo/shared-types";
+import { prisma } from "@core/database/prisma/prisma-client";
+import type { LiveStream } from "@modules/events/domain/provider/live-events-listener.interface";
+import { noTestDatabase, seedDevice, type SeededDevice } from "@test/database";
+import { mockLoggerProvider } from "@test/mocks";
+import {
+  LIVE_EVENTS_CHANNEL,
+  PgLiveEventsListener,
+} from "./pg-live-events.listener";
+
+// Other specs listen too, so the connections of this one have a name.
+const { application } = vi.hoisted(() => ({
+  application: `spec-${Math.random().toString(36).slice(2)}`,
+}));
+vi.mock("@core/config", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@core/config")>();
+  const url = new URL(real.env.DATABASE_URL);
+  url.searchParams.set("application_name", application);
+  return { ...real, env: { ...real.env, DATABASE_URL: url.toString() } };
+});
+
+interface Heard extends LiveStream {
+  events: LiveEventDTO[];
+  resyncs: number;
+  ended: number;
+}
+
+const heard = (): Heard => {
+  const stream: Heard = {
+    events: [],
+    resyncs: 0,
+    ended: 0,
+    send: (event) => void stream.events.push(event),
+    resync: () => void stream.resyncs++,
+    end: () => void stream.ended++,
+  };
+  return stream;
+};
+
+describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
+  const logger = mockLoggerProvider();
+  // Two replicas of the API.
+  let replicas: [PgLiveEventsListener, PgLiveEventsListener];
+  let device: SeededDevice;
+  let other: SeededDevice;
+
+  const until = (check: () => Promise<void> | void, timeout = 5000) =>
+    vi.waitFor(check, { timeout, interval: 10 });
+  const connections = async (): Promise<number[]> => {
+    const rows = await prisma.$queryRaw<{ pid: number }[]>`
+      SELECT pid FROM pg_stat_activity
+      WHERE application_name = ${application}
+        AND query = ${`LISTEN ${LIVE_EVENTS_CHANNEL}`}`;
+    return rows.map(({ pid }) => pid);
+  };
+  const listening = (count: number) =>
+    until(async () => expect(await connections()).toHaveLength(count));
+  /** Notices arrive in order: after this one, so did the earlier ones. */
+  const settle = async (stream: Heard) => {
+    const probe = randomUUID();
+    await prisma.$executeRaw`SELECT live_event(${device.accountId}, 'device.updated', ${probe}, NULL, NULL)`;
+    await until(() =>
+      expect(stream.events.map((event) => event.deviceId)).toContain(probe),
+    );
+    stream.events = stream.events.filter((event) => event.deviceId !== probe);
+  };
+
+  const addChat = (jid = `${randomUUID()}@lid`) =>
+    prisma.chat.create({
+      data: { account_id: device.accountId, device_id: device.deviceId, jid },
+    });
+  const addMessage = (
+    chat: { id: string },
+    data: {
+      content_type?: "text" | "image";
+      type?: "INBOUND" | "OUTBOUND";
+    } = {},
+  ) =>
+    prisma.message.create({
+      data: {
+        account_id: device.accountId,
+        device_id: device.deviceId,
+        chat_id: chat.id,
+        type: data.type ?? "INBOUND",
+        content_type: data.content_type ?? "text",
+        content: JSON.stringify({ text: "oi" }),
+        raw: "raw",
+        wa_message_id: randomUUID(),
+        occurred_at: new Date(),
+      },
+    });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    [device, other] = await Promise.all([seedDevice(), seedDevice()]);
+    replicas = [
+      new PgLiveEventsListener(logger),
+      new PgLiveEventsListener(logger),
+    ];
+  });
+  afterEach(async () => {
+    await Promise.all(replicas.map((replica) => replica.shutdown()));
+    await Promise.all([device.remove(), other.remove()]);
+  });
+
+  it("a message reaches the tabs of the account on every replica in under a second", async () => {
+    const tabs = [heard(), heard()];
+    const outsider = heard();
+    replicas[0].subscribe(device.accountId, tabs[0]!);
+    replicas[1].subscribe(device.accountId, tabs[1]!);
+    replicas[1].subscribe(other.accountId, outsider);
+    await listening(2);
+    const chat = await addChat();
+
+    const started = Date.now();
+    const message = await addMessage(chat);
+    await until(() => {
+      for (const tab of tabs) {
+        expect(tab.events).toContainEqual({
+          type: "message.created",
+          deviceId: device.deviceId,
+          chatId: chat.id,
+          messageId: message.id,
+        });
+      }
+    }, 1000);
+
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(outsider.events).toEqual([]);
+  });
+
+  it("tells what the dashboard shows of a message, and nothing else", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const chat = await addChat();
+    const message = await addMessage(chat, { type: "OUTBOUND" });
+    await settle(tab);
+    tab.events = [];
+
+    // The nightly cleanup and the read receipt of an inbound message.
+    await prisma.message.update({
+      where: { id: message.id },
+      data: { raw: null, read_at: new Date() },
+    });
+    await settle(tab);
+    expect(tab.events).toEqual([]);
+
+    await prisma.message.update({
+      where: { id: message.id },
+      data: { status: "DELIVERY_ACK" },
+    });
+    await prisma.message.update({
+      where: { id: message.id },
+      data: { deleted_at: new Date(), deleted_scope: "EVERYONE" },
+    });
+    await settle(tab);
+
+    expect(tab.events).toEqual([
+      {
+        type: "message.updated",
+        deviceId: device.deviceId,
+        chatId: chat.id,
+        messageId: message.id,
+      },
+      {
+        type: "message.updated",
+        deviceId: device.deviceId,
+        chatId: chat.id,
+        messageId: message.id,
+      },
+    ]);
+  });
+
+  it("tells a reaction with the message it reacts to, and its removal once per chat", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const chat = await addChat();
+    const message = await addMessage(chat);
+    const reaction = (reactor: string) => ({
+      account_id: device.accountId,
+      device_id: device.deviceId,
+      chat_id: chat.id,
+      target_wa_message_id: message.wa_message_id!,
+      reactor,
+      from_me: false,
+      emoji: "👍",
+      occurred_at: new Date(),
+    });
+    await settle(tab);
+    tab.events = [];
+
+    await prisma.message_reaction.createMany({
+      data: [reaction("a"), reaction("b")],
+    });
+    await prisma.message_reaction.deleteMany({ where: { chat_id: chat.id } });
+    await settle(tab);
+
+    const reacted = {
+      type: "message.reaction",
+      deviceId: device.deviceId,
+      chatId: chat.id,
+    };
+    // The two of one transaction are told once.
+    expect(tab.events).toEqual([
+      { ...reacted, messageId: message.id },
+      { ...reacted, messageId: null },
+    ]);
+  });
+
+  it("tells when the file of a message is stored", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const chat = await addChat();
+    const message = await addMessage(chat, { content_type: "image" });
+    await prisma.message_media.upsert({
+      where: { message_id: message.id },
+      create: {
+        account_id: device.accountId,
+        device_id: device.deviceId,
+        message_id: message.id,
+        status: "PENDING",
+      },
+      update: { status: "PENDING" },
+    });
+    await settle(tab);
+    tab.events = [];
+
+    await prisma.message_media.update({
+      where: { message_id: message.id },
+      data: { status: "STORED", storage_key: "k", stored_at: new Date() },
+    });
+    await settle(tab);
+
+    expect(tab.events).toEqual([
+      {
+        type: "media.updated",
+        deviceId: device.deviceId,
+        chatId: chat.id,
+        messageId: message.id,
+      },
+    ]);
+  });
+
+  it("tells a chat that was read or renamed, not one that got a message", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const chat = await addChat();
+    await addMessage(chat);
+    await settle(tab);
+    tab.events = [];
+
+    await prisma.chat.update({
+      where: { id: chat.id },
+      data: { unread_count: { increment: 1 } },
+    });
+    await settle(tab);
+    expect(tab.events).toEqual([]);
+
+    await prisma.chat.update({
+      where: { id: chat.id },
+      data: { unread_count: 0 },
+    });
+    await prisma.chat.update({
+      where: { id: chat.id },
+      data: { name: "Ana" },
+    });
+    await settle(tab);
+
+    const updated = {
+      type: "chat.updated",
+      deviceId: device.deviceId,
+      chatId: chat.id,
+      messageId: null,
+    };
+    expect(tab.events).toEqual([updated, updated]);
+  });
+
+  it("tells the status of a device and its removal", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const updated = {
+      type: "device.updated",
+      deviceId: device.deviceId,
+      chatId: null,
+      messageId: null,
+    };
+
+    await prisma.device_whatsapp.update({
+      where: { device_id: device.deviceId },
+      data: { status: "CONNECTED" },
+    });
+    await settle(tab);
+    expect(tab.events).toEqual([updated]);
+    tab.events = [];
+
+    await prisma.device.delete({ where: { id: device.deviceId } });
+    await until(() => expect(tab.events).toEqual([updated]));
+  });
+
+  it("asks every stream to read again after the connection comes back", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const [pid] = await connections();
+
+    await prisma.$queryRaw`SELECT pg_terminate_backend(${pid!}::int)`;
+
+    await until(() => expect(tab.resyncs).toBe(1), 8000);
+    await listening(1);
+    await settle(tab);
+  });
+
+  it("ends every stream when it shuts down", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+
+    await replicas[0].shutdown();
+
+    expect(tab.ended).toBe(1);
+    expect(replicas[0].count(device.accountId)).toBe(0);
+    await listening(0);
+  });
+});

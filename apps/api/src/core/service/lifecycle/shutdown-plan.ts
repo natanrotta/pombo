@@ -3,6 +3,7 @@ import type { DependencyContainer } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { shutdownRateLimitStore } from "@core/http/middlewares/rate-limit-store";
 import type { IDeviceEventsListener } from "@modules/events/domain/provider/device-events-listener.interface";
+import type { ILiveEventsListener } from "@modules/events/domain/provider/live-events-listener.interface";
 import type {
   ICacheProvider,
   IEventBus,
@@ -43,8 +44,19 @@ export function buildShutdownPlan({
 }: ShutdownPlanDeps): ShutdownPlan {
   return [
     // 1. Stop accepting connections and drain in-flight requests FIRST, so no
-    //    request below finds its queue/cache yanked away mid-flight.
-    [{ name: "http-server", run: () => closeServer(server) }],
+    //    request below finds its queue/cache yanked away mid-flight. The live
+    //    streams never end by themselves: they are closed, so the drain can
+    //    finish (the browsers reconnect to another replica).
+    [
+      { name: "http-server", run: () => closeServer(server) },
+      {
+        name: "live-events",
+        run: () =>
+          container
+            .resolve<ILiveEventsListener>(DI_TOKENS.LiveEventsListener)
+            .shutdown(),
+      },
+    ],
     // 2. The timers: alerts, sweeps and retention. And the new events.
     [
       { name: "background-jobs", run: stopBackgroundJobs },

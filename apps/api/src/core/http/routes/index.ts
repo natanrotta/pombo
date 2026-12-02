@@ -9,6 +9,7 @@ import { webhookDeliveryRoutes } from "@modules/webhooks/infrastructure/route/we
 import { officialRoutes } from "@modules/whatsapp-official/infrastructure/route/official.routes";
 import { instagramRoutes } from "@modules/instagram/infrastructure/route/instagram.routes";
 import { messageRoutes } from "@modules/messaging/infrastructure/route/message.routes";
+import { liveEventsRoutes } from "@modules/events/infrastructure/route/live-events.routes";
 import { getGatewayHealth } from "@modules/devices/infrastructure/health/gateway-health";
 import { getQueuesHealth } from "@modules/queues/infrastructure/health/queues-health";
 import { userRateLimit } from "../middlewares";
@@ -58,6 +59,7 @@ router.use("/account", accountRoutes);
 
 // WhatsApp. Every router guards its own routes with the session. The last three
 // hold paths under both /devices/:id and elsewhere, so they mount at the root.
+router.use("/events", liveEventsRoutes);
 router.use("/devices", deviceRoutes);
 router.use("/official", officialRoutes);
 router.use("/instagram", instagramRoutes);

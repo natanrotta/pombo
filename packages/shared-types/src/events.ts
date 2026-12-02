@@ -144,3 +144,43 @@ export interface DeviceUpdatesDTO {
   /** Events after the given cursor were purged: read the chats to catch up. */
   gap: boolean;
 }
+
+/**
+ * What the dashboard's live stream (`GET /api/events/live`, Server-Sent
+ * Events) tells, as it is committed, whoever wrote it. It carries ids only:
+ * read the rest with the routes of the chats and the devices.
+ */
+export const LIVE_EVENT_TYPES = [
+  /** A message came in or went out. */
+  "message.created",
+  /** Its status, its text, or it was deleted. */
+  "message.updated",
+  /** A reaction came, changed or went. `messageId` is null when the message
+   *  it reacts to is not stored, or when many went at once. */
+  "message.reaction",
+  /** The file of a message was stored, or is gone. */
+  "media.updated",
+  /** It was read, or its name or photo changed. */
+  "chat.updated",
+  /** A device was added, renamed, removed, or its status changed. */
+  "device.updated",
+] as const;
+
+export type LiveEventType = (typeof LIVE_EVENT_TYPES)[number];
+
+/** The `data` of an unnamed event of the live stream. */
+export interface LiveEventDTO {
+  type: LiveEventType;
+  deviceId: string;
+  chatId: string | null;
+  messageId: string | null;
+}
+
+/**
+ * The `data` of `event: ready`, the first one of every connection. The stream
+ * does not replay: after a reconnection (a `ready` that is not the first) and
+ * after `event: resync`, read again what is on screen.
+ */
+export interface LiveReadyDTO {
+  serverTime: string;
+}

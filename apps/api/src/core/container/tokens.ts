@@ -78,6 +78,8 @@ export const DI_TOKENS = {
   WhatsAppGateway: "WhatsAppGateway",
   /** Tells at once that a device has new events. */
   DeviceEventsListener: "DeviceEventsListener",
+  /** Tells the dashboard's live streams what changed, by account. */
+  LiveEventsListener: "LiveEventsListener",
   /** Signs and POSTs one webhook. */
   WebhookSender: "WebhookSender",
 
