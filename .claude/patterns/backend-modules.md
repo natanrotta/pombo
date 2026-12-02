@@ -221,7 +221,7 @@ core/
 
 **Composition roots** — the only files allowed to import modules freely:
 `core/container/index.ts`, `core/http/routes/index.ts`, `core/http/app.ts`, `src/dlq.ts`,
-`core/service/background/{background-jobs,queues}.ts` and each module's `<module>.module.ts`.
+`core/service/background/{background-jobs,queues,maintenance}.ts` and each module's `<module>.module.ts`.
 
 **DI: always register with an explicit token.** The dev runtime (`tsx`/esbuild) does
 not emit `design:paramtypes`, so a constructor parameter typed only by its class,
@@ -308,7 +308,7 @@ dashboard, the public token API, MCP and signed outbound webhooks.
 | `messaging` | the sends of the **unofficial** devices: admission to the outbox: one send use case for every surface (idempotency, recipient, first-contact limit) and the status. The connector sends and sets the pace | `outbox_message` |
 | `alerts` | internal problem e-mails to who operates this Pingo: the state of every paired device, the connector and the database, checked every 30 s; one e-mail per problem, and one when a connection or service is back | `alert` |
 | `replies` | the chats that wait for an answer: who waits (one SQL query per type of device, over `chat`, `message` and the queue of that type, which it only reads), the event that calls an agent once for many of them, the reservation and the dismissal. Its rules are in `IRepliesRepository` | `reply_notice` |
-| `queues` | the dead letters of every queue: reconcile, sweep, redrive, close (`MaintainQueuesUseCase`) | `queue_dead_letter` |
+| `queues` | the dead letters of every queue: reconcile, sweep, redrive, close (`MaintainQueuesUseCase`); the day each nightly cleanup task last ran (the tasks themselves are in `core/service/background/maintenance.ts`) | `queue_dead_letter`, `maintenance_task` |
 | `whatsapp-official` | Meta's Cloud API, from end to end: credentials and health, the signed webhook, who is on the other side, the 24 h window, its own send queue, media and templates | `whatsapp_official_account`, `device_whatsapp_official`, `whatsapp_official_webhook_event`, `whatsapp_official_outbox`, `message_template`, `message_template_sync` |
 | `instagram` | Instagram professional accounts, from end to end: the token (sealed per device) and its health, the signed webhook, the person (`igsid`), the 24 h window, its own send queue, edits, reactions, and the comments and mentions with their answers: each one is also a message of the chat of who wrote it (by @username; a chat with only the username merges into the direct-message one), which it writes | `device_instagram`, `instagram_webhook_event`, `instagram_outbox`, `instagram_interaction`, `instagram_interaction_reply` |
 | `webhooks` | outbound delivery to the customer's URLs: fan-out from the event log, HMAC-SHA256 signature, durable retries in Postgres, dead letters and resend | `webhook_delivery` |

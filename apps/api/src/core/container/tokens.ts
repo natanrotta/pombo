@@ -46,6 +46,7 @@ export const DI_TOKENS = {
 
   // Queues
   DeadLettersRepository: "DeadLettersRepository",
+  MaintenanceTasksRepository: "MaintenanceTasksRepository",
 
   // ── Providers ──────────────────────────────────────────────────────────
   CacheProvider: "CacheProvider",

@@ -102,8 +102,8 @@ what official devices had stored encrypted.
 9. **A reaction is not a message.** It is a row of `message_reaction`, one per person and message
    it reacts to (by WhatsApp's id, so it may come before that message): the newest one wins, an
    older one that arrives late changes nothing. An empty emoji (a removal) keeps the row as a
-   tombstone, so a late older reaction cannot bring it back; every read skips tombstones and the
-   API's purge deletes them. On the same second (WhatsApp counts in seconds) a removal wins, and
+   tombstone, so a late older reaction cannot bring it back; every read skips tombstones, and
+   they are kept like the messages. On the same second (WhatsApp counts in seconds) a removal wins, and
    between two emojis the last to arrive does; a tombstone loses no tie. It is saved like a
    received message (with its chat, acknowledged after the commit), moves the chat up as a
    message did, but never becomes its preview. Only a change of the emoji people see adds the
@@ -126,7 +126,7 @@ what official devices had stored encrypted.
 12. **Bad timing must not become a reconnection.** A failed save makes the session reconnect. The
     trigger locks the chat after the message (when marking as read too), and the saves do the
     opposite. So `db.inTx` retries a deadlock, and also a chat whose new JID was taken meanwhile
-    (what runs inside it must be safe to repeat), and the API's purge never waits for a lock.
+    (what runs inside it must be safe to repeat).
 
 ## 4. Security
 

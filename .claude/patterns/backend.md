@@ -437,7 +437,7 @@ Before creating anything new, check this table.
 | Token | Class | Purpose |
 |-------|-------|---------|
 | `AuthProfileBuilder` | `modules/auth/application/service/auth-profile.builder.ts` (registered in `auth.module.ts`) | Builds the `/auth/me` profile |
-| — (called from `main.ts`) | `core/service/error-reporter/` · `core/service/scheduler/cron.service.ts` (no job registered yet) · `core/service/background/{background-jobs,start-repeating}.ts` · `core/service/lifecycle/` (SIGTERM/SIGINT + uncaught error → staged teardown → exit) | Bugsnag facade · node-cron · the timers of the modules |
+| — (called from `main.ts`) | `core/service/error-reporter/` · `core/service/scheduler/cron.service.ts` (no job registered yet) · `core/service/background/{background-jobs,start-repeating,maintenance}.ts` (the nightly cleanup is the `maintenance` queue) · `core/service/lifecycle/` (SIGTERM/SIGINT + uncaught error → staged teardown → exit) | Bugsnag facade · node-cron · the timers of the modules |
 
 ### Shared Utilities
 

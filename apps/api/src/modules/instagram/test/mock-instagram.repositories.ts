@@ -148,7 +148,6 @@ export const mockInstagramInteractionsRepository = () => ({
   settleStaleRepliesInternal: vi
     .fn<IInstagramInteractionsRepository["settleStaleRepliesInternal"]>()
     .mockResolvedValue(0),
-  purge: vi.fn<IInstagramInteractionsRepository["purge"]>(),
 });
 
 /** Meta, scripted. Each call answers what the spec says, or a sensible default. */

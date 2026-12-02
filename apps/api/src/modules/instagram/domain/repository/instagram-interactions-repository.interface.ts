@@ -102,5 +102,4 @@ export interface IInstagramInteractionsRepository {
   /** An answer still SENDING since `before` lost its result (a restart while
    *  Meta was asked): it becomes UNCERTAIN, never posted again by itself. */
   settleStaleRepliesInternal(before: Date): Promise<number>;
-  purge(before: Date): Promise<number>;
 }

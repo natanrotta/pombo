@@ -9,7 +9,6 @@ import {
   type StoredContent,
   type StoredMessageType,
 } from "@pingo/shared-types";
-import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import type {
@@ -62,9 +61,6 @@ const deletedScopeOf = (
   scope: "EVERYONE" | "ME" | null | undefined,
 ): MessageDeletedScope | null =>
   scope === "EVERYONE" ? "everyone" : scope === "ME" ? "me" : null;
-
-/** Little enough to delete in a moment: a long delete holds back who writes. */
-const PURGE_BATCH = 2000;
 
 const reactionKey = (chatId: string, waMessageId: string): string =>
   `${chatId}\u0000${waMessageId}`;
@@ -335,65 +331,6 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         take: limit,
       });
       return await this.toMessages(rows);
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async purgeMessages(before: Date): Promise<number> {
-    let total = 0;
-    for (;;) {
-      const deleted = await this.purgeBatch(before);
-      // A smaller batch is not the last one: part of it can be in use.
-      if (deleted === 0) break;
-      total += deleted;
-    }
-    await this.purgeReactions(before);
-    return total;
-  }
-
-  /** A reaction (or the tombstone of a removed one) that did not change since
-   *  then: its message is gone too, or goes in the next run. Nothing else locks these rows, and no trigger reads
-   *  them. */
-  private async purgeReactions(before: Date): Promise<void> {
-    try {
-      await deleteInBatches((limit) =>
-        prisma.message_reaction.deleteMany({
-          where: { updated_at: { lt: before } },
-          limit,
-        }),
-      );
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  private async purgeBatch(before: Date): Promise<number> {
-    try {
-      // Whoever saves a message locks its chat and then the message. Deleting
-      // locks them in the other order (by the trigger), so both could wait for
-      // each other, and a save that fails makes the connector reconnect. So this
-      // never waits: it takes first the chats that the trigger will change, and
-      // whatever is busy stays for the next run.
-      return await prisma.$executeRaw`
-        WITH old AS MATERIALIZED (
-          SELECT id, chat_id FROM message
-          WHERE created_at < ${before}
-          ORDER BY created_at
-          LIMIT ${PURGE_BATCH}
-        ),
-        idle AS MATERIALIZED (
-          SELECT c.id FROM chat c
-          WHERE c.id IN (SELECT chat_id FROM old)
-          FOR UPDATE OF c SKIP LOCKED
-        ),
-        expired AS MATERIALIZED (
-          SELECT m.id FROM message m
-          WHERE m.id IN (SELECT id FROM old)
-            AND m.chat_id IN (SELECT id FROM idle)
-          FOR UPDATE OF m SKIP LOCKED
-        )
-        DELETE FROM message USING expired WHERE message.id = expired.id`;
     } catch (error) {
       throw mapPrismaError(error);
     }

@@ -134,7 +134,6 @@ export function mockAppConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     WHATSAPP_ENABLED: false,
     CONNECTOR_URL: "http://connector.test",
     CONNECTOR_TOKEN: "connector-token",
-    MESSAGE_RETENTION_DAYS: 7,
     PROCESS_ROLE: "all",
     OUTBOX_TTL_HOURS: 24,
     FIRST_CONTACTS_PER_DAY: 5,

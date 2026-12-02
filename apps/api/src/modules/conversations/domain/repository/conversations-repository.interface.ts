@@ -29,10 +29,9 @@ export interface ListMessagesFilter {
  * comes with its reactions (`message_reaction`), read for the whole page in one
  * query.
  *
- * The tenant of a row is its device. Every method but the purge takes one or
- * more device ids that the CALLER has already resolved with
- * `IDevicesRepository`, by account. Never pass one that came straight from a
- * request.
+ * The tenant of a row is its device. Every method takes one or more device ids
+ * that the CALLER has already resolved with `IDevicesRepository`, by account.
+ * Never pass one that came straight from a request.
  */
 export interface IConversationsRepository {
   /** By WhatsApp's id, which only an unofficial chat has. */
@@ -56,12 +55,4 @@ export interface IConversationsRepository {
     deviceId: string,
     filter: ListMessagesFilter,
   ): Promise<ChatMessage[]>;
-
-  // ── System-triggered (no tenant scope; never reachable from a request) ───
-  /** Deletes old messages of every account, and so their copies in the chats
-   *  (by the trigger `message_sync_chat`), and the reactions that did not
-   *  change since then. What the connector is using at that moment stays for
-   *  the next run. Chats stay: they are how the first-contact limit knows who
-   *  has already written. Returns how many messages. */
-  purgeMessages(before: Date): Promise<number>;
 }

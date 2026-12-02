@@ -21,7 +21,6 @@ describe("envSchema", () => {
       RATE_LIMIT_API_MAX: 120,
       CACHE_API_TOKEN_TTL_SECONDS: 60,
       WHATSAPP_ENABLED: false,
-      MESSAGE_RETENTION_DAYS: 7,
       FIRST_CONTACTS_PER_DAY: 5,
     });
   });
@@ -167,11 +166,7 @@ describe("envSchema", () => {
     },
   );
 
-  it("never keeps messages for less than 3 days, and allows reply-only numbers", () => {
-    expect(
-      envSchema.safeParse({ ...VALID_ENV, MESSAGE_RETENTION_DAYS: "2" })
-        .success,
-    ).toBe(false);
+  it("allows reply-only numbers", () => {
     expect(
       envSchema.parse({ ...VALID_ENV, FIRST_CONTACTS_PER_DAY: "0" })
         .FIRST_CONTACTS_PER_DAY,

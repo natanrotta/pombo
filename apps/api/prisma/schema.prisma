@@ -607,8 +607,8 @@ model contact {
   @@map("contact")
 }
 
-/// A message of either direction, purged after MESSAGE_RETENTION_DAYS. What was
-/// written is in `content`: the JSON of `StoredContent`, in clear.
+/// A message of either direction, kept for good. What was written is in
+/// `content`: the JSON of `StoredContent`, in clear.
 ///
 /// `content` and `raw` are text, not `jsonb`: that refuses `\u0000`, which a
 /// stranger can send, and the connector would skip the whole message.
@@ -1093,6 +1093,21 @@ model queue_dead_letter {
   @@map("queue_dead_letter")
 }
 
+/// One nightly cleanup task (the `maintenance` queue). `ran_on` is the day, in
+/// São Paulo, of its last run: a worker claims the task once a day, after
+/// 03:00, by moving it forward. A task that the code no longer has is ignored.
+model maintenance_task {
+  name        String    @id
+  ran_on      DateTime? @db.Date
+  claimed_at  DateTime?
+  /// Only when the run of `claimed_at` ended well.
+  finished_at DateTime?
+  /// Rows the last good run deleted.
+  deleted     Int       @default(0)
+
+  @@map("maintenance_task")
+}
+
 // ============================================================
 // INSTAGRAM
 // ============================================================
@@ -1179,7 +1194,7 @@ model instagram_outbox {
 
 /// A comment or a mention, and what can still be done about it. It is also a
 /// message (`comment`, `mention`) of the chat of who wrote it: `message_id`.
-/// Purged after MESSAGE_RETENTION_DAYS.
+/// Kept for good, like the message.
 model instagram_interaction {
   id          String                     @id @default(uuid())
   device_id   String

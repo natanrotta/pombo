@@ -25,9 +25,6 @@ export const whatsAppSchema = z.object({
   MESSAGE_ENCRYPTION_KEY: z
     .string()
     .regex(ENCRYPTION_KEY, "MESSAGE_ENCRYPTION_KEY must be 32 bytes in base64"),
-  // Messages, events and deliveries older than this are purged. Below 3 days,
-  // WhatsApp's own resend requests could no longer be answered.
-  MESSAGE_RETENTION_DAYS: z.coerce.number().int().min(3).default(7),
   // A message not sent within this time fails instead of arriving late.
   OUTBOX_TTL_HOURS: positiveInt(24),
   // How many people who never wrote to a number it may message per day. It is

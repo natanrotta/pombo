@@ -6,7 +6,6 @@ import type {
   StoredContent,
 } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
-import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { toMessageStatus } from "@core/database/prisma/message-status";
@@ -350,19 +349,6 @@ export class PrismaInstagramInteractionsRepository implements IInstagramInteract
         data: { status: "UNCERTAIN" },
       });
       return count;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async purge(before: Date): Promise<number> {
-    try {
-      return await deleteInBatches((limit) =>
-        prisma.instagram_interaction.deleteMany({
-          where: { created_at: { lt: before } },
-          limit,
-        }),
-      );
     } catch (error) {
       throw mapPrismaError(error);
     }

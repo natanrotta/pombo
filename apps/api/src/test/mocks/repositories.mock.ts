@@ -40,6 +40,7 @@ export function mockPasswordResetTokenRepository(): MockOf<IPasswordResetTokenRe
     markAsUsed: vi.fn(),
     invalidateAllForUser: vi.fn(),
     deleteUnusedForUser: vi.fn(),
+    purgeExpired: vi.fn(),
   };
 }
 
@@ -50,5 +51,6 @@ export function mockEmailVerificationPinRepository(): MockOf<IEmailVerificationP
     incrementAttempts: vi.fn(),
     markAsUsed: vi.fn(),
     deleteUnusedForUser: vi.fn(),
+    purgeExpired: vi.fn(),
   };
 }

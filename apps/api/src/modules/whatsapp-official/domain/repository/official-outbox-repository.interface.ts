@@ -101,7 +101,7 @@ export interface IOfficialOutboxRepository {
   settleStale(now: Date): Promise<void>;
   /** The chats with something due before `before`, the longest wait first. */
   listOverdue(before: Date, limit: number): Promise<string[]>;
-  /** Purges the ones that are over. The messages have their own purge. */
+  /** Purges the ones that are over. The messages are kept for good. */
   purge(before: Date): Promise<number>;
 
   // ── The files a device uploaded, which only it can send ─────────────────
