@@ -890,6 +890,8 @@ func (s *Session) dispatch(client *whatsmeow.Client, event any) bool {
 		return s.onHistory(client, e)
 	case *events.NotifyAccountReachoutTimelock:
 		return s.onTimelock(e)
+	case *events.Picture:
+		return s.onPicture(client, e)
 	}
 	s.alive()
 	return true

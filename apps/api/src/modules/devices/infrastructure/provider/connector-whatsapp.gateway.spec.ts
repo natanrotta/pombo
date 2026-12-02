@@ -86,6 +86,26 @@ describe("ConnectorWhatsAppGateway", () => {
     });
   });
 
+  it("asks for a photo by JID, in the body, and reads none as null", async () => {
+    fetchMock.mockResolvedValue(
+      new Response("jpeg", { headers: { "x-media-type": "image%2Fjpeg" } }),
+    );
+    expect(await sut.fetchAvatar("d", "ana@lid")).toEqual({
+      data: Buffer.from("jpeg"),
+      mimeType: "image/jpeg",
+      fileName: null,
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("http://connector.test/v1/sessions/d/avatar");
+    expect(init).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ jid: "ana@lid" }),
+    });
+
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    expect(await sut.fetchAvatar("d", "bia@lid")).toBeNull();
+  });
+
   it("survives a malformed media header", async () => {
     fetchMock.mockResolvedValue(
       new Response("x", { headers: { "x-media-type": "%E0%A4%A" } }),

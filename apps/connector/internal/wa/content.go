@@ -3,6 +3,10 @@ package wa
 
 import (
 	"cmp"
+	"encoding/json"
+	"strings"
+	"time"
+	"unicode"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -17,9 +21,8 @@ type Content struct {
 	Media    *Media    `json:"media,omitempty"`
 	Reaction *Reaction `json:"reaction,omitempty"`
 	Location *Location `json:"location,omitempty"`
-	// Contacts holds every shared card. Contact is of old data: one card.
+	// Contacts holds every shared card.
 	Contacts    []Contact    `json:"contacts,omitempty"`
-	Contact     *Contact     `json:"contact,omitempty"`
 	Interactive *Interactive `json:"interactive,omitempty"`
 	Reply       *Reply       `json:"reply,omitempty"`
 	// Unsupported names what arrived and Pingo does not show (a poll, an event).
@@ -54,8 +57,6 @@ type Location struct {
 	Longitude float64 `json:"longitude"`
 	Name      string  `json:"name,omitempty"`
 	Address   string  `json:"address,omitempty"`
-	// Live is a location that moves: only its first point is kept.
-	Live bool `json:"live,omitempty"`
 }
 
 type Contact struct {
@@ -124,7 +125,8 @@ const (
 )
 
 // Extract normalizes a message. The last value is false for protocol traffic
-// (key exchange, edits, revokes, poll votes), which is not a message.
+// (key exchange, edits, revokes, poll votes), which is not a message: edits and
+// revokes are read with ChangeOf.
 func Extract(m *waE2E.Message) (string, Content, bool) {
 	switch {
 	case m == nil:
@@ -141,7 +143,10 @@ func Extract(m *waE2E.Message) (string, Content, bool) {
 		image := m.GetImageMessage()
 		return TypeImage, Content{
 			Text: image.GetCaption(), QuotedWaMessageID: quoted(image),
-			Media: &Media{MimeType: image.GetMimetype(), SizeBytes: image.GetFileLength()},
+			Media: &Media{
+				MimeType: image.GetMimetype(), SizeBytes: image.GetFileLength(),
+				Width: image.GetWidth(), Height: image.GetHeight(),
+			},
 		}, true
 
 	case m.VideoMessage != nil:
@@ -150,7 +155,8 @@ func Extract(m *waE2E.Message) (string, Content, bool) {
 			Text: video.GetCaption(), QuotedWaMessageID: quoted(video),
 			Media: &Media{
 				MimeType: video.GetMimetype(), SizeBytes: video.GetFileLength(),
-				Seconds: video.GetSeconds(),
+				Seconds: video.GetSeconds(), Width: video.GetWidth(), Height: video.GetHeight(),
+				GIF: video.GetGifPlayback(),
 			},
 		}, true
 
@@ -160,7 +166,7 @@ func Extract(m *waE2E.Message) (string, Content, bool) {
 			QuotedWaMessageID: quoted(audio),
 			Media: &Media{
 				MimeType: audio.GetMimetype(), SizeBytes: audio.GetFileLength(),
-				Seconds: audio.GetSeconds(),
+				Seconds: audio.GetSeconds(), Voice: audio.GetPTT(),
 			},
 		}, true
 
@@ -178,7 +184,11 @@ func Extract(m *waE2E.Message) (string, Content, bool) {
 		sticker := m.GetStickerMessage()
 		return TypeSticker, Content{
 			QuotedWaMessageID: quoted(sticker),
-			Media:             &Media{MimeType: sticker.GetMimetype(), SizeBytes: sticker.GetFileLength()},
+			Media: &Media{
+				MimeType: sticker.GetMimetype(), SizeBytes: sticker.GetFileLength(),
+				Width: sticker.GetWidth(), Height: sticker.GetHeight(),
+				Animated: sticker.GetIsAnimated(),
+			},
 		}, true
 
 	case m.ReactionMessage != nil:
@@ -193,7 +203,7 @@ func Extract(m *waE2E.Message) (string, Content, bool) {
 			QuotedWaMessageID: quoted(location),
 			Location: &Location{
 				Latitude: location.GetDegreesLatitude(), Longitude: location.GetDegreesLongitude(),
-				Name: cmp.Or(location.GetName(), location.GetAddress()),
+				Name: location.GetName(), Address: location.GetAddress(),
 			},
 		}, true
 
@@ -201,7 +211,60 @@ func Extract(m *waE2E.Message) (string, Content, bool) {
 		contact := m.GetContactMessage()
 		return TypeContact, Content{
 			QuotedWaMessageID: quoted(contact),
-			Contact:           &Contact{Name: contact.GetDisplayName(), VCard: contact.GetVcard()},
+			Contacts:          []Contact{card(contact)},
+		}, true
+
+	case m.ContactsArrayMessage != nil:
+		array := m.GetContactsArrayMessage()
+		contacts := make([]Contact, 0, len(array.GetContacts()))
+		for _, contact := range array.GetContacts() {
+			contacts = append(contacts, card(contact))
+		}
+		return TypeContact, Content{QuotedWaMessageID: quoted(array), Contacts: contacts}, true
+
+	case m.ButtonsMessage != nil:
+		return TypeInteractive, buttons(m.GetButtonsMessage()), true
+
+	case m.ListMessage != nil:
+		return TypeInteractive, list(m.GetListMessage()), true
+
+	case m.TemplateMessage != nil:
+		return TypeInteractive, template(m.GetTemplateMessage()), true
+
+	case m.InteractiveMessage != nil && m.GetInteractiveMessage().GetNativeFlowMessage() != nil:
+		return TypeInteractive, nativeFlow(m.GetInteractiveMessage()), true
+
+	case m.ButtonsResponseMessage != nil:
+		answer := m.GetButtonsResponseMessage()
+		return TypeInteractive, Content{
+			Text: answer.GetSelectedDisplayText(), QuotedWaMessageID: quoted(answer),
+			Reply: &Reply{Kind: ReplyButton, ID: answer.GetSelectedButtonID(), Title: answer.GetSelectedDisplayText()},
+		}, true
+
+	case m.TemplateButtonReplyMessage != nil:
+		answer := m.GetTemplateButtonReplyMessage()
+		return TypeInteractive, Content{
+			Text: answer.GetSelectedDisplayText(), QuotedWaMessageID: quoted(answer),
+			Reply: &Reply{Kind: ReplyButton, ID: answer.GetSelectedID(), Title: answer.GetSelectedDisplayText()},
+		}, true
+
+	case m.ListResponseMessage != nil:
+		answer := m.GetListResponseMessage()
+		return TypeInteractive, Content{
+			Text: answer.GetTitle(), QuotedWaMessageID: quoted(answer),
+			Reply: &Reply{Kind: ReplyList, ID: answer.GetSingleSelectReply().GetSelectedRowID(), Title: answer.GetTitle()},
+		}, true
+
+	case m.InteractiveResponseMessage != nil:
+		answer := m.GetInteractiveResponseMessage()
+		var params struct {
+			ID string `json:"id"`
+		}
+		// A quick reply of a native flow names its button; a form does not.
+		_ = json.Unmarshal([]byte(answer.GetNativeFlowResponseMessage().GetParamsJSON()), &params)
+		return TypeInteractive, Content{
+			Text: answer.GetBody().GetText(), QuotedWaMessageID: quoted(answer),
+			Reply: &Reply{Kind: ReplyFlow, ID: params.ID, Title: answer.GetBody().GetText()},
 		}, true
 
 	case m.ProtocolMessage != nil, m.PollUpdateMessage != nil, m.EncReactionMessage != nil,
@@ -212,8 +275,237 @@ func Extract(m *waE2E.Message) (string, Content, bool) {
 	case onlyMetadata(m):
 		return "", Content{}, false
 	}
-	// Someone did send something: say so, instead of hiding it.
-	return TypeUnsupported, Content{}, true
+	// Someone did send something: say so, with what it was, instead of hiding it.
+	return TypeUnsupported, Content{Unsupported: &Unsupported{Kind: unsupportedKind(m)}}, true
+}
+
+// Reply kinds, mirrored by STORED_REPLY_KINDS in @pingo/shared-types.
+const (
+	ReplyButton = "button"
+	ReplyList   = "list"
+	ReplyFlow   = "flow"
+)
+
+// Interactive kinds, mirrored by STORED_INTERACTIVE_KINDS in @pingo/shared-types.
+const (
+	KindButtons = "buttons"
+	KindList    = "list"
+	KindCTAURL  = "cta_url"
+)
+
+func card(contact *waE2E.ContactMessage) Contact {
+	return Contact{
+		Name: contact.GetDisplayName(), VCard: contact.GetVcard(),
+		Phones: vCardPhones(contact.GetVcard()),
+	}
+}
+
+// vCardPhones reads the numbers of a card: the WhatsApp id when it has one
+// (`waid=`), or else the digits of the number as written.
+func vCardPhones(vcard string) []string {
+	var phones []string
+	for line := range strings.Lines(vcard) {
+		head, value, found := strings.Cut(strings.TrimSpace(line), ":")
+		if !found {
+			continue
+		}
+		// The name may carry a group, as iOS writes it: `item1.TEL;waid=…`.
+		name, _, _ := strings.Cut(head, ";")
+		if dot := strings.LastIndex(name, "."); dot >= 0 {
+			name = name[dot+1:]
+		}
+		if !strings.EqualFold(name, "TEL") {
+			continue
+		}
+		phone := ""
+		for param := range strings.SplitSeq(head, ";") {
+			if id, ok := strings.CutPrefix(strings.ToLower(param), "waid="); ok {
+				phone = digits(id)
+			}
+		}
+		if phone == "" {
+			phone = digits(value)
+		}
+		if phone != "" {
+			phones = append(phones, phone)
+		}
+	}
+	return phones
+}
+
+func digits(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, s)
+}
+
+func buttons(m *waE2E.ButtonsMessage) Content {
+	offer := &Interactive{Kind: KindButtons, Header: m.GetText(), Footer: m.GetFooterText()}
+	for _, button := range m.GetButtons() {
+		offer.Buttons = append(offer.Buttons, InteractiveButton{
+			ID: button.GetButtonID(), Title: button.GetButtonText().GetDisplayText(),
+		})
+	}
+	return Content{Text: m.GetContentText(), QuotedWaMessageID: quoted(m), Interactive: offer}
+}
+
+func list(m *waE2E.ListMessage) Content {
+	menu := &InteractiveList{Button: m.GetButtonText()}
+	for _, section := range m.GetSections() {
+		rows := make([]ListRow, 0, len(section.GetRows()))
+		for _, row := range section.GetRows() {
+			rows = append(rows, ListRow{ID: row.GetRowID(), Title: row.GetTitle(), Description: row.GetDescription()})
+		}
+		menu.Sections = append(menu.Sections, ListSection{Title: section.GetTitle(), Rows: rows})
+	}
+	return Content{
+		Text: m.GetDescription(), QuotedWaMessageID: quoted(m),
+		Interactive: &Interactive{Kind: KindList, Header: m.GetTitle(), Footer: m.GetFooterText(), List: menu},
+	}
+}
+
+// template is a business's message with buttons: replies, links or a call.
+func template(m *waE2E.TemplateMessage) Content {
+	if m.GetInteractiveMessageTemplate() != nil {
+		return nativeFlow(m.GetInteractiveMessageTemplate())
+	}
+	hydrated := m.GetHydratedTemplate()
+	if hydrated == nil {
+		hydrated = m.GetHydratedFourRowTemplate()
+	}
+	offer := &Interactive{
+		Kind: KindButtons, Header: hydrated.GetHydratedTitleText(), Footer: hydrated.GetHydratedFooterText(),
+	}
+	for _, button := range hydrated.GetHydratedButtons() {
+		switch {
+		case button.GetQuickReplyButton() != nil:
+			reply := button.GetQuickReplyButton()
+			offer.Buttons = append(offer.Buttons, InteractiveButton{ID: reply.GetID(), Title: reply.GetDisplayText()})
+		case button.GetUrlButton() != nil:
+			link := button.GetUrlButton()
+			offer.Kind = KindCTAURL
+			offer.Buttons = append(offer.Buttons, InteractiveButton{Title: link.GetDisplayText(), URL: link.GetURL()})
+		case button.GetCallButton() != nil:
+			offer.Buttons = append(offer.Buttons, InteractiveButton{Title: button.GetCallButton().GetDisplayText()})
+		}
+	}
+	return Content{Text: hydrated.GetHydratedContentText(), QuotedWaMessageID: quoted(m), Interactive: offer}
+}
+
+// nativeFlow is the newer form of buttons: each one names what it does and
+// carries its own parameters, as JSON.
+func nativeFlow(m *waE2E.InteractiveMessage) Content {
+	offer := &Interactive{Kind: KindButtons, Header: m.GetHeader().GetTitle(), Footer: m.GetFooter().GetText()}
+	for _, button := range m.GetNativeFlowMessage().GetButtons() {
+		var params struct {
+			DisplayText string `json:"display_text"`
+			ID          string `json:"id"`
+			URL         string `json:"url"`
+		}
+		_ = json.Unmarshal([]byte(button.GetButtonParamsJSON()), &params)
+		if params.URL != "" {
+			offer.Kind = KindCTAURL
+		}
+		offer.Buttons = append(offer.Buttons, InteractiveButton{
+			ID: params.ID, Title: cmp.Or(params.DisplayText, button.GetName()), URL: params.URL,
+		})
+	}
+	return Content{Text: m.GetBody().GetText(), QuotedWaMessageID: quoted(m), Interactive: offer}
+}
+
+// unsupportedKind names what arrived, by the field WhatsApp filled: `poll` for
+// every version of a poll, `live_location`, `event`, and the field's own name
+// (in snake case, without "Message") for anything else.
+func unsupportedKind(m *waE2E.Message) string {
+	kind := "unknown"
+	message := m.ProtoReflect()
+	fields := message.Descriptor().Fields()
+	// By field number, so that the answer never depends on map order.
+	for i := range fields.Len() {
+		field := fields.Get(i)
+		if !message.Has(field) {
+			continue
+		}
+		switch name := field.JSONName(); name {
+		case "messageContextInfo", "senderKeyDistributionMessage", "fastRatchetKeySenderKeyDistributionMessage":
+			continue
+		default:
+			kind = snakeCase(strings.TrimSuffix(name, "Message"))
+		}
+		break
+	}
+	switch {
+	case strings.HasPrefix(kind, "poll_creation"):
+		return "poll"
+	case kind == "live_location":
+		return "live_location"
+	}
+	return kind
+}
+
+func snakeCase(name string) string {
+	var out strings.Builder
+	for i, r := range name {
+		if unicode.IsUpper(r) {
+			if i > 0 {
+				out.WriteByte('_')
+			}
+			r = unicode.ToLower(r)
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}
+
+// Change kinds, mirrored by the `change` of `message.updated`.
+const (
+	ChangeEdited  = "edited"
+	ChangeDeleted = "deleted"
+)
+
+// Change is what the author did to a message already sent: edited its text, or
+// deleted it for everyone.
+type Change struct {
+	Kind       string
+	TargetWaID string
+	// TargetFromMe is the key's own flag: whether the target was written by
+	// whoever sends the change. False in a revoke by a group admin.
+	TargetFromMe bool
+	// Text is the new text of an edit.
+	Text string
+	// At is when it was edited, when WhatsApp says so.
+	At time.Time
+}
+
+var editable = map[string]bool{TypeText: true, TypeImage: true, TypeVideo: true, TypeDocument: true}
+
+// ChangeOf reads an edit or a revoke. False for anything else.
+func ChangeOf(m *waE2E.Message) (Change, bool) {
+	protocol := m.GetProtocolMessage()
+	target := protocol.GetKey().GetID()
+	if protocol == nil || target == "" {
+		return Change{}, false
+	}
+	fromMe := protocol.GetKey().GetFromMe()
+	switch protocol.GetType() {
+	case waE2E.ProtocolMessage_REVOKE:
+		return Change{Kind: ChangeDeleted, TargetWaID: target, TargetFromMe: fromMe}, true
+	case waE2E.ProtocolMessage_MESSAGE_EDIT:
+		kind, edited, ok := Extract(protocol.GetEditedMessage())
+		// Only a text or a caption is edited: anything else would wipe the text.
+		if !ok || !editable[kind] {
+			return Change{}, false
+		}
+		change := Change{Kind: ChangeEdited, TargetWaID: target, TargetFromMe: fromMe, Text: edited.Text}
+		if ms := protocol.GetTimestampMS(); ms > 0 {
+			change.At = time.UnixMilli(ms).UTC()
+		}
+		return change, true
+	}
+	return Change{}, false
 }
 
 // onlyMetadata reports a message that carries nothing but keys or context.

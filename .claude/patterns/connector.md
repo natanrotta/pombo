@@ -128,6 +128,23 @@ what official devices had stored encrypted.
     opposite. So `db.inTx` retries a deadlock, and also a chat whose new JID was taken meanwhile
     (what runs inside it must be safe to repeat).
 
+13. **Only the author changes a message.** An edit or a delete for everyone (`wa.ChangeOf`) is
+    saved like a received message, with the event `message.updated` (its `messageType` is what
+    the message was). `session.changeTarget` decides what it may touch: our phone changes ours,
+    and in a group, as admin, deletes anybody's; anyone else changes only what they wrote, and
+    in a group only a message whose `sender_jid` is theirs (by LID or phone). Only a text or a
+    caption is edited. A delete keeps the row, without its content or its file. An edit replaces
+    the text in Go (never with `jsonb_set`: rule 7), and an older edit that arrives late changes
+    nothing. Accepted limits: a change of a message that is not stored (yet) is acknowledged and
+    lost; a delete by another group admin is not applied (it cannot be told from a forgery); an
+    edit does not rewrite `raw`.
+14. **What Pingo does not show still arrives.** Anything `wa.Extract` does not know is a message
+    of type `unsupported`, with the name of what it was (`poll`, `live_location`, `event`, …).
+15. **The photos are paced too.** `POST /v1/sessions/{id}/avatar` waits its turn, one every 3 s
+    per number, and fetches the file only from WhatsApp's own servers. When WhatsApp says a photo
+    changed (`events.Picture`), the chat's `avatar_checked_at` is cleared, and the API's queue
+    `avatar-fetch` takes it first.
+
 ## 4. Security
 
 - Never log a phone, a JID, a name, message content, a QR, a pairing code, a key or a token. Log the

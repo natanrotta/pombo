@@ -22,8 +22,9 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 	if !wa.IsConversation(e.Info.Chat) {
 		return true
 	}
+	change, isChange := wa.ChangeOf(e.Message)
 	kind, content, ok := wa.Extract(e.Message)
-	if !ok {
+	if !ok && !isChange {
 		return true
 	}
 
@@ -40,6 +41,9 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 	if err != nil {
 		s.log.Error("could not identify the chat; the message will be redelivered", "error", err)
 		return false
+	}
+	if isChange {
+		return s.saveChange(ctx, chat, change, e.Info)
 	}
 	if !e.Info.IsFromMe && !chat.IsGroup {
 		chat.Name = e.Info.PushName
@@ -88,6 +92,73 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 	}
 	if chat.IsGroup {
 		s.fetchGroupName(client, e.Info.Chat)
+	}
+	return true
+}
+
+// saveChange applies an edit or a delete for everyone. It follows the rules of a
+// received message: saved first, acknowledged after.
+func (s *Session) saveChange(ctx context.Context, chat db.Chat, change wa.Change, info types.MessageInfo) bool {
+	target, ok := changeTarget(chat, change, info)
+	if !ok {
+		return true
+	}
+	if change.At.IsZero() {
+		change.At = info.Timestamp
+	}
+	target.Kind, target.Text, target.At = change.Kind, change.Text, change.At
+	err := s.deps.db.ApplyChange(ctx, s.id, target)
+	if err != nil {
+		if db.IsPermanent(err) {
+			s.log.Error("a change of a message cannot be stored and was skipped", "error", err)
+			return true
+		}
+		s.log.Error("could not save a change of a message; it will be redelivered", "error", err)
+		return false
+	}
+	return true
+}
+
+// changeTarget says which message a change may touch (rule 13). Our phone
+// changes ours, and as a group admin deletes anybody's. Anyone else changes only
+// what they wrote: in a group, by who sent it, and never one of ours. A delete
+// by another admin cannot be proved here, so it is left out.
+func changeTarget(chat db.Chat, change wa.Change, info types.MessageInfo) (db.MessageChange, bool) {
+	target := db.MessageChange{ChatJID: chat.JID, WaID: change.TargetWaID}
+	switch {
+	case info.IsFromMe && change.TargetFromMe:
+		target.Outbound = true
+	case info.IsFromMe:
+		if change.Kind != wa.ChangeDeleted || !chat.IsGroup {
+			return target, false
+		}
+	case change.TargetFromMe:
+		if chat.IsGroup {
+			target.Authors = []string{info.Sender.ToNonAD().String()}
+			if !info.SenderAlt.IsEmpty() {
+				target.Authors = append(target.Authors, info.SenderAlt.ToNonAD().String())
+			}
+		}
+	default:
+		return target, false
+	}
+	return target, true
+}
+
+// onPicture asks for the photo of a person or a group again: it changed, or
+// was removed. A failure loses nothing: the weekly check comes anyway.
+func (s *Session) onPicture(client *whatsmeow.Client, e *events.Picture) bool {
+	if !wa.IsConversation(e.JID) {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), dbTimeout)
+	defer cancel()
+	chat, err := wa.CanonicalChat(ctx, client.Store.LIDs, e.JID, types.EmptyJID)
+	if err == nil {
+		err = s.deps.db.RecheckAvatar(ctx, s.id, chat.JID)
+	}
+	if err != nil {
+		s.log.Warn("could not mark a photo to fetch again", "error", err)
 	}
 	return true
 }

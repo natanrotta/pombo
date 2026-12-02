@@ -50,4 +50,7 @@ export interface IWhatsAppGateway {
   /** Sends read receipts for a chat's unread messages. Returns how many. */
   markRead(deviceId: string, chatJid: string): Promise<number>;
   downloadMedia(deviceId: string, messageId: string): Promise<DownloadedMedia>;
+  /** The photo of a person or a group, by its canonical JID; null when it has
+   *  none or the person hides it. The connector spaces these out per number. */
+  fetchAvatar(deviceId: string, jid: string): Promise<DownloadedMedia | null>;
 }

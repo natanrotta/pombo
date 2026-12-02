@@ -39,6 +39,8 @@ type Server struct {
 	log     *slog.Logger
 	// downloads has one slot per file that may be in memory.
 	downloads chan struct{}
+	// avatars spaces out the photos each number asks for.
+	avatars *pace
 }
 
 func New(manager *session.Manager, database *db.DB, token string, log *slog.Logger) *Server {
@@ -46,6 +48,7 @@ func New(manager *session.Manager, database *db.DB, token string, log *slog.Logg
 		manager: manager, db: database,
 		token: sha256.Sum256([]byte(token)), log: log,
 		downloads: make(chan struct{}, maxDownloads),
+		avatars:   newPace(avatarGap),
 	}
 }
 
@@ -61,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 	private.HandleFunc("POST /v1/sessions/{id}/resolve", s.handle(requestTimeout, s.resolve))
 	private.HandleFunc("POST /v1/sessions/{id}/read", s.handle(requestTimeout, s.read))
 	private.HandleFunc("GET /v1/sessions/{id}/media/{messageID}", s.handle(mediaTimeout, s.media))
+	private.HandleFunc("POST /v1/sessions/{id}/avatar", s.handle(mediaTimeout, s.avatar))
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", s.health)
@@ -172,6 +176,8 @@ func errorCode(err error) (int, string) {
 		session.ErrStopping:                        {http.StatusServiceUnavailable, "stopping"},
 		errMediaUnavailable:                        {http.StatusGone, "media_unavailable"},
 		session.ErrMediaTooLarge:                   {http.StatusRequestEntityTooLarge, "media_too_large"},
+		errAvatarTooLarge:                          {http.StatusRequestEntityTooLarge, "media_too_large"},
+		errAvatarBusy:                              {http.StatusTooManyRequests, "busy"},
 		whatsmeow.ErrPhoneNumberTooShort:           {http.StatusBadRequest, "invalid_phone"},
 		whatsmeow.ErrPhoneNumberIsNotInternational: {http.StatusBadRequest, "invalid_phone"},
 	} {

@@ -28,7 +28,7 @@ func TestEveryPrivateRouteNeedsTheToken(t *testing.T) {
 		"GET /v1/status", "POST /v1/sessions/d/connect", "POST /v1/sessions/d/pause",
 		"POST /v1/sessions/d/logout", "GET /v1/sessions/d/pairing", "POST /v1/sessions/d/pairing-code",
 		"GET /v1/sessions/d/groups", "POST /v1/sessions/d/resolve", "POST /v1/sessions/d/read",
-		"GET /v1/sessions/d/media/m", "GET /v1/anything",
+		"GET /v1/sessions/d/media/m", "POST /v1/sessions/d/avatar", "GET /v1/anything",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		for _, header := range []string{"", "right", "Bearer ", "Bearer wrong", "Bearer rightt", "bearer right"} {
@@ -50,6 +50,7 @@ func TestErrorCodes(t *testing.T) {
 		session.ErrTempBanned:               http.StatusConflict,
 		session.ErrStopping:                 http.StatusServiceUnavailable,
 		errMediaUnavailable:                 http.StatusGone,
+		errAvatarTooLarge:                   http.StatusRequestEntityTooLarge,
 		errors.New("surprise"):              http.StatusBadGateway,
 	} {
 		if status, code := errorCode(err); status != want || code == "" {

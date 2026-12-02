@@ -208,6 +208,30 @@ export class ConnectorWhatsAppGateway implements IWhatsAppGateway {
     }
   }
 
+  async fetchAvatar(
+    deviceId: string,
+    jid: string,
+  ): Promise<DownloadedMedia | null> {
+    const response = await this.call(
+      "POST",
+      deviceId,
+      "avatar",
+      { jid },
+      MEDIA_TIMEOUT_MS,
+    );
+    if (response.status === 204) return null;
+    try {
+      return {
+        data: Buffer.from(await response.arrayBuffer()),
+        mimeType:
+          header(response, "x-media-type") || "application/octet-stream",
+        fileName: null,
+      };
+    } catch (error) {
+      throw this.networkError(error, "avatar");
+    }
+  }
+
   private fetch(path: string, init: RequestInit): Promise<Response> {
     return fetch(new URL(path, this.config.CONNECTOR_URL), {
       ...init,

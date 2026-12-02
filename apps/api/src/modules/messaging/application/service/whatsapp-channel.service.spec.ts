@@ -5,6 +5,7 @@ import type {
 import type { ChannelSendInput } from "@modules/conversations/domain/provider/channel.interface";
 import type { GetMessageStatusUseCase } from "@modules/messaging/application/use-case/messages/get-message-status.use-case";
 import type { SendMessageUseCase } from "@modules/messaging/application/use-case/messages/send-message.use-case";
+import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import { WhatsAppChannel } from "./whatsapp-channel.service";
 
@@ -12,12 +13,14 @@ describe("WhatsAppChannel", () => {
   const sendMessage = { execute: vi.fn() };
   const messageStatus = { execute: vi.fn() };
   const outbox = { findStored: vi.fn() };
+  const gateway = new FakeWhatsAppGateway();
   const channel = new WhatsAppChannel(
     sendMessage as unknown as SendMessageUseCase,
     { execute: vi.fn() } as unknown as MarkChatReadUseCase,
     { execute: vi.fn() } as unknown as DownloadMediaUseCase,
     messageStatus as unknown as GetMessageStatusUseCase,
     outbox as unknown as IOutboxRepository,
+    gateway,
   );
 
   const input = (
@@ -112,6 +115,40 @@ describe("WhatsAppChannel", () => {
     await expect(channel.findSent("a", "d", "out-1")).resolves.toMatchObject({
       storedMessageId: null,
       chatId: null,
+    });
+  });
+
+  describe("the photo of a chat", () => {
+    const target = {
+      accountId: "a",
+      deviceId: "d",
+      chatId: "c",
+      isGroup: false,
+      jid: "ana@lid",
+      phone: null,
+      igsid: null,
+      username: null,
+    };
+
+    it("asks the connector by the chat's JID", async () => {
+      gateway.avatars.set("ana@lid", {
+        data: Buffer.from("jpeg"),
+        mimeType: "image/jpeg",
+        fileName: null,
+      });
+      const photo = await channel.fetchAvatar(target);
+      expect(gateway.calls).toContain("fetchAvatar:d:ana@lid");
+      expect(photo?.mimeType).toBe("image/jpeg");
+      const chunks: Buffer[] = [];
+      for await (const chunk of photo!.body) chunks.push(chunk as Buffer);
+      expect(Buffer.concat(chunks).toString()).toBe("jpeg");
+    });
+
+    it("has none when the person has none, or the chat has no JID", async () => {
+      expect(await channel.fetchAvatar({ ...target, jid: "bia@lid" })).toBe(
+        null,
+      );
+      expect(await channel.fetchAvatar({ ...target, jid: null })).toBe(null);
     });
   });
 });

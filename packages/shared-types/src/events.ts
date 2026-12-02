@@ -99,7 +99,8 @@ export interface DeviceEventPayloads {
     /** When the condition ends by itself. */
     until?: string;
   };
-  /** Instagram only: the person edited or deleted a message. */
+  /** The author edited a message, or deleted it for everyone (WhatsApp and
+   *  Instagram). */
   "message.updated": StoredMessageRef & { change: "edited" | "deleted" };
   /** Instagram only: a comment, a comment of a live, or a mention. Read it with
    *  the interactions of the device. */

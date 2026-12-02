@@ -18,6 +18,7 @@ import {
   MarkInstagramChatReadUseCase,
   SendInstagramMessageUseCase,
 } from "@modules/instagram/application/use-case/messages";
+import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway";
 import { WhatsAppChannel } from "@modules/messaging/application/service/whatsapp-channel.service";
 import { OfficialChannel } from "@modules/whatsapp-official/application/service/official-channel.service";
 import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
@@ -75,6 +76,7 @@ instances.set(
       fake(DownloadMediaUseCase),
       fake(GetMessageStatusUseCase),
       {} as IOutboxRepository,
+      new FakeWhatsAppGateway(),
     ),
     new OfficialChannel(
       fake(SendOfficialMessageUseCase),

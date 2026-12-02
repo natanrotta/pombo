@@ -12,6 +12,7 @@ import {
   MarkChatReadUseCase,
 } from "@modules/conversations/application/use-case/conversations";
 import type {
+  AvatarTarget,
   ChannelMedia,
   ChannelMessage,
   ChannelSendInput,
@@ -19,6 +20,7 @@ import type {
   IChannel,
 } from "@modules/conversations/domain/provider/channel.interface";
 import { mediaLinkOf } from "@modules/conversations/domain/provider/channel.interface";
+import type { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
 import { GetMessageStatusUseCase } from "@modules/messaging/application/use-case/messages/get-message-status.use-case";
 import { SendMessageUseCase } from "@modules/messaging/application/use-case/messages/send-message.use-case";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
@@ -73,6 +75,8 @@ export class WhatsAppChannel implements IChannel {
     private readonly messageStatus: GetMessageStatusUseCase,
     @inject(DI_TOKENS.OutboxRepository)
     private readonly outbox: IOutboxRepository,
+    @inject(DI_TOKENS.WhatsAppGateway)
+    private readonly gateway: IWhatsAppGateway,
   ) {}
 
   send(input: ChannelSendInput): Promise<ChannelSendResult> {
@@ -140,5 +144,20 @@ export class WhatsAppChannel implements IChannel {
       messageId,
     );
     return { body: Readable.from([data]), mimeType, fileName };
+  }
+
+  /** The photo of the person or the group, when its privacy lets this number
+   *  see it. The connector spaces the lookups out, so a number does not look
+   *  like a robot. */
+  async fetchAvatar(target: AvatarTarget): Promise<ChannelMedia | null> {
+    if (!target.jid) return null;
+    const photo = await this.gateway.fetchAvatar(target.deviceId, target.jid);
+    return photo
+      ? {
+          body: Readable.from([photo.data]),
+          mimeType: photo.mimeType,
+          fileName: null,
+        }
+      : null;
   }
 }
