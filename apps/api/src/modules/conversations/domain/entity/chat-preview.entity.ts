@@ -12,8 +12,15 @@ export interface LastMessageProps extends Omit<LastMessageDTO, "sentAt"> {
 /** Enough for one line of the list. */
 const TEXT_LENGTH = 120;
 
-/** The text is cut, and a contact card is only its name. */
-function cut({ text, contact, ...content }: StoredContent): StoredContent {
+/** The text is cut, a contact card is only its name, and buttons or a list
+ *  only say what they are. */
+function cut({
+  text,
+  contact,
+  contacts,
+  interactive,
+  ...content
+}: StoredContent): StoredContent {
   return {
     ...content,
     // By code point: cutting an emoji in half would produce invalid text.
@@ -21,6 +28,12 @@ function cut({ text, contact, ...content }: StoredContent): StoredContent {
       ? {}
       : { text: [...text].slice(0, TEXT_LENGTH).join("") }),
     ...(contact?.name === undefined ? {} : { contact: { name: contact.name } }),
+    ...(contacts && {
+      contacts: contacts.map(({ name }) =>
+        name === undefined ? {} : { name },
+      ),
+    }),
+    ...(interactive && { interactive: { kind: interactive.kind } }),
   };
 }
 

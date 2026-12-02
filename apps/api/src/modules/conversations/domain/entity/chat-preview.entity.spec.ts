@@ -12,6 +12,7 @@ const lastMessage = (content: StoredContent | null) =>
     content,
     sentAt: new Date("2025-01-01"),
     errorReason: null,
+    deletedScope: null,
   }).toJSON().lastMessage;
 
 describe("ChatPreview", () => {
@@ -36,11 +37,28 @@ describe("ChatPreview", () => {
       content: { text: "🐧".repeat(120), contact: { name: "Beto" } },
       sentAt: "2025-01-01T00:00:00.000Z",
       errorReason: null,
+      deletedScope: null,
     });
     expect(lastMessage({ media: {} })?.content).toEqual({ media: {} });
   });
 
   it("keeps a content that cannot be opened as null", () => {
     expect(lastMessage(null)?.content).toBeNull();
+  });
+});
+
+describe("ChatPreview of the new kinds of content", () => {
+  it("keeps only the names of the cards, and what the buttons are", () => {
+    expect(
+      lastMessage({
+        contacts: [{ name: "Bia", phones: ["5511"], vcard: "BEGIN:VCARD" }, {}],
+      })?.content,
+    ).toEqual({ contacts: [{ name: "Bia" }, {}] });
+    expect(
+      lastMessage({
+        text: "Escolha",
+        interactive: { kind: "buttons", buttons: [{ title: "Sim" }] },
+      })?.content,
+    ).toEqual({ text: "Escolha", interactive: { kind: "buttons" } });
   });
 });

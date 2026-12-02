@@ -1,5 +1,6 @@
 import type {
   ChatMessageDTO,
+  MessageDeletedScope,
   MessageErrorDTO,
   MessageReactionDTO,
   MessageStatus,
@@ -30,9 +31,9 @@ export interface ChatMessageProps {
   playedAt: Date | null;
   failedAt: Date | null;
   error: MessageErrorDTO | null;
-  /** Instagram only. */
   editedAt: Date | null;
   deletedAt: Date | null;
+  deletedScope: MessageDeletedScope | null;
   /** One per person, oldest first. */
   reactions: MessageReaction[];
 }
@@ -73,10 +74,18 @@ export class ChatMessage {
   /** Whether a person searching for `term` (already in lower case) would expect
    *  to find this message. */
   matches(term: string): boolean {
-    const { text, media, location, contact } = this.props.content ?? {};
-    return [text, media?.fileName, location?.name, contact?.name].some(
-      (value) => value?.toLowerCase().includes(term),
-    );
+    const { text, media, location, contact, contacts, interactive, reply } =
+      this.props.content ?? {};
+    return [
+      text,
+      media?.fileName,
+      location?.name,
+      location?.address,
+      contact?.name,
+      ...(contacts ?? []).map((card) => card.name),
+      ...(interactive?.buttons ?? []).map((button) => button.title),
+      reply?.title,
+    ].some((value) => value?.toLowerCase().includes(term));
   }
 
   public toJSON(): ChatMessageDTO {
@@ -99,6 +108,7 @@ export class ChatMessage {
       error: this.props.error,
       editedAt: iso(this.props.editedAt),
       deletedAt: iso(this.props.deletedAt),
+      deletedScope: this.props.deletedScope,
       reactions: this.props.reactions.map(
         ({ reactedAt, ...reaction }): MessageReactionDTO => ({
           ...reaction,

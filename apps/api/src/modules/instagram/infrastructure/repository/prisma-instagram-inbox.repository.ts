@@ -493,7 +493,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
       UPDATE message SET
         content = '{}', content_type = 'system', has_media = false,
         media_mime_type = NULL, media_size = NULL, raw = NULL,
-        deleted_at = ${occurredAt}
+        deleted_at = ${occurredAt}, deleted_scope = 'EVERYONE'
       WHERE chat_id = ${chatId} AND ${rowsOf(mid)} AND deleted_at IS NULL
       RETURNING id, content_type`;
     if (deleted.length === 0) {

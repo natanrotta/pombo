@@ -1,6 +1,7 @@
 import { injectable } from "tsyringe";
 import {
   MESSAGE_ERROR_REASONS,
+  type MessageDeletedScope,
   type MessageErrorDTO,
   type MessageStatus,
   metaErrorReason,
@@ -53,7 +54,14 @@ interface StoredLastMessage {
   occurredAt: string;
   errorCode: number | null;
   errorReason: string | null;
+  /** Absent in a copy made before messages said for whom they were deleted. */
+  deletedScope?: "EVERYONE" | "ME" | null;
 }
+
+const deletedScopeOf = (
+  scope: "EVERYONE" | "ME" | null | undefined,
+): MessageDeletedScope | null =>
+  scope === "EVERYONE" ? "everyone" : scope === "ME" ? "me" : null;
 
 /** Little enough to delete in a moment: a long delete holds back who writes. */
 const PURGE_BATCH = 2000;
@@ -121,6 +129,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         content: parseJson<StoredContent>(last.content),
         sentAt: new Date(last.occurredAt),
         errorReason: last.errorReason,
+        deletedScope: deletedScopeOf(last.deletedScope),
       }
     );
   }
@@ -168,6 +177,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       error: this.toError(row),
       editedAt: row.edited_at,
       deletedAt: row.deleted_at,
+      deletedScope: deletedScopeOf(row.deleted_scope),
       reactions:
         (row.wa_message_id !== null &&
           reactions.get(reactionKey(row.chat_id, row.wa_message_id))) ||

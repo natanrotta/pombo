@@ -82,7 +82,9 @@ export interface SignUpResponseDTO {
  * `POST /auth/google` response (200 on sign-in, 201 on sign-up). Both land on
  * a full session; `kind` lets the FE pick the post-auth route.
  */
-export type GoogleSignInResponseDTO = { kind: "sign-in" | "sign-up" } & SessionResponseDTO;
+export type GoogleSignInResponseDTO = {
+  kind: "sign-in" | "sign-up";
+} & SessionResponseDTO;
 
 /**
  * One row of `GET /dev/users` (local quick login). The `/dev` routes exist only

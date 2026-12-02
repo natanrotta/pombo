@@ -97,8 +97,16 @@ export class InMemoryConversationsRepository implements IConversationsRepository
             limit: 1,
           });
           if (!last) return new ChatPreview(chat, null);
-          const { id, senderName, fromMe, status, type, content, error } =
-            last.toJSON();
+          const {
+            id,
+            senderName,
+            fromMe,
+            status,
+            type,
+            content,
+            error,
+            deletedScope,
+          } = last.toJSON();
           return new ChatPreview(chat, {
             id,
             senderName,
@@ -108,6 +116,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
             content,
             sentAt: last.sentAt,
             errorReason: error?.reason ?? null,
+            deletedScope,
           });
         }),
     );

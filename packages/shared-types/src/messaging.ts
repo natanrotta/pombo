@@ -126,4 +126,3 @@ export interface MessageStatusResponseDTO {
   createdAt: string;
   updatedAt: string;
 }
-

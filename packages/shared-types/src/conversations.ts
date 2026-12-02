@@ -46,18 +46,99 @@ export const STORED_MESSAGE_SOURCES = [
 
 export type StoredMessageSource = (typeof STORED_MESSAGE_SOURCES)[number];
 
-/** The normalized content. The connector seals it as JSON (`wa.Content`). */
-export interface StoredContent {
-  /** The message, or the caption of a media message. */
-  text?: string;
-  media?: {
-    mimeType?: string;
-    fileName?: string;
-    sizeBytes?: number;
-    seconds?: number;
+/** A file of a message, as the provider described it. The file itself is in
+ *  `message_media` once it is stored. */
+export interface StoredMedia {
+  mimeType?: string;
+  fileName?: string;
+  sizeBytes?: number;
+  seconds?: number;
+  width?: number;
+  height?: number;
+  /** An audio recorded in the app (a voice note), not a file. */
+  voice?: boolean;
+  /** A video or an image that plays in a loop, without sound. There is no GIF
+   *  type: WhatsApp sends it as a video, Instagram as an image. */
+  gif?: boolean;
+  /** A sticker that moves. */
+  animated?: boolean;
+}
+
+/** One shared contact card. */
+export interface StoredContactCard {
+  name?: string;
+  /** Digits, or as the card had them. */
+  phones?: string[];
+  vcard?: string;
+}
+
+/** What a message with buttons or a list offers. Its body is `text`. */
+export const STORED_INTERACTIVE_KINDS = [
+  /** Up to three reply buttons. */
+  "buttons",
+  /** A menu of options in sections. */
+  "list",
+  /** A button that opens a link. */
+  "cta_url",
+  /** Instagram's quick replies. */
+  "quick_replies",
+  /** Instagram's button template: links and postbacks. */
+  "button_template",
+] as const;
+
+export type StoredInteractiveKind = (typeof STORED_INTERACTIVE_KINDS)[number];
+
+export interface StoredInteractive {
+  kind: StoredInteractiveKind;
+  header?: string;
+  footer?: string;
+  buttons?: { id?: string; title: string; url?: string }[];
+  list?: {
+    /** The label of the button that opens the list. */
+    button: string;
+    sections: {
+      title?: string;
+      rows: { id: string; title: string; description?: string }[];
+    }[];
   };
-  location?: { latitude: number; longitude: number; name?: string };
+}
+
+/** The answer to buttons, a list, a flow, a quick reply or a postback. */
+export const STORED_REPLY_KINDS = [
+  "button",
+  "list",
+  "flow",
+  "quick_reply",
+  "postback",
+] as const;
+
+export type StoredReplyKind = (typeof STORED_REPLY_KINDS)[number];
+
+/**
+ * The normalized content, the same for every channel. The connector writes it
+ * too (`wa.Content`, its mirror in Go). Every field is optional: a reader shows
+ * what is there and ignores what it does not know.
+ */
+export interface StoredContent {
+  /** The message, the caption of a file, or the body of buttons or a list. */
+  text?: string;
+  media?: StoredMedia;
+  location?: {
+    latitude: number;
+    longitude: number;
+    name?: string;
+    address?: string;
+    /** It moves: only the first point is kept. */
+    live?: boolean;
+  };
+  /** One or more shared contact cards. */
+  contacts?: StoredContactCard[];
+  /** Of old data: one card. New messages use `contacts`. */
   contact?: { name?: string; vcard?: string };
+  /** Buttons, a list or links offered with `text`. */
+  interactive?: StoredInteractive;
+  /** The person's choice among buttons or a list (type `interactive`). */
+  reply?: { kind: StoredReplyKind; id?: string; title?: string };
   /** `text` is the body, already filled in. */
   template?: {
     name: string;
@@ -65,12 +146,21 @@ export interface StoredContent {
     footer?: string;
     buttons?: string[];
   };
+  /** What arrived and Pingo does not show (type `unsupported`): the provider's
+   *  own name for it, such as `poll` or `event`. */
+  unsupported?: { kind: string };
   /** WhatsApp's id of the message this one answers. */
   quotedWaMessageId?: string;
   /** Instagram only: what the message is about (`context`), and the post that
    *  a comment, a mention or a share is about (`post`). */
   instagram?: { context?: InstagramContext; post?: InstagramPostRef };
 }
+
+/** Who a deleted message was deleted for: `everyone` (by its author, on the
+ *  provider) or `me` (only in Pingo, with its content and its file). */
+export const MESSAGE_DELETED_SCOPES = ["everyone", "me"] as const;
+
+export type MessageDeletedScope = (typeof MESSAGE_DELETED_SCOPES)[number];
 
 /** `POST /devices/:id/chats/list` item, most recent first. The reads are POSTs
  *  so that no number ends up in a URL. */
@@ -125,10 +215,12 @@ export interface ChatMessageDTO {
   playedAt: string | null;
   failedAt: string | null;
   error: MessageErrorDTO | null;
-  /** Instagram only: the person changed or deleted it. A deleted one has no
-   *  content any more. */
+  /** The author changed it. */
   editedAt: string | null;
+  /** A deleted one has no content any more. */
   deletedAt: string | null;
+  /** `null` while it is not deleted. */
+  deletedScope: MessageDeletedScope | null;
   /** The reactions to it, one per person: the newest one of each, oldest
    *  first. Empty when there is none. */
   reactions: MessageReactionDTO[];
@@ -147,7 +239,14 @@ export interface MessageReactionDTO {
 /** The newest message of a chat, for its line in the list. Its text is cut. */
 export interface LastMessageDTO extends Pick<
   ChatMessageDTO,
-  "id" | "senderName" | "fromMe" | "status" | "type" | "content" | "sentAt"
+  | "id"
+  | "senderName"
+  | "fromMe"
+  | "status"
+  | "type"
+  | "content"
+  | "sentAt"
+  | "deletedScope"
 > {
   errorReason: string | null;
 }

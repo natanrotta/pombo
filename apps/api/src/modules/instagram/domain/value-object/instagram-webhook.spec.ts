@@ -119,6 +119,7 @@ describe("readInstagramWebhook", () => {
       expect.objectContaining({
         mid: "m1#2",
         type: "unsupported",
+        content: { unsupported: { kind: "ephemeral" } },
         mediaUrl: null,
       }),
     ]);

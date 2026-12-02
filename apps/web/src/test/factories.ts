@@ -115,6 +115,7 @@ export const makeMessage = (
   error: null,
   editedAt: null,
   deletedAt: null,
+  deletedScope: null,
   reactions: [],
   ...overrides,
   ...overrides,

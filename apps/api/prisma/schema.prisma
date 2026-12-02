@@ -91,6 +91,13 @@ enum message_content_type {
   share
 }
 
+/// Who a deleted message was deleted for: by its author for everybody, or only
+/// in Pingo (`ME`), which also removes its content and its file.
+enum message_deleted_scope {
+  EVERYONE
+  ME
+}
+
 /// Where an outbound message came from. `phone` was typed on another device.
 enum message_source {
   dashboard
@@ -349,6 +356,7 @@ model device {
   official_outbox    whatsapp_official_outbox[]
   official_media     whatsapp_official_media[]
   chats              chat[]
+  contacts           contact[]
   event_stream       device_event_stream?
   events             device_event[]
   webhook_deliveries webhook_delivery[]
@@ -514,6 +522,10 @@ model chat {
   name     String?
   is_group Boolean @default(false)
 
+  /// The person of a private chat; null in a group. Only the trigger
+  /// `chat_link_contact` writes it (see `contact`).
+  contact_id String?
+
   /// Only the trigger `message_sync_chat` writes these two. `last_message` is a
   /// copy of the newest stored message (`StoredLastMessage`, in the
   /// conversations repository), so the list of chats never reads `message`; null
@@ -535,6 +547,7 @@ model chat {
   updated_at DateTime @default(now()) @updatedAt
 
   device   device                     @relation(fields: [device_id, type, account_id], references: [id, type, account_id], onDelete: Cascade)
+  contact  contact?                   @relation(fields: [contact_id], references: [id], onDelete: SetNull)
   messages message[]
   outbox   whatsapp_official_outbox[]
 
@@ -551,7 +564,47 @@ model chat {
   @@index([device_id, phone])
   @@index([device_id, last_message_at])
   @@index([device_id, last_inbound_at])
+  @@index([contact_id])
   @@map("chat")
+}
+
+/// The person on the other side of a private chat: who they are on the channel,
+/// their name and their photo. A group has none.
+///
+/// Not written by any code: the trigger `chat_link_contact` (BEFORE INSERT, and
+/// BEFORE UPDATE of the chat's identity) creates the contact of a new private
+/// chat, and copies into it what the chat learns about the person, so every
+/// writer of `chat`, the connector included, keeps it right. `contact_cleanup`
+/// (AFTER DELETE on `chat`) removes the one no chat points to any more.
+model contact {
+  id         String      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  account_id String
+  device_id  String
+  type       device_type
+
+  phone    String?
+  jid      String?
+  bsuid    String?
+  igsid    String?
+  username String?
+  name     String?
+
+  /// The photo, copied to the storage by the queue `avatar-fetch`. Null: there
+  /// is none, or it was not fetched yet.
+  avatar_key        String?
+  /// When the photo was last looked for, found or not.
+  avatar_checked_at DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  device device @relation(fields: [device_id, type, account_id], references: [id, type, account_id], onDelete: Cascade)
+  chats  chat[]
+
+  @@index([device_id, phone])
+  @@index([device_id, jid])
+  @@index([device_id, igsid])
+  @@map("contact")
 }
 
 /// A message of either direction, purged after MESSAGE_RETENTION_DAYS. What was
@@ -603,17 +656,19 @@ model message {
 
   /// How far a message we sent got, and only forward. Null for a received one,
   /// and when nobody knows.
-  status       message_status?
+  status        message_status?
   /// When it happened at the provider, which is the order of the conversation.
-  occurred_at  DateTime
-  delivered_at DateTime?
+  occurred_at   DateTime
+  delivered_at  DateTime?
   /// Outbound: the person read it. Inbound: we marked it as read.
-  read_at      DateTime?
-  played_at    DateTime?
-  failed_at    DateTime?
-  /// Instagram only. A deleted one keeps its place, without its content.
-  edited_at    DateTime?
-  deleted_at   DateTime?
+  read_at       DateTime?
+  played_at     DateTime?
+  failed_at     DateTime?
+  /// A deleted one keeps its place, without its content.
+  edited_at     DateTime?
+  deleted_at    DateTime?
+  /// Set with `deleted_at`, and only with it (`message_deleted_scope_chk`).
+  deleted_scope message_deleted_scope?
 
   /// Meta's code, our reason for it (`META_ERROR_REASONS`) and Meta's text, cut.
   error_code    Int?
@@ -652,7 +707,7 @@ model message {
 /// reaction to a message that is not stored (yet, or any more) is kept too.
 /// The connector, `whatsapp-official` and `instagram` write it.
 model message_reaction {
-  id                   String  @id @default(dbgenerated("(gen_random_uuid())::text"))
+  id                   String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   account_id           String
   device_id            String
   chat_id              String

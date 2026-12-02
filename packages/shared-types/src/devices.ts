@@ -163,9 +163,7 @@ export interface InstagramDeviceDTO extends DeviceBaseDTO {
 /** `GET /devices`, `GET /devices/:id` and the PATCHes. Never carries the
  *  `webhookSecret`. */
 export type DeviceResponseDTO =
-  | WhatsAppDeviceDTO
-  | OfficialDeviceDTO
-  | InstagramDeviceDTO;
+  WhatsAppDeviceDTO | OfficialDeviceDTO | InstagramDeviceDTO;
 
 /** `POST /devices` body: an unofficial device. */
 export interface RegisterDeviceRequestDTO {

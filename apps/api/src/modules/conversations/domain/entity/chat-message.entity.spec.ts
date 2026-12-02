@@ -1,4 +1,4 @@
-import type { StoredContent } from "@pingo/shared-types";
+import { SAMPLE_MESSAGES, type StoredContent } from "@pingo/shared-types";
 import { makeChatMessage } from "@modules/conversations/test/chat.factory";
 import type { ChatMessage } from "./chat-message.entity";
 
@@ -41,6 +41,7 @@ describe("ChatMessage", () => {
       error: null,
       editedAt: null,
       deletedAt: null,
+      deletedScope: null,
       reactions: [],
     });
   });
@@ -99,5 +100,38 @@ describe("ChatMessage", () => {
       failedAt: "2025-01-05T00:00:00.000Z",
       error,
     });
+  });
+});
+
+describe("ChatMessage with every kind of content", () => {
+  it.each(SAMPLE_MESSAGES.map((sample) => [sample.key, sample] as const))(
+    "%s goes on the wire as it was stored",
+    (_key, sample) => {
+      const json = makeChatMessage({
+        type: sample.type,
+        fromMe: sample.fromMe,
+        content: sample.content,
+        deletedAt: sample.deletedScope ? new Date("2026-01-01") : null,
+        deletedScope: sample.deletedScope ?? null,
+      }).toJSON();
+      expect(json).toMatchObject({
+        type: sample.type,
+        content: sample.content,
+        deletedScope: sample.deletedScope ?? null,
+      });
+    },
+  );
+
+  it.each([
+    ["a contact card", "bia"],
+    ["a button", "mudar"],
+    ["an answer", "confirmar"],
+    ["an address", "são paulo"],
+  ])("is found by %s", (_what, term) => {
+    expect(
+      SAMPLE_MESSAGES.some((sample) =>
+        makeChatMessage({ content: sample.content }).matches(term),
+      ),
+    ).toBe(true);
   });
 });

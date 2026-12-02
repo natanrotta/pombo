@@ -333,7 +333,10 @@ function readParts(
       {
         mid: message.mid,
         type: "unsupported",
-        content: caption === undefined ? {} : { text: caption },
+        content: {
+          unsupported: { kind: "unsupported" },
+          ...(caption === undefined ? {} : { text: caption }),
+        },
         mediaUrl: null,
         occurredAt,
       },
@@ -404,7 +407,10 @@ function readParts(
       ...base,
       mediaUrl: null,
       type: "unsupported",
-      content: text === undefined ? {} : { text },
+      content: {
+        unsupported: { kind: attachment.type },
+        ...(text === undefined ? {} : { text }),
+      },
     };
   });
 }

@@ -160,6 +160,7 @@ describe.skipIf(noTestDatabase)(
           occurredAt: "2026-01-01T12:00:00.070Z",
           errorCode: null,
           errorReason: null,
+          deletedScope: null,
         });
 
         const sent = await add(chat, "olá", 1, {
@@ -186,6 +187,7 @@ describe.skipIf(noTestDatabase)(
           occurredAt: at(1).toISOString(),
           errorCode: 131047,
           errorReason: "window_closed",
+          deletedScope: null,
         });
         expect((await previews([device.deviceId]))[0]?.lastMessage).toEqual({
           id: sent.id,
@@ -196,6 +198,7 @@ describe.skipIf(noTestDatabase)(
           content: { text: "editada" },
           sentAt: at(1).toISOString(),
           errorReason: "window_closed",
+          deletedScope: null,
         });
 
         // One that the conversion could not open never breaks the list.

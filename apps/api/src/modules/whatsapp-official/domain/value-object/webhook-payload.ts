@@ -102,6 +102,10 @@ const mediaSchema = z.object({
   mime_type: text,
   caption: text,
   filename: text,
+  /** An audio recorded in WhatsApp. */
+  voice: z.boolean().nullish(),
+  /** A sticker that moves. */
+  animated: z.boolean().nullish(),
 });
 
 const messageSchema = z.object({
@@ -135,14 +139,20 @@ const messageSchema = z.object({
     })
     .nullish(),
   contacts: z
-    .array(z.object({ name: z.object({ formatted_name: text }).nullish() }))
+    .array(
+      z.object({
+        name: z.object({ formatted_name: text }).nullish(),
+        phones: z.array(z.object({ phone: text, wa_id: text })).nullish(),
+      }),
+    )
     .nullish(),
-  button: z.object({ text: text }).nullish(),
+  /** The quick-reply button of a template. */
+  button: z.object({ text: text, payload: text }).nullish(),
   interactive: z
     .object({
-      button_reply: z.object({ title: text }).nullish(),
-      list_reply: z.object({ title: text }).nullish(),
-      nfm_reply: z.object({ body: text }).nullish(),
+      button_reply: z.object({ id: text, title: text }).nullish(),
+      list_reply: z.object({ id: text, title: text }).nullish(),
+      nfm_reply: z.object({ name: text, body: text }).nullish(),
     })
     .nullish(),
   system: z
@@ -415,6 +425,9 @@ function readContent(message: Message): {
           media: {
             ...(media.mime_type && { mimeType: media.mime_type }),
             ...(media.filename && { fileName: media.filename }),
+            ...(message.type === "audio" && media.voice && { voice: true }),
+            ...(message.type === "sticker" &&
+              media.animated && { animated: true }),
           },
           ...quoted,
         },
@@ -424,42 +437,69 @@ function readContent(message: Message): {
     case "location": {
       const { location } = message;
       if (!location) break;
-      const name = location.name || location.address;
       return {
         type: "location",
         content: {
           location: {
             latitude: location.latitude,
             longitude: location.longitude,
-            ...(name && { name }),
+            ...(location.name && { name: location.name }),
+            ...(location.address && { address: location.address }),
           },
           ...quoted,
         },
       };
     }
-    case "contacts": {
-      const name = message.contacts
-        ?.map((contact) => contact.name?.formatted_name)
-        .filter(Boolean)
-        .join(", ");
+    case "contacts":
       return {
         type: "contact",
-        content: { contact: { ...(name && { name }) }, ...quoted },
+        content: {
+          contacts: (message.contacts ?? []).map((card) => {
+            const phones = (card.phones ?? []).flatMap(({ wa_id, phone }) =>
+              wa_id || phone ? [(wa_id || phone)!] : [],
+            );
+            return {
+              ...(card.name?.formatted_name && {
+                name: card.name.formatted_name,
+              }),
+              ...(phones.length > 0 && { phones }),
+            };
+          }),
+          ...quoted,
+        },
       };
-    }
-    case "button":
-      return {
-        type: "interactive",
-        content: { ...withText(message.button?.text), ...quoted },
-      };
-    case "interactive": {
-      const { button_reply, list_reply, nfm_reply } = message.interactive ?? {};
+    case "button": {
+      const { button } = message;
       return {
         type: "interactive",
         content: {
-          ...withText(
-            button_reply?.title ?? list_reply?.title ?? nfm_reply?.body,
-          ),
+          ...withText(button?.text),
+          reply: {
+            kind: "button",
+            ...(button?.payload && { id: button.payload }),
+            ...(button?.text && { title: button.text }),
+          },
+          ...quoted,
+        },
+      };
+    }
+    case "interactive": {
+      const { button_reply, list_reply, nfm_reply } = message.interactive ?? {};
+      const choice = button_reply ?? list_reply;
+      // An answer of a kind that Meta made after this was written.
+      if (!choice && !nfm_reply)
+        return { type: "interactive", content: quoted };
+      const kind = button_reply ? "button" : list_reply ? "list" : "flow";
+      const title = choice?.title ?? nfm_reply?.body ?? nfm_reply?.name;
+      return {
+        type: "interactive",
+        content: {
+          ...withText(title),
+          reply: {
+            kind,
+            ...(choice?.id && { id: choice.id }),
+            ...(title && { title }),
+          },
           ...quoted,
         },
       };
@@ -468,7 +508,10 @@ function readContent(message: Message): {
       return { type: "system", content: withText(message.system?.body) };
   }
   // Somebody did send something: say so, instead of hiding it.
-  return { type: "unsupported", content: quoted };
+  return {
+    type: "unsupported",
+    content: { unsupported: { kind: message.type }, ...quoted },
+  };
 }
 
 function readStatus(
