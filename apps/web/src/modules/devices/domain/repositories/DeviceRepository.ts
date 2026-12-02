@@ -3,8 +3,11 @@ import type {
   CreateDeviceInput,
   CreatedDevice,
   DeviceRef,
+  InstagramDevice,
+  InstagramSetup,
   OfficialDevice,
   OfficialSetup,
+  RegisterInstagramDeviceInput,
   RegisterOfficialDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
@@ -52,4 +55,8 @@ export interface DeviceRepository {
   registerOfficial(input: RegisterOfficialDeviceInput): Promise<CreatedDevice>;
   /** Also for the other devices of the same WhatsApp Business Account. */
   updateOfficialToken(id: string, token: string): Promise<OfficialDevice>;
+
+  getInstagramSetup(signal?: AbortSignal): Promise<InstagramSetup>;
+  registerInstagram(input: RegisterInstagramDeviceInput): Promise<CreatedDevice>;
+  updateInstagramToken(id: string, token: string): Promise<InstagramDevice>;
 }

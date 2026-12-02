@@ -1,7 +1,7 @@
 import { PHONE_SILENT_DAYS } from "@pingo/shared-types";
 import type {
   Device,
-  OfficialDevice,
+  MetaDevice,
   WhatsAppDevice,
 } from "@/modules/devices/domain/entities/Device";
 
@@ -18,6 +18,8 @@ export interface DeviceAlert {
     | "NEEDS_OPERATOR"
     | "CREDENTIALS_INVALID"
     | "BLOCKED"
+    | "instagramCredentials"
+    | "instagramBlocked"
     | "passkey"
     | "outreachPaused"
     | "phoneSilent";
@@ -43,17 +45,20 @@ export function mustWaitToConnect(
 
 /** What needs the owner's attention on a device, the most serious first. */
 export const deviceAlerts = (device: Device, now: number): DeviceAlert[] =>
-  device.type === "WHATSAPP_OFFICIAL"
-    ? officialAlerts(device)
-    : whatsAppAlerts(device, now);
+  device.type === "WHATSAPP"
+    ? whatsAppAlerts(device, now)
+    : metaAlerts(device);
 
-function officialAlerts({
-  status,
-  statusReason,
-}: OfficialDevice): DeviceAlert[] {
-  return status === "CREDENTIALS_INVALID" || status === "BLOCKED"
-    ? [{ key: status, tone: "error", at: null, reason: statusReason }]
-    : [];
+/** An account of Instagram is not a number: the same states, its own texts. */
+const INSTAGRAM_KEYS = {
+  CREDENTIALS_INVALID: "instagramCredentials",
+  BLOCKED: "instagramBlocked",
+} as const;
+
+function metaAlerts({ type, status, statusReason }: MetaDevice): DeviceAlert[] {
+  if (status !== "CREDENTIALS_INVALID" && status !== "BLOCKED") return [];
+  const key = type === "INSTAGRAM" ? INSTAGRAM_KEYS[status] : status;
+  return [{ key, tone: "error", at: null, reason: statusReason }];
 }
 
 function whatsAppAlerts(device: WhatsAppDevice, now: number): DeviceAlert[] {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeOfficialDevice } from "@/test/factories";
+import { makeInstagramDevice, makeOfficialDevice } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import type { Device } from "@/modules/devices/domain/entities/Device";
 import { DeviceAlerts } from "./DeviceAlerts";
@@ -10,6 +10,7 @@ const render = (overrides: Partial<Device>): string => {
     <DeviceAlerts
       device={
         {
+          type: "WHATSAPP",
           status: "CONNECTED",
           statusReason: null,
           resumeAt: null,
@@ -68,5 +69,19 @@ describe("DeviceAlerts", () => {
         /^A Meta bloqueou os envios deste númeroResolva/,
       );
     }
+  });
+
+  it("speaks of an account, not a number, for Instagram", () => {
+    const { container } = renderWithProviders(
+      <DeviceAlerts
+        device={makeInstagramDevice({
+          status: "BLOCKED",
+          statusReason: "messages_access_disabled",
+        })}
+      />,
+    );
+    const text = container.querySelector('[data-cy="notice"]')?.textContent;
+    expect(text).toContain("A Meta bloqueou as mensagens desta conta");
+    expect(text).toContain("Permitir acesso às mensagens");
   });
 });

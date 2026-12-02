@@ -95,6 +95,14 @@ export const ErrorCodes = {
   OFFICIAL_ALREADY_REGISTERED: "OFFICIAL_ALREADY_REGISTERED",
   /** Meta did not answer, or failed. */
   META_UNAVAILABLE: "META_UNAVAILABLE",
+  /** This Pingo has no Instagram: `INSTAGRAM_ENABLED` is off. */
+  INSTAGRAM_DISABLED: "INSTAGRAM_DISABLED",
+  /** Meta does not accept the token, or it does not reach this account. */
+  INSTAGRAM_TOKEN_INVALID: "INSTAGRAM_TOKEN_INVALID",
+  /** The account is already a device, of this or of another account. */
+  INSTAGRAM_ALREADY_REGISTERED: "INSTAGRAM_ALREADY_REGISTERED",
+  /** Only one private answer per comment, within 7 days, and not after a live. */
+  INSTAGRAM_REPLY_UNAVAILABLE: "INSTAGRAM_REPLY_UNAVAILABLE",
   /** Meta refused the operation. */
   META_REQUEST_FAILED: "META_REQUEST_FAILED",
   /** Outside of the 24 h window, only a template can be sent. */

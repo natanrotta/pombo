@@ -66,7 +66,7 @@ describe("WHATSAPP_TOOLS", () => {
     listDevices.mockResolvedValue([makeDevice({ id: D1 }).toJSON()]);
   });
 
-  it("has eleven tools, whose scope matches whether they act", () => {
+  it("has thirteen tools, whose scope matches whether they act", () => {
     expect(WHATSAPP_TOOLS.map(({ name, scope }) => [name, scope])).toEqual([
       ["whatsapp_status", "read"],
       ["whatsapp_list_chats", "read"],
@@ -79,6 +79,8 @@ describe("WHATSAPP_TOOLS", () => {
       ["whatsapp_download_media", "read"],
       ["whatsapp_send", "send"],
       ["whatsapp_mark_read", "send"],
+      ["instagram_interactions", "read"],
+      ["instagram_reply", "send"],
     ]);
   });
 

@@ -5,6 +5,7 @@
 // ------------------------------------------------------------------
 
 import type { DeviceType } from "./devices.js";
+import type { InstagramContext } from "./instagram.js";
 import type { MessageErrorDTO } from "./meta-errors.js";
 import type { MessageStatus } from "./messaging.js";
 
@@ -70,6 +71,8 @@ export interface StoredContent {
   };
   /** WhatsApp's id of the message this one answers. */
   quotedWaMessageId?: string;
+  /** Instagram only: what the message is about, or what was shared. */
+  instagram?: { context: InstagramContext };
 }
 
 /** `POST /devices/:id/chats/list` item, most recent first. The reads are POSTs
@@ -83,6 +86,8 @@ export interface ChatDTO {
   /** Digits, when WhatsApp revealed the number. Always `null` for a group. */
   phone: string | null;
   name: string | null;
+  /** Instagram's `@username`, when Meta told it. */
+  username: string | null;
   isGroup: boolean;
   lastMessageAt: string | null;
   /** `null` when the person never wrote: messaging them is a first contact. */
@@ -119,6 +124,10 @@ export interface ChatMessageDTO {
   playedAt: string | null;
   failedAt: string | null;
   error: MessageErrorDTO | null;
+  /** Instagram only: the person changed or deleted it. A deleted one has no
+   *  content any more. */
+  editedAt: string | null;
+  deletedAt: string | null;
 }
 
 /** The newest message of a chat, for its line in the list. Its text is cut. */
@@ -153,7 +162,7 @@ export interface WaitingMessageDTO extends Pick<
 /** A chat that waits for an answer, with its newest messages, oldest first. */
 export interface WaitingChatDTO extends Pick<
   ChatDTO,
-  "id" | "jid" | "phone" | "name" | "isGroup" | "windowClosesAt"
+  "id" | "jid" | "phone" | "name" | "username" | "isGroup" | "windowClosesAt"
 > {
   /** When the first unanswered message was sent. */
   waitingSince: string;

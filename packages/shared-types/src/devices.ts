@@ -2,12 +2,18 @@
 // Devices — `/api/devices/*` wire contract. Dates are ISO-8601 strings.
 // ------------------------------------------------------------------
 
+import type { InstagramApi } from "./instagram.js";
 import type { OfficialDeviceStatus } from "./official.js";
 
 /** `WHATSAPP` is the unofficial one, a session of the connector.
- *  `WHATSAPP_OFFICIAL` is Meta's Cloud API. It never changes. Mirrors the Prisma
- *  `device_type` enum. */
-export const DEVICE_TYPES = ["WHATSAPP", "WHATSAPP_OFFICIAL"] as const;
+ *  `WHATSAPP_OFFICIAL` is Meta's Cloud API, and `INSTAGRAM` a professional
+ *  account of Instagram. It never changes. Mirrors the Prisma `device_type`
+ *  enum. */
+export const DEVICE_TYPES = [
+  "WHATSAPP",
+  "WHATSAPP_OFFICIAL",
+  "INSTAGRAM",
+] as const;
 
 export type DeviceType = (typeof DEVICE_TYPES)[number];
 
@@ -46,6 +52,10 @@ export interface DeviceWebhooks {
   onAlert: string | null;
   /** One call for many chats that wait for an answer (`WaitingSettings`). */
   onWaiting: string | null;
+  /** Instagram only: a comment, or a comment of a live. */
+  onComment: string | null;
+  /** Instagram only: somebody mentioned the account. */
+  onMention: string | null;
 }
 
 /** When `onWaiting` is called, and what the agent then gets. The limit that is
@@ -131,9 +141,33 @@ export interface OfficialDeviceDTO extends DeviceBaseDTO {
   firstWebhookAt: string | null;
 }
 
+/** A professional account of Instagram. Nothing of the token is ever returned. */
+export interface InstagramDeviceDTO extends DeviceBaseDTO {
+  type: "INSTAGRAM";
+  /** `@username`. */
+  identifier: string;
+  /** What Meta calls the account, also in its webhooks. */
+  instagramId: string;
+  username: string;
+  /** Which of Meta's APIs accepts the token. */
+  api: InstagramApi;
+  /** The same states as an official device: it has no session either. */
+  status: OfficialDeviceStatus;
+  /** A `MetaErrorReason`, or what the health check said. New values can
+   *  appear. */
+  statusReason: string | null;
+  statusChangedAt: string;
+  /** `null` when it does not expire, or Meta does not say. */
+  tokenExpiresAt: string | null;
+  firstWebhookAt: string | null;
+}
+
 /** `GET /devices`, `GET /devices/:id` and the PATCHes. Never carries the
  *  `webhookSecret`. */
-export type DeviceResponseDTO = WhatsAppDeviceDTO | OfficialDeviceDTO;
+export type DeviceResponseDTO =
+  | WhatsAppDeviceDTO
+  | OfficialDeviceDTO
+  | InstagramDeviceDTO;
 
 /** `POST /devices` body: an unofficial device. */
 export interface RegisterDeviceRequestDTO {

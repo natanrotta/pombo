@@ -3,6 +3,7 @@ import {
   FiCode,
   FiFileText,
   FiInbox,
+  FiMessageCircle,
   FiSend,
   FiSliders,
   FiSmartphone,
@@ -31,6 +32,11 @@ export const navigationSections: NavigationSection[] = [
     items: [
       { labelKey: "nav.devices", to: ROUTE_PATHS.devices, icon: FiSmartphone },
       { labelKey: "nav.inbox", to: ROUTE_PATHS.inbox, icon: FiInbox },
+      {
+        labelKey: "nav.interactions",
+        to: ROUTE_PATHS.interactions,
+        icon: FiMessageCircle,
+      },
       {
         labelKey: "nav.templates",
         to: ROUTE_PATHS.templates,

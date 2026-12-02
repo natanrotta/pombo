@@ -14,6 +14,11 @@ import {
   ListWaitingChatsDTOSchema,
 } from "@modules/replies/application/dto/waiting-chats.dto";
 
+import {
+  ListInstagramInteractionsDTOSchema,
+  ReplyInstagramInteractionDTOSchema,
+} from "@modules/instagram/application/dto/instagram.dto";
+
 // Optional: a token that reaches a single device does not need to name it.
 const deviceId = z.string().uuid().optional();
 
@@ -47,6 +52,32 @@ export const DownloadMediaArgsSchema = z
 export const MarkReadArgsSchema = z
   .object({ deviceId, chatJid: chatRefField })
   .strict();
+
+export const InstagramInteractionsArgsSchema =
+  ListInstagramInteractionsDTOSchema.omit({ deviceId: true })
+    .extend({ deviceId })
+    .strict();
+export const InstagramReplyArgsSchema = z
+  .object({
+    deviceId,
+    interactionId: z.string().uuid(),
+    kind: z.enum(["PUBLIC", "PRIVATE"]),
+    text: z.string(),
+    idempotencyKey: z.string().trim().min(8).max(200),
+  })
+  .strict()
+  // The same limits as the REST API, which depend on the kind.
+  .transform((args, ctx) => {
+    const reply = ReplyInstagramInteractionDTOSchema.safeParse({
+      kind: args.kind,
+      text: args.text,
+    });
+    if (!reply.success) {
+      for (const issue of reply.error.issues) ctx.addIssue(issue);
+      return z.NEVER;
+    }
+    return { ...args, ...reply.data };
+  });
 
 export const SendArgsSchema = z
   .object({

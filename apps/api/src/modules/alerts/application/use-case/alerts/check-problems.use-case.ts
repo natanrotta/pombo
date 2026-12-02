@@ -19,6 +19,7 @@ import type {
   AnyDevice,
   OfficialDevice,
 } from "@modules/devices/domain/entity/official-device.entity";
+import type { InstagramDevice } from "@modules/devices/domain/entity/instagram-device.entity";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
 import type { AppConfig } from "@shared/provider/app-config.interface";
@@ -99,9 +100,7 @@ export class CheckProblemsUseCase {
     await this.databaseAnswered(now);
 
     for (const device of devices) {
-      if (device.type === "WHATSAPP_OFFICIAL") {
-        await this.checkOfficial(device, now);
-      }
+      if (device.type !== "WHATSAPP") await this.checkOfficial(device, now);
     }
     await this.checkQueues(now);
     const isUp = this.config.WHATSAPP_ENABLED
@@ -141,12 +140,14 @@ export class CheckProblemsUseCase {
     return isUp;
   }
 
+  /** An official number or an Instagram account: Meta tells their state. */
   private async checkOfficial(
-    device: OfficialDevice,
+    device: OfficialDevice | InstagramDevice,
     now: Date,
   ): Promise<void> {
-    const { id, status, statusChangedAt, qualityRating } = device.toJSON();
-    const kind = officialProblem({ status });
+    const json = device.toJSON();
+    const { id, statusChangedAt } = json;
+    const kind = officialProblem(json);
     if (kind) {
       await this.alerts.open(
         {
@@ -164,11 +165,12 @@ export class CheckProblemsUseCase {
     ) {
       await this.alerts.resolve(connectionKey(id), now);
     }
+    if (json.type === "INSTAGRAM") return;
     await this.checkSign(
       qualityKey(id),
       id,
       "official_quality",
-      qualityRating === "RED",
+      json.qualityRating === "RED",
       now,
     );
   }

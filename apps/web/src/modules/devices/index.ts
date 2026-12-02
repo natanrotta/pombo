@@ -3,6 +3,8 @@ export type {
   DeviceStatus,
   DeviceWebhooks,
   DeviceType,
+  InstagramDevice,
+  MetaDevice,
   OfficialDevice,
   WhatsAppDevice,
 } from "@/modules/devices/domain/entities/Device";

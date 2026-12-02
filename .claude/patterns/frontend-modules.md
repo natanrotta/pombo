@@ -104,7 +104,7 @@ Optional, each only when its trigger happens:
 |---|---|---|
 | `domain/schemas.ts` | the module validates a form with Zod | `auth` |
 | `presentation/context/` | a provider shares session or UI state; the definition and the provider live together (`F-H27`) | `auth` |
-| `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `conversations`, `devices`, `messaging`, `official`, `templates` |
+| `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `conversations`, `devices`, `instagram`, `messaging`, `official`, `templates` |
 
 A module may have **only `presentation/`** when it owns no data and has no repository: `settings`
 (the profile screen, over the session that `auth` owns). If it starts to own data, it gets `domain/`
@@ -117,8 +117,8 @@ specs live in `apps/web/e2e/` (`e2e.md`).
 ### 2.3 Names
 
 A module takes the name of the API module when it is the same area: `auth`, `account`, `devices`,
-`conversations`, `messaging`. `official`, `templates`, `settings` and `development` exist only in the web. The URL does not follow the module
-name (`/templates` is `templates`, `/sandbox` and `/approvals` are `messaging`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
+`conversations`, `messaging`, `instagram`. `official`, `templates`, `settings` and `development` exist only in the web. The URL does not follow the module
+name (`/comments` is `instagram`, `/templates` is `templates`, `/sandbox` and `/approvals` are `messaging`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
 authority.
 
 ### 2.4 `modules/development` (never ships)
@@ -155,7 +155,7 @@ quick login of the sign-in page. Three rules keep it out of production:
 - **No cycle between modules.** When A must show something of B and B already depends on A,
   pass it as a prop or compose both in `app/`. A hook may read another module's repository from
   `core/di` when it is the only owner of that query key (`useQueuedMessages`, in `devices`).
-- **The modules of the devices go one way**: `official` ← `devices` ← `templates` ← `messaging` ←
+- **The modules of the devices go one way**: `official` ← `devices` ← `instagram` ← `templates` ← `messaging` ←
   `conversations` (each one may use any of the ones before it), and `account` → `devices`.
 
 ### 3.1 Named exceptions
@@ -168,18 +168,25 @@ They exist today. Do not copy them, and do not add to the list:
 | `shared/components/layout/{navigation.ts,SidebarUserMenu.tsx}` | `shared` reads `ROUTE_PATHS` from `app/router` |
 | `auth/presentation/pages/SignInPage.tsx` | reaches into `modules/development` past its barrel: the lazy `import()` of § 2.4 |
 
-### 3.2 The two types of device
+### 3.2 The three types of device
 
-A device is `WHATSAPP` (unofficial) or `WHATSAPP_OFFICIAL` (Meta's Cloud API):
+A device is `WHATSAPP` (unofficial), `WHATSAPP_OFFICIAL` (Meta's Cloud API) or `INSTAGRAM` (an
+Instagram professional account, through Meta's Graph API):
 
 - **What each type can do is in one map**, `DEVICE_CAPABILITIES`
   (`devices/presentation/utils/deviceCapabilities.ts`), with `devicePhase()` and `canSendNow()`. Ask
-  it instead of comparing `type`. Only two things compare it: a component that needs the fields of
-  one type, which narrows it once at its root (`DeviceDetailPage`, `ChatThread`), and a repository
-  that picks the route (`HttpDeviceRepository`, `HttpConversationRepository`).
-- **`devices`** owns both types: registration, credentials, webhooks and deletion.
+  it instead of comparing `type`. Only two things compare it: code that needs the fields of one
+  type, which narrows the union once at its root (`DeviceDetailPage`, `ChatThread`, the create
+  flow's form, `useDeviceSummary`, `deviceAlerts`, `useInstagramAccounts`); a repository that picks
+  the route (`HttpDeviceRepository`, `HttpConversationRepository`). A behaviour
+  that is not a field of the type (can it send, does it upload, which webhooks) goes in the map.
+- **`devices`** owns every type: registration, credentials, webhooks and deletion. The setup
+  checklist and the token section are shared (`SetupChecklist`, `TokenSection`); each type wraps them.
 - **`official`** is a leaf. It owns the official sends, their status, the upload of files, and the
   texts of Meta's errors (`messageErrorText`, `accountErrorText`; namespace `official`).
+- **`instagram`** owns the Instagram calls (`HttpInstagramRepository`: sends, uploads, comments and
+  mentions) and the `/comments` page with its reply and hide flows (namespace `instagram`). The
+  Instagram thread of the inbox lives in `conversations` and uses it.
 - **`templates`** owns the page, the import and `TemplatePicker`, which the inbox and the sandbox use.
 - **`shared/components/ui/DeviceTypeIcon`** is the only icon of a type. It always has a name, and its
   seal means "official API", never Meta's verification of the business.

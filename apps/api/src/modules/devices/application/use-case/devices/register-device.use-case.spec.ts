@@ -39,6 +39,8 @@ describe("RegisterDeviceUseCase", () => {
       onSend: null,
       onAlert: null,
       onWaiting: null,
+      onComment: null,
+      onMention: null,
     });
   });
 

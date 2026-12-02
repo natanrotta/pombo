@@ -64,6 +64,12 @@ function chatsOf(deviceIds: string[], filter: ListChatsFilter) {
         ? {
             OR: [
               { name: { contains: search, mode: "insensitive" as const } },
+              {
+                username: {
+                  contains: search.replace(/^@/, ""),
+                  mode: "insensitive" as const,
+                },
+              },
               ...(digits ? [{ phone: { contains: digits } }] : []),
             ],
           }
@@ -86,6 +92,8 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       jid: row.jid,
       phone: row.phone,
       name: row.name,
+      username: row.username,
+      igsid: row.igsid,
       isGroup: row.is_group,
       lastMessageAt: row.last_message_at,
       lastInboundAt: row.last_inbound_at,
@@ -148,6 +156,8 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       playedAt: row.played_at,
       failedAt: row.failed_at,
       error: this.toError(row),
+      editedAt: row.edited_at,
+      deletedAt: row.deleted_at,
     });
   }
 

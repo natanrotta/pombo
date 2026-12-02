@@ -7,11 +7,30 @@ import { Notice } from "@/shared/components/ui/Notice";
 import { FormField } from "@/shared/components/forms/FormField";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { DeviceTypePicker } from "@/modules/devices/presentation/components/DeviceTypePicker";
+import { InstagramDeviceFields } from "@/modules/devices/presentation/components/InstagramDeviceFields";
+import { InstagramSetupChecklist } from "@/modules/devices/presentation/components/InstagramSetupChecklist";
 import { OfficialDeviceFields } from "@/modules/devices/presentation/components/OfficialDeviceFields";
 import { OfficialSetupChecklist } from "@/modules/devices/presentation/components/OfficialSetupChecklist";
 import { WebhookSecretReveal } from "@/modules/devices/presentation/components/WebhookSecretReveal";
 import { useCreateDeviceFlow } from "@/modules/devices/presentation/hooks/useCreateDeviceFlow";
+import { useInstagramSetup } from "@/modules/devices/presentation/hooks/useInstagramDevices";
 import { useOfficialSetup } from "@/modules/devices/presentation/hooks/useOfficialDevices";
+
+/** Whether this server has it. If the check fails, the registration itself
+ *  says what is wrong. */
+const isEnabled = ({
+  data,
+  isError,
+}: {
+  data?: { enabled: boolean };
+  isError: boolean;
+}): boolean | undefined => data?.enabled ?? (isError || undefined);
+
+const TITLES = {
+  WHATSAPP: "create.title",
+  WHATSAPP_OFFICIAL: "create.officialTitle",
+  INSTAGRAM: "create.instagramTitle",
+} as const;
 
 interface CreateDeviceModalProps {
   isOpen: boolean;
@@ -29,9 +48,9 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
   const setupQuery = useOfficialSetup(isOpen);
+  const instagramSetupQuery = useInstagramSetup(isOpen);
   const flow = useCreateDeviceFlow();
-  const { type, created, close, nameForm, officialForm } = flow;
-  const isOfficial = type === "WHATSAPP_OFFICIAL";
+  const { type, created, close, nameForm, officialForm, instagramForm } = flow;
 
   const handleClose = useCallback(() => {
     close();
@@ -57,7 +76,8 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
       >
         <Stack gap={6}>
           <WebhookSecretReveal secret={created.webhookSecret} />
-          {isOfficial && <OfficialSetupChecklist />}
+          {type === "WHATSAPP_OFFICIAL" && <OfficialSetupChecklist />}
+          {type === "INSTAGRAM" && <InstagramSetupChecklist />}
         </Stack>
       </AppModal>
     );
@@ -72,10 +92,10 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
         scrollBehavior="inside"
       >
         <DeviceTypePicker
-          // If the check fails, the registration itself says what is wrong.
-          isOfficialEnabled={
-            setupQuery.data?.enabled ?? (setupQuery.isError || undefined)
-          }
+          enabled={{
+            WHATSAPP_OFFICIAL: isEnabled(setupQuery),
+            INSTAGRAM: isEnabled(instagramSetupQuery),
+          }}
           onSelect={flow.chooseType}
         />
       </AppModal>
@@ -86,7 +106,7 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
     <AppModal
       isOpen={isOpen}
       onClose={handleClose}
-      title={t(isOfficial ? "create.officialTitle" : "create.title")}
+      title={t(TITLES[type])}
       primaryActionLabel={t("create.submit")}
       onPrimaryAction={() => void flow.submit()}
       isPrimaryLoading={flow.isSubmitting}
@@ -96,13 +116,21 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
       cancelActionLabel={tc("actions.back")}
       scrollBehavior="inside"
     >
-      {isOfficial ? (
+      {type !== "WHATSAPP" ? (
         <Stack gap={4}>
-          <OfficialDeviceFields
-            formData={officialForm.formData}
-            errors={officialForm.errors}
-            onChange={officialForm.setField}
-          />
+          {type === "INSTAGRAM" ? (
+            <InstagramDeviceFields
+              formData={instagramForm.formData}
+              errors={instagramForm.errors}
+              onChange={instagramForm.setField}
+            />
+          ) : (
+            <OfficialDeviceFields
+              formData={officialForm.formData}
+              errors={officialForm.errors}
+              onChange={officialForm.setField}
+            />
+          )}
           {flow.mayExist && (
             <Notice title={t("create.mayExist.title")}>
               {t("create.mayExist.description")}

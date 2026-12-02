@@ -35,6 +35,7 @@ export interface AppConfig {
   META_APP_ID?: string | undefined;
   META_APP_SECRET?: string | undefined;
   META_WEBHOOK_VERIFY_TOKEN?: string | undefined;
+  INSTAGRAM_ENABLED: boolean;
   /** Where Meta reaches this API. */
   API_PUBLIC_URL: string;
 

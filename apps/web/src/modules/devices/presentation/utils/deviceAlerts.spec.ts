@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  makeInstagramDevice,
   makeOfficialDevice,
   makeWhatsAppDevice,
 } from "@/test/factories";
@@ -76,6 +77,28 @@ describe("deviceAlerts of an official device", () => {
       { key: "BLOCKED", tone: "error", at: null, reason: "payment_issue" },
     ]);
     expect(alerts("CREDENTIALS_INVALID")[0]?.key).toBe("CREDENTIALS_INVALID");
+  });
+});
+
+describe("deviceAlerts of an Instagram account", () => {
+  it("has texts of its own, with the reason of Meta", () => {
+    const blocked = makeInstagramDevice({
+      status: "BLOCKED",
+      statusReason: "messages_access_disabled",
+    });
+    expect(deviceAlerts(blocked, NOW)).toEqual([
+      {
+        key: "instagramBlocked",
+        tone: "error",
+        at: null,
+        reason: "messages_access_disabled",
+      },
+    ]);
+    expect(
+      deviceAlerts(makeInstagramDevice({ status: "CREDENTIALS_INVALID" }), NOW)[0]
+        ?.key,
+    ).toBe("instagramCredentials");
+    expect(deviceAlerts(makeInstagramDevice(), NOW)).toEqual([]);
   });
 });
 

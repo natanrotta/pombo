@@ -15,6 +15,7 @@ import { registerAlertsModule } from "@modules/alerts/alerts.module";
 import { registerRepliesModule } from "@modules/replies/replies.module";
 import { registerQueuesModule } from "@modules/queues/queues.module";
 import { registerWhatsAppOfficialModule } from "@modules/whatsapp-official/whatsapp-official.module";
+import { registerInstagramModule } from "@modules/instagram/instagram.module";
 import { registerWebhooksModule } from "@modules/webhooks/webhooks.module";
 import { IMailProvider } from "@shared/provider/mail-provider.interface";
 import { ConsoleMailProvider } from "@core/provider/mail/console-mail-provider";
@@ -64,6 +65,7 @@ registerRepliesModule(container);
 registerWebhooksModule(container);
 registerQueuesModule(container);
 registerWhatsAppOfficialModule(container);
+registerInstagramModule(container);
 registerAlertsModule(container);
 
 // ── Providers ──

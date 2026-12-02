@@ -6,6 +6,8 @@ import { acceptOf } from "@/modules/official/presentation/utils/officialFile";
 interface FilePickerProps {
   ariaLabel: string;
   allowed: readonly OfficialMediaType[];
+  /** Another channel's own list of types, instead of `allowed`'s. */
+  accept?: string;
   onChoose: (file: File) => void;
   /** Renders the button that opens the picker. */
   children: (open: () => void) => ReactNode;
@@ -15,6 +17,7 @@ interface FilePickerProps {
 export function FilePicker({
   ariaLabel,
   allowed,
+  accept,
   onChoose,
   children,
 }: FilePickerProps) {
@@ -34,7 +37,7 @@ export function FilePicker({
         type="file"
         hidden
         aria-label={ariaLabel}
-        accept={acceptOf(allowed)}
+        accept={accept ?? acceptOf(allowed)}
         onChange={handleChange}
       />
       {children(() => inputRef.current?.click())}

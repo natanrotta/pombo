@@ -16,6 +16,9 @@ import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repo
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type { IOfficialInboxRepository } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
 import type { IOfficialOutboxRepository } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
+import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
+import type { IInstagramInteractionsRepository } from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
+import type { IInstagramOutboxRepository } from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
 import { startRepeating } from "./start-repeating";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,6 +32,8 @@ const DEAD_LETTER_DAYS = 30;
 /** Meta sends a webhook again for up to 7 days, and only its row tells that it
  *  was already processed: its message may be gone. */
 const OFFICIAL_WEBHOOK_DAYS = 8;
+/** Meta sends an Instagram webhook again for 36 hours. */
+const INSTAGRAM_WEBHOOK_DAYS = 2;
 /** As long as Meta keeps an uploaded file. */
 const OFFICIAL_MEDIA_DAYS = 30;
 
@@ -78,6 +83,26 @@ export async function purgeExpired(): Promise<void> {
           daysAgo(Math.max(env.MESSAGE_RETENTION_DAYS, OFFICIAL_WEBHOOK_DAYS)),
           daysAgo(DEAD_LETTER_DAYS),
         ),
+    instagramOutbox: () =>
+      container
+        .resolve<IInstagramOutboxRepository>(
+          DI_TOKENS.InstagramOutboxRepository,
+        )
+        .purge(cutoff),
+    instagramWebhooks: () =>
+      container
+        .resolve<IInstagramInboxRepository>(DI_TOKENS.InstagramInboxRepository)
+        .purgeEvents(
+          daysAgo(Math.max(env.MESSAGE_RETENTION_DAYS, INSTAGRAM_WEBHOOK_DAYS)),
+          daysAgo(DEAD_LETTER_DAYS),
+        ),
+    // Comments and mentions are kept as long as the messages.
+    instagramInteractions: () =>
+      container
+        .resolve<IInstagramInteractionsRepository>(
+          DI_TOKENS.InstagramInteractionsRepository,
+        )
+        .purge(cutoff),
     officialMedia: () =>
       container
         .resolve<IOfficialOutboxRepository>(DI_TOKENS.OfficialOutboxRepository)

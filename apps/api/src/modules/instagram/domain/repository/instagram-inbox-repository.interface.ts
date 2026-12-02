@@ -1,0 +1,87 @@
+import type {
+  QueueFailure,
+  WorkState,
+} from "@shared/provider/queue-provider.interface";
+import type { InstagramMessage } from "../value-object/instagram-webhook";
+import type { InstagramEventWork } from "../value-object/instagram-queues";
+import type { InstagramTarget } from "./instagram-accounts-repository.interface";
+
+/** `unknown`: it depends on something that is not here yet (a message, or the
+ *  result of a send), and may be once Meta's other calls arrive. */
+export type InboxOutcome = "done" | "unknown";
+
+/**
+ * What Meta POSTed about Instagram, and what it means for the chats. No method
+ * has a tenant: they are only for the webhook and the workers, and the caller
+ * found the device by what Meta calls it.
+ */
+export interface IInstagramInboxRepository {
+  // ── The webhook ─────────────────────────────────────────────────────────
+  /** Null when this exact body is already here. */
+  saveEvent(bodyHash: string, payload: string): Promise<string | null>;
+  /** Null when it is gone or over. */
+  findPendingEvent(
+    eventId: string,
+  ): Promise<{ payload: string; receivedAt: Date } | null>;
+  completeEvent(eventId: string, now: Date): Promise<void>;
+  claimPendingEvents(
+    before: Date,
+    now: Date,
+    limit: number,
+  ): Promise<{ eventId: string; receivedAt: Date }[]>;
+  failEvent(failure: QueueFailure<InstagramEventWork>): Promise<void>;
+  reopenEvent(eventId: string, now: Date): Promise<boolean>;
+  eventState(eventId: string): Promise<WorkState>;
+  /** A failed one stays until `failedBefore`: it can still be redriven. */
+  purgeEvents(before: Date, failedBefore: Date): Promise<number>;
+
+  // ── The chats ───────────────────────────────────────────────────────────
+  /**
+   * In one transaction: finds or creates the chat of the person and saves the
+   * message, once. A message of the person opens the 24 h window and raises
+   * `message.received`. An echo is ours: one that Pingo sent is already here,
+   * and one typed elsewhere raises `message.sent`. A deleted one loses its
+   * content. `needsProfile`: the chat has no
+   * name yet, new or not.
+   */
+  saveMessage(
+    target: InstagramTarget,
+    message: InstagramMessage,
+  ): Promise<{ outcome: InboxOutcome; chatId: string; needsProfile: boolean }>;
+  /** Only an edit newer than the last one. Without its text, the message is
+   *  only marked as edited. */
+  saveEdit(
+    target: InstagramTarget,
+    edit: { peer: string; mid: string; text: string | null; occurredAt: Date },
+  ): Promise<InboxOutcome>;
+  /** The last reaction of the person to a message counts. */
+  saveReaction(
+    target: InstagramTarget,
+    reaction: { peer: string; mid: string; emoji: string; occurredAt: Date },
+  ): Promise<InboxOutcome>;
+  /** The private answer to a comment, which Meta has accepted: it starts the
+   *  chat, or continues it. Its echo may come before or after. */
+  saveSentMessage(
+    target: InstagramTarget,
+    message: {
+      person: string;
+      mid: string;
+      text: string;
+      source: "dashboard" | "api" | "mcp";
+      sentByUserId: string | null;
+      occurredAt: Date;
+    },
+  ): Promise<void>;
+  /** What Meta said about the person. */
+  saveProfile(
+    deviceId: string,
+    chatId: string,
+    profile: { name: string | null; username: string | null },
+  ): Promise<void>;
+
+  // ── For the dashboard and the tokens. The caller has resolved the device ──
+  /** Returns how many. */
+  markRead(deviceId: string, chatId: string, now: Date): Promise<number>;
+  /** Where the file of a message is; null when it has none. */
+  findMediaUrl(deviceId: string, messageId: string): Promise<string | null>;
+}

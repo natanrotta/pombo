@@ -1,0 +1,88 @@
+import {
+  HideInstagramInteractionDTOSchema,
+  ListInstagramInteractionsDTOSchema,
+  RegisterInstagramDeviceDTOSchema,
+  ReplyInstagramInteractionDTOSchema,
+  SendInstagramMessageDTOSchema,
+} from "./instagram.dto";
+
+const CHAT = "3f1c2f0e-0000-4000-8000-000000000001";
+
+describe("Instagram DTOs", () => {
+  it("registers with a name, the account's id and a token", () => {
+    const valid = {
+      name: "Cuidda",
+      instagramId: "17841473733036743",
+      token: "EAAB".padEnd(40, "x"),
+    };
+    expect(RegisterInstagramDeviceDTOSchema.parse(valid)).toEqual(valid);
+    for (const wrong of [
+      { ...valid, instagramId: "@cuidda.demo" },
+      { ...valid, token: "short" },
+      { ...valid, token: "has a space".padEnd(40, "x") },
+      { ...valid, extra: true },
+    ]) {
+      expect(RegisterInstagramDeviceDTOSchema.safeParse(wrong).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it("counts a text in bytes, as Meta does", () => {
+    const send = (text: string) =>
+      SendInstagramMessageDTOSchema.safeParse({
+        chatId: CHAT,
+        message: { type: "text", text },
+      }).success;
+    expect(send("a".repeat(1000))).toBe(true);
+    expect(send("a".repeat(1001))).toBe(false);
+    // 334 characters, 1001 bytes.
+    expect(send("é".repeat(1) + "€".repeat(333))).toBe(false);
+    expect(send("\uD83D")).toBe(false);
+  });
+
+  it("an image is an upload of Pingo's or an https URL", () => {
+    const send = (media: object) =>
+      SendInstagramMessageDTOSchema.safeParse({
+        chatId: CHAT,
+        message: { type: "image", media },
+      }).success;
+    expect(send({ mediaId: `${CHAT}.jpg` })).toBe(true);
+    expect(send({ url: "https://example.com/a.png" })).toBe(true);
+    for (const wrong of [
+      { mediaId: "../etc/passwd" },
+      { url: "http://example.com/a.png" },
+      { url: "file:///etc/passwd" },
+      { mediaId: `${CHAT}.jpg`, url: "https://example.com/a.png" },
+    ]) {
+      expect(send(wrong)).toBe(false);
+    }
+  });
+
+  it("a public answer is a comment, and a private one a message", () => {
+    expect(
+      ReplyInstagramInteractionDTOSchema.safeParse({
+        kind: "PUBLIC",
+        text: "x".repeat(2200),
+      }).success,
+    ).toBe(true);
+    expect(
+      ReplyInstagramInteractionDTOSchema.safeParse({
+        kind: "PRIVATE",
+        text: "x".repeat(1001),
+      }).success,
+    ).toBe(false);
+    expect(
+      ReplyInstagramInteractionDTOSchema.safeParse({ kind: "OTHER", text: "x" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("lists with defaults, and refuses what it does not know", () => {
+    expect(ListInstagramInteractionsDTOSchema.parse({})).toEqual({ limit: 50 });
+    expect(
+      ListInstagramInteractionsDTOSchema.safeParse({ kind: "STORY" }).success,
+    ).toBe(false);
+    expect(HideInstagramInteractionDTOSchema.safeParse({}).success).toBe(false);
+  });
+});

@@ -18,6 +18,11 @@ test.describe("Shell Navigation", () => {
         heading: /^conversas$|^inbox$/i,
       },
       {
+        name: /^comentários e menções$|^comments and mentions$/i,
+        url: /\/comments$/,
+        heading: /^comentários e menções$|^comments and mentions$/i,
+      },
+      {
         name: /^modelos$|^templates$/i,
         url: /\/templates$/,
         heading: /^modelos$|^templates$/i,
@@ -128,7 +133,7 @@ test.describe("Shell Navigation", () => {
 
     test("shows every item, inside the bar", async () => {
       const links = shell.mainNav.getByRole("link");
-      await expect(links).toHaveCount(7);
+      await expect(links).toHaveCount(8);
       for (const link of await links.all()) {
         await expect(link).toBeInViewport({ ratio: 1 });
       }

@@ -92,7 +92,7 @@ reuses the use cases of `messaging` and `devices`). The reference module is `dev
 | `domain/provider/` | the module owns a port that is not a repository (the WhatsApp gateway, the webhook sender) |
 | `application/service/` | logic shared by use cases, or a builder/template they call (flat) |
 | `infrastructure/provider/` | the module implements one of its own ports |
-| `infrastructure/middleware/` | the module owns an HTTP guard no other module uses (`public-api`, `whatsapp-official`, and `auth` for the local-only routes) |
+| `infrastructure/middleware/` | the module owns an HTTP guard no other module uses (`public-api`, and `auth` for the local-only routes). One that two modules use goes to `core/http/middlewares` (the signed body of Meta's webhooks and the limit of Meta's token checks) |
 | `infrastructure/job/` | the module has periodic work, or a queue: its handlers and its `WorkSource`s |
 | `infrastructure/health/` | the module reports to `GET /api/health` |
 | `constant/` | there is a fixed value with a business name |
@@ -183,6 +183,7 @@ places, and the port always lives with whoever needs it:
 | MCP (`@modelcontextprotocol/server`), which serves agents | `modules/public-api/infrastructure/provider/` | no port: it is an entry point, like Express |
 | The cipher of the stored secrets (`node:crypto`) | `core/provider/cipher/` | `shared` |
 | Meta's Cloud API (HTTP) | `modules/whatsapp-official/infrastructure/provider/` | `whatsapp-official` |
+| Meta's APIs for Instagram (graph.facebook.com and graph.instagram.com) | `modules/instagram/infrastructure/provider/` | `instagram` |
 | Postgres `LISTEN` (`pg`), which Prisma cannot do | `modules/events/infrastructure/provider/` | `events` |
 | The customer's webhook URLs (HTTP) | `modules/webhooks/infrastructure/provider/` | `webhooks` |
 | Redis: cache and pub/sub | `core/provider/cache/`, `core/provider/event-bus/` | `shared` |
@@ -269,9 +270,10 @@ the module graph has no cycle
 
 Today's graph is `alerts → devices, queues`, `auth → user`, `conversations → devices`, `events → conversations,
 devices`, `messaging → conversations, devices`, `webhooks → conversations, devices, events,
-queues`, `replies → conversations, devices`, `whatsapp-official → conversations, devices, queues`, and
-`public-api → account, conversations, devices, events, messaging, replies, whatsapp-official`.
-`messaging` and `whatsapp-official` never import each other: the two ways to send have nothing in common. Keep it
+queues`, `replies → conversations, devices`, `whatsapp-official → conversations, devices, queues`,
+`instagram → conversations, devices, queues`, and
+`public-api → account, conversations, devices, events, instagram, messaging, replies, whatsapp-official`.
+`messaging`, `whatsapp-official` and `instagram` never import each other: the ways to send have nothing in common. Keep it
 acyclic. When the arrow would have to point back:
 
 - **To react to something that happened on WhatsApp**, read the device's event log
@@ -308,6 +310,7 @@ dashboard, the public token API, MCP and signed outbound webhooks.
 | `replies` | the chats that wait for an answer: who waits (one SQL query per type of device, over `chat`, `message` and the queue of that type, which it only reads), the event that calls an agent once for many of them, the reservation and the dismissal. Its rules are in `IRepliesRepository` | `reply_notice` |
 | `queues` | the dead letters of every queue: reconcile, sweep, redrive, close (`MaintainQueuesUseCase`) | `queue_dead_letter` |
 | `whatsapp-official` | Meta's Cloud API, from end to end: credentials and health, the signed webhook, who is on the other side, the 24 h window, its own send queue, media and templates | `whatsapp_official_account`, `device_whatsapp_official`, `whatsapp_official_webhook_event`, `whatsapp_official_outbox`, `message_template`, `message_template_sync` |
+| `instagram` | Instagram professional accounts, from end to end: the token (sealed per device) and its health, the signed webhook, the person (`igsid`), the 24 h window, its own send queue, edits, reactions, and the comments and mentions (public, so not messages), with their answers | `device_instagram`, `instagram_webhook_event`, `instagram_outbox`, `instagram_interaction`, `instagram_interaction_reply` |
 | `webhooks` | outbound delivery to the customer's URLs: fan-out from the event log, HMAC-SHA256 signature, durable retries in Postgres, dead letters and resend | `webhook_delivery` |
 | `public-api` | the token surfaces: REST (`/api/v1/*`) and MCP (`/api/mcp`), with one `pgo_` guard, per-token rate limit and public DTOs | none |
 

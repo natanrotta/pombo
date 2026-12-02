@@ -1,0 +1,77 @@
+{
+  "title": "Comentários e menções",
+  "description": "O que as pessoas escrevem em público nas suas contas do Instagram.",
+  "filter": {
+    "device": "Conta",
+    "kind": "Tipo",
+    "allDevices": "Todas as contas",
+    "allKinds": "Todos os tipos"
+  },
+  "kind": {
+    "COMMENT": "Comentário",
+    "LIVE_COMMENT": "Comentário na live",
+    "MENTION": "Menção"
+  },
+  "hidden": "Oculto",
+  "unknownUser": "Pessoa sem @",
+  "noText": "A Meta não informou o texto.",
+  "device": "Conta: {{name}}",
+  "openPost": "Abrir a publicação",
+  "replies": "Respostas",
+  "replyKind": {
+    "PUBLIC": "Resposta pública",
+    "PRIVATE": "Resposta privada"
+  },
+  "replyPhase": {
+    "sending": "enviando",
+    "sent": "enviada",
+    "uncertain": "sem confirmação",
+    "failed": "não enviada"
+  },
+  "action": {
+    "replyPublic": "Responder em público",
+    "replyPrivate": "Responder no privado",
+    "hide": "Ocultar",
+    "show": "Mostrar",
+    "send": "Enviar"
+  },
+  "replyTitle": {
+    "PUBLIC": "Responder em público",
+    "PRIVATE": "Responder no privado"
+  },
+  "replyHelp": {
+    "PUBLIC": "Quem vê a publicação vê a resposta a {{username}}.",
+    "PRIVATE": "Vai como mensagem direta para {{username}}. Só é possível uma vez por comentário, até 7 dias depois dele."
+  },
+  "replyLabel": "Resposta",
+  "counter": {
+    "bytes": "{{used}}/{{max}} bytes",
+    "characters": "{{used}}/{{max}} caracteres"
+  },
+  "tooLong": {
+    "bytes": "Use até {{max}} bytes. Emojis e acentos ocupam mais de um.",
+    "characters": "Use até {{max}} caracteres."
+  },
+  "replied": {
+    "PUBLIC": "Resposta publicada.",
+    "PRIVATE": "Resposta enviada no privado."
+  },
+  "loadMore": "Carregar mais",
+  "empty": {
+    "title": "Nenhum comentário ainda",
+    "description": "Os comentários e as menções aparecem aqui quando a Meta os enviar."
+  },
+  "noResults": {
+    "title": "Nada com este filtro",
+    "description": "Troque a conta ou o tipo para ver outros."
+  },
+  "error": {
+    "title": "Não foi possível carregar",
+    "description": "Tente de novo em instantes."
+  },
+  "noAccount": {
+    "title": "Nenhuma conta do Instagram",
+    "description": "Cadastre uma conta profissional para ver os comentários e as menções dela aqui.",
+    "action": "Ir para dispositivos"
+  }
+}

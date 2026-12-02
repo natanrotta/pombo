@@ -1,7 +1,9 @@
 import type {
   ConnectionLogEntryDTO,
+  DeviceType,
   WaitingSettings,
 } from "@pingo/shared-types";
+import type { InstagramDevice } from "../entity/instagram-device.entity";
 import { Device, type DeviceWebhooks } from "../entity/device.entity";
 import type {
   AnyDevice,
@@ -31,8 +33,8 @@ export interface UpdateDeviceSettingsData {
  * Registration and settings of a device.
  *
  * Nothing finds a device of the other type by accident. `findById` only knows
- * the unofficial ones and `findOfficial` the official ones: on the other type
- * they raise `DEVICE_TYPE_MISMATCH`. Only what really serves both uses `findAny`.
+ * the unofficial ones, `findOfficial` the official ones and `findInstagram` the
+ * Instagram ones: on another type they raise `DEVICE_TYPE_MISMATCH`. Only what really serves both uses `findAny`.
  *
  * The session columns (`status` and
  * what explains it) are written only by the connector: there is no method to
@@ -51,6 +53,13 @@ export interface IDevicesRepository {
   // ── Tenant-scoped (request-driven, R1) ──────────────────────────────────
   findById(accountId: string, id: string): Promise<Device | null>;
   findOfficial(accountId: string, id: string): Promise<OfficialDevice | null>;
+  findInstagram(accountId: string, id: string): Promise<InstagramDevice | null>;
+  /** One of this type, for what serves several types with one route each. */
+  findOfType(
+    accountId: string,
+    id: string,
+    type: DeviceType,
+  ): Promise<AnyDevice | null>;
   findAny(accountId: string, id: string): Promise<AnyDevice | null>;
   findByName(accountId: string, name: string): Promise<AnyDevice | null>;
   list(accountId: string): Promise<AnyDevice[]>;
@@ -79,12 +88,12 @@ export interface IDevicesRepository {
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** For the webhook jobs, which only know the device id. */
   findByIdInternal(id: string): Promise<AnyDevice | null>;
-  /** For the alerts, of every account: the official devices, and the
-   *  unofficial ones that were paired at least once or are banned. */
+  /** For the alerts, of every account: the official and Instagram devices, and
+   *  the unofficial ones that were paired at least once or are banned. */
   listForAlertsInternal(): Promise<AnyDevice[]>;
   /** The devices with `onWaiting` whose answers can leave now: the unofficial
-   *  ones that connected before `connectedBefore`, and the active official ones,
-   *  which have no session. */
+   *  ones that connected before `connectedBefore`, and the active official and
+   *  Instagram ones, which have no session. */
   listWaitingInternal(connectedBefore: Date): Promise<AnyDevice[]>;
   /** The unofficial devices of every account, only counted, for `/health`. */
   countInternal(): Promise<{ total: number; connected: number }>;

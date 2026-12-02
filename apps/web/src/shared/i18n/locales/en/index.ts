@@ -9,6 +9,7 @@ import approvals from "./approvals.json";
 import sandbox from "./sandbox.json";
 import official from "./official.json";
 import templates from "./templates.json";
+import instagram from "./instagram.json";
 
 export default {
   common: common,
@@ -20,4 +21,5 @@ export default {
   sandbox: sandbox,
   official: official,
   templates: templates,
+  instagram: instagram,
 } as const;

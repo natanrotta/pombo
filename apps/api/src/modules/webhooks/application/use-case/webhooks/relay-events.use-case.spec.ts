@@ -17,6 +17,8 @@ const ALL_HOOKS: DeviceWebhooks = {
   onSend: url,
   onAlert: url,
   onWaiting: url,
+  onComment: null,
+  onMention: null,
 };
 
 describe("RelayEventsUseCase", () => {
@@ -318,6 +320,68 @@ describe("RelayEventsUseCase", () => {
       ["onReceive", { chatId: "c", chatJid: null }],
       ["onMessageStatus", { messageId: "o", error }],
     ]);
+  });
+
+  it("an Instagram device sends comments and mentions to their own URLs, with ids only", async () => {
+    deviceId = devices.seedInstagram({
+      webhookSecret: "secret",
+      webhooks: {
+        ...ALL_HOOKS,
+        onComment: "https://customer.example/comments",
+        onMention: "https://customer.example/mentions",
+      },
+    }).id;
+    events.append(deviceId, "message.updated", {
+      messageId: "m",
+      chatId: "c",
+      chatJid: null,
+      messageType: "text",
+      change: "deleted",
+    });
+    events.append(deviceId, "interaction.received", {
+      interactionId: "i-1",
+      kind: "LIVE_COMMENT",
+      mediaId: "p1",
+    });
+    events.append(deviceId, "interaction.received", {
+      interactionId: "i-2",
+      kind: "MENTION",
+      mediaId: "p2",
+    });
+
+    const { deliveries: created } = await relay();
+    expect(
+      created.map(({ hook, event }) => [hook, event.type, event.data]),
+    ).toEqual([
+      [
+        "onReceive",
+        "message.updated",
+        { messageId: "m", chatId: "c", change: "deleted" },
+      ],
+      [
+        "onComment",
+        "comment.received",
+        { interactionId: "i-1", kind: "LIVE_COMMENT", mediaId: "p1" },
+      ],
+      [
+        "onMention",
+        "mention.received",
+        { interactionId: "i-2", mediaId: "p2" },
+      ],
+    ]);
+  });
+
+  it("without their URLs, comments and mentions go nowhere", async () => {
+    deviceId = devices.seedInstagram({
+      webhookSecret: "secret",
+      webhooks: ALL_HOOKS,
+    }).id;
+    events.append(deviceId, "interaction.received", {
+      interactionId: "i-1",
+      kind: "COMMENT",
+      mediaId: null,
+    });
+    expect(await relay()).toMatchObject({ toSeq: 1, deliveries: [] });
   });
 
   it("gives its turn away when the device has too much", async () => {

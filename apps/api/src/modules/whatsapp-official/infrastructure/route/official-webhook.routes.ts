@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { asyncHandler } from "@core/http/middlewares";
 import { OfficialWebhookController } from "../controller/official-webhook.controller";
-import { readWebhookBody } from "../middleware/webhook-body.middleware";
+import { readWebhookBody } from "@core/http/middlewares/meta-webhook-body.middleware";
 
 const officialWebhookRoutes = Router();
 const controller = new OfficialWebhookController();

@@ -1,4 +1,5 @@
 import {
+  type InstagramDeviceDTO,
   type OfficialDeviceDTO,
   PHONE_SILENT_DAYS,
   type WhatsAppDeviceDTO,
@@ -19,6 +20,8 @@ export const PROBLEM_KINDS = [
   "official_credentials",
   "official_blocked",
   "official_quality",
+  "instagram_credentials",
+  "instagram_blocked",
   "connector_down",
   "database_down",
   "queue_down",
@@ -116,15 +119,20 @@ export function connectionState(device: DeviceState): ConnectionState {
 }
 
 /** Null when it works. A number that only waits for its first webhook is being
- *  set up by somebody. */
+ *  set up by somebody. An Instagram account has the same states. */
 export function officialProblem({
+  type,
   status,
-}: Pick<OfficialDeviceDTO, "status">): ProblemKind | null {
+}: Pick<
+  OfficialDeviceDTO | InstagramDeviceDTO,
+  "type" | "status"
+>): ProblemKind | null {
+  const isInstagram = type === "INSTAGRAM";
   switch (status) {
     case "CREDENTIALS_INVALID":
-      return "official_credentials";
+      return isInstagram ? "instagram_credentials" : "official_credentials";
     case "BLOCKED":
-      return "official_blocked";
+      return isInstagram ? "instagram_blocked" : "official_blocked";
     case "ACTIVE":
     case "PENDING_WEBHOOK":
       return null;

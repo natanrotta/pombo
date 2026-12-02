@@ -14,6 +14,7 @@ import { createRateLimitStore } from "./middlewares/rate-limit-store";
 import { router } from "./routes";
 import { mcpRoutes } from "@modules/public-api/infrastructure/route/mcp.routes";
 import { officialWebhookRoutes } from "@modules/whatsapp-official/infrastructure/route/official-webhook.routes";
+import { instagramWebhookRoutes } from "@modules/instagram/infrastructure/route/instagram-webhook.routes";
 import { publicApiRoutes } from "@modules/public-api/infrastructure/route/public-api.routes";
 import { expressRequestHandler } from "../service/error-reporter";
 import { i18n } from "@shared/i18n";
@@ -55,6 +56,9 @@ app.use(localeMiddleware);
 // raw body, and has no session. See the route for why there is no limit.
 if (env.WHATSAPP_OFFICIAL_ENABLED) {
   app.use("/api/webhooks/whatsapp-official", officialWebhookRoutes);
+}
+if (env.INSTAGRAM_ENABLED) {
+  app.use("/api/webhooks/instagram", instagramWebhookRoutes);
 }
 
 app.use(

@@ -1,0 +1,24 @@
+import { inject, injectable } from "tsyringe";
+import type { InstagramSetupDTO } from "@pingo/shared-types";
+import { DI_TOKENS } from "@core/container/tokens";
+import { INSTAGRAM_WEBHOOK_FIELDS } from "@modules/instagram/domain/value-object/instagram-webhook";
+import type { AppConfig } from "@shared/provider/app-config.interface";
+
+/** What to paste in Meta's console. */
+@injectable()
+export class GetInstagramSetupUseCase {
+  constructor(
+    @inject(DI_TOKENS.AppConfig)
+    private readonly config: AppConfig,
+  ) {}
+
+  execute(): InstagramSetupDTO {
+    const { INSTAGRAM_ENABLED: enabled, API_PUBLIC_URL } = this.config;
+    return {
+      enabled,
+      callbackUrl: `${API_PUBLIC_URL.replace(/\/$/, "")}/api/webhooks/instagram`,
+      verifyToken: (enabled && this.config.META_WEBHOOK_VERIFY_TOKEN) || "",
+      fields: INSTAGRAM_WEBHOOK_FIELDS,
+    };
+  }
+}

@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  AtSign,
   Award,
   Ban,
   Bold,
@@ -84,6 +85,7 @@ import {
   MapPin,
   Maximize2,
   Menu,
+  MessageCircle,
   Mic,
   Minimize2,
   Moon,
@@ -173,6 +175,7 @@ export const FiAlignLeft = lucide(AlignLeft, "FiAlignLeft");
 export const FiArrowLeft = lucide(ArrowLeft, "FiArrowLeft");
 export const FiArrowRight = lucide(ArrowRight, "FiArrowRight");
 export const FiArrowUp = lucide(ArrowUp, "FiArrowUp");
+export const FiAtSign = lucide(AtSign, "FiAtSign");
 export const FiAward = lucide(Award, "FiAward");
 export const FiBold = lucide(Bold, "FiBold");
 export const FiBook = lucide(Book, "FiBook");
@@ -232,6 +235,7 @@ export const FiMail = lucide(Mail, "FiMail");
 export const FiMapPin = lucide(MapPin, "FiMapPin");
 export const FiMaximize2 = lucide(Maximize2, "FiMaximize2");
 export const FiMenu = lucide(Menu, "FiMenu");
+export const FiMessageCircle = lucide(MessageCircle, "FiMessageCircle");
 export const FiMic = lucide(Mic, "FiMic");
 export const FiMinimize2 = lucide(Minimize2, "FiMinimize2");
 export const FiMoon = lucide(Moon, "FiMoon");
@@ -283,4 +287,9 @@ export const LuListOrdered = lucide(ListOrdered, "LuListOrdered");
 export const LuQuote = lucide(Quote, "LuQuote");
 
 // Brand / fill marks with no Lucide equivalent — inlined in BrandIcons.tsx.
-export { BsBookmarkFill, FaWhatsapp, FaWhatsappOfficial } from "./BrandIcons";
+export {
+  BsBookmarkFill,
+  FaInstagram,
+  FaWhatsapp,
+  FaWhatsappOfficial,
+} from "./BrandIcons";

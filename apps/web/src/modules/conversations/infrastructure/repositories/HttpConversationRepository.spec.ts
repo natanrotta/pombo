@@ -15,6 +15,13 @@ const official = makeChat({
   type: "WHATSAPP_OFFICIAL",
   jid: null,
 });
+const instagram = makeChat({
+  id: "c3",
+  deviceId: "i1",
+  type: "INSTAGRAM",
+  jid: null,
+  username: "ana",
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -24,18 +31,22 @@ describe("HttpConversationRepository", () => {
   it("marks as read through the route of the type of the chat", async () => {
     await repository.markRead(unofficial);
     await repository.markRead(official);
+    await repository.markRead(instagram);
     expect(http.post.mock.calls).toEqual([
       ["/devices/d1/chats/read", { chatJid: "ana@lid" }],
       ["/official/devices/o1/chats/read", { chatId: "c2" }],
+      ["/instagram/devices/i1/chats/read", { chatId: "c3" }],
     ]);
   });
 
   it("downloads a file through the route of the type of the chat", async () => {
     await repository.downloadMedia(unofficial, "m1");
     await repository.downloadMedia(official, "m1");
+    await repository.downloadMedia(instagram, "m1");
     expect(http.get.mock.calls.map(([url]) => url as unknown)).toEqual([
       "/devices/d1/chats/media/m1",
       "/official/devices/o1/media/m1",
+      "/instagram/devices/i1/media/m1",
     ]);
   });
 

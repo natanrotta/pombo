@@ -130,12 +130,12 @@ apps/web/
       __screenshots__/                    # versioned baselines, `<name>-<platform>.png`
 ```
 
-**Reference today:** one Page Object per screen under `e2e/pages/{auth,shell,devices,conversations,templates,messaging,account,settings}/`, and specs under `e2e/tests/{auth,shell,devices,conversations,templates,messaging,account,settings}/` plus the older flat `auth.spec.ts` (UI sign-in). `devices/` is the canonical reference (API-seeded data, best-effort cleanup, a negative path per flow). The index route redirects to `/devices` (there is no `/dashboard`).
+**Reference today:** one Page Object per screen under `e2e/pages/{auth,shell,devices,conversations,templates,messaging,account,settings,instagram}/`, and specs under `e2e/tests/{auth,shell,devices,conversations,templates,messaging,account,settings,instagram}/` plus the older flat `auth.spec.ts` (UI sign-in). `devices/` is the canonical reference (API-seeded data, best-effort cleanup, a negative path per flow). The index route redirects to `/devices` (there is no `/dashboard`).
 
 **Hard rules:**
 - Never create a parallel `e2e/__tests__/`, `apps/web/__e2e__/`, or `cypress/` folder.
 - Never co-locate `*.spec.ts` E2E specs inside `apps/web/src/` — those are reserved for Vitest unit tests (`patterns/frontend.md` § Tests).
-- Specs run against the real backend by default. A `page.route(...)` mock is allowed only for a state the e2e backend cannot produce — a connected WhatsApp device (the runner forces `WHATSAPP_ENABLED=false`), anything of an official device (there is no Meta app), a valid e-mail PIN (stored hashed), a 429 or an outage, a call that would harm the shared account or only sends an e-mail (sign-out, password reset), proof that a client-side check sent nothing, or the fixed data of a visual spec — and the spec says why in a comment. Everything else goes through `api-client.ts`.
+- Specs run against the real backend by default. A `page.route(...)` mock is allowed only for a state the e2e backend cannot produce — a connected WhatsApp device (the runner forces `WHATSAPP_ENABLED=false`), anything of an official or Instagram device (there is no Meta app), a valid e-mail PIN (stored hashed), a 429 or an outage, a call that would harm the shared account or only sends an e-mail (sign-out, password reset), proof that a client-side check sent nothing, or the fixed data of a visual spec — and the spec says why in a comment. Everything else goes through `api-client.ts`.
 
 ---
 

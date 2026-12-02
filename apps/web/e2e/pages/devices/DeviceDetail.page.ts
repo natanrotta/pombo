@@ -6,7 +6,9 @@ type WebhookField =
   | "onReceive"
   | "onMessageStatus"
   | "onSend"
-  | "onAlert";
+  | "onAlert"
+  | "onComment"
+  | "onMention";
 
 const WEBHOOK_FIELD_LABELS: Record<WebhookField, RegExp> = {
   onConnect: /ao conectar|on connect/i,
@@ -15,6 +17,8 @@ const WEBHOOK_FIELD_LABELS: Record<WebhookField, RegExp> = {
   onMessageStatus: /status da mensagem|message status/i,
   onSend: /ao enviar|on send/i,
   onAlert: /^alertas$|^alerts$/i,
+  onComment: /ao receber comentário|on comment/i,
+  onMention: /ao ser mencionado|on mention/i,
 };
 
 /** A single device's `/devices/:id` detail: status/actions header, the
@@ -34,6 +38,8 @@ export class DeviceDetailPage {
   readonly replaceTokenButton: Locator;
   readonly tokenReplacedToast: Locator;
   readonly accessLostTitle: Locator;
+  // Instagram devices only
+  readonly instagramAccessLostTitle: Locator;
 
   readonly qrModal: Locator;
   readonly qrGatewayDisabledTitle: Locator;
@@ -75,6 +81,9 @@ export class DeviceDetailPage {
     this.tokenReplacedToast = page.getByText(/^token trocado|^token replaced/i);
     this.accessLostTitle = page.getByText(
       /o pingo perdeu o acesso à meta|pingo lost its access to meta/i,
+    );
+    this.instagramAccessLostTitle = page.getByText(
+      /o pingo perdeu o acesso ao instagram|pingo lost access to instagram/i,
     );
 
     this.qrModal = page.getByTestId("app-modal");

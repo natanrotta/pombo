@@ -7,6 +7,7 @@ import { deviceRoutes } from "@modules/devices/infrastructure/route/device.route
 import { conversationRoutes } from "@modules/conversations/infrastructure/route/conversation.routes";
 import { webhookDeliveryRoutes } from "@modules/webhooks/infrastructure/route/webhook-delivery.routes";
 import { officialRoutes } from "@modules/whatsapp-official/infrastructure/route/official.routes";
+import { instagramRoutes } from "@modules/instagram/infrastructure/route/instagram.routes";
 import { messageRoutes } from "@modules/messaging/infrastructure/route/message.routes";
 import { getGatewayHealth } from "@modules/devices/infrastructure/health/gateway-health";
 import { getQueuesHealth } from "@modules/queues/infrastructure/health/queues-health";
@@ -59,6 +60,7 @@ router.use("/account", accountRoutes);
 // hold paths under both /devices/:id and elsewhere, so they mount at the root.
 router.use("/devices", deviceRoutes);
 router.use("/official", officialRoutes);
+router.use("/instagram", instagramRoutes);
 router.use(conversationRoutes);
 router.use(webhookDeliveryRoutes);
 // Last: its guard applies to every path that reaches it.

@@ -35,13 +35,18 @@ const renderNodes = (nodes: TextNode[]): ReactNode[] =>
     }
   });
 
-/** The text of a bubble, with WhatsApp's formatting and never as markup. */
+/**
+ * The text of a bubble, never as markup. WhatsApp's formatting applies unless `plain`:
+ * Instagram has none, so its `*` and `_` are only characters.
+ */
 export function MessageText({
   text,
   isMuted = false,
+  plain = false,
 }: {
   text: string;
   isMuted?: boolean;
+  plain?: boolean;
 }) {
   return (
     <Text
@@ -52,7 +57,7 @@ export function MessageText({
       whiteSpace="pre-wrap"
       wordBreak="break-word"
     >
-      {renderNodes(parseWhatsAppText(text))}
+      {plain ? text : renderNodes(parseWhatsAppText(text))}
     </Text>
   );
 }

@@ -42,6 +42,9 @@ const HOOKS: Record<WebhookType, keyof DeviceWebhooks> = {
   "message.status": "onMessageStatus",
   "chats.waiting": "onWaiting",
   "device.official_status": "onAlert",
+  "message.updated": "onReceive",
+  "comment.received": "onComment",
+  "mention.received": "onMention",
 };
 
 type Content = {
@@ -203,6 +206,21 @@ export class RelayEventsUseCase {
 
       case "chats.waiting":
         return { type: "chats.waiting", data: event.payload };
+
+      case "message.updated": {
+        const { messageId, chatId, change } = event.payload;
+        return { type: "message.updated", data: { messageId, chatId, change } };
+      }
+
+      case "interaction.received": {
+        const { interactionId, kind, mediaId } = event.payload;
+        return kind === "MENTION"
+          ? { type: "mention.received", data: { interactionId, mediaId } }
+          : {
+              type: "comment.received",
+              data: { interactionId, kind, mediaId },
+            };
+      }
 
       case "official.status": {
         const { status, reason = null } = event.payload;

@@ -32,7 +32,7 @@ import {
   toTemplateContent,
   toTemplateOutgoing,
 } from "@modules/whatsapp-official/domain/value-object/template-definition";
-import { hasWindow } from "@modules/whatsapp-official/domain/value-object/service-window";
+import { hasWindow } from "@modules/conversations/domain/value-object/service-window";
 import {
   BadRequestError,
   ConflictError,

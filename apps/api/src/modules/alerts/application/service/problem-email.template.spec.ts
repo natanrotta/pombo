@@ -1,6 +1,7 @@
 import { PROBLEM_KINDS } from "@modules/alerts/domain/value-object/problem";
 import {
   makeDevice,
+  makeInstagramDevice,
   makeOfficialDevice,
 } from "@modules/devices/test/device.factory";
 import {
@@ -49,11 +50,28 @@ describe("renderProblemEmail", () => {
 
   it.each([
     ["official_blocked", makeOfficialDevice().toJSON(), "A Meta voltou"],
+    [
+      "instagram_blocked",
+      makeInstagramDevice().toJSON(),
+      "esta conta do Instagram",
+    ],
     ["queue_stalled", null, "As filas voltaram"],
     ["connector_down", null, "O serviço voltou"],
   ] as const)("the end of %s has its own text", (kind, device, expected) => {
     const { text } = render({ kind, device, resolvedAt: new Date() });
     expect(text).toContain(expected);
+  });
+
+  it("names an Instagram account by its username", () => {
+    const { text } = render({
+      kind: "instagram_credentials",
+      device: makeInstagramDevice({
+        name: "Atendimento",
+        username: "cuidda.demo",
+      }).toJSON(),
+    });
+    expect(text).toContain("Conta: @cuidda.demo");
+    expect(text).not.toContain("Número");
   });
 
   it("shows the details, in Brazilian time, without the whole number", () => {

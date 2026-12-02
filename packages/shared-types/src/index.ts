@@ -8,6 +8,7 @@ export * from "./devices.js";
 export * from "./messaging.js";
 export * from "./meta-errors.js";
 export * from "./official.js";
+export * from "./instagram.js";
 export * from "./conversations.js";
 export * from "./events.js";
 export * from "./webhooks.js";

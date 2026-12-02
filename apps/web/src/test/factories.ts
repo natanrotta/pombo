@@ -2,6 +2,8 @@ import type {
   ChatMessageDTO,
   ChatPreviewDTO,
   DeviceWebhooks,
+  InstagramDeviceDTO,
+  InstagramInteractionDTO,
   MessageTemplateDTO,
   OfficialDeviceDTO,
   WhatsAppDeviceDTO,
@@ -19,6 +21,8 @@ const NO_WEBHOOKS: DeviceWebhooks = {
   onSend: null,
   onAlert: null,
   onWaiting: null,
+  onComment: null,
+  onMention: null,
 };
 
 export const makeWhatsAppDevice = (
@@ -81,6 +85,7 @@ export const makeChat = (
   jid: "ana@lid",
   phone: "5511999990000",
   name: "Ana",
+  username: null,
   isGroup: false,
   lastMessageAt: null,
   lastInboundAt: null,
@@ -109,6 +114,53 @@ export const makeMessage = (
   playedAt: null,
   failedAt: null,
   error: null,
+  editedAt: null,
+  deletedAt: null,
+  ...overrides,
+});
+
+export const makeInstagramDevice = (
+  overrides: Partial<InstagramDeviceDTO> = {},
+): InstagramDeviceDTO => ({
+  type: "INSTAGRAM",
+  id: "i1",
+  name: "Loja no Instagram",
+  identifier: "@loja.da.ana",
+  instagramId: "17841400000000001",
+  username: "loja.da.ana",
+  api: "INSTAGRAM",
+  status: "ACTIVE",
+  statusReason: null,
+  statusChangedAt: DATE,
+  tokenExpiresAt: null,
+  firstWebhookAt: DATE,
+  hasReceiveSecret: false,
+  hasWaitingSecret: false,
+  waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
+  webhooks: NO_WEBHOOKS,
+  createdAt: DATE,
+  updatedAt: DATE,
+  ...overrides,
+});
+
+export const makeInteraction = (
+  overrides: Partial<InstagramInteractionDTO> = {},
+): InstagramInteractionDTO => ({
+  id: "ix1",
+  deviceId: "i1",
+  kind: "COMMENT",
+  commentId: "c-100",
+  mediaId: "m-100",
+  parentId: null,
+  username: "ana",
+  text: "Quanto custa?",
+  permalink: "https://www.instagram.com/p/abc/",
+  isHidden: false,
+  occurredAt: "2026-01-01T12:00:00Z",
+  canReplyInPublic: true,
+  canReplyInPrivate: true,
+  canHide: true,
+  replies: [],
   ...overrides,
 });
 

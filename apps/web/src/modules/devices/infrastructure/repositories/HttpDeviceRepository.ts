@@ -5,8 +5,11 @@ import type {
   CreateDeviceInput,
   CreatedDevice,
   DeviceRef,
+  InstagramDevice,
+  InstagramSetup,
   OfficialDevice,
   OfficialSetup,
+  RegisterInstagramDeviceInput,
   RegisterOfficialDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
@@ -115,11 +118,7 @@ export class HttpDeviceRepository implements DeviceRepository {
   }
 
   delete({ id, type }: DeviceRef): Promise<void> {
-    return httpClient.delete<never, void>(
-      type === "WHATSAPP_OFFICIAL"
-        ? `/official/devices/${id}`
-        : `/devices/${id}`,
-    );
+    return httpClient.delete<never, void>(DELETE_ROUTES[type](id));
   }
 
   getOfficialSetup(signal?: AbortSignal): Promise<OfficialSetup> {
@@ -142,4 +141,36 @@ export class HttpDeviceRepository implements DeviceRepository {
       { token },
     );
   }
+
+  getInstagramSetup(signal?: AbortSignal): Promise<InstagramSetup> {
+    return httpClient.get<never, InstagramSetup>("/instagram/setup", {
+      signal,
+    });
+  }
+
+  registerInstagram(
+    input: RegisterInstagramDeviceInput,
+  ): Promise<CreatedDevice> {
+    return httpClient.post<RegisterInstagramDeviceInput, CreatedDevice>(
+      "/instagram/devices",
+      input,
+      // The API asks Meta about the account first, and only this answer has
+      // the secret.
+      { timeout: 120_000 },
+    );
+  }
+
+  updateInstagramToken(id: string, token: string): Promise<InstagramDevice> {
+    return httpClient.patch<{ token: string }, InstagramDevice>(
+      `/instagram/devices/${id}/credentials`,
+      { token },
+    );
+  }
 }
+
+/** Each type is deleted by its own module of the API. */
+const DELETE_ROUTES: Record<DeviceRef["type"], (id: string) => string> = {
+  WHATSAPP: (id) => `/devices/${id}`,
+  WHATSAPP_OFFICIAL: (id) => `/official/devices/${id}`,
+  INSTAGRAM: (id) => `/instagram/devices/${id}`,
+};

@@ -2,12 +2,17 @@ import { memo } from "react";
 import { chakra, Icon } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import type { DeviceType } from "@pingo/shared-types";
-import { FaWhatsapp, FaWhatsappOfficial } from "@/shared/components/icons";
+import {
+  FaInstagram,
+  FaWhatsapp,
+  FaWhatsappOfficial,
+} from "@/shared/components/icons";
 import type { IconType } from "@/shared/components/icons";
 
 const GLYPHS: Record<DeviceType, IconType> = {
   WHATSAPP: FaWhatsapp,
   WHATSAPP_OFFICIAL: FaWhatsappOfficial,
+  INSTAGRAM: FaInstagram,
 };
 
 interface DeviceTypeIconProps {

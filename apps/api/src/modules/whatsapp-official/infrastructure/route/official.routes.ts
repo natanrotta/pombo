@@ -14,7 +14,7 @@ import {
   SendOfficialMessageDTOSchema,
 } from "@modules/whatsapp-official/application/dto/official-message.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
-import { credentialsRateLimit } from "../middleware/credentials-rate-limit.middleware";
+import { credentialsRateLimit } from "@core/http/middlewares/meta-credentials-rate-limit.middleware";
 import { OfficialController } from "../controller/official.controller";
 
 const officialRoutes = Router();

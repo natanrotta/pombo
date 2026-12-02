@@ -7,7 +7,11 @@ import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { ListPageSkeleton } from "@/shared/components/skeletons/ListPageSkeleton";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
-import { canSendNow, useDevicesList } from "@/modules/devices";
+import {
+  canSendNow,
+  DEVICE_CAPABILITIES,
+  useDevicesList,
+} from "@/modules/devices";
 import { useSandboxComposer } from "@/modules/messaging/presentation/hooks/useSandboxComposer";
 import { SandboxComposer } from "@/modules/messaging/presentation/components/SandboxComposer";
 import { SandboxQueue } from "@/modules/messaging/presentation/components/SandboxQueue";
@@ -18,7 +22,13 @@ export function SandboxPage() {
 
   const { data: devices = [], isLoading } = useDevicesList();
   const sendableDevices = useMemo(
-    () => devices.filter(canSendNow),
+    // An account of Instagram only answers whoever wrote: not a sandbox send.
+    () =>
+      devices.filter(
+        (device) =>
+          canSendNow(device) &&
+          DEVICE_CAPABILITIES[device.type].sendTypes.length > 0,
+      ),
     [devices],
   );
   const composer = useSandboxComposer(sendableDevices);

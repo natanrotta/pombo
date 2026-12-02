@@ -51,6 +51,11 @@ export function ThreadHeader({ chat, deviceName, onBack }: ThreadHeaderProps) {
               {formatFullPhone(chat.phone)}
             </Text>
           )}
+          {chat.name && chat.username && (
+            <Text fontSize="xs" color="text.muted" wordBreak="break-all">
+              {`@${chat.username}`}
+            </Text>
+          )}
           <DeviceLabel name={deviceName} type={chat.type} />
         </Flex>
       </Flex>

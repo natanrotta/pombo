@@ -39,6 +39,8 @@ describe("ChatMessage", () => {
       playedAt: null,
       failedAt: null,
       error: null,
+      editedAt: null,
+      deletedAt: null,
     });
   });
 

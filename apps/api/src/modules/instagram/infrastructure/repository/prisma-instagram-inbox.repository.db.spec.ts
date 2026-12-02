@@ -1,0 +1,339 @@
+import { prisma } from "@core/database/prisma/prisma-client";
+import { PrismaConversationsRepository } from "@modules/conversations/infrastructure/repository/prisma-conversations.repository";
+import { PrismaRepliesRepository } from "@modules/replies/infrastructure/repository/prisma-replies.repository";
+import {
+  eventTypes,
+  instagramMessage,
+  seedInstagram,
+} from "@modules/instagram/test/instagram.seed";
+import { noTestDatabase } from "@test/database";
+import { PrismaInstagramInboxRepository } from "./prisma-instagram-inbox.repository";
+import { PrismaInstagramOutboxRepository } from "./prisma-instagram-outbox.repository";
+
+describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
+  const sut = new PrismaInstagramInboxRepository();
+  const outbox = new PrismaInstagramOutboxRepository();
+  const conversations = new PrismaConversationsRepository();
+  let target: Awaited<ReturnType<typeof seedInstagram>>;
+
+  beforeEach(async () => {
+    target = await seedInstagram();
+  });
+  afterEach(() => target.remove());
+
+  const messagesOf = (chatId: string) =>
+    prisma.message.findMany({
+      where: { chat_id: chatId },
+      orderBy: { occurred_at: "asc" },
+    });
+
+  it("saves a message once, opens the window and counts it as unread", async () => {
+    const first = await sut.saveMessage(target, instagramMessage());
+    const again = await sut.saveMessage(target, instagramMessage());
+    expect(first).toMatchObject({ outcome: "done", needsProfile: true });
+    expect(again).toMatchObject({ chatId: first.chatId, needsProfile: true });
+    expect(await messagesOf(first.chatId)).toHaveLength(1);
+    const chat = await prisma.chat.findUniqueOrThrow({
+      where: { id: first.chatId },
+    });
+    expect(chat.close_window_at!.getTime()).toBeGreaterThan(Date.now());
+    expect(chat.unread_count).toBe(1);
+    expect(await eventTypes(target.deviceId)).toEqual(["message.received"]);
+    // Once the person has a name, nobody asks Meta again.
+    await sut.saveProfile(target.deviceId, first.chatId, {
+      name: "Ana",
+      username: "ana",
+    });
+    const named = await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "m-2" }),
+    );
+    expect(named.needsProfile).toBe(false);
+  });
+
+  it("one row per file, a URL for each, and a deletion empties them all", async () => {
+    const at = new Date();
+    const { chatId } = await sut.saveMessage(
+      target,
+      instagramMessage({
+        mid: "m2",
+        occurredAt: at,
+        parts: [
+          {
+            mid: "m2",
+            type: "image",
+            content: { media: {} },
+            mediaUrl: "https://cdn.fbsbx.com/a",
+            occurredAt: at,
+          },
+          {
+            mid: "m2#1",
+            type: "interactive",
+            content: { instagram: { context: "story_mention" } },
+            mediaUrl: "https://x.fbcdn.net/s",
+            occurredAt: new Date(at.getTime() + 1),
+          },
+        ],
+      }),
+    );
+    const rows = await messagesOf(chatId);
+    expect(rows.map((row) => row.wa_message_id)).toEqual(["m2", "m2#1"]);
+    expect(await sut.findMediaUrl(target.deviceId, rows[0]!.id)).toBe(
+      "https://cdn.fbsbx.com/a",
+    );
+
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "m2", isDeleted: true, parts: [] }),
+    );
+    for (const row of await messagesOf(chatId)) {
+      expect(row).toMatchObject({
+        content: "{}",
+        content_type: "system",
+        raw: null,
+        has_media: false,
+      });
+      expect(row.deleted_at).not.toBeNull();
+    }
+    expect(await sut.findMediaUrl(target.deviceId, rows[0]!.id)).toBeNull();
+    const chat = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
+    expect(chat.unread_count).toBe(0);
+  });
+
+  it("an older edit never undoes a newer one, and an unknown message waits", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const later = new Date(Date.now() + 5000);
+    const edit = (
+      text: string | null,
+      occurredAt: Date,
+      mid = "m1",
+      peer = "998877",
+    ) => sut.saveEdit(target, { peer, mid, text, occurredAt });
+    expect(await edit("oi!!", later)).toBe("done");
+    expect(await edit("oi!", new Date())).toBe("done");
+    const [row] = await messagesOf(chatId);
+    expect(JSON.parse(row!.content).text).toBe("oi!!");
+    expect(row!.edited_at).toEqual(later);
+    expect(await edit("x", new Date(), "unknown")).toBe("unknown");
+    expect(await edit("x", new Date(), "m1", "stranger")).toBe("unknown");
+
+    // Meta sent no text: the message is marked as edited, and keeps its text.
+    const latest = new Date(Date.now() + 10_000);
+    expect(await edit(null, latest)).toBe("done");
+    const [kept] = await messagesOf(chatId);
+    expect(JSON.parse(kept!.content).text).toBe("oi!!");
+    expect(kept!.edited_at).toEqual(latest);
+  });
+
+  it("a reaction is saved once and points at its message", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const reaction = {
+      peer: "998877",
+      mid: "m1",
+      emoji: "❤️",
+      occurredAt: new Date(),
+    };
+    await sut.saveReaction(target, reaction);
+    await sut.saveReaction(target, reaction);
+    const rows = await prisma.message.findMany({
+      where: { chat_id: chatId, content_type: "reaction" },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.reply_to_message_id).not.toBeNull();
+  });
+
+  it("an echo waits for its send, then is not saved twice", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const { message } = await outbox.enqueue({
+      accountId: target.accountId,
+      deviceId: target.deviceId,
+      chatId,
+      idempotencyKey: "key-1",
+      requestHash: "h",
+      source: "api",
+      sentByUserId: null,
+      outgoing: { text: "olá" },
+      content: { text: "olá" },
+      replyToMessageId: null,
+      expiresAt: new Date(Date.now() + 3600_000),
+      now: new Date(),
+    });
+    const claimed = await outbox.claimNext(
+      chatId,
+      new Date(),
+      new Date(Date.now() + 60_000),
+    );
+    const echo = instagramMessage({ mid: "out-1", isEcho: true, text: "olá" });
+    expect((await sut.saveMessage(target, echo)).outcome).toBe("unknown");
+    await outbox.complete(claimed!, "out-1");
+    expect((await sut.saveMessage(target, echo)).outcome).toBe("done");
+    const sent = await prisma.message.findMany({
+      where: { chat_id: chatId, type: "OUTBOUND" },
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      id: message.id,
+      status: "SERVER_ACK",
+      source: "api",
+    });
+  });
+
+  it("an uncertain send is settled by its echo; anything else was typed on the app", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const { message } = await outbox.enqueue({
+      accountId: target.accountId,
+      deviceId: target.deviceId,
+      chatId,
+      idempotencyKey: "key-2",
+      requestHash: "h",
+      source: "dashboard",
+      sentByUserId: null,
+      outgoing: { text: "tudo bem?" },
+      content: { text: "tudo bem?" },
+      replyToMessageId: null,
+      expiresAt: new Date(Date.now() + 3600_000),
+      now: new Date(),
+    });
+    await outbox.claimNext(chatId, new Date(), new Date(Date.now() + 60_000));
+    await outbox.markUncertain(message.id, target.deviceId);
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "out-2", isEcho: true, text: "tudo bem?" }),
+    );
+    expect(
+      await prisma.message.findUniqueOrThrow({ where: { id: message.id } }),
+    ).toMatchObject({
+      status: "SERVER_ACK",
+      wa_message_id: "out-2",
+    });
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "out-3", isEcho: true, text: "pelo app" }),
+    );
+    expect(
+      await prisma.message.findFirstOrThrow({
+        where: { wa_message_id: "out-3" },
+      }),
+    ).toMatchObject({
+      type: "OUTBOUND",
+      source: "phone",
+    });
+  });
+
+  it("a private answer starts the chat once, without opening the window, in either order", async () => {
+    await sut.saveSentMessage(target, {
+      person: "555",
+      mid: "pr-1",
+      text: "oi",
+      source: "dashboard",
+      sentByUserId: null,
+      occurredAt: new Date(),
+    });
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "pr-1", peer: "555", isEcho: true }),
+    );
+    const chat = await prisma.chat.findFirstOrThrow({
+      where: { device_id: target.deviceId, igsid: "555" },
+    });
+    expect(chat.close_window_at).toBeNull();
+    expect(await messagesOf(chat.id)).toEqual([
+      expect.objectContaining({ source: "dashboard" }),
+    ]);
+
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "pr-2", peer: "556", isEcho: true }),
+    );
+    await sut.saveSentMessage(target, {
+      person: "556",
+      mid: "pr-2",
+      text: "oi",
+      source: "mcp",
+      sentByUserId: null,
+      occurredAt: new Date(),
+    });
+    const late = await prisma.message.findMany({
+      where: { wa_message_id: "pr-2" },
+    });
+    expect(late).toEqual([expect.objectContaining({ source: "mcp" })]);
+  });
+
+  it("the inbox lists them and finds them by username", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    await sut.saveProfile(target.deviceId, chatId, {
+      name: "Ana",
+      username: "ana.silva",
+    });
+    const found = await conversations.listChats(target.deviceId, {
+      search: "@ana.s",
+      limit: 10,
+    });
+    expect(found.map((chat) => chat.toJSON())).toEqual([
+      expect.objectContaining({
+        id: chatId,
+        type: "INSTAGRAM",
+        name: "Ana",
+        username: "ana.silva",
+        jid: null,
+      }),
+    ]);
+    expect(await sut.markRead(target.deviceId, chatId, new Date())).toBe(1);
+  });
+
+  it("a chat waits for an answer until one is accepted in its queue", async () => {
+    const replies = new PrismaRepliesRepository();
+    const window = () => ({
+      type: "INSTAGRAM" as const,
+      since: new Date(Date.now() - 3600_000),
+      now: new Date(),
+      allowedRecipients: [],
+      limit: 10,
+      messagesPerChat: 15,
+      reserveUntil: null,
+    });
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const waiting = await replies.listWaiting(target.deviceId, window());
+    expect(waiting.chats.map(({ chat }) => chat.toJSON())).toEqual([
+      expect.objectContaining({ id: chatId, type: "INSTAGRAM", jid: null }),
+    ]);
+    // Once the window closes nothing can be sent, so it waits for nobody.
+    const closesAt = (
+      await prisma.chat.findUniqueOrThrow({ where: { id: chatId } })
+    ).close_window_at;
+    await prisma.chat.update({
+      where: { id: chatId },
+      data: { close_window_at: new Date(Date.now() - 1000) },
+    });
+    expect(
+      (await replies.listWaiting(target.deviceId, window())).chats,
+    ).toEqual([]);
+    await prisma.chat.update({
+      where: { id: chatId },
+      data: { close_window_at: closesAt },
+    });
+    await outbox.enqueue({
+      accountId: target.accountId,
+      deviceId: target.deviceId,
+      chatId,
+      idempotencyKey: "key-w",
+      requestHash: "h",
+      source: "mcp",
+      sentByUserId: null,
+      outgoing: { text: "já respondo" },
+      content: { text: "já respondo" },
+      replyToMessageId: null,
+      expiresAt: new Date(Date.now() + 3600_000),
+      now: new Date(),
+    });
+    expect(
+      (await replies.listWaiting(target.deviceId, window())).chats,
+    ).toEqual([]);
+  });
+
+  it("the database refuses a chat without its person", async () => {
+    await expect(
+      prisma.$executeRaw`INSERT INTO chat (id, account_id, device_id, type, phone) VALUES (gen_random_uuid()::text, ${target.accountId}, ${target.deviceId}, 'INSTAGRAM', '5511999')`,
+    ).rejects.toThrow(/chat_identity_chk/);
+  });
+});

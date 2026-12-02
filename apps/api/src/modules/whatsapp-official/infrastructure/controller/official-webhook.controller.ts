@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { container } from "tsyringe";
 import { UnauthorizedError } from "@shared/error";
 import { ReceiveWebhookUseCase } from "@modules/whatsapp-official/application/use-case/webhooks";
-import { refuseWebhook } from "../middleware/webhook-body.middleware";
+import { refuseWebhook } from "@core/http/middlewares/meta-webhook-body.middleware";
 
 /** What Meta calls. */
 export class OfficialWebhookController {

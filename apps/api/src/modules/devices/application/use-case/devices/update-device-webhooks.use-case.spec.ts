@@ -44,6 +44,8 @@ describe("UpdateDeviceWebhooksUseCase", () => {
       onSend: "https://hook/send",
       onAlert: null,
       onWaiting: null,
+      onComment: null,
+      onMention: null,
     });
     // Never exposes the secret.
     expect(result).not.toHaveProperty("webhookSecret");

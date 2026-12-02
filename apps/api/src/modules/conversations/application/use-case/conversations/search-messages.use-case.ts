@@ -39,9 +39,11 @@ export class SearchMessagesUseCase {
     { query, limit, ...target }: SearchMessagesDTO | SearchOfficialMessagesDTO,
     type: DeviceType = "WHATSAPP",
   ): Promise<ChatMessageDTO[]> {
-    const device = await (type === "WHATSAPP"
-      ? this.devicesRepository.findById(accountId, deviceId)
-      : this.devicesRepository.findOfficial(accountId, deviceId));
+    const device = await this.devicesRepository.findOfType(
+      accountId,
+      deviceId,
+      type,
+    );
     if (!device) {
       throw new NotFoundError(
         "Device not found",

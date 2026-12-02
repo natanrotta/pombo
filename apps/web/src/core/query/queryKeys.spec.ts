@@ -28,6 +28,20 @@ describe("queryKeys", () => {
     });
   });
 
+  describe("instagram namespace", () => {
+    it("nests every filtered list of interactions under one key", () => {
+      expect(queryKeys.instagram.interactions("i1", "COMMENT")).toEqual([
+        "instagram",
+        "interactions",
+        "i1",
+        "COMMENT",
+      ]);
+      expect(
+        queryKeys.instagram.interactions("", "").slice(0, 2),
+      ).toEqual(queryKeys.instagram.allInteractions());
+    });
+  });
+
   describe("account namespace", () => {
     it("exposes apiTokens() under the account root", () => {
       expect(queryKeys.account.all).toEqual(["account"]);

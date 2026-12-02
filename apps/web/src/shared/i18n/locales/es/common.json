@@ -30,7 +30,8 @@
     "api": "API",
     "inbox": "Conversaciones",
     "approvals": "Aprobaciones",
-    "templates": "Plantillas"
+    "templates": "Plantillas",
+    "interactions": "Comentarios y menciones"
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -95,6 +96,7 @@
   },
   "deviceType": {
     "WHATSAPP": "WhatsApp",
-    "WHATSAPP_OFFICIAL": "API oficial"
+    "WHATSAPP_OFFICIAL": "API oficial",
+    "INSTAGRAM": "Instagram"
   }
 }

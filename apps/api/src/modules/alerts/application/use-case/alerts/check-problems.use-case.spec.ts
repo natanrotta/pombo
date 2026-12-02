@@ -87,6 +87,41 @@ describe("CheckProblemsUseCase", () => {
     expect(alerts.claimDue).toHaveBeenCalled();
   });
 
+  describe("Instagram devices", () => {
+    it.each([
+      ["CREDENTIALS_INVALID", "instagram_credentials"],
+      ["BLOCKED", "instagram_blocked"],
+    ] as const)("%s is told at once, as Instagram", async (status, kind) => {
+      const { sut, alerts, devices } = setup();
+      const { id } = devices.seedInstagram({ status });
+      await sut.execute();
+      expect(alerts.open).toHaveBeenCalledWith(
+        {
+          key: `connection:${id}`,
+          deviceId: id,
+          kind,
+          urgent: true,
+          notifyAt: START,
+        },
+        START,
+      );
+    });
+
+    it("has no quality sign, and ends a problem once it lasts", async () => {
+      const { sut, alerts, devices } = setup();
+      const { id } = devices.seedInstagram({
+        status: "ACTIVE",
+        statusChangedAt: new Date(START.getTime() - 60 * 60_000),
+      });
+      await sut.execute();
+      expect(alerts.resolve).toHaveBeenCalledWith(`connection:${id}`, START);
+      expect(alerts.open).not.toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "official_quality" }),
+        expect.anything(),
+      );
+    });
+  });
+
   describe("official devices", () => {
     it.each([
       ["CREDENTIALS_INVALID", "official_credentials"],

@@ -23,6 +23,7 @@ type WaitingRow = Pick<
   | "jid"
   | "phone"
   | "name"
+  | "username"
   | "is_group"
   | "last_message_at"
   | "last_inbound_at"
@@ -112,16 +113,16 @@ const waitingMessages = (
   WHERE n.dismissed_at IS NULL`;
 
 /**
- * The same rows, for an official device. Here every message of ours is a row of
- * `message` from the moment it is accepted, with its status, and nobody types on
- * a phone. An `UNCERTAIN` one may have arrived, so it counts as an answer. One
+ * The same rows, for an official or an Instagram device, each with its own send
+ * queue. Here every message of ours is a row of `message` from the moment it is
+ * accepted, with its status, and nobody types on a phone (what is typed on the
+ * Instagram app counts as ours: it arrives as an echo). An `UNCERTAIN` one may have arrived, so it counts as an answer. One
  * that expired before it left does not, even if no worker has failed it yet. The
  * notes above about MATERIALIZED, OFFSET 0 and `from_at` also apply.
  */
-const officialWaitingMessages = (
-  deviceId: string,
-  { since, now }: WaitingWindow,
-): Prisma.Sql => Prisma.sql`
+const queuedWaitingMessages =
+  (queue: Prisma.Sql, { onlyOpen }: { onlyOpen: boolean }) =>
+  (deviceId: string, { since, now }: WaitingWindow): Prisma.Sql => Prisma.sql`
   WITH answered AS MATERIALIZED (
     SELECT c.id AS chat_id, sent.at,
            GREATEST(${since}::timestamp, sent.at - interval '1 day') AS from_at
@@ -134,7 +135,7 @@ const officialWaitingMessages = (
         AND o.type = 'OUTBOUND'
         AND o.status IS DISTINCT FROM 'FAILED'
         AND NOT EXISTS (
-          SELECT 1 FROM whatsapp_official_outbox q
+          SELECT 1 FROM ${queue} q
           WHERE q.id = o.id
             AND q.status = 'PENDING'
             AND q.expires_at <= ${now}::timestamp)
@@ -143,6 +144,7 @@ const officialWaitingMessages = (
     ) sent ON true
     WHERE c.device_id = ${deviceId}
       AND c.last_inbound_at >= ${since}::timestamp
+      ${onlyOpen ? Prisma.sql`AND c.close_window_at > ${now}::timestamp` : Prisma.empty}
   )
   SELECT m.id, m.chat_id, m.occurred_at, n.announced_at,
          COALESCE(n.reserved_until > ${now}::timestamp, false) AS reserved
@@ -167,7 +169,15 @@ const officialWaitingMessages = (
 
 const WAITING_MESSAGES: Record<DeviceType, typeof waitingMessages> = {
   WHATSAPP: waitingMessages,
-  WHATSAPP_OFFICIAL: officialWaitingMessages,
+  // A closed chat still takes a template.
+  WHATSAPP_OFFICIAL: queuedWaitingMessages(
+    Prisma.raw("whatsapp_official_outbox"),
+    { onlyOpen: false },
+  ),
+  // Nothing at all reaches a person on Instagram once the window closes.
+  INSTAGRAM: queuedWaitingMessages(Prisma.raw("instagram_outbox"), {
+    onlyOpen: true,
+  }),
 };
 
 /** Room for the lock and two statements. */
@@ -210,6 +220,7 @@ export class PrismaRepliesRepository implements IRepliesRepository {
         jid: row.jid,
         phone: row.phone,
         name: row.name,
+        username: row.username,
         isGroup: row.is_group,
         lastMessageAt: row.last_message_at,
         lastInboundAt: row.last_inbound_at,
@@ -249,7 +260,7 @@ export class PrismaRepliesRepository implements IRepliesRepository {
         return tx.$queryRaw<WaitingRow[]>`
           WITH waiting AS MATERIALIZED (${WAITING_MESSAGES[filter.type](deviceId, filter)}),
           chosen AS MATERIALIZED (
-            SELECT c.id, c.type, c.device_id, c.jid, c.phone, c.name, c.is_group,
+            SELECT c.id, c.type, c.device_id, c.jid, c.phone, c.name, c.username, c.is_group,
                    c.last_message_at, c.last_inbound_at, c.unread_count,
                    c.close_window_at,
                    COALESCE(c.close_window_at <= ${now}::timestamp, false) AS closed,

@@ -29,8 +29,10 @@ describe("officialSchema", () => {
   it("is off by default, and then needs nothing", () => {
     expect(officialSchema.parse({})).toEqual({
       WHATSAPP_OFFICIAL_ENABLED: false,
+      INSTAGRAM_ENABLED: false,
       META_GRAPH_API_VERSION: "v27.0",
       META_GRAPH_BASE_URL: "https://graph.facebook.com",
+      INSTAGRAM_GRAPH_BASE_URL: "https://graph.instagram.com",
       API_PUBLIC_URL: "http://localhost:4444",
     });
     expect(issuesOf({ NODE_ENV: "production" })).toEqual([]);
@@ -124,5 +126,28 @@ describe("envSchema, with the official API on", () => {
       META_APP_SECRET: "replace-with-the-app-secret",
     });
     expect(JSON.stringify(error?.issues)).not.toContain("replace-with");
+  });
+});
+
+describe("envSchema, with Instagram on", () => {
+  const INSTAGRAM = {
+    ...OFFICIAL,
+    WHATSAPP_OFFICIAL_ENABLED: "false",
+    INSTAGRAM_ENABLED: "true",
+  };
+
+  it.each(REQUIRED)("requires %s too: it is the same Meta app", (name) => {
+    expect(issuesOf({ ...INSTAGRAM, [name]: undefined })).toEqual([name]);
+  });
+
+  it("only gives tokens to Instagram's API over https once deployed", () => {
+    const env = {
+      ...INSTAGRAM,
+      INSTAGRAM_GRAPH_BASE_URL: "http://localhost:9",
+    };
+    expect(issuesOf({ ...env, NODE_ENV: "local" })).toEqual([]);
+    expect(issuesOf({ ...env, NODE_ENV: "production" })).toEqual([
+      "INSTAGRAM_GRAPH_BASE_URL",
+    ]);
   });
 });

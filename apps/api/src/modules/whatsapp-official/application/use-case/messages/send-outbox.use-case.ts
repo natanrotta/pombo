@@ -15,7 +15,7 @@ import {
   MetaApiError,
   MetaUnreachableError,
 } from "@modules/whatsapp-official/domain/value-object/meta-error";
-import { hasWindow } from "@modules/whatsapp-official/domain/value-object/service-window";
+import { hasWindow } from "@modules/conversations/domain/value-object/service-window";
 
 /** Longer than a call to Meta can take. Once it ends, nobody is sending it. */
 const LEASE_MS = 60_000;

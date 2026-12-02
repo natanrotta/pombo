@@ -3,6 +3,7 @@ import type {
   OfficialDeviceStatus,
 } from "@pingo/shared-types";
 import { BaseDevice, type BaseDeviceProps, type Device } from "./device.entity";
+import type { InstagramDevice } from "./instagram-device.entity";
 
 export interface OfficialDeviceProps extends BaseDeviceProps {
   /** The number (digits). */
@@ -65,4 +66,4 @@ export class OfficialDevice extends BaseDevice<OfficialDeviceProps> {
   }
 }
 
-export type AnyDevice = Device | OfficialDevice;
+export type AnyDevice = Device | OfficialDevice | InstagramDevice;

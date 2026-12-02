@@ -1,0 +1,525 @@
+import { createHmac } from "node:crypto";
+import { pipeline, Readable, Transform } from "node:stream";
+import type { ReadableStream } from "node:stream/web";
+import { inject, injectable } from "tsyringe";
+import { z } from "zod";
+import type { InstagramApi } from "@pingo/shared-types";
+import { env } from "@core/config";
+import { DI_TOKENS } from "@core/container/tokens";
+import type {
+  IInstagramGraphApi,
+  InstagramAccess,
+  InstagramAccount,
+  InstagramDownload,
+  InstagramMentionDetails,
+} from "@modules/instagram/domain/provider/instagram-graph-api.interface";
+import {
+  InstagramApiError,
+  InstagramUnreachableError,
+} from "@modules/instagram/domain/value-object/instagram-error";
+import { BadRequestError } from "@shared/error";
+import { ErrorCodes } from "@shared/error/error-codes";
+import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+
+const REQUEST_TIMEOUT_MS = 20_000;
+const MEDIA_TIMEOUT_MS = 180_000;
+const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
+
+/** Where Meta keeps the files of Instagram. Their URLs are signed, so no token
+ *  goes with them. */
+const MEDIA_HOSTS = [
+  ".fbsbx.com",
+  ".fbcdn.net",
+  ".cdninstagram.com",
+  ".facebook.com",
+  ".instagram.com",
+];
+
+/** The request did not even leave. */
+const NOT_SENT = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+const id = z.union([z.string(), z.number()]).transform(String);
+
+const errorSchema = z.object({
+  error: z.object({
+    code: z.number().nullish(),
+    error_subcode: z.number().nullish(),
+    message: z.string().nullish(),
+  }),
+});
+
+const accountSchema = z.object({ id, username: z.string() });
+const meSchema = z.object({ user_id: id, username: z.string() });
+const assignedSchema = z.object({ data: z.array(accountSchema) });
+const tokenSchema = z.object({
+  data: z.object({
+    is_valid: z.boolean().default(false),
+    app_id: id.nullish(),
+    expires_at: z.number().nullish(),
+  }),
+});
+const refreshedSchema = z.object({
+  access_token: z.string(),
+  expires_in: z.number().nullish(),
+});
+const sentSchema = z.object({
+  message_id: z.string(),
+  recipient_id: id.nullish(),
+});
+
+interface Request {
+  method?: "GET" | "POST" | "DELETE";
+  path: string;
+  query?: Record<string, string>;
+  json?: unknown;
+}
+
+/** graph.facebook.com or graph.instagram.com, as the token decides. */
+@injectable()
+export class GraphInstagramApi implements IInstagramGraphApi {
+  constructor(
+    @inject(DI_TOKENS.LoggerProvider)
+    private readonly logger: ILoggerProvider,
+  ) {}
+
+  /**
+   * The dashboard's tokens and the ones of a login are of different kinds, and
+   * Meta does not say which works where. Each API is asked in turn; the first
+   * that knows the account wins. Refusals of both mean the token is no good.
+   */
+  async inspect(token: string, instagramId: string): Promise<InstagramAccount> {
+    let refusal: unknown = null;
+    for (const api of ["FACEBOOK", "INSTAGRAM"] as const) {
+      try {
+        const username = await this.findAccount(api, token, instagramId);
+        if (username === null) continue;
+        return {
+          api,
+          username,
+          expiresAt: api === "FACEBOOK" ? await this.expiryOf(token) : null,
+        };
+      } catch (error) {
+        if (error instanceof InstagramUnreachableError) throw error;
+        refusal = error;
+      }
+    }
+    throw refusal ?? new InstagramApiError(10, null, null);
+  }
+
+  async subscribe(access: InstagramAccess, fields: string[]): Promise<void> {
+    await this.call(z.unknown(), access.api, access.token, {
+      method: "POST",
+      path: `${access.instagramId}/subscribed_apps`,
+      query: { subscribed_fields: fields.join(",") },
+    });
+  }
+
+  async unsubscribe(access: InstagramAccess): Promise<void> {
+    await this.call(z.unknown(), access.api, access.token, {
+      method: "DELETE",
+      path: `${access.instagramId}/subscribed_apps`,
+    });
+  }
+
+  async refreshToken(
+    token: string,
+  ): Promise<{ token: string; expiresAt: Date | null }> {
+    const result = await this.call(
+      refreshedSchema,
+      "INSTAGRAM",
+      token,
+      {
+        path: "refresh_access_token",
+        query: { grant_type: "ig_refresh_token" },
+        // A path of its own, outside of the version.
+      },
+      false,
+    );
+    return {
+      token: result.access_token,
+      expiresAt: result.expires_in
+        ? new Date(Date.now() + result.expires_in * 1000)
+        : null,
+    };
+  }
+
+  async send(
+    access: InstagramAccess,
+    to: string,
+    message: { text: string } | { imageUrl: string },
+    replyToMid: string | null,
+  ): Promise<string> {
+    const sent = await this.call(sentSchema, access.api, access.token, {
+      method: "POST",
+      path: `${access.instagramId}/messages`,
+      json: {
+        recipient: { id: to },
+        message:
+          "text" in message
+            ? { text: message.text }
+            : {
+                attachment: {
+                  type: "image",
+                  payload: { url: message.imageUrl },
+                },
+              },
+        ...(replyToMid === null ? {} : { reply_to: { mid: replyToMid } }),
+      },
+    });
+    return sent.message_id;
+  }
+
+  async markSeen(access: InstagramAccess, to: string): Promise<void> {
+    await this.call(z.unknown(), access.api, access.token, {
+      method: "POST",
+      path: `${access.instagramId}/messages`,
+      json: { recipient: { id: to }, sender_action: "mark_seen" },
+    });
+  }
+
+  async profile(
+    access: InstagramAccess,
+    person: string,
+  ): Promise<{ name: string | null; username: string | null }> {
+    const data = await this.call(
+      z.object({ name: z.string().nullish(), username: z.string().nullish() }),
+      access.api,
+      access.token,
+      { path: person, query: { fields: "name,username" } },
+    );
+    return { name: data.name ?? null, username: data.username ?? null };
+  }
+
+  async download(url: string): Promise<InstagramDownload> {
+    this.assertMediaUrl(url);
+    const response = await this.fetch(url, {}, MEDIA_TIMEOUT_MS);
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      if (response.status >= 500 || response.status === 429) {
+        throw new InstagramUnreachableError(true);
+      }
+      // Expired: the URL of a file lasts only a while.
+      throw new InstagramApiError(null, null, `HTTP ${response.status}`);
+    }
+    const size = Number(response.headers.get("content-length") ?? 0);
+    if (size > MAX_DOWNLOAD_BYTES) {
+      await response.body.cancel();
+      throw new BadRequestError(
+        "The file is too large",
+        undefined,
+        ErrorCodes.MEDIA_TOO_LARGE,
+      );
+    }
+    let received = 0;
+    // The header can be missing: the bytes are what counts.
+    const capped = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        received += chunk.length;
+        if (received > MAX_DOWNLOAD_BYTES) {
+          done(new InstagramApiError(null, null, "too large"));
+          return;
+        }
+        done(null, chunk);
+      },
+    });
+    return {
+      // `pipeline` passes an error of the source (an abort) on to the reader.
+      body: pipeline(
+        Readable.fromWeb(response.body as ReadableStream),
+        capped,
+        () => undefined,
+      ),
+      mimeType:
+        response.headers.get("content-type") ?? "application/octet-stream",
+    };
+  }
+
+  async privateReply(
+    access: InstagramAccess,
+    commentId: string,
+    text: string,
+  ): Promise<{ mid: string; person: string | null }> {
+    const sent = await this.call(sentSchema, access.api, access.token, {
+      method: "POST",
+      path: `${access.instagramId}/messages`,
+      json: { recipient: { comment_id: commentId }, message: { text } },
+    });
+    return { mid: sent.message_id, person: sent.recipient_id ?? null };
+  }
+
+  async replyToComment(
+    access: InstagramAccess,
+    commentId: string,
+    text: string,
+  ): Promise<string> {
+    const created = await this.call(
+      z.object({ id }),
+      access.api,
+      access.token,
+      { method: "POST", path: `${commentId}/replies`, json: { message: text } },
+    );
+    return created.id;
+  }
+
+  async replyToMention(
+    access: InstagramAccess,
+    mediaId: string,
+    commentId: string | null,
+    text: string,
+  ): Promise<string> {
+    const created = await this.call(
+      z.object({ id }),
+      access.api,
+      access.token,
+      {
+        method: "POST",
+        path: `${access.instagramId}/mentions`,
+        query: {
+          media_id: mediaId,
+          ...(commentId === null ? {} : { comment_id: commentId }),
+          message: text,
+        },
+      },
+    );
+    return created.id;
+  }
+
+  async hideComment(
+    access: InstagramAccess,
+    commentId: string,
+    hidden: boolean,
+  ): Promise<void> {
+    await this.call(z.unknown(), access.api, access.token, {
+      method: "POST",
+      path: commentId,
+      query: { hide: String(hidden) },
+    });
+  }
+
+  async mention(
+    access: InstagramAccess,
+    mediaId: string,
+    commentId: string | null,
+  ): Promise<InstagramMentionDetails> {
+    if (commentId !== null) {
+      const data = await this.call(
+        z.object({
+          mentioned_comment: z.object({
+            text: z.string().nullish(),
+            timestamp: z.string().nullish(),
+          }),
+        }),
+        access.api,
+        access.token,
+        {
+          path: access.instagramId,
+          query: {
+            fields: `mentioned_comment.comment_id(${commentId}){text,timestamp}`,
+          },
+        },
+      );
+      const { text, timestamp } = data.mentioned_comment;
+      return {
+        text: text ?? null,
+        username: null,
+        permalink: null,
+        occurredAt: timestamp ? new Date(timestamp) : null,
+      };
+    }
+    const data = await this.call(
+      z.object({
+        mentioned_media: z.object({
+          caption: z.string().nullish(),
+          username: z.string().nullish(),
+          permalink: z.string().nullish(),
+          timestamp: z.string().nullish(),
+        }),
+      }),
+      access.api,
+      access.token,
+      {
+        path: access.instagramId,
+        query: {
+          fields: `mentioned_media.media_id(${mediaId}){caption,username,permalink,timestamp}`,
+        },
+      },
+    );
+    const media = data.mentioned_media;
+    return {
+      text: media.caption ?? null,
+      username: media.username ?? null,
+      permalink: media.permalink ?? null,
+      occurredAt: media.timestamp ? new Date(media.timestamp) : null,
+    };
+  }
+
+  async permalink(
+    access: InstagramAccess,
+    mediaId: string,
+  ): Promise<string | null> {
+    const data = await this.call(
+      z.object({ permalink: z.string().nullish() }),
+      access.api,
+      access.token,
+      { path: mediaId, query: { fields: "permalink" } },
+    );
+    return data.permalink ?? null;
+  }
+
+  /** The username, or null when this API does not know the account. */
+  private async findAccount(
+    api: InstagramApi,
+    token: string,
+    instagramId: string,
+  ): Promise<string | null> {
+    if (api === "INSTAGRAM") {
+      const me = await this.call(meSchema, api, token, {
+        path: "me",
+        query: { fields: "user_id,username" },
+      });
+      return me.user_id === instagramId ? me.username : null;
+    }
+    // A token of a login lists what it was given. Any other one has to read the
+    // account itself, which Meta only allows to who manages it.
+    const assigned = await this.call(assignedSchema, api, token, {
+      path: "me/assigned_instagram_accounts",
+      query: { fields: "id,username" },
+    }).catch(() => null);
+    const found = assigned?.data.find((account) => account.id === instagramId);
+    if (found) return found.username;
+    const account = await this.call(accountSchema, api, token, {
+      path: instagramId,
+      query: { fields: "id,username" },
+    });
+    return account.id === instagramId ? account.username : null;
+  }
+
+  /** It has to come from our app, whose secret signs the webhooks. Meta does not
+   *  document that every kind of token can be inspected: one that cannot still
+   *  reads the account, and its subscription then shows whose app it is. */
+  private async expiryOf(token: string): Promise<Date | null> {
+    const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
+    const inspected = await this.call(tokenSchema, "FACEBOOK", appToken, {
+      path: "debug_token",
+      query: { input_token: token },
+    }).catch((error: unknown) => {
+      if (error instanceof InstagramApiError) return null;
+      throw error;
+    });
+    if (!inspected) return null;
+    const { data } = inspected;
+    if (!data.is_valid || data.app_id !== env.META_APP_ID) {
+      throw new InstagramApiError(190, null, null);
+    }
+    return data.expires_at ? new Date(data.expires_at * 1000) : null;
+  }
+
+  private async call<S extends z.ZodTypeAny>(
+    schema: S,
+    api: InstagramApi,
+    token: string,
+    { method = "GET", path, query, json }: Request,
+    versioned = true,
+  ): Promise<z.output<S>> {
+    const base =
+      api === "FACEBOOK"
+        ? env.META_GRAPH_BASE_URL
+        : env.INSTAGRAM_GRAPH_BASE_URL;
+    const url = new URL(
+      versioned
+        ? `${base}/${env.META_GRAPH_API_VERSION}/${path}`
+        : `${base}/${path}`,
+    );
+    for (const [key, value] of Object.entries(query ?? {})) {
+      url.searchParams.set(key, value);
+    }
+    // Only our app's tokens on graph.facebook.com: graph.instagram.com signs
+    // with another secret.
+    if (api === "FACEBOOK") {
+      url.searchParams.set(
+        "appsecret_proof",
+        createHmac("sha256", env.META_APP_SECRET ?? "")
+          .update(token)
+          .digest("hex"),
+      );
+    }
+    const response = await this.fetch(
+      url,
+      {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(json === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+      },
+      REQUEST_TIMEOUT_MS,
+    );
+    const usage = response.headers.get("x-business-use-case-usage");
+    if (usage && !response.ok) {
+      this.logger.warn({ status: response.status, usage }, "Meta usage");
+    }
+
+    // With a body that is not JSON, something between us and Meta answered.
+    const body: unknown = await response.json().catch(() => {
+      throw new InstagramUnreachableError(true);
+    });
+    if (!response.ok) {
+      const parsed = errorSchema.safeParse(body);
+      if (!parsed.success) throw new InstagramUnreachableError(true);
+      const { code = null, error_subcode = null, message } = parsed.data.error;
+      const error = new InstagramApiError(code, error_subcode, message ?? null);
+      // A failure of theirs that the catalog does not know is not a refusal.
+      if (response.status >= 500 && error.reason === "unknown_error") {
+        throw new InstagramUnreachableError(true);
+      }
+      throw error;
+    }
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) throw new InstagramUnreachableError(true);
+    return parsed.data as z.output<S>;
+  }
+
+  private async fetch(
+    url: URL | string,
+    init: object,
+    timeoutMs: number,
+  ): Promise<Response> {
+    try {
+      return await fetch(url, {
+        ...init,
+        redirect: "error",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      const cause = (error as { cause?: { code?: unknown } }).cause;
+      const code = typeof cause?.code === "string" ? cause.code : "";
+      throw new InstagramUnreachableError(!NOT_SENT.has(code));
+    }
+  }
+
+  /** The URL comes in a webhook. Anything but Meta's own hosts is refused, so a
+   *  forged message can never make Pingo fetch something else. */
+  private assertMediaUrl(value: string): void {
+    let parsed: URL;
+    try {
+      parsed = new URL(value);
+    } catch {
+      throw new InstagramApiError(null, null, "invalid URL");
+    }
+    const isMeta =
+      parsed.protocol === "https:" &&
+      MEDIA_HOSTS.some((host) => parsed.hostname.endsWith(host));
+    if (isMeta) return;
+    this.logger.error(
+      { hostname: parsed.hostname },
+      "Instagram gave the URL of an unknown host",
+    );
+    throw new InstagramApiError(null, null, "unknown host");
+  }
+}

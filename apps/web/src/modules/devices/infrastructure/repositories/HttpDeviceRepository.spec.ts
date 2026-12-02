@@ -1,16 +1,43 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
-const http = vi.hoisted(() => ({ delete: vi.fn() }));
+const http = vi.hoisted(() => ({
+  delete: vi.fn(),
+  get: vi.fn(),
+  post: vi.fn(),
+  patch: vi.fn(),
+}));
 vi.mock("@/core/http/httpClient", () => ({ httpClient: http }));
 
 const { HttpDeviceRepository } = await import("./HttpDeviceRepository");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 it("deletes each type of device through its own route", async () => {
   const repository = new HttpDeviceRepository();
   await repository.delete({ id: "a", type: "WHATSAPP" });
   await repository.delete({ id: "b", type: "WHATSAPP_OFFICIAL" });
+  await repository.delete({ id: "c", type: "INSTAGRAM" });
   expect(http.delete.mock.calls.map(([url]) => url as unknown)).toEqual([
     "/devices/a",
     "/official/devices/b",
+    "/instagram/devices/c",
   ]);
+});
+
+it("registers an Instagram account and replaces its token on its own routes", async () => {
+  const repository = new HttpDeviceRepository();
+  const input = { name: "Loja", instagramId: "1784140000", token: "t".repeat(30) };
+  await repository.registerInstagram(input);
+  await repository.updateInstagramToken("i1", "n".repeat(30));
+  await repository.getInstagramSetup();
+
+  expect(http.post).toHaveBeenCalledWith("/instagram/devices", input, {
+    timeout: 120_000,
+  });
+  expect(http.patch).toHaveBeenCalledWith("/instagram/devices/i1/credentials", {
+    token: "n".repeat(30),
+  });
+  expect(http.get.mock.calls[0][0]).toBe("/instagram/setup");
 });

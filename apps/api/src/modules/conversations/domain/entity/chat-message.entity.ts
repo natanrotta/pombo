@@ -29,6 +29,9 @@ export interface ChatMessageProps {
   playedAt: Date | null;
   failedAt: Date | null;
   error: MessageErrorDTO | null;
+  /** Instagram only. */
+  editedAt: Date | null;
+  deletedAt: Date | null;
 }
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
@@ -88,6 +91,8 @@ export class ChatMessage {
       playedAt: iso(this.props.playedAt),
       failedAt: iso(this.props.failedAt),
       error: this.props.error,
+      editedAt: iso(this.props.editedAt),
+      deletedAt: iso(this.props.deletedAt),
     };
   }
 }

@@ -22,11 +22,13 @@ enum user_status {
 
 // ── WhatsApp Gateway (pingo) enums ──────────────────────────────────────────
 
-/// Which WhatsApp a device uses: `WHATSAPP` is the unofficial one (a session of
-/// the connector), `WHATSAPP_OFFICIAL` is Meta's Cloud API. It never changes.
+/// What a device is: `WHATSAPP` is the unofficial WhatsApp (a session of the
+/// connector), `WHATSAPP_OFFICIAL` is Meta's Cloud API, and `INSTAGRAM` is a
+/// professional account of Instagram. It never changes.
 enum device_type {
   WHATSAPP
   WHATSAPP_OFFICIAL
+  INSTAGRAM
 }
 
 /// Lifecycle of a WhatsApp session, written by the connector. Only CONNECTED
@@ -105,6 +107,23 @@ enum official_webhook_event_status {
   PENDING
   DONE
   FAILED
+}
+
+/// Which of Meta's APIs accepts the token of an Instagram account.
+enum instagram_api {
+  FACEBOOK
+  INSTAGRAM
+}
+
+enum instagram_interaction_kind {
+  COMMENT
+  LIVE_COMMENT
+  MENTION
+}
+
+enum instagram_reply_kind {
+  PUBLIC
+  PRIVATE
 }
 
 enum template_sync_status {
@@ -319,6 +338,7 @@ model device {
   account            account                    @relation(fields: [account_id], references: [id], onDelete: Cascade)
   whatsapp           device_whatsapp?
   official           device_whatsapp_official?
+  instagram          device_instagram?
   webhooks           device_webhook[]
   connection_logs    device_connection_log[]
   outbox_messages    outbox_message[]
@@ -330,6 +350,8 @@ model device {
   webhook_deliveries webhook_delivery[]
   alerts             alert[]
   reply_notices      reply_notice[]
+  instagram_outbox   instagram_outbox[]
+  interactions       instagram_interaction[]
 
   // Device names are unique per account, not globally (multi-tenancy).
   @@unique([account_id, name])
@@ -458,7 +480,8 @@ model device_event {
 ///
 /// An unofficial one is identified by `jid` (the LID of a person when known,
 /// `@g.us` for a group). An official one, by `bsuid`, by `phone` or by both,
-/// because Meta can send either alone. All of them are opaque: never read a
+/// because Meta can send either alone. One of Instagram, by `igsid`, which only
+/// means something for that account. All of them are opaque: never read a
 /// phone out of a LID or a BSUID. Not modeled by Prisma: the CHECK
 /// `chat_identity_chk`, and the unique index `chat_official_phone_key`, on
 /// (device_id, phone) of the official ones.
@@ -472,6 +495,7 @@ model chat {
   phone    String?
   jid      String?
   bsuid    String?
+  igsid    String?
   username String?
   name     String?
   is_group Boolean @default(false)
@@ -488,7 +512,7 @@ model chat {
   last_message_at DateTime?
   /// How the first-contact limit knows that a person has already written.
   last_inbound_at DateTime?
-  /// End of the 24 h window of an official chat, counted from Meta's time of the
+  /// End of the 24 h window of an official or Instagram chat, counted from Meta's time of the
   /// last message of the person. It is open while this is in the future. Always
   /// null in an unofficial one.
   close_window_at DateTime?
@@ -500,12 +524,15 @@ model chat {
   messages message[]
   outbox   whatsapp_official_outbox[]
 
+  instagram_outbox instagram_outbox[]
+
   // For the foreign keys that keep a row in the device and the account of its
   // chat.
   @@unique([id, device_id])
   @@unique([id, device_id, account_id])
   @@unique([device_id, jid])
   @@unique([device_id, bsuid])
+  @@unique([device_id, igsid])
   @@index([device_id, phone])
   @@index([device_id, last_message_at])
   @@index([device_id, last_inbound_at])
@@ -569,6 +596,9 @@ model message {
   read_at      DateTime?
   played_at    DateTime?
   failed_at    DateTime?
+  /// Instagram only. A deleted one keeps its place, without its content.
+  edited_at    DateTime?
+  deleted_at   DateTime?
 
   /// Meta's code, our reason for it (`META_ERROR_REASONS`) and Meta's text, cut.
   error_code    Int?
@@ -584,6 +614,8 @@ model message {
 
   chat            chat                      @relation(fields: [chat_id, device_id, account_id], references: [id, device_id, account_id], onDelete: Cascade)
   official_outbox whatsapp_official_outbox?
+
+  instagram_outbox instagram_outbox?
 
   // The dedupe key: the provider redelivers whatever was not acknowledged.
   @@unique([chat_id, wa_message_id])
@@ -950,4 +982,155 @@ model queue_dead_letter {
   @@unique([queue, job_id])
   @@index([status, queue, last_failed_at])
   @@map("queue_dead_letter")
+}
+
+// ============================================================
+// INSTAGRAM
+// ============================================================
+
+/// The professional account of an Instagram device.
+model device_instagram {
+  device_id         String                 @id
+  /// Always INSTAGRAM (`device_instagram_type_chk`, not modeled by Prisma).
+  type              device_type            @default(INSTAGRAM)
+  account_id        String
+  /// What Meta calls the account, also in the webhooks (`entry.id`).
+  instagram_id      String                 @unique
+  username          String
+  api               instagram_api
+  /// Sealed with OFFICIAL_CREDENTIALS_KEY, for this device only. Never returned.
+  token_encrypted   String
+  /// Null when it does not expire, or when Meta does not say.
+  token_expires_at  DateTime?
+  /// When it was saved or last refreshed.
+  token_changed_at  DateTime
+  status            official_device_status @default(PENDING_WEBHOOK)
+  status_reason     String?
+  status_changed_at DateTime               @default(now())
+  first_webhook_at  DateTime?
+  health_checked_at DateTime?
+  updated_at        DateTime               @updatedAt
+
+  device device @relation(fields: [device_id, type, account_id], references: [id, type, account_id], onDelete: Cascade)
+
+  outbox       instagram_outbox[]
+  interactions instagram_interaction[]
+
+  @@unique([device_id, type, account_id])
+  @@index([health_checked_at])
+  @@map("device_instagram")
+}
+
+/// What Meta POSTed about Instagram, saved before the 200. As in
+/// `whatsapp_official_webhook_event`.
+model instagram_webhook_event {
+  id           String                        @id @default(uuid())
+  body_sha256  String                        @unique
+  payload      String
+  status       official_webhook_event_status @default(PENDING)
+  announced_at DateTime                      @default(now())
+  received_at  DateTime                      @default(now())
+  processed_at DateTime?
+
+  @@index([status, announced_at])
+  @@index([received_at])
+  @@map("instagram_webhook_event")
+}
+
+/// The send queue of the Instagram devices. As in `whatsapp_official_outbox`: the
+/// id is the message's, and a row with no result is UNCERTAIN.
+model instagram_outbox {
+  id              String         @id
+  device_id       String
+  chat_id         String
+  idempotency_key String
+  request_hash    String
+  status          message_status @default(PENDING)
+  attempts        Int            @default(0)
+  send_after      DateTime       @default(now())
+  lease_until     DateTime?
+  expires_at      DateTime
+  created_at      DateTime       @default(now())
+  updated_at      DateTime       @updatedAt
+
+  device    device           @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  // Only an Instagram device has one.
+  instagram device_instagram @relation(fields: [device_id], references: [device_id], onDelete: Cascade, map: "instagram_outbox_instagram_fkey")
+  chat      chat             @relation(fields: [chat_id, device_id], references: [id, device_id], onDelete: Cascade)
+  message   message          @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@unique([device_id, idempotency_key])
+  // `instagram_outbox_open_idx` (partial, not modeled by Prisma) finds the ones
+  // that still wait.
+  @@index([chat_id])
+  @@index([status, send_after])
+  @@index([created_at])
+  @@map("instagram_outbox")
+}
+
+/// A comment or a mention. It is public and about a post, so it is not a message
+/// of a chat. Purged after MESSAGE_RETENTION_DAYS.
+model instagram_interaction {
+  id          String                     @id @default(uuid())
+  device_id   String
+  kind        instagram_interaction_kind
+  /// The id of the comment or, for a mention in a caption, of the post.
+  external_id String
+  /// Null for a mention in a caption.
+  comment_id  String?
+  media_id    String?
+  /// The comment it answers.
+  parent_id   String?
+  /// Who wrote it, when Meta says. Opaque, and not known to be an `igsid`.
+  author_id   String?
+  username    String?
+  text        String?
+  permalink   String?
+  /// The account itself wrote it: nobody is told about it.
+  is_ours     Boolean                    @default(false)
+  is_hidden   Boolean                    @default(false)
+  occurred_at DateTime
+  created_at  DateTime                   @default(now())
+  updated_at  DateTime                   @updatedAt
+
+  device    device                        @relation(fields: [device_id], references: [id], onDelete: Cascade)
+  // Only an Instagram device has one.
+  instagram device_instagram              @relation(fields: [device_id], references: [device_id], onDelete: Cascade, map: "instagram_interaction_instagram_fkey")
+  replies   instagram_interaction_reply[]
+
+  @@unique([device_id, kind, external_id])
+  // For the foreign key that keeps an answer on the device of what it answers.
+  @@unique([id, device_id])
+  @@index([device_id, occurred_at, id])
+  @@index([device_id, media_id])
+  @@index([created_at])
+  @@map("instagram_interaction")
+}
+
+/// An answer to a comment or a mention. The row exists, as SENDING, before Meta
+/// is asked, so a repeated request never posts twice.
+/// `instagram_interaction_reply_private_key` (a partial unique index that Prisma
+/// does not model) keeps a single private one, which is all that Meta allows.
+model instagram_interaction_reply {
+  id              String               @id @default(uuid())
+  device_id       String
+  interaction_id  String
+  kind            instagram_reply_kind
+  idempotency_key String
+  request_hash    String
+  text            String
+  source          message_source
+  sent_by_user_id String?
+  status          message_status       @default(SENDING)
+  /// Meta's id of the new comment or message.
+  external_id     String?
+  error_reason    String?
+  created_at      DateTime             @default(now())
+  updated_at      DateTime             @updatedAt
+
+  interaction instagram_interaction @relation(fields: [interaction_id, device_id], references: [id, device_id], onDelete: Cascade)
+
+  @@unique([device_id, idempotency_key])
+  @@index([interaction_id, created_at])
+  @@map("instagram_interaction_reply")
 }

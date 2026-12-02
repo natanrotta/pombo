@@ -16,6 +16,9 @@ export class DevicesListPage {
   readonly whatsAppTypeOption: Locator;
   readonly officialTypeOption: Locator;
   readonly officialDisabledText: Locator;
+  readonly instagramTypeOption: Locator;
+  readonly instagramDisabledText: Locator;
+  readonly instagramIdInput: Locator;
   readonly createNameInput: Locator;
   readonly tokenInput: Locator;
   readonly tokenFormatError: Locator;
@@ -53,6 +56,16 @@ export class DevicesListPage {
     });
     this.officialDisabledText = this.modal.getByText(
       /não está configurado neste servidor|it is not set up on this server/i,
+    );
+    // Its description changes when the server has no Instagram.
+    this.instagramTypeOption = this.modal.getByRole("button", {
+      name: /^instagram/i,
+    });
+    this.instagramDisabledText = this.modal.getByText(
+      /o instagram está desligado neste servidor|instagram is turned off on this server/i,
+    );
+    this.instagramIdInput = this.modal.getByLabel(
+      /^id da conta do instagram$|^instagram account id$/i,
     );
     this.tokenInput = this.modal.getByLabel(/^token de acesso$|^access token$/i);
     this.tokenFormatError = this.modal.getByText(
@@ -118,6 +131,20 @@ export class DevicesListPage {
     await this.tokenInput.fill(form.token);
     await this.wabaIdInput.fill(form.wabaId);
     await this.phoneIdInput.fill(form.phoneId);
+  }
+
+  async chooseInstagramType(): Promise<void> {
+    await this.instagramTypeOption.click();
+  }
+
+  async fillInstagramForm(form: {
+    name: string;
+    instagramId: string;
+    token: string;
+  }): Promise<void> {
+    await this.createNameInput.fill(form.name);
+    await this.instagramIdInput.fill(form.instagramId);
+    await this.tokenInput.fill(form.token);
   }
 
   async fillCreateName(name: string): Promise<void> {

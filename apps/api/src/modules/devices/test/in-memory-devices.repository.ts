@@ -1,7 +1,12 @@
 import type {
   ConnectionLogEntryDTO,
+  DeviceType,
   WaitingSettings,
 } from "@pingo/shared-types";
+import {
+  InstagramDevice,
+  type InstagramDeviceProps,
+} from "@modules/devices/domain/entity/instagram-device.entity";
 import {
   type BaseDeviceProps,
   Device,
@@ -20,7 +25,11 @@ import {
 } from "@modules/devices/domain/repository/devices-repository.interface";
 import { ConflictError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
-import { makeDevice, makeOfficialDevice } from "./device.factory";
+import {
+  makeDevice,
+  makeInstagramDevice,
+  makeOfficialDevice,
+} from "./device.factory";
 
 /**
  * In-memory `IDevicesRepository` for specs. It enforces what the database does:
@@ -30,6 +39,7 @@ import { makeDevice, makeOfficialDevice } from "./device.factory";
 export class InMemoryDevicesRepository implements IDevicesRepository {
   private readonly devices = new Map<string, DeviceProps>();
   private readonly officials = new Map<string, OfficialDeviceProps>();
+  private readonly instagrams = new Map<string, InstagramDeviceProps>();
   readonly connectionLog: (ConnectionLogEntryDTO & { deviceId: string })[] = [];
 
   /** Adds a device with any state, and returns it. */
@@ -51,13 +61,24 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     return device;
   }
 
+  seedInstagram(
+    overrides: Partial<InstagramDeviceProps> = {},
+  ): InstagramDevice {
+    const device = makeInstagramDevice(overrides);
+    this.instagrams.set(
+      device.id,
+      (device as unknown as { props: InstagramDeviceProps }).props,
+    );
+    return device;
+  }
+
   patch(id: string, changes: Partial<DeviceProps>): void {
     this.devices.set(id, { ...this.devices.get(id)!, ...changes });
   }
 
   async findById(accountId: string, id: string): Promise<Device | null> {
     const device = await this.findAny(accountId, id);
-    if (device?.type === "WHATSAPP_OFFICIAL") throw this.wrongType();
+    if (device && device.type !== "WHATSAPP") throw this.wrongType();
     return device;
   }
 
@@ -66,7 +87,26 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     id: string,
   ): Promise<OfficialDevice | null> {
     const device = await this.findAny(accountId, id);
-    if (device?.type === "WHATSAPP") throw this.wrongType();
+    if (device && device.type !== "WHATSAPP_OFFICIAL") throw this.wrongType();
+    return device;
+  }
+
+  async findInstagram(
+    accountId: string,
+    id: string,
+  ): Promise<InstagramDevice | null> {
+    const device = await this.findAny(accountId, id);
+    if (device && device.type !== "INSTAGRAM") throw this.wrongType();
+    return device;
+  }
+
+  async findOfType(
+    accountId: string,
+    id: string,
+    type: DeviceType,
+  ): Promise<AnyDevice | null> {
+    const device = await this.findAny(accountId, id);
+    if (device && device.type !== type) throw this.wrongType();
     return device;
   }
 
@@ -84,12 +124,15 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     return [
       ...this.sorted(),
       ...[...this.officials.values()].map((props) => new OfficialDevice(props)),
+      ...this.instagramDevices(),
     ].filter((device) => device.accountId === accountId);
   }
 
   async findByIdInternal(id: string): Promise<AnyDevice | null> {
     const official = this.officials.get(id);
     if (official) return new OfficialDevice(official);
+    const instagram = this.instagrams.get(id);
+    if (instagram) return new InstagramDevice(instagram);
     const props = this.devices.get(id);
     return props ? new Device(props) : null;
   }
@@ -103,6 +146,7 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
           status === "TEMP_BANNED",
       ),
       ...[...this.officials.values()].map((props) => new OfficialDevice(props)),
+      ...this.instagramDevices(),
     ];
   }
 
@@ -117,6 +161,7 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
       ...[...this.officials.values()]
         .map((props) => new OfficialDevice(props))
         .filter(({ status }) => status === "ACTIVE"),
+      ...this.instagramDevices().filter(({ status }) => status === "ACTIVE"),
     ].filter(
       ({ webhooks, waitingSince }) =>
         webhooks.onWaiting !== null && waitingSince !== null,
@@ -129,6 +174,12 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
       total: all.length,
       connected: all.filter((device) => device.isConnected).length,
     };
+  }
+
+  private instagramDevices(): InstagramDevice[] {
+    return [...this.instagrams.values()].map(
+      (props) => new InstagramDevice(props),
+    );
   }
 
   private sorted(): Device[] {
@@ -173,6 +224,12 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
       this.officials.set(id, changed);
       return new OfficialDevice(changed);
     }
+    const instagram = this.instagrams.get(id);
+    if (instagram?.accountId === accountId) {
+      const changed = { ...instagram, ...change(instagram) };
+      this.instagrams.set(id, changed);
+      return new InstagramDevice(changed);
+    }
     this.patch(id, change(this.owned(accountId, id)));
     return new Device(this.devices.get(id)!);
   }
@@ -182,7 +239,8 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     id: string,
     settings: UpdateDeviceSettingsData,
   ): Promise<Device> {
-    if (this.officials.get(id)?.accountId === accountId) throw this.wrongType();
+    const other = this.officials.get(id) ?? this.instagrams.get(id);
+    if (other?.accountId === accountId) throw this.wrongType();
     this.owned(accountId, id);
     this.patch(id, settings);
     return new Device(this.devices.get(id)!);
@@ -191,6 +249,10 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
   async delete(accountId: string, id: string): Promise<void> {
     if (this.officials.get(id)?.accountId === accountId) {
       this.officials.delete(id);
+      return;
+    }
+    if (this.instagrams.get(id)?.accountId === accountId) {
+      this.instagrams.delete(id);
       return;
     }
     this.owned(accountId, id);

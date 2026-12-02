@@ -8,6 +8,8 @@ import type { MessagingWindow } from "@/modules/conversations/presentation/hooks
 interface MessagingWindowBarProps extends MessagingWindow {
   /** Missing when not even a template can be sent. */
   onChooseTemplate?: () => void;
+  /** Instagram has none: a closed window means nothing can be sent. */
+  hasTemplates?: boolean;
 }
 
 /** How long anything can still be sent, or that only a template can. */
@@ -16,20 +18,24 @@ export const MessagingWindowBar = memo(function MessagingWindowBar({
   minutesLeft,
   isExpiring,
   onChooseTemplate,
+  hasTemplates = true,
 }: MessagingWindowBarProps) {
   const { t } = useTranslation("conversations");
   const { t: tOfficial } = useTranslation("official");
 
   if (state !== "open") {
     return (
-      <Notice tone="info" title={t("window.closedTitle")}>
+      <Notice
+        tone="info"
+        title={t(hasTemplates ? "window.closedTitle" : "window.noTemplate.title")}
+      >
         <Flex
           align={{ base: "flex-start", sm: "center" }}
           direction={{ base: "column", sm: "row" }}
           justify="space-between"
           gap={3}
         >
-          {t(`window.${state}`)}
+          {t(hasTemplates ? `window.${state}` : `window.noTemplate.${state}`)}
           {onChooseTemplate && (
             <Button size="xs" flexShrink={0} onClick={onChooseTemplate}>
               {tOfficial("action.choose_template")}

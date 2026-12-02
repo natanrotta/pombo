@@ -10,7 +10,7 @@ export interface MessagePosition {
 }
 
 export interface ListChatsFilter {
-  /** Matches the name, or the phone by its digits. */
+  /** Matches the name, the username, or the phone by its digits. */
   search?: string | undefined;
   limit: number;
 }

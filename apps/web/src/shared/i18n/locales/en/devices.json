@@ -54,7 +54,8 @@
       "title": "Delete device",
       "description": {
         "WHATSAPP": "The device will be disconnected and permanently removed. This action cannot be undone.",
-        "WHATSAPP_OFFICIAL": "The device and its conversations leave Pingo. The number stays in your Meta account. This action cannot be undone."
+        "WHATSAPP_OFFICIAL": "The device and its conversations leave Pingo. The number stays in your Meta account. This action cannot be undone.",
+        "INSTAGRAM": "The device, its conversations and its comments leave Pingo. The account stays on Instagram. This cannot be undone."
       }
     },
     "disconnectConfirm": {
@@ -112,6 +113,10 @@
       "WHATSAPP_OFFICIAL": {
         "title": "WhatsApp Official (official API)",
         "description": "Use Meta's API, with templates and a 24-hour window. It needs a WhatsApp Business account."
+      },
+      "INSTAGRAM": {
+        "title": "Instagram",
+        "description": "Answer the direct messages, comments and mentions of a professional account, through Meta's API."
       }
     },
     "officialDisabled": "It is not set up on this server. Whoever runs Pingo needs to add the Meta app to the environment variables.",
@@ -120,7 +125,12 @@
     "businessIdLabel": "WhatsApp Business Account ID (WABA)",
     "businessIdHelper": "It is not the ID of the business portfolio.",
     "phoneIdLabel": "Phone number ID",
-    "phoneIdHelper": "It is not the number itself. It is next to the account ID, in Meta's console."
+    "phoneIdHelper": "It is not the number itself. It is next to the account ID, in Meta's console.",
+    "instagramTitle": "New Instagram account",
+    "instagramDisabled": "Instagram is turned off on this server. Whoever runs Pingo needs to turn Instagram on and add the Meta app to the environment variables.",
+    "instagramIdLabel": "Instagram account ID",
+    "instagramIdHelper": "The number of the professional account, as Meta's console shows it. Not the @username.",
+    "instagramTokenHelper": "The token of the professional account, generated in the Meta app. It is not shown again after it is saved."
   },
   "secret": {
     "title": "Save the webhook secret",
@@ -160,7 +170,9 @@
       "invalid_url": "Use a valid http(s) URL."
     },
     "onAlert": "Alerts",
-    "onWaiting": "Chats waiting for an answer"
+    "onWaiting": "Chats waiting for an answer",
+    "onComment": "On comment",
+    "onMention": "On mention"
   },
   "detail": {
     "description": "The device's connection, alerts and webhooks.",
@@ -176,7 +188,8 @@
       "title": "Delete device",
       "description": {
         "WHATSAPP": "The device will be disconnected and permanently removed. This action cannot be undone.",
-        "WHATSAPP_OFFICIAL": "The device and its conversations leave Pingo. The number stays in your Meta account. This action cannot be undone."
+        "WHATSAPP_OFFICIAL": "The device and its conversations leave Pingo. The number stays in your Meta account. This action cannot be undone.",
+        "INSTAGRAM": "The device, its conversations and its comments leave Pingo. The account stays on Instagram. This cannot be undone."
       }
     },
     "disconnectConfirm": {
@@ -263,6 +276,14 @@
     "BLOCKED": {
       "title": "Meta blocked this number from sending",
       "description": "Solve it in WhatsApp Manager, at Meta. Pingo checks again by itself."
+    },
+    "instagramCredentials": {
+      "title": "Pingo lost access to Instagram",
+      "description": "Paste a new token under Credentials, on this page. Until then, nothing is sent."
+    },
+    "instagramBlocked": {
+      "title": "Meta blocked the messages of this account",
+      "description": "Check in the Instagram app that \"Allow access to messages\" is on and that the account has no restrictions. Pingo checks again by itself."
     }
   },
   "pairingCode": {
@@ -335,7 +356,8 @@
     "bothOn": "\"When a message arrives\" is also on. If both URLs call the same bot, clear that one so it does not wake up for every message.",
     "secretTitle": "Secret of the chats notification",
     "secretDescription": "Optional, for a receiver that requires a Standard Webhooks signature, such as an OpenBot routine. Paste the secret created in the routine that receives this URL. Once saved, it is never shown again.",
-    "url": "Notification URL"
+    "url": "Notification URL",
+    "windowNoteNoTemplate": "The bot can only answer up to 24 hours after the person's last message. After that, the conversation stays on the list, but takes no answer until the person writes again."
   },
   "setup": {
     "title": "The webhook still has to be set up at Meta",
@@ -357,7 +379,8 @@
     "description": "Replace the token when it expires or loses permissions. It applies to every device of the same WhatsApp Business account.",
     "newToken": "New access token",
     "save": "Replace token",
-    "saved": "Token replaced."
+    "saved": "Token replaced.",
+    "instagramDescription": "Replace the token when it expires or loses permissions. It only applies to this Instagram account."
   },
   "official": {
     "description": "Health, credentials and webhooks of the number in the official API.",
@@ -378,5 +401,27 @@
     "copyPhoneNumberId": "Copy the phone number ID",
     "firstWebhookAt": "First webhook",
     "noWebhookYet": "Not received yet"
+  },
+  "instagramSetup": {
+    "title": "The webhook still has to be set up at Meta",
+    "description": "The account is registered. To receive messages, comments and mentions, follow these steps in Meta's console (developers.facebook.com) and in the Instagram app.",
+    "steps": {
+      "webhook": "In the Meta app, open Instagram > API setup and paste these two values under Webhooks.",
+      "fields": "Subscribe to these webhook fields:",
+      "access": "In the Instagram app, open Settings > Messages and story replies > Connected tools and turn on \"Allow access to messages\".",
+      "review": "Until App Review, Meta only delivers messages from people with a role on the app.",
+      "test": "Send a direct message to the account. The device becomes active when it arrives."
+    }
+  },
+  "instagram": {
+    "description": "Health, credentials and webhooks of the Instagram account.",
+    "username": "Username",
+    "api": "Meta API",
+    "apis": {
+      "FACEBOOK": "Facebook Login (graph.facebook.com)",
+      "INSTAGRAM": "Instagram Login (graph.instagram.com)"
+    },
+    "instagramId": "Account ID",
+    "copyInstagramId": "Copy the account ID"
   }
 }

@@ -253,6 +253,8 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
       onSend: null,
       onAlert: null,
       onWaiting: null,
+      onComment: null,
+      onMention: null,
     });
     expect(await hook("onConnect")).toBeNull();
   });

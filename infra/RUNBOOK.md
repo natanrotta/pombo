@@ -296,6 +296,48 @@ try the new one with a test number (send, receive, media, templates), and only t
 
 ---
 
+## E2) Instagram (Meta)
+
+It uses the same Meta app, secret and verify token as the official WhatsApp, and its own webhook URL.
+
+### Turn it on
+
+1. In the same app, add the use case **Manage messaging & content on Instagram** and, under **API setup with Unified
+   login**, create the configuration with only `instagram_basic`, `instagram_manage_messages` and
+   `instagram_manage_comments`.
+2. Set `INSTAGRAM_ENABLED=true` in `.env.prod` (the four Meta values of section E are required too). Deploy.
+3. In Cloudflare, the same rule as the official webhook, for `/api/webhooks/instagram`.
+4. Under **Configure webhooks**, paste `https://<api>/api/webhooks/instagram` and the verify token, and subscribe to
+   `messages`, `message_edit`, `message_reactions`, `comments`, `live_comments` and `mentions`. The dashboard shows them
+   when you add an Instagram device. The URL of the official WhatsApp does not read Instagram: its events would only go
+   to the dead letters.
+5. **Publish the app.** Meta sends no webhook to an app that is not live. Until App Review, it only sends the ones of
+   people with a role on the app (admin, developer, tester, Instagram Tester), and a reply to anybody else is refused
+   (`app_review_required`). Customers who are strangers to the app need **Advanced Access** to the three permissions,
+   which needs **Business Verification** and App Review (a video of the flow, a privacy policy and a data deletion URL).
+6. Add the device in the dashboard with the account's id and a token of that app. It stays in "waiting for the first
+   webhook" until somebody writes to the account. On the account, **Allow access to messages** must be on (Instagram app >
+   Settings > Messages > Connected tools).
+7. The images sent from the dashboard go to the S3 bucket, under `instagram/`, and Meta fetches them by a link that lasts
+   an hour. Add a lifecycle rule to the bucket that deletes `instagram/` after **1 day**. Without the bucket, only images
+   by URL can be sent (API and MCP).
+
+### Day to day
+
+| What you see | What to do |
+|---|---|
+| "The Instagram token does not work any more" | Create another one, and replace it on the device page. A token of graph.instagram.com is refreshed by Pingo once a week; one of graph.facebook.com does not expire. |
+| "Instagram blocked the messages of this account" | Usually "Allow access to messages" was turned off on the account. Turn it on; the next send that works brings the device back. |
+| Comments and DMs from the team arrive, the customers' do not | The app is not live, or it has no Advanced Access yet (step 5). |
+| DMs never arrive, even from the team, and comments do | Meta's known limitation: an account linked to a Facebook Page may need that Page in the login, with `pages_show_list`. |
+| Dead letters of `instagram-webhook-process` | An item that Pingo cannot read: `make dlq-list` shows the field. Fix the reader, then redrive. |
+| A comment answer "not confirmed" | Meta did not answer. Pingo never posts it again: look at the post before you answer again. |
+
+**Roll back** below the version that added Instagram only with no Instagram device left: the older code cannot read
+a device or a chat of that type. Delete them in the dashboard first, or roll forward instead.
+
+---
+
 ## F) Queues and dead letters
 
 The work is in Postgres, and the Redis of the queues only wakes the workers. **With that Redis down, or even empty,

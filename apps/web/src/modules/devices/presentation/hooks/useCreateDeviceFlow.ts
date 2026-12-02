@@ -8,7 +8,16 @@ import type {
   DeviceType,
 } from "@/modules/devices/domain/entities/Device";
 import { useCreateDevice } from "@/modules/devices/presentation/hooks/useDevices";
+import { useRegisterInstagramDevice } from "@/modules/devices/presentation/hooks/useInstagramDevices";
 import { useRegisterOfficialDevice } from "@/modules/devices/presentation/hooks/useOfficialDevices";
+import {
+  EMPTY_INSTAGRAM_FORM,
+  instagramDeviceValidators,
+  instagramFieldOfError,
+  isInstagramOutcomeUnknown,
+  toRegisterInstagramInput,
+  type InstagramDeviceForm,
+} from "@/modules/devices/presentation/utils/instagramDeviceForm";
 import {
   EMPTY_OFFICIAL_FORM,
   fieldOfError,
@@ -41,6 +50,11 @@ export function useCreateDeviceFlow() {
     reset: resetRegister,
     ...registration
   } = useRegisterOfficialDevice();
+  const {
+    mutateAsync: registerInstagram,
+    reset: resetInstagramRegister,
+    ...instagramRegistration
+  } = useRegisterInstagramDevice();
 
   const [type, setType] = useState<DeviceType | null>(null);
   const [created, setCreated] = useState<CreatedDevice | null>(null);
@@ -52,16 +66,30 @@ export function useCreateDeviceFlow() {
     EMPTY_OFFICIAL_FORM,
     officialDeviceValidators,
   );
+  const instagramForm = useFormState<InstagramDeviceForm>(
+    EMPTY_INSTAGRAM_FORM,
+    instagramDeviceValidators,
+  );
   const { reset: resetName } = nameForm;
   const { reset: resetOfficial } = officialForm;
+  const { reset: resetInstagram } = instagramForm;
 
   /** The mutations also hold what was sent and the new secret. */
   const wipe = useCallback(() => {
     resetName(EMPTY_NAME);
     resetOfficial(EMPTY_OFFICIAL_FORM);
+    resetInstagram(EMPTY_INSTAGRAM_FORM);
     resetCreate();
     resetRegister();
-  }, [resetName, resetOfficial, resetCreate, resetRegister]);
+    resetInstagramRegister();
+  }, [
+    resetName,
+    resetOfficial,
+    resetInstagram,
+    resetCreate,
+    resetRegister,
+    resetInstagramRegister,
+  ]);
 
   const goBack = useCallback(() => {
     setType(null);
@@ -74,24 +102,51 @@ export function useCreateDeviceFlow() {
     goBack();
   }, [goBack]);
 
-  const submit = async () => {
-    const isOfficial = type === "WHATSAPP_OFFICIAL";
-    if (!(isOfficial ? officialForm : nameForm).validate()) return;
+  const succeed = (device: CreatedDevice) => {
+    setCreated(device);
+    wipe();
+    showSuccess(t("create.success"));
+  };
+
+  const submitOfficial = async () => {
+    if (!officialForm.validate()) return;
     try {
-      const device = isOfficial
-        ? await register(toRegisterInput(officialForm.formData))
-        : await create({ name: nameForm.formData.name.trim() });
-      setCreated(device);
-      wipe();
-      showSuccess(t("create.success"));
+      succeed(await register(toRegisterInput(officialForm.formData)));
     } catch (error) {
-      if (!isOfficial) return;
       if (isOutcomeUnknown(error)) setMayExist(true);
       // Already toasted by the mutation. Also goes next to its field.
       const field = fieldOfError(error);
       if (field && error instanceof AppError) {
         officialForm.setError(field, error.message);
       }
+    }
+  };
+
+  const submitInstagram = async () => {
+    if (!instagramForm.validate()) return;
+    try {
+      succeed(
+        await registerInstagram(
+          toRegisterInstagramInput(instagramForm.formData),
+        ),
+      );
+    } catch (error) {
+      if (isInstagramOutcomeUnknown(error)) setMayExist(true);
+      const field = instagramFieldOfError(error);
+      if (field && error instanceof AppError) {
+        instagramForm.setError(field, error.message);
+      }
+    }
+  };
+
+  const submit = async () => {
+    if (type === "WHATSAPP_OFFICIAL") return submitOfficial();
+    if (type === "INSTAGRAM") return submitInstagram();
+    if (!nameForm.validate()) return;
+    try {
+      succeed(await create({ name: nameForm.formData.name.trim() }));
+    } catch {
+      // Already toasted by the mutation.
     }
   };
 
@@ -102,7 +157,11 @@ export function useCreateDeviceFlow() {
     mayExist,
     nameForm,
     officialForm,
-    isSubmitting: creation.isPending || registration.isPending,
+    instagramForm,
+    isSubmitting:
+      creation.isPending ||
+      registration.isPending ||
+      instagramRegistration.isPending,
     submit,
     goBack,
     close,

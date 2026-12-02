@@ -27,6 +27,14 @@ import {
   SendOfficialMessageDTOSchema,
 } from "@modules/whatsapp-official/application/dto/official-message.dto";
 import { PublicOfficialController } from "../controller/public-official.controller";
+import { PublicInstagramController } from "../controller/public-instagram.controller";
+import {
+  HideInstagramInteractionDTOSchema,
+  ListInstagramInteractionsDTOSchema,
+  MarkInstagramChatReadDTOSchema,
+  ReplyInstagramInteractionDTOSchema,
+  SendInstagramMessageDTOSchema,
+} from "@modules/instagram/application/dto/instagram.dto";
 import { PublicApiController } from "../controller/public-api.controller";
 import {
   apiTokenAuthMiddleware,
@@ -219,6 +227,98 @@ publicApiRoutes.get(
   validateRequest({ params: UuidParamSchema }),
   requireApiScope("read"),
   asyncHandler(official.getMessage.bind(official)),
+);
+
+// The Instagram devices. As the official ones, nothing above works with them.
+const instagram = new PublicInstagramController();
+const instagramRoute = (
+  path: string,
+  scope: ApiTokenScope,
+  body: z.ZodTypeAny,
+  handler: RequestHandler,
+): void => {
+  publicApiRoutes.post(
+    `/instagram/devices/:deviceId/${path}`,
+    validateRequest({ params: PublicDeviceIdParamSchema, body }),
+    requireApiScope(scope),
+    handler,
+  );
+};
+const interactionParams = PublicDeviceIdParamSchema.extend({
+  interactionId: UuidParamSchema.shape.id,
+});
+instagramRoute(
+  "chats/list",
+  "read",
+  ListChatsDTOSchema,
+  asyncHandler(instagram.listChats.bind(instagram)),
+);
+instagramRoute(
+  "chats/messages",
+  "read",
+  ListChatMessagesDTOSchema,
+  asyncHandler(instagram.listMessages.bind(instagram)),
+);
+instagramRoute(
+  "chats/read",
+  "send",
+  MarkInstagramChatReadDTOSchema,
+  asyncHandler(instagram.markRead.bind(instagram)),
+);
+instagramRoute(
+  "messages",
+  "send",
+  SendInstagramMessageDTOSchema,
+  asyncHandler(instagram.send.bind(instagram)),
+);
+// The device comes from the path: a token reaches only its own.
+instagramRoute(
+  "interactions/list",
+  "read",
+  ListInstagramInteractionsDTOSchema.omit({ deviceId: true }),
+  asyncHandler(instagram.listInteractions.bind(instagram)),
+);
+publicApiRoutes.get(
+  "/instagram/devices/:deviceId/interactions/:interactionId",
+  validateRequest({ params: interactionParams }),
+  requireApiScope("read"),
+  asyncHandler(instagram.getInteraction.bind(instagram)),
+);
+publicApiRoutes.post(
+  "/instagram/devices/:deviceId/interactions/:interactionId/reply",
+  validateRequest({
+    params: interactionParams,
+    body: ReplyInstagramInteractionDTOSchema,
+  }),
+  requireApiScope("send"),
+  asyncHandler(instagram.reply.bind(instagram)),
+);
+publicApiRoutes.post(
+  "/instagram/devices/:deviceId/interactions/:interactionId/hide",
+  validateRequest({
+    params: interactionParams,
+    body: HideInstagramInteractionDTOSchema,
+  }),
+  requireApiScope("send"),
+  asyncHandler(instagram.hide.bind(instagram)),
+);
+publicApiRoutes.post(
+  "/instagram/devices/:deviceId/media",
+  validateRequest({ params: PublicDeviceIdParamSchema }),
+  requireApiScope("send"),
+  asyncHandler(instagram.uploadMedia.bind(instagram)),
+);
+publicApiRoutes.get(
+  "/instagram/devices/:deviceId/media/:messageId",
+  validateRequest({ params: PublicMediaParamSchema }),
+  requireApiScope("read"),
+  asyncHandler(instagram.downloadMedia.bind(instagram)),
+);
+publicApiRoutes.get(
+  "/instagram/messages/:id",
+  validateRequest({ params: UuidParamSchema }),
+  requireApiScope("read"),
+  asyncHandler(instagram.getMessage.bind(instagram)),
 );
 
 export { publicApiRoutes };

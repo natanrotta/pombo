@@ -17,19 +17,19 @@ export const EMPTY_OFFICIAL_FORM: OfficialDeviceForm = {
 
 // The limits of the API, which also ignores the spaces around.
 const required = (value: string) => (value.trim() ? null : "required");
-const name = (value: string) =>
+export const validateName = (value: string) =>
   required(value) ?? (value.trim().length <= 100 ? null : "nameTooLong");
 /** Meta's ids are numbers. It is easy to paste the phone itself, or its name. */
-const metaId = (value: string) =>
+export const validateMetaId = (value: string) =>
   required(value) ?? (/^\d{5,25}$/.test(value.trim()) ? null : "notAnId");
 export const validateToken = (value: string) =>
   required(value) ?? (/^\S{20,1000}$/.test(value.trim()) ? null : "notAToken");
 
 export const officialDeviceValidators: ValidationSchema<OfficialDeviceForm> = {
-  name,
+  name: validateName,
   token: validateToken,
-  businessId: metaId,
-  phoneId: metaId,
+  businessId: validateMetaId,
+  phoneId: validateMetaId,
 };
 
 export const toRegisterInput = (

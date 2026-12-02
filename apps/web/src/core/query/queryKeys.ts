@@ -14,6 +14,17 @@ export const queryKeys = {
     webhookDeliveries: (id: string) =>
       [...queryKeys.devices.all, "webhook-deliveries", id] as const,
     officialSetup: () => [...queryKeys.devices.all, "official-setup"] as const,
+    instagramSetup: () =>
+      [...queryKeys.devices.all, "instagram-setup"] as const,
+  },
+  instagram: {
+    all: ["instagram"] as const,
+    /** Every list of comments and mentions, whatever its filter. */
+    allInteractions: () =>
+      [...queryKeys.instagram.all, "interactions"] as const,
+    /** `deviceId` and `kind` are empty for every device and every kind. */
+    interactions: (deviceId: string, kind: string) =>
+      [...queryKeys.instagram.allInteractions(), deviceId, kind] as const,
   },
   official: {
     all: ["official"] as const,

@@ -4,7 +4,7 @@ import express from "express";
 import { container } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { gzipSync } from "node:zlib";
-import { readWebhookBody } from "./webhook-body.middleware";
+import { readWebhookBody } from "./meta-webhook-body.middleware";
 
 const SIGNATURE = `sha256=${"a".repeat(64)}`;
 

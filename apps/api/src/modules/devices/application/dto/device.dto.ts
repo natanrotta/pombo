@@ -51,6 +51,8 @@ export const UpdateDeviceWebhooksDTOSchema = z
     onSend: webhookUrlField,
     onAlert: webhookUrlField,
     onWaiting: webhookUrlField,
+    onComment: webhookUrlField,
+    onMention: webhookUrlField,
     onReceiveSecret: receiverSecretField,
     onWaitingSecret: receiverSecretField,
     waiting: z

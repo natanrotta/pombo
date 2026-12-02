@@ -9,6 +9,12 @@ import type {
 
 const MESSAGES_PAGE_SIZE = 20;
 
+/** The API module of each of Meta's types: the same routes under each one. */
+const META_PREFIX = {
+  WHATSAPP_OFFICIAL: "/official",
+  INSTAGRAM: "/instagram",
+} as const;
+
 // The reads are POSTs, so no number or searched text ends up in a URL.
 export class HttpConversationRepository implements ConversationRepository {
   listChats(
@@ -41,14 +47,14 @@ export class HttpConversationRepository implements ConversationRepository {
   }
 
   markRead({ id, deviceId, type, jid }: ChatRef): Promise<MarkChatReadResult> {
-    return type === "WHATSAPP_OFFICIAL"
+    return type === "WHATSAPP"
       ? httpClient.post<never, MarkChatReadResult>(
-          `/official/devices/${deviceId}/chats/read`,
-          { chatId: id },
-        )
-      : httpClient.post<never, MarkChatReadResult>(
           `/devices/${deviceId}/chats/read`,
           { chatJid: jid },
+        )
+      : httpClient.post<never, MarkChatReadResult>(
+          `${META_PREFIX[type]}/devices/${deviceId}/chats/read`,
+          { chatId: id },
         );
   }
 
@@ -57,9 +63,9 @@ export class HttpConversationRepository implements ConversationRepository {
     messageId: string,
   ): Promise<Blob> {
     return httpClient.get<never, Blob>(
-      type === "WHATSAPP_OFFICIAL"
-        ? `/official/devices/${deviceId}/media/${messageId}`
-        : `/devices/${deviceId}/chats/media/${messageId}`,
+      type === "WHATSAPP"
+        ? `/devices/${deviceId}/chats/media/${messageId}`
+        : `${META_PREFIX[type]}/devices/${deviceId}/media/${messageId}`,
       // WhatsApp can take longer than a normal request to deliver a file.
       { responseType: "blob", timeout: 90_000 },
     );

@@ -33,11 +33,18 @@ export const MessageBubble = memo(function MessageBubble({
 }: MessageBubbleProps) {
   const { t } = useTranslation("conversations");
   const { content, error, fromMe } = message;
+  // Instagram: the person deleted it, and its content with it.
+  const isDeleted = message.deletedAt !== null;
   const template = content?.template;
+  const context = content?.instagram?.context;
   // Its error already says that it cannot be shown.
   const isReplacedByError =
     error !== null && !fromMe && message.type === "unsupported";
-  const text = isReplacedByError ? null : messageText(message, t, deviceType);
+  const text = isDeleted
+    ? t("deleted")
+    : isReplacedByError
+      ? null
+      : messageText(message, t, deviceType);
 
   return (
     <MessageBubbleFrame
@@ -58,7 +65,12 @@ export const MessageBubble = memo(function MessageBubble({
               {t("template", { name: template.name })}
             </Text>
           )}
-          {content?.media && (
+          {context && !isDeleted && (
+            <Text textStyle="caption" color="text.muted">
+              {t(`instagramContext.${context}`)}
+            </Text>
+          )}
+          {content?.media && !isDeleted && (
             <MessageMedia
               deviceId={deviceId}
               deviceType={deviceType}
@@ -80,6 +92,11 @@ export const MessageBubble = memo(function MessageBubble({
               buttons={template.buttons}
             />
           )}
+          {message.editedAt && !isDeleted && (
+            <Text textStyle="caption" color="text.muted" alignSelf="flex-end">
+              {t("edited")}
+            </Text>
+          )}
           {error && (
             <MessageError
               error={error}
@@ -90,7 +107,13 @@ export const MessageBubble = memo(function MessageBubble({
         </>
       }
     >
-      {text !== null && <MessageText text={text} isMuted={content === null} />}
+      {text !== null && (
+        <MessageText
+          text={text}
+          isMuted={content === null || isDeleted}
+          plain={deviceType === "INSTAGRAM"}
+        />
+      )}
     </MessageBubbleFrame>
   );
 });

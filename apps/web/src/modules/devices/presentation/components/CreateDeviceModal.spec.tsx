@@ -11,6 +11,8 @@ const devices = vi.hoisted(() => ({
   create: vi.fn(),
   registerOfficial: vi.fn(),
   getOfficialSetup: vi.fn(),
+  registerInstagram: vi.fn(),
+  getInstagramSetup: vi.fn(),
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
 const showError = vi.hoisted(() => vi.fn());
@@ -62,6 +64,11 @@ const submit = async () => userEvent.click(await button("Criar"));
 beforeEach(() => {
   vi.resetAllMocks();
   devices.getOfficialSetup.mockResolvedValue(SETUP);
+  devices.getInstagramSetup.mockResolvedValue({
+    ...SETUP,
+    callbackUrl: "https://api.pingo.test/instagram/webhook",
+    fields: ["messages", "comments", "mentions"],
+  });
 });
 
 describe("CreateDeviceModal", () => {
@@ -294,5 +301,87 @@ describe("CreateDeviceModal", () => {
     await waitFor(() => expect(close).toBeEnabled());
     await userEvent.click(close);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  describe("an Instagram account", () => {
+    const chooseInstagram = async () => {
+      const option = await button(/^Instagram/);
+      await waitFor(() => expect(option).toBeEnabled());
+      await userEvent.click(option);
+    };
+    const fillInstagram = async () => {
+      await userEvent.type(
+        await screen.findByLabelText("Nome do dispositivo"),
+        "Loja",
+      );
+      await userEvent.type(
+        screen.getByLabelText("ID da conta do Instagram"),
+        " 17841400001 ",
+      );
+      await userEvent.type(tokenField(), TOKEN);
+    };
+
+    it("registers it, and says what is left to do at Meta", async () => {
+      devices.registerInstagram.mockResolvedValue(CREATED);
+      render();
+      await chooseInstagram();
+      await fillInstagram();
+      expect(tokenField()).toHaveAttribute("type", "password");
+      await submit();
+
+      expect(await screen.findByDisplayValue("whs_new")).toBeInTheDocument();
+      expect(devices.registerInstagram).toHaveBeenCalledWith({
+        name: "Loja",
+        instagramId: "17841400001",
+        token: TOKEN,
+      });
+      expect(
+        screen.getByText("https://api.pingo.test/instagram/webhook"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("mentions")).toBeInTheDocument();
+      expect(document.body.innerHTML).not.toContain(TOKEN);
+    });
+
+    // ── Negative path ──
+    it("shows an account in use next to its field", async () => {
+      devices.registerInstagram.mockRejectedValue(
+        new AppError(
+          "Esta conta já está em uso",
+          ErrorCodes.INSTAGRAM_ALREADY_REGISTERED,
+          409,
+        ),
+      );
+      render();
+      await chooseInstagram();
+      await fillInstagram();
+      await submit();
+      expect(
+        await screen.findByText("Esta conta já está em uso"),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("ID da conta do Instagram")).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+    });
+
+    it("checks the id before it asks anything", async () => {
+      render();
+      await chooseInstagram();
+      await userEvent.type(
+        await screen.findByLabelText("ID da conta do Instagram"),
+        "@loja",
+      );
+      await submit();
+      expect(screen.getByText(/Use só números/)).toBeInTheDocument();
+      expect(devices.registerInstagram).not.toHaveBeenCalled();
+    });
+
+    it("cannot be chosen when this server has no Instagram", async () => {
+      devices.getInstagramSetup.mockResolvedValue({ ...SETUP, enabled: false });
+      render();
+      await screen.findByText(/O Instagram está desligado neste servidor/);
+      expect(await button(/^Instagram/)).toBeDisabled();
+      expect(await button(/^WhatsApp Oficial/)).toBeEnabled();
+    });
   });
 });

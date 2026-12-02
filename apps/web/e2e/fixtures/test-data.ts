@@ -35,6 +35,8 @@ const NO_WEBHOOKS = {
   onSend: null,
   onAlert: null,
   onWaiting: null,
+  onComment: null,
+  onMention: null,
 };
 
 /** An unofficial `GET /devices` item, for the specs that need a state the e2e backend
@@ -92,6 +94,72 @@ export function createMockOfficialDevice<
   };
 }
 
+/** An Instagram `GET /devices` item. The e2e backend has no Meta app, so it
+ *  can never have one. */
+export function createMockInstagramDevice<
+  T extends { id: string; name: string },
+>(overrides: T) {
+  return {
+    type: "INSTAGRAM",
+    identifier: "@loja.da.ana",
+    instagramId: "17841400000000001",
+    username: "loja.da.ana",
+    api: "INSTAGRAM",
+    status: "ACTIVE",
+    statusReason: null,
+    statusChangedAt: "2026-02-01T12:00:00.000Z",
+    tokenExpiresAt: null,
+    firstWebhookAt: "2026-02-01T12:00:00.000Z",
+    hasReceiveSecret: false,
+    hasWaitingSecret: false,
+    waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
+    webhooks: NO_WEBHOOKS,
+    createdAt: "2026-02-01T12:00:00.000Z",
+    updatedAt: "2026-02-01T12:00:00.000Z",
+    ...overrides,
+  };
+}
+
+interface MockInteraction {
+  id: string;
+  deviceId: string;
+  kind: "COMMENT" | "LIVE_COMMENT" | "MENTION";
+  commentId: string | null;
+  mediaId: string | null;
+  parentId: string | null;
+  username: string | null;
+  text: string | null;
+  permalink: string | null;
+  isHidden: boolean;
+  occurredAt: string;
+  canReplyInPublic: boolean;
+  canReplyInPrivate: boolean;
+  canHide: boolean;
+  replies: unknown[];
+}
+
+/** A comment or a mention of `POST /instagram/interactions/list`. */
+export function createMockInteraction(
+  overrides: Partial<MockInteraction> & { id: string; deviceId: string },
+): MockInteraction & { text: string } {
+  return {
+    kind: "COMMENT",
+    commentId: `comment-${overrides.id}`,
+    mediaId: "media-1",
+    parentId: null,
+    username: "ana.souza",
+    permalink: "https://www.instagram.com/p/e2e/",
+    isHidden: false,
+    occurredAt: "2026-03-10T13:00:00.000Z",
+    canReplyInPublic: true,
+    canReplyInPrivate: true,
+    canHide: true,
+    replies: [],
+    ...overrides,
+    text: overrides.text ?? "Quanto custa?",
+  };
+}
+
 /** A `POST /chats/list` item. */
 export function createMockChat<T extends { id: string; deviceId: string }>(
   overrides: T,
@@ -101,6 +169,7 @@ export function createMockChat<T extends { id: string; deviceId: string }>(
     jid: "ana@lid" as string | null,
     phone: "5511988880000" as string | null,
     name: "Ana Souza",
+    username: null as string | null,
     isGroup: false,
     lastMessageAt: "2026-03-10T13:00:00.000Z",
     lastInboundAt: "2026-03-10T13:00:00.000Z",
@@ -130,6 +199,8 @@ export function createMockMessage<T extends { id: string; chatId: string }>(
     playedAt: null,
     failedAt: null,
     error: null,
+    editedAt: null,
+    deletedAt: null,
     ...overrides,
   };
 }

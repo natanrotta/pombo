@@ -17,6 +17,7 @@ export { MediaUploadStatus } from "@/modules/official/presentation/components/Me
 export {
   hadNoAnswer,
   provesNotSent,
+  withOneRetry,
 } from "@/modules/official/presentation/utils/sendOutcome";
 export {
   accountErrorText,

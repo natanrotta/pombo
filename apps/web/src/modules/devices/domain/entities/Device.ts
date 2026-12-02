@@ -9,11 +9,14 @@ import type {
   DeviceGroupDTO,
   DeviceQrResponseDTO,
   DeviceResponseDTO,
+  InstagramDeviceDTO,
+  InstagramSetupDTO,
   OfficialDeviceDTO,
   OfficialSetupDTO,
   PairingCodeResponseDTO,
   RegisterDeviceRequestDTO,
   RegisterDeviceResponseDTO,
+  RegisterInstagramDeviceRequestDTO,
   RegisterOfficialDeviceRequestDTO,
   UpdateDeviceSettingsRequestDTO,
   UpdateDeviceWebhooksRequestDTO,
@@ -25,6 +28,7 @@ export type {
   DeviceStatus,
   DeviceType,
   DeviceWebhooks,
+  InstagramApi,
   OfficialDeviceStatus,
 } from "@pingo/shared-types";
 
@@ -34,11 +38,18 @@ export type Device = DeviceResponseDTO;
 export type WhatsAppDevice = WhatsAppDeviceDTO;
 /** A number of Meta's Cloud API. */
 export type OfficialDevice = OfficialDeviceDTO;
+/** A professional account of Instagram. */
+export type InstagramDevice = InstagramDeviceDTO;
+/** A device of Meta's APIs: it has no session to pair. */
+export type MetaDevice = OfficialDevice | InstagramDevice;
 /** Enough to know which route acts on it. */
 export type DeviceRef = Pick<Device, "id" | "type">;
 /** What to paste in Meta's console. */
 export type OfficialSetup = OfficialSetupDTO;
 export type RegisterOfficialDeviceInput = RegisterOfficialDeviceRequestDTO;
+/** What to paste in Meta's console for Instagram. */
+export type InstagramSetup = InstagramSetupDTO;
+export type RegisterInstagramDeviceInput = RegisterInstagramDeviceRequestDTO;
 export type CreateDeviceInput = RegisterDeviceRequestDTO;
 /** Returned once at registration — carries the one-time webhookSecret. */
 export type CreatedDevice = RegisterDeviceResponseDTO;

@@ -1,6 +1,7 @@
 import type {
   DeviceAlertKind,
   DeviceEventPayloads,
+  InstagramInteractionKind,
   MessageErrorDTO,
   MessageStatus,
   OfficialDeviceStatus,
@@ -53,6 +54,20 @@ export interface WebhookData {
     /** Official only, when it failed. */
     error?: MessageErrorDTO;
   };
+  /** Instagram only: the person edited or deleted a message. Read it again. */
+  "message.updated": {
+    messageId: string;
+    chatId: string;
+    change: "edited" | "deleted";
+  };
+  /** Instagram only. Read it with the interactions of the device: it is public,
+   *  and only its ids come here. */
+  "comment.received": {
+    interactionId: string;
+    kind: Exclude<InstagramInteractionKind, "MENTION">;
+    mediaId: string | null;
+  };
+  "mention.received": { interactionId: string; mediaId: string | null };
   /** Read the chats with the MCP tool `whatsapp_waiting_chats`. */
   "chats.waiting": DeviceEventPayloads["chats.waiting"];
 }

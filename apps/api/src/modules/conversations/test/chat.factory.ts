@@ -22,6 +22,7 @@ export const makeChat = (overrides: Partial<ChatProps> = {}): Chat => {
     jid,
     phone: null,
     name: null,
+    username: null,
     isGroup: jid?.endsWith("@g.us") ?? false,
     lastMessageAt: new Date("2025-01-01"),
     lastInboundAt: new Date("2025-01-01"),
@@ -57,6 +58,8 @@ export const makeChatMessageProps = (
     playedAt: null,
     failedAt: null,
     error: null,
+    editedAt: null,
+    deletedAt: null,
     ...overrides,
   };
 };

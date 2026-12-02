@@ -1,0 +1,253 @@
+import { createHmac } from "node:crypto";
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
+import type { AddressInfo } from "node:net";
+import { buffer } from "node:stream/consumers";
+import {
+  InstagramApiError,
+  InstagramUnreachableError,
+} from "@modules/instagram/domain/value-object/instagram-error";
+import { mockLoggerProvider } from "@test/mocks";
+import { GraphInstagramApi } from "./graph-instagram-api";
+
+const { env } = vi.hoisted(() => ({
+  env: {
+    META_APP_ID: "1234567890",
+    META_APP_SECRET: "the-app-secret",
+    META_GRAPH_API_VERSION: "v27.0",
+    META_GRAPH_BASE_URL: "",
+    INSTAGRAM_GRAPH_BASE_URL: "",
+  },
+}));
+vi.mock("@core/config", () => ({ env }));
+
+const IG = "17841473733036743";
+const ACCESS = { instagramId: IG, api: "FACEBOOK" as const, token: "fb-token" };
+
+interface Received {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  authorization: string | undefined;
+  body: unknown;
+}
+
+/** A server of this machine, in place of one of Meta's APIs. */
+class FakeGraph {
+  readonly received: Received[] = [];
+  private readonly answers: [number, unknown][] = [];
+  private readonly server: Server = createServer(
+    (req, res) => void this.handle(req, res),
+  );
+
+  get origin(): string {
+    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  answer(status: number, body: unknown): void {
+    this.answers.push([status, body]);
+  }
+
+  start = (): Promise<void> =>
+    new Promise((resolve) => this.server.listen(0, "127.0.0.1", resolve));
+
+  stop(): Promise<void> {
+    this.server.closeAllConnections();
+    return new Promise((resolve) => this.server.close(() => resolve()));
+  }
+
+  private async handle(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    const { pathname, searchParams } = new URL(req.url!, this.origin);
+    const raw = (await buffer(req)).toString();
+    this.received.push({
+      method: req.method!,
+      path: pathname,
+      query: searchParams,
+      authorization: req.headers.authorization,
+      body: raw ? JSON.parse(raw) : null,
+    });
+    const [status, body] = this.answers.shift() ?? [200, { success: true }];
+    res.writeHead(status, { "Content-Type": "application/json" });
+    res.end(typeof body === "string" ? body : JSON.stringify(body));
+  }
+}
+
+describe("GraphInstagramApi", () => {
+  let facebook: FakeGraph;
+  let instagram: FakeGraph;
+  let logger: ReturnType<typeof mockLoggerProvider>;
+  let sut: GraphInstagramApi;
+
+  beforeEach(async () => {
+    facebook = new FakeGraph();
+    instagram = new FakeGraph();
+    await Promise.all([facebook.start(), instagram.start()]);
+    env.META_GRAPH_BASE_URL = facebook.origin;
+    env.INSTAGRAM_GRAPH_BASE_URL = instagram.origin;
+    logger = mockLoggerProvider();
+    sut = new GraphInstagramApi(logger);
+  });
+  afterEach(() => Promise.all([facebook.stop(), instagram.stop()]));
+
+  describe("inspect", () => {
+    it("a token of a login lists the account; our app is checked", async () => {
+      facebook.answer(200, { data: [{ id: IG, username: "cuidda.demo" }] });
+      facebook.answer(200, {
+        data: { is_valid: true, app_id: "1234567890", expires_at: 0 },
+      });
+      expect(await sut.inspect("fb-token", IG)).toEqual({
+        api: "FACEBOOK",
+        username: "cuidda.demo",
+        expiresAt: null,
+      });
+      expect(facebook.received[0]).toMatchObject({
+        path: "/v27.0/me/assigned_instagram_accounts",
+        authorization: "Bearer fb-token",
+      });
+      expect(facebook.received[0]!.query.get("appsecret_proof")).toBe(
+        createHmac("sha256", "the-app-secret").update("fb-token").digest("hex"),
+      );
+      expect(facebook.received[1]!.query.get("input_token")).toBe("fb-token");
+    });
+
+    it("a token of another app is refused", async () => {
+      facebook.answer(200, { data: [{ id: IG, username: "cuidda.demo" }] });
+      facebook.answer(200, { data: { is_valid: true, app_id: "999" } });
+      instagram.answer(400, { error: { code: 190, message: "bad" } });
+      await expect(sut.inspect("fb-token", IG)).rejects.toMatchObject({
+        reason: "auth_invalid",
+      });
+    });
+
+    it("a token of graph.instagram.com is tried next, without our app's proof", async () => {
+      facebook.answer(400, { error: { code: 190 } });
+      facebook.answer(400, { error: { code: 190 } });
+      instagram.answer(200, { user_id: IG, username: "cuidda.demo" });
+      expect(await sut.inspect("ig-token", IG)).toMatchObject({
+        api: "INSTAGRAM",
+      });
+      expect(instagram.received[0]!.path).toBe("/v27.0/me");
+      expect(instagram.received[0]!.query.has("appsecret_proof")).toBe(false);
+    });
+
+    it("a token that reaches another account is refused", async () => {
+      facebook.answer(200, { data: [] });
+      facebook.answer(200, { id: "1", username: "outra" });
+      instagram.answer(200, { user_id: "2", username: "outra" });
+      await expect(sut.inspect("t", IG)).rejects.toBeInstanceOf(
+        InstagramApiError,
+      );
+    });
+  });
+
+  it("sends a text, quoting what it answers", async () => {
+    facebook.answer(200, { recipient_id: "998877", message_id: "mid-1" });
+    expect(await sut.send(ACCESS, "998877", { text: "oi" }, "mid-0")).toBe(
+      "mid-1",
+    );
+    expect(facebook.received[0]).toMatchObject({
+      method: "POST",
+      path: `/v27.0/${IG}/messages`,
+      body: {
+        recipient: { id: "998877" },
+        message: { text: "oi" },
+        reply_to: { mid: "mid-0" },
+      },
+    });
+  });
+
+  it("a private answer goes to the comment, and says who got it", async () => {
+    facebook.answer(200, { recipient_id: "998877", message_id: "mid-2" });
+    expect(await sut.privateReply(ACCESS, "178", "oi")).toEqual({
+      mid: "mid-2",
+      person: "998877",
+    });
+    expect(facebook.received[0]!.body).toEqual({
+      recipient: { comment_id: "178" },
+      message: { text: "oi" },
+    });
+  });
+
+  it("answers, hides and asks about mentions on the right paths", async () => {
+    facebook.answer(200, { id: "c-2" });
+    facebook.answer(200, { id: "c-3" });
+    facebook.answer(200, { success: true });
+    facebook.answer(200, {
+      mentioned_media: {
+        caption: "@cuidda",
+        username: "joao",
+        permalink: "https://i/p",
+        timestamp: "2026-12-01T10:00:00+0000",
+      },
+    });
+    expect(await sut.replyToComment(ACCESS, "178", "obrigado")).toBe("c-2");
+    expect(await sut.replyToMention(ACCESS, "189", null, "valeu")).toBe("c-3");
+    await sut.hideComment(ACCESS, "178", true);
+    expect(await sut.mention(ACCESS, "189", null)).toMatchObject({
+      username: "joao",
+      text: "@cuidda",
+    });
+    expect(
+      facebook.received.map(({ method, path }) => `${method} ${path}`),
+    ).toEqual([
+      "POST /v27.0/178/replies",
+      `POST /v27.0/${IG}/mentions`,
+      "POST /v27.0/178",
+      `GET /v27.0/${IG}`,
+    ]);
+    expect(facebook.received[1]!.query.get("media_id")).toBe("189");
+    expect(facebook.received[2]!.query.get("hide")).toBe("true");
+  });
+
+  it("reads a refusal with its subcode", async () => {
+    facebook.answer(400, {
+      error: { code: 10, error_subcode: 2534022, message: "outside" },
+    });
+    await expect(
+      sut.send(ACCESS, "1", { text: "oi" }, null),
+    ).rejects.toMatchObject({
+      reason: "reply_window_closed",
+      metaDetails: "outside",
+    });
+  });
+
+  it("an answer that is not Meta's, or a failure of theirs, may have arrived", async () => {
+    facebook.answer(502, "<html>bad gateway</html>");
+    await expect(
+      sut.send(ACCESS, "1", { text: "oi" }, null),
+    ).rejects.toMatchObject({
+      mayHaveArrived: true,
+    });
+    facebook.answer(500, { error: { code: 999999 } });
+    await expect(
+      sut.send(ACCESS, "1", { text: "oi" }, null),
+    ).rejects.toBeInstanceOf(InstagramUnreachableError);
+  });
+
+  it("nobody listening means it certainly did not leave", async () => {
+    await facebook.stop();
+    await expect(
+      sut.send(ACCESS, "1", { text: "oi" }, null),
+    ).rejects.toMatchObject({
+      mayHaveArrived: false,
+    });
+    facebook = new FakeGraph();
+    await facebook.start();
+  });
+
+  it.each([
+    "http://cdn.fbsbx.com/a",
+    "https://fbsbx.com.evil.example/a",
+    "https://127.0.0.1/a",
+    "not a url",
+  ])("never fetches a file from %s", async (url) => {
+    await expect(sut.download(url)).rejects.toBeInstanceOf(InstagramApiError);
+  });
+});

@@ -35,6 +35,12 @@ export const DI_TOKENS = {
   OfficialOutboxRepository: "OfficialOutboxRepository",
   MessageTemplatesRepository: "MessageTemplatesRepository",
 
+  // Instagram
+  InstagramAccountsRepository: "InstagramAccountsRepository",
+  InstagramInboxRepository: "InstagramInboxRepository",
+  InstagramOutboxRepository: "InstagramOutboxRepository",
+  InstagramInteractionsRepository: "InstagramInteractionsRepository",
+
   // Queues
   DeadLettersRepository: "DeadLettersRepository",
 
@@ -60,6 +66,8 @@ export const DI_TOKENS = {
   CredentialsCipher: "CredentialsCipher",
   /** Meta's Cloud API. */
   MetaCloudApi: "MetaCloudApi",
+  /** Meta's APIs for Instagram. */
+  InstagramGraphApi: "InstagramGraphApi",
   /** What the API asks the connector to do. Bound to a no-op when
    *  `WHATSAPP_ENABLED=false`. */
   WhatsAppGateway: "WhatsAppGateway",
@@ -75,6 +83,8 @@ export const DI_TOKENS = {
   StartTemplateSyncService: "StartTemplateSyncService",
   /** Checks a token of Meta before it is saved. */
   MetaTokenService: "MetaTokenService",
+  /** Calls Meta for an Instagram device, and saves what an error says. */
+  InstagramApiService: "InstagramApiService",
 
   // ── Config values ─────────────────────────────────────────────────────
   /** The parsed env object exposed through the `AppConfig` domain port, so

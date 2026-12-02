@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { ErrorCodes } from "@shared/error";
-import { credentialsRateLimit } from "./credentials-rate-limit.middleware";
+import { credentialsRateLimit } from "./meta-credentials-rate-limit.middleware";
 
 vi.mock("@core/http/middlewares/rate-limit-store", () => ({
   createRateLimitStore: () => undefined,

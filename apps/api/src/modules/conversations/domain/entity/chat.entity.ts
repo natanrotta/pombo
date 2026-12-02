@@ -8,6 +8,10 @@ export interface ChatProps {
   jid: string | null;
   phone: string | null;
   name: string | null;
+  /** Instagram only. */
+  username: string | null;
+  /** Instagram only: who the person is for this account. Never on the wire. */
+  igsid?: string | null;
   isGroup: boolean;
   lastMessageAt: Date | null;
   lastInboundAt: Date | null;
@@ -40,6 +44,10 @@ export class Chat {
     return this.props.name;
   }
 
+  get igsid(): string | null {
+    return this.props.igsid ?? null;
+  }
+
   /** The other side has already written, so a message to it is an answer and
    *  not a first contact. */
   get hasWritten(): boolean {
@@ -57,6 +65,7 @@ export class Chat {
       jid: this.jid,
       phone: this.phone,
       name: this.name,
+      username: this.props.username,
       isGroup: this.props.isGroup,
       lastMessageAt: this.props.lastMessageAt?.toISOString() ?? null,
       lastInboundAt: this.props.lastInboundAt?.toISOString() ?? null,

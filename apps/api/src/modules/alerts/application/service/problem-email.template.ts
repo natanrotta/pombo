@@ -90,6 +90,18 @@ const COPY: Record<
     action:
       "Reveja os modelos enviados e quem os recebe. O WhatsApp Manager mostra os motivos.",
   },
+  instagram_credentials: {
+    title: "O token do Instagram não funciona mais",
+    what: "A Meta recusou o token desta conta do Instagram, porque ele expirou, foi revogado ou perdeu permissões. A conta não recebe nem envia mensagens.",
+    action:
+      "Gere um novo token no aplicativo do Pingo, no console da Meta, e atualize-o na tela do dispositivo.",
+  },
+  instagram_blocked: {
+    title: "O Instagram bloqueou as mensagens desta conta",
+    what: "A Meta não deixa esta conta usar as mensagens pela API. Isso também acontece quando o acesso às mensagens está desligado no Instagram.",
+    action:
+      'No app do Instagram, em Configurações > Mensagens > Ferramentas conectadas, ligue "Permitir acesso às mensagens". Depois, veja o estado da conta no console da Meta.',
+  },
   queue_down: {
     title: "O Redis das filas está fora do ar",
     what: "O Pingo não consegue usar as filas. Nada se perde, porque o trabalho está no banco, mas ele só volta a andar quando o Redis voltar.",
@@ -127,12 +139,14 @@ const RESOLVED = {
   device:
     "O número está conectado de novo. Veja em Aprovações se algum envio falhou ou ficou sem confirmação.",
   official: "A Meta voltou a aceitar os envios deste número.",
+  instagram: "A Meta voltou a aceitar esta conta do Instagram.",
   service: "O serviço voltou a responder. Confira se os números reconectaram.",
   queue: "As filas voltaram ao normal, e o que esperava já está andando.",
 };
 
 function resolvedText({ kind, device }: ProblemEmailVars): string {
   if (device) {
+    if (device.type === "INSTAGRAM") return RESOLVED.instagram;
     return device.type === "WHATSAPP" ? RESOLVED.device : RESOLVED.official;
   }
   return kind === "connector_down" || kind === "database_down"
@@ -189,9 +203,11 @@ export function renderProblemEmail(vars: ProblemEmailVars): {
           ["Dispositivo", oneLine(device.name)],
           // The e-mail goes through another company: the last digits are enough
           // to know which number it is.
-          ...(device.identifier
-            ? [["Número", `final ${device.identifier.slice(-4)}`]]
-            : []),
+          ...(device.type === "INSTAGRAM"
+            ? [["Conta", device.identifier]]
+            : device.identifier
+              ? [["Número", `final ${device.identifier.slice(-4)}`]]
+              : []),
         ] as [string, string][])
       : []),
     ...(queue ? ([["Fila", queue]] as [string, string][]) : []),

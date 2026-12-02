@@ -1,10 +1,11 @@
 import { injectable } from "tsyringe";
-import type { ConnectionLogEntryDTO } from "@pingo/shared-types";
+import type { ConnectionLogEntryDTO, DeviceType } from "@pingo/shared-types";
 import {
   type BaseDeviceProps,
   Device,
   type DeviceWebhooks,
 } from "@modules/devices/domain/entity/device.entity";
+import { InstagramDevice } from "@modules/devices/domain/entity/instagram-device.entity";
 import {
   type AnyDevice,
   OfficialDevice,
@@ -25,6 +26,9 @@ import { ErrorCodes } from "@shared/error/error-codes";
 const WITH_DETAILS = {
   whatsapp: true,
   official: { include: { official_account: true } },
+  instagram: {
+    omit: { token_encrypted: true },
+  },
   webhooks: true,
 } as const satisfies Prisma.deviceInclude;
 
@@ -38,6 +42,8 @@ const HOOKS = [
   "onSend",
   "onAlert",
   "onWaiting",
+  "onComment",
+  "onMention",
 ] as const satisfies (keyof DeviceWebhooks)[];
 
 const notFound = (): NotFoundError =>
@@ -110,10 +116,33 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     });
   }
 
+  private toInstagram(data: DeviceRow): InstagramDevice {
+    const { instagram } = data;
+    if (!instagram) {
+      throw new InternalError(`Device ${data.id} has no details`);
+    }
+    return new InstagramDevice({
+      ...this.toBase(data),
+      instagramId: instagram.instagram_id,
+      username: instagram.username,
+      api: instagram.api,
+      status: instagram.status,
+      statusReason: instagram.status_reason,
+      statusChangedAt: instagram.status_changed_at,
+      tokenExpiresAt: instagram.token_expires_at,
+      firstWebhookAt: instagram.first_webhook_at,
+    });
+  }
+
   private toEntity(data: DeviceRow): AnyDevice {
-    return data.type === "WHATSAPP"
-      ? this.toDevice(data)
-      : this.toOfficial(data);
+    switch (data.type) {
+      case "WHATSAPP":
+        return this.toDevice(data);
+      case "WHATSAPP_OFFICIAL":
+        return this.toOfficial(data);
+      case "INSTAGRAM":
+        return this.toInstagram(data);
+    }
   }
 
   private isPrismaCode(error: unknown, code: string): boolean {
@@ -135,6 +164,25 @@ export class PrismaDevicesRepository implements IDevicesRepository {
   ): Promise<OfficialDevice | null> {
     const device = await this.findAny(accountId, id);
     if (device && device.type !== "WHATSAPP_OFFICIAL") throw this.wrongType();
+    return device;
+  }
+
+  async findInstagram(
+    accountId: string,
+    id: string,
+  ): Promise<InstagramDevice | null> {
+    const device = await this.findAny(accountId, id);
+    if (device && device.type !== "INSTAGRAM") throw this.wrongType();
+    return device;
+  }
+
+  async findOfType(
+    accountId: string,
+    id: string,
+    type: DeviceType,
+  ): Promise<AnyDevice | null> {
+    const device = await this.findAny(accountId, id);
+    if (device && device.type !== type) throw this.wrongType();
     return device;
   }
 
@@ -164,6 +212,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       OR: [
         // Every official one has its number from the start.
         { identifier: { not: null } },
+        { type: "INSTAGRAM" },
         // Possible before the number is known.
         { whatsapp: { status: { in: ["BANNED", "TEMP_BANNED"] } } },
       ],
@@ -181,6 +230,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
           },
         },
         { official: { status: "ACTIVE" } },
+        { instagram: { status: "ACTIVE" } },
       ],
       webhooks: {
         some: {

@@ -17,6 +17,7 @@ describe("Chat", () => {
       jid: "ana@lid",
       phone: null,
       name: "Ana",
+      username: null,
       isGroup: false,
       lastMessageAt: "2025-01-01T00:00:00.000Z",
       lastInboundAt: null,

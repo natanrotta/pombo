@@ -33,7 +33,12 @@
     "expired": "O prazo para enviar acabou. A mensagem não foi enviada.",
     "unreadable": "O conteúdo não pôde ser aberto, porque a chave do servidor mudou. A mensagem não foi enviada.",
     "generic": "Não foi possível enviar.",
-    "received": "Esta mensagem chegou com um erro."
+    "received": "Esta mensagem chegou com um erro.",
+    "reply_window_closed": "Passaram mais de 24h desde a última mensagem da pessoa. Só é possível responder quando ela escrever de novo.",
+    "messages_access_disabled": "A conta desligou \"Permitir acesso às mensagens\" no app do Instagram.",
+    "app_review_required": "Até a análise do app na Meta, só pessoas com uma função no app podem receber mensagens.",
+    "not_thread_owner": "Outro app está respondendo esta conversa no Instagram.",
+    "private_reply_unavailable": "Este comentário não aceita mais resposta privada: já tem uma, passou de 7 dias ou a live acabou."
   },
   "action": {
     "choose_template": "Escolher modelo",

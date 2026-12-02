@@ -7,6 +7,7 @@ import type { ChatMessageDTO, StoredMessageType } from "./conversations.js";
 import type { DeviceStatus } from "./devices.js";
 import type { MessageErrorDTO } from "./meta-errors.js";
 import type { MessageStatus } from "./messaging.js";
+import type { InstagramInteractionKind } from "./instagram.js";
 import type { OfficialDeviceStatus } from "./official.js";
 
 export const DEVICE_EVENT_TYPES = [
@@ -17,6 +18,8 @@ export const DEVICE_EVENT_TYPES = [
   "message.status",
   "device.alert",
   "chats.waiting",
+  "message.updated",
+  "interaction.received",
 ] as const;
 
 export type DeviceEventType = (typeof DEVICE_EVENT_TYPES)[number];
@@ -75,6 +78,15 @@ export interface DeviceEventPayloads {
     code?: number;
     /** When the condition ends by itself. */
     until?: string;
+  };
+  /** Instagram only: the person edited or deleted a message. */
+  "message.updated": StoredMessageRef & { change: "edited" | "deleted" };
+  /** Instagram only: a comment, a comment of a live, or a mention. Read it with
+   *  the interactions of the device. */
+  "interaction.received": {
+    interactionId: string;
+    kind: InstagramInteractionKind;
+    mediaId: string | null;
   };
   /** Chats wait for an answer, and they had not been announced yet. */
   "chats.waiting": {

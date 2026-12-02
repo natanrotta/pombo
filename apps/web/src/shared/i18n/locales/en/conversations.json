@@ -69,7 +69,12 @@
     "discard": "Discard",
     "sendTemplate": "Send template",
     "unknown": "No answer from the server: we do not know yet whether it was sent. Checking does not send it twice.",
-    "check": "Check"
+    "check": "Check",
+    "tooManyBytes": "The message is over the limit of {{max}} bytes. Emojis and accents take more than one.",
+    "lockedInstagram": "You can only answer within the 24 h window.",
+    "imageAlone": "The image goes alone. Write the text afterwards.",
+    "attachImage": "Attach image",
+    "bytes": "{{used}}/{{max}} bytes"
   },
   "type": {
     "text": "Text",
@@ -98,11 +103,24 @@
     "lessThanMinute": "less than 1 min left",
     "closedTitle": "Only a template can be sent",
     "closed": "The 24-hour window has closed. It opens again when the person writes.",
-    "never": "This person has not written to this number yet. The 24-hour window opens when they write."
+    "never": "This person has not written to this number yet. The 24-hour window opens when they write.",
+    "noTemplate": {
+      "title": "You cannot answer now",
+      "closed": "More than 24 h have passed since the person's last message. The window opens again when they write.",
+      "never": "This person has not written to this account yet. The 24 h window opens when they write."
+    }
   },
   "gone": {
     "title": "This conversation no longer exists",
     "description": "It may have been joined to another conversation with the same person, or erased. Look for it in the list.",
     "action": "Back to the list"
+  },
+  "deleted": "Message deleted by the person.",
+  "edited": "Edited",
+  "instagramContext": {
+    "story_mention": "Mentioned the account in a story",
+    "story_reply": "Replied to a story",
+    "share": "Shared a post",
+    "ad": "Came from an ad"
   }
 }

@@ -5,6 +5,7 @@ import {
   listenToDeviceEvents,
   registerWebhookQueues,
 } from "@modules/webhooks/infrastructure/job/webhook.job";
+import { registerInstagramQueues } from "@modules/instagram/infrastructure/job/instagram.job";
 import { registerOfficialQueues } from "@modules/whatsapp-official/infrastructure/job/official.job";
 import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
@@ -14,6 +15,7 @@ export function startQueues(role: (typeof env)["PROCESS_ROLE"]): void {
   const queues = container.resolve<IQueueProvider>(DI_TOKENS.QueueProvider);
   registerWebhookQueues(queues);
   if (env.WHATSAPP_OFFICIAL_ENABLED) registerOfficialQueues(queues);
+  if (env.INSTAGRAM_ENABLED) registerInstagramQueues(queues);
   if (role === "web") return;
   queues.startWorkers();
   listenToDeviceEvents(queues);

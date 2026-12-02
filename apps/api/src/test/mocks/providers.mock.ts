@@ -143,6 +143,7 @@ export function mockAppConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     WEBHOOK_MAX_ATTEMPTS: 4,
     WEBHOOK_RETRY_BASE_DELAY_MS: 1000,
     WHATSAPP_OFFICIAL_ENABLED: false,
+    INSTAGRAM_ENABLED: true,
     API_PUBLIC_URL: "https://api.test",
     CACHE_ENTITY_TTL_SECONDS: 60,
     CACHE_API_TOKEN_TTL_SECONDS: 60,

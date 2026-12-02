@@ -48,7 +48,8 @@ interface WaitingChatsSectionProps {
 export function WaitingChatsSection({ device }: WaitingChatsSectionProps) {
   const { t } = useTranslation("devices");
   const updateWebhooks = useUpdateDeviceWebhooks(device.id);
-  const { hasMessagingWindow } = DEVICE_CAPABILITIES[device.type];
+  const { hasMessagingWindow, hasTemplates } =
+    DEVICE_CAPABILITIES[device.type];
 
   const handleSave = useCallback(
     async ({ url, ...waiting }: WaitingForm) => {
@@ -136,7 +137,11 @@ export function WaitingChatsSection({ device }: WaitingChatsSectionProps) {
         </Text>
         {hasMessagingWindow && (
           <Text textStyle="caption" color="text.muted">
-            {t("waiting.windowNote")}
+            {t(
+              hasTemplates
+                ? "waiting.windowNote"
+                : "waiting.windowNoteNoTemplate",
+            )}
           </Text>
         )}
       </Flex>

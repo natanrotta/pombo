@@ -33,6 +33,8 @@ describe("Device entity", () => {
         onSend: "https://hook/send",
         onAlert: null,
         onWaiting: null,
+        onComment: null,
+        onMention: null,
       },
       lastConnectedAt: new Date("2025-02-02T00:00:00.000Z"),
     });

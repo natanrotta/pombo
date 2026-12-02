@@ -68,6 +68,27 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
     onlineStatus: "ACTIVE",
     pendingStatuses: new Set(["PENDING_WEBHOOK"]),
   },
+  INSTAGRAM: {
+    webhooks: [
+      "onReceive",
+      "onSend",
+      "onMessageStatus",
+      "onAlert",
+      "onComment",
+      "onMention",
+    ],
+    // The sandbox sends to a phone number, which an account of Instagram has
+    // no use for: it only answers whoever wrote to it.
+    sendTypes: [],
+    uploadsMedia: true,
+    needsCountryCode: false,
+    hasTemplates: false,
+    hasMessagingWindow: true,
+    showsUnread: true,
+    sendableStatuses: new Set(["ACTIVE", "PENDING_WEBHOOK"]),
+    onlineStatus: "ACTIVE",
+    pendingStatuses: new Set(["PENDING_WEBHOOK"]),
+  },
 };
 
 type DeviceState = Pick<Device, "type" | "status">;

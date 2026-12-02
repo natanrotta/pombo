@@ -69,7 +69,12 @@
     "discard": "Descartar",
     "sendTemplate": "Enviar modelo",
     "unknown": "Sem resposta do servidor: ainda não sabemos se ela foi enviada. Verificar não envia duas vezes.",
-    "check": "Verificar"
+    "check": "Verificar",
+    "tooManyBytes": "A mensagem passa do limite de {{max}} bytes. Emojis e acentos ocupam mais de um.",
+    "lockedInstagram": "Só é possível responder dentro da janela de 24h.",
+    "imageAlone": "A imagem vai sozinha. Escreva o texto depois.",
+    "attachImage": "Anexar imagem",
+    "bytes": "{{used}}/{{max}} bytes"
   },
   "type": {
     "text": "Texto",
@@ -98,11 +103,24 @@
     "lessThanMinute": "falta menos de 1 min",
     "closedTitle": "Só um modelo pode ser enviado",
     "closed": "A janela de 24h fechou. Ela abre de novo quando a pessoa escrever.",
-    "never": "Esta pessoa ainda não escreveu para este número. A janela de 24h abre quando ela escrever."
+    "never": "Esta pessoa ainda não escreveu para este número. A janela de 24h abre quando ela escrever.",
+    "noTemplate": {
+      "title": "Não é possível responder agora",
+      "closed": "Passaram mais de 24h desde a última mensagem da pessoa. A janela abre de novo quando ela escrever.",
+      "never": "Esta pessoa ainda não escreveu para esta conta. A janela de 24h abre quando ela escrever."
+    }
   },
   "gone": {
     "title": "Esta conversa não existe mais",
     "description": "Ela pode ter sido unida a outra conversa da mesma pessoa, ou apagada. Procure na lista.",
     "action": "Voltar para a lista"
+  },
+  "deleted": "Mensagem apagada pela pessoa.",
+  "edited": "Editada",
+  "instagramContext": {
+    "story_mention": "Mencionou a conta em um story",
+    "story_reply": "Respondeu a um story",
+    "share": "Compartilhou uma publicação",
+    "ad": "Veio de um anúncio"
   }
 }

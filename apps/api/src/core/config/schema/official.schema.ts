@@ -5,12 +5,13 @@ import { envFlag, optionalEnv } from "./primitives";
 const KEY = /^[A-Za-z0-9+/]{43}=$/;
 
 /**
- * One Meta app serves the whole Pingo: its secret signs every webhook, and
- * every token has to come from it. What belongs to a customer (the token and
- * the ids) is in the database.
+ * One Meta app serves the whole Pingo, for the official WhatsApp and for
+ * Instagram: its secret signs every webhook, and every token has to come from
+ * it. What belongs to a customer (the token and the ids) is in the database.
  */
 export const officialSchema = z.object({
   WHATSAPP_OFFICIAL_ENABLED: envFlag(),
+  INSTAGRAM_ENABLED: envFlag(),
   META_APP_ID: optionalEnv(z.string().regex(/^\d+$/)),
   META_APP_SECRET: optionalEnv(z.string().min(16)),
   // Any random text. Meta sends it back once, to prove who set the URL.
@@ -29,6 +30,12 @@ export const officialSchema = z.object({
     .default("v27.0"),
   // Only tests point it somewhere else.
   META_GRAPH_BASE_URL: z.string().url().default("https://graph.facebook.com"),
+  // The other API of Instagram, for the tokens of its own login. Only tests
+  // point it somewhere else.
+  INSTAGRAM_GRAPH_BASE_URL: z
+    .string()
+    .url()
+    .default("https://graph.instagram.com"),
   // Where Meta reaches this API, for the URL to paste in its console.
   API_PUBLIC_URL: z.string().url().default("http://localhost:4444"),
 });
@@ -49,13 +56,17 @@ export const refineOfficial = (
   cfg: z.infer<typeof officialSchema> & { NODE_ENV: string },
   ctx: z.RefinementCtx,
 ): void => {
-  if (!cfg.WHATSAPP_OFFICIAL_ENABLED) return;
+  if (!cfg.WHATSAPP_OFFICIAL_ENABLED && !cfg.INSTAGRAM_ENABLED) return;
   const isDeployed = !["local", "test"].includes(cfg.NODE_ENV);
-  if (isDeployed && !cfg.META_GRAPH_BASE_URL.startsWith("https://")) {
+  for (const path of [
+    "META_GRAPH_BASE_URL",
+    "INSTAGRAM_GRAPH_BASE_URL",
+  ] as const) {
+    if (!isDeployed || cfg[path].startsWith("https://")) continue;
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ["META_GRAPH_BASE_URL"],
-      message: "META_GRAPH_BASE_URL must use https: it gets every token",
+      path: [path],
+      message: `${path} must use https: it gets every token`,
     });
   }
   for (const path of REQUIRED) {
@@ -66,7 +77,7 @@ export const refineOfficial = (
       path: [path],
       message: value
         ? `${path} still has the value of the template`
-        : `${path} is required when WHATSAPP_OFFICIAL_ENABLED=true`,
+        : `${path} is required when WHATSAPP_OFFICIAL_ENABLED or INSTAGRAM_ENABLED is true`,
     });
   }
 };

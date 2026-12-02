@@ -90,6 +90,23 @@ export const META_ERROR_CATALOG = {
   unsupported_type: { codes: [131051, 131060] },
   bsuid_not_supported: { codes: [131062] },
   invalid_request: { codes: [100, 131008, 131009, 135000], isOurs: true },
+  // Instagram's codes need their subcode, so they are read by its own module,
+  // never by `metaErrorReason`.
+  /** Instagram: more than 24 h after the person's last message. */
+  reply_window_closed: { codes: [] },
+  /** Instagram: the owner turned off "Allow access to messages". */
+  messages_access_disabled: {
+    codes: [],
+    device: "BLOCKED",
+    action: "open_device",
+  },
+  /** Instagram: until App Review, only people with a role on the app. */
+  app_review_required: { codes: [], action: "open_device" },
+  /** Instagram: another app answers this conversation. */
+  not_thread_owner: { codes: [] },
+  /** Instagram: the comment was answered in private already, is older than 7
+   *  days, or the live is over. */
+  private_reply_unavailable: { codes: [] },
   /** From endpoints that Pingo does not call: templates (creation, insights),
    *  registration, migration, synchronization, Flows, usernames and the
    *  Marketing Messages API. */

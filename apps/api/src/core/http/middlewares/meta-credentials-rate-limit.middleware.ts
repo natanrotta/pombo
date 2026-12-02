@@ -11,7 +11,8 @@ import { i18n } from "@shared/i18n";
 export const credentialsRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
-  store: createRateLimitStore("official-credentials"),
+  // Shared by WhatsApp and Instagram: they use the same Meta app.
+  store: createRateLimitStore("meta-credentials"),
   passOnStoreError: true,
   keyGenerator: (req) => req.auth.accountId,
   handler: (req, res) => {

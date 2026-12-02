@@ -27,6 +27,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
       type: "WHATSAPP",
       phone: null,
       name: null,
+      username: null,
       isGroup: overrides.jid?.endsWith("@g.us") ?? false,
       lastMessageAt: new Date("2025-01-01"),
       lastInboundAt: new Date("2025-01-01"),

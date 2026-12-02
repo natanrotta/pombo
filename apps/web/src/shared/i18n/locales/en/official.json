@@ -33,7 +33,12 @@
     "expired": "The time to send it ran out. The message was not sent.",
     "unreadable": "The content could not be opened, because the server's key changed. The message was not sent.",
     "generic": "It could not be sent.",
-    "received": "This message arrived with an error."
+    "received": "This message arrived with an error.",
+    "reply_window_closed": "More than 24 h have passed since the person's last message. You can answer again when they write.",
+    "messages_access_disabled": "The account turned off \"Allow access to messages\" in the Instagram app.",
+    "app_review_required": "Until Meta reviews the app, only people with a role on the app can receive messages.",
+    "not_thread_owner": "Another app is answering this conversation on Instagram.",
+    "private_reply_unavailable": "This comment no longer takes a private reply: it already has one, is older than 7 days, or the live is over."
   },
   "action": {
     "choose_template": "Choose a template",

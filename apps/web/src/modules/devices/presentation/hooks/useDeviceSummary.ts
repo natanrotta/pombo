@@ -4,7 +4,7 @@ import { formatShortDate } from "@/shared/utils/date";
 import { formatPhoneDisplay } from "@/shared/utils/phone";
 import type {
   Device,
-  OfficialDevice,
+  MetaDevice,
   WhatsAppDevice,
 } from "@/modules/devices/domain/entities/Device";
 import { devicePhase } from "@/modules/devices/presentation/utils/deviceCapabilities";
@@ -55,13 +55,13 @@ function summarizeWhatsApp(
   };
 }
 
-function summarizeOfficial(
-  device: OfficialDevice,
-  t: Translate,
-): DeviceSummary {
+function summarizeMeta(device: MetaDevice, t: Translate): DeviceSummary {
   const phase = devicePhase(device);
   return {
-    subtitle: device.displayPhoneNumber,
+    subtitle:
+      device.type === "INSTAGRAM"
+        ? `@${device.username}`
+        : device.displayPhoneNumber,
     meta:
       phase === "online"
         ? t("list.meta.since", {
@@ -82,9 +82,9 @@ export function useDeviceSummary(device: Device): DeviceSummary {
 
   return useMemo(
     () =>
-      device.type === "WHATSAPP_OFFICIAL"
-        ? summarizeOfficial(device, t)
-        : summarizeWhatsApp(device, t),
+      device.type === "WHATSAPP"
+        ? summarizeWhatsApp(device, t)
+        : summarizeMeta(device, t),
     [device, t],
   );
 }
