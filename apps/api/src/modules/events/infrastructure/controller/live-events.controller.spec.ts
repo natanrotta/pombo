@@ -40,14 +40,15 @@ function open(accountId = "acc-1") {
     auth: { userId: "u-1", accountId, language: "pt-BR" },
   }) as unknown as Request & EventEmitter;
   const chunks: string[] = [];
-  const res = {
+  const res = Object.assign(new EventEmitter(), {
     writableLength: 0,
+    destroyed: false,
     status: vi.fn(),
     set: vi.fn(),
     flushHeaders: vi.fn(),
     write: vi.fn((chunk: string) => chunks.push(chunk)),
     end: vi.fn(),
-  };
+  });
   res.status.mockReturnValue(res);
   res.set.mockReturnValue(res);
   const output = () => chunks.join("");
@@ -119,13 +120,23 @@ describe("LiveEventsController", () => {
     const { req, res, response } = open();
     controller.stream(req, response);
 
-    req.emit("close");
+    res.emit("close");
     fake.emit("acc-1", EVENT);
     vi.advanceTimersByTime(HEARTBEAT_MS);
 
     expect(fake.count("acc-1")).toBe(0);
     expect(res.write).toHaveBeenCalledTimes(2);
     expect(res.end).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets go at once of a browser that left while its session was checked", () => {
+    const { req, res, response } = open();
+    res.destroyed = true;
+
+    controller.stream(req, response);
+
+    expect(res.end).toHaveBeenCalledTimes(1);
+    expect(fake.count("acc-1")).toBe(0);
   });
 
   it("ends the stream after its lifetime, so the browser signs in again", () => {

@@ -76,6 +76,7 @@ const SENSITIVE_BODY_FIELDS = [
   "headerMedia",
   "media",
   "query",
+  "search",
   "allowedRecipients",
 ];
 

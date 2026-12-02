@@ -28,6 +28,10 @@ export class FakeLiveEventsListener implements ILiveEventsListener {
       .length;
   }
 
+  total(): number {
+    return this.streams.size;
+  }
+
   async shutdown(): Promise<void> {
     const open = [...this.streams.keys()];
     this.streams.clear();

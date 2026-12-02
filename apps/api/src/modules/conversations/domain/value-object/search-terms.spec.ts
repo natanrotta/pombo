@@ -21,8 +21,13 @@ describe("search terms", () => {
 
   it("finds every word, each also as a prefix", () => {
     expect(toPrefixQuery("João Silv")).toBe("joao:* & silv:*");
-    expect(toPrefixQuery("a:* | !b")).toBe("a:* & b:*");
+    expect(toPrefixQuery("ab:* | !cd")).toBe("ab:* & cd:*");
     expect(toPrefixQuery(" &|! ")).toBeNull();
+  });
+
+  it("leaves out the words of a single letter, which find half of everything", () => {
+    expect(toPrefixQuery("a casa e o carro")).toBe("casa:* & carro:*");
+    expect(toPrefixQuery("a b")).toBeNull();
   });
 
   it("a LIKE pattern takes its wildcards as themselves", () => {

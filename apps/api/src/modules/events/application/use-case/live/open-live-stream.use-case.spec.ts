@@ -4,6 +4,7 @@ import type { LiveStream } from "@modules/events/domain/provider/live-events-lis
 import { FakeLiveEventsListener } from "@modules/events/test/fake-live-events.listener";
 import { TooManyRequestsError } from "@shared/error";
 import {
+  MAX_LIVE_STREAMS,
   MAX_LIVE_STREAMS_PER_ACCOUNT,
   OpenLiveStreamUseCase,
 } from "./open-live-stream.use-case";
@@ -60,6 +61,12 @@ describe("OpenLiveStreamUseCase", () => {
 
     expect(() => sut.execute("acc-1", stream())).toThrow(TooManyRequestsError);
     expect(() => sut.execute("acc-2", stream())).not.toThrow();
+  });
+
+  it("refuses any stream once the replica holds its limit", () => {
+    vi.spyOn(listener, "total").mockReturnValue(MAX_LIVE_STREAMS);
+
+    expect(() => sut.execute("acc-1", stream())).toThrow(TooManyRequestsError);
   });
 
   it("takes one again once another closes", () => {

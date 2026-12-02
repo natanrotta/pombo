@@ -13,6 +13,7 @@ import {
 import type {
   IConversationsRepository,
   InboxFilter,
+  InboxPage,
   ListChatsFilter,
   ListMessagesFilter,
   SearchMessagesFilter,
@@ -159,7 +160,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
   async listInbox(
     accountId: string,
     { deviceIds, types, tab, search, after, limit }: InboxFilter,
-  ): Promise<ChatPreview[]> {
+  ): Promise<InboxPage> {
     const term = searchFold(search ?? "");
     const tabs: Record<InboxFilter["tab"], (chat: ChatRow) => boolean> = {
       all: () => true,
@@ -168,7 +169,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
       posts: (chat) => Boolean(chat.hasPostMessages),
       groups: (chat) => chat.isGroup,
     };
-    const ids = this.chats
+    const found = this.chats
       .filter(
         (chat): chat is ChatRow & { lastMessageAt: Date } =>
           chat.accountId === accountId &&
@@ -185,9 +186,17 @@ export class InMemoryConversationsRepository implements IConversationsRepository
         (chat) => !after || isBefore(chat, { sentAt: after.at, id: after.id }),
       )
       .sort(newestFirst)
-      .slice(0, limit)
-      .map(({ id }) => id);
-    return this.findChatPreviews(accountId, ids);
+      .slice(0, limit + 1);
+    const page = found.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      chats: await this.findChatPreviews(
+        accountId,
+        page.map(({ id }) => id),
+      ),
+      next:
+        found.length > limit && last ? { at: last.sentAt, id: last.id } : null,
+    };
   }
 
   async findChatPreviews(

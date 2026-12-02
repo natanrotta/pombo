@@ -19,7 +19,7 @@ export class PgDeviceEventsListener implements IDeviceEventsListener {
     this.connection = new PgListenConnection(DEVICE_EVENTS_CHANNEL, logger, {
       notification: (deviceId) => this.emitter.emit("event", deviceId),
       // The readers also look from time to time.
-      reconnected: () => undefined,
+      listening: () => undefined,
     });
   }
 

@@ -26,8 +26,7 @@ export class ListInboxUseCase {
     accountId: string,
     { deviceIds, types, tab, search, cursor, limit }: ListChatPreviewsDTO,
   ): Promise<InboxPageDTO> {
-    // One more row tells whether there is another page.
-    const found = await this.conversations.listInbox(accountId, {
+    const { chats, next } = await this.conversations.listInbox(accountId, {
       deviceIds: await accountDevices(
         this.devicesRepository,
         accountId,
@@ -37,16 +36,11 @@ export class ListInboxUseCase {
       tab,
       search,
       after: cursor === undefined ? undefined : decodeCursor(cursor),
-      limit: limit + 1,
+      limit,
     });
-    const page = found.slice(0, limit);
-    const last = page.at(-1);
     return {
-      chats: page.map((preview) => preview.toJSON()),
-      nextCursor:
-        found.length > limit && last?.lastMessageAt
-          ? encodeCursor({ at: last.lastMessageAt, id: last.id })
-          : null,
+      chats: chats.map((preview) => preview.toJSON()),
+      nextCursor: next ? encodeCursor(next) : null,
       serverTime: new Date().toISOString(),
     };
   }

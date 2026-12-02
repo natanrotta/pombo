@@ -30,6 +30,7 @@ import {
 import type {
   IConversationsRepository,
   InboxFilter,
+  InboxPage,
   ListChatsFilter,
   ListMessagesFilter,
   SearchMessagesFilter,
@@ -83,6 +84,18 @@ const TAB_FILTER: Record<InboxFilter["tab"], Prisma.Sql> = {
 };
 
 /** Rows read by id come back in no order: this puts them in the given one. */
+const PHONE_LIKE = /^[\d\s+().-]+$/;
+
+/** A search the client wrote can be made slow (a common word, a short piece
+ *  of a name): it gives up instead of holding a connection. */
+const bounded = <T>(
+  query: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> =>
+  prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL statement_timeout = '4s'`;
+    return query(tx);
+  });
+
 const inOrderOf = <T extends { id: string }>(ids: string[], rows: T[]): T[] => {
   const byId = new Map(rows.map((row) => [row.id, row]));
   return ids.flatMap((id) => byId.get(id) ?? []);
@@ -337,10 +350,14 @@ export class PrismaConversationsRepository implements IConversationsRepository {
   async listInbox(
     accountId: string,
     { deviceIds, types, tab, search, after, limit }: InboxFilter,
-  ): Promise<ChatPreview[]> {
+  ): Promise<InboxPage> {
     try {
       const term = search?.trim();
-      const digits = term?.replace(/\D/g, "");
+      // A number typed with its punctuation ("+55 (11) 9888") is also looked
+      // for by its digits; a name with a number in it ("Apto 12") is not, or
+      // every phone with a 12 would come.
+      const digits =
+        term && PHONE_LIKE.test(term) ? term.replace(/\D/g, "") : "";
       // The trigrams of `chat_search_idx`: the same expression, the same fold.
       const matches = term
         ? Prisma.sql`AND (chat_search_text(c.name, c.phone, c.username)
@@ -352,8 +369,10 @@ export class PrismaConversationsRepository implements IConversationsRepository {
                 : Prisma.empty
             })`
         : Prisma.empty;
-      const rows = await prisma.$queryRaw<{ id: string }[]>`
-        SELECT c.id FROM chat c
+      // One more row tells whether there is another page.
+      const rows = await bounded(
+        (tx) => tx.$queryRaw<{ id: string; last_message_at: Date }[]>`
+        SELECT c.id, c.last_message_at FROM chat c
         WHERE c.account_id = ${accountId}
           AND c.last_message_at IS NOT NULL
           ${deviceIds ? Prisma.sql`AND c.device_id = ANY(${deviceIds}::text[])` : Prisma.empty}
@@ -366,11 +385,20 @@ export class PrismaConversationsRepository implements IConversationsRepository {
               : Prisma.empty
           }
         ORDER BY c.last_message_at DESC, c.id DESC
-        LIMIT ${limit}`;
-      return await this.findChatPreviews(
-        accountId,
-        rows.map(({ id }) => id),
+        LIMIT ${limit + 1}`,
       );
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        chats: await this.findChatPreviews(
+          accountId,
+          page.map(({ id }) => id),
+        ),
+        next:
+          rows.length > limit && last
+            ? { at: last.last_message_at, id: last.id }
+            : null,
+      };
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -493,7 +521,8 @@ export class PrismaConversationsRepository implements IConversationsRepository {
   ): Promise<ChatMessage[]> {
     try {
       // The same expression as `message_search_idx`, so it is the one read.
-      const found = await prisma.$queryRaw<{ id: string }[]>`
+      const found = await bounded(
+        (tx) => tx.$queryRaw<{ id: string }[]>`
         SELECT m.id FROM message m
         WHERE m.account_id = ${accountId}
           AND to_tsvector('simple', message_search_text(m.content))
@@ -507,7 +536,8 @@ export class PrismaConversationsRepository implements IConversationsRepository {
               : Prisma.empty
           }
         ORDER BY m.occurred_at DESC, m.id DESC
-        LIMIT ${limit}`;
+        LIMIT ${limit}`,
+      );
       const ids = found.map(({ id }) => id);
       if (ids.length === 0) return [];
       const rows = await prisma.message.findMany({

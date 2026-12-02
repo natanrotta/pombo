@@ -68,6 +68,8 @@ export class LiveEventsController {
       setInterval(() => write(": ping\n\n"), HEARTBEAT_MS),
       setTimeout(finish, lifetime()),
     );
-    req.on("close", finish);
+    // The browser may have left already, while the session was checked.
+    res.on("close", finish);
+    if (res.destroyed) finish();
   }
 }

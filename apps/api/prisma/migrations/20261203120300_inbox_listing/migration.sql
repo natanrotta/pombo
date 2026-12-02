@@ -58,7 +58,9 @@ BEGIN
   EXCEPTION WHEN others THEN
     RETURN NULL;
   END;
-  RETURN NULLIF(search_fold(concat_ws(' ',
+  -- Only letters and digits make words, as `searchWords` splits a search:
+  -- otherwise "+55", "-1234" and "foo@bar.com" would be words of their own.
+  RETURN NULLIF(btrim(regexp_replace(search_fold(concat_ws(' ',
     c ->> 'text',
     c #>> '{media,fileName}',
     c #>> '{location,name}',
@@ -70,7 +72,7 @@ BEGIN
     (SELECT string_agg(button ->> 'title', ' ')
      FROM jsonb_array_elements(CASE jsonb_typeof(c #> '{interactive,buttons}')
        WHEN 'array' THEN c #> '{interactive,buttons}' ELSE '[]'::jsonb END) button),
-    c #>> '{reply,title}')), '');
+    c #>> '{reply,title}')), '[^[:alnum:]]+', ' ', 'g')), '');
 END $$;
 
 CREATE INDEX "chat_search_idx" ON "chat"
@@ -85,11 +87,27 @@ CREATE INDEX "chat_waiting_idx" ON "chat"("account_id", "last_message_at" DESC, 
 -- A comment or a mention of a post (`comment:…`, `mention:…`, as `instagram`
 -- saves them) is public: nobody waits in the direct messages for it, and our
 -- public answer is no answer to them. As in the replies module.
-CREATE FUNCTION message_is_post(m "message") RETURNS boolean
+CREATE FUNCTION message_is_post(wa_message_id text) RETURNS boolean
 LANGUAGE sql IMMUTABLE
 AS $$
-  SELECT coalesce(m."wa_message_id", '') LIKE 'comment:%'
-    OR coalesce(m."wa_message_id", '') LIKE 'mention:%';
+  SELECT coalesce(wa_message_id, '') LIKE 'comment:%'
+    OR coalesce(wa_message_id, '') LIKE 'mention:%';
+$$;
+
+-- The first message the person sent after `after` that waits for an answer.
+-- Read from the index of the chat ("chat_id", "occurred_at", "id").
+CREATE FUNCTION chat_waiting_since(chat text, after timestamp(3))
+RETURNS timestamp(3)
+LANGUAGE sql STABLE
+SET search_path FROM CURRENT
+AS $$
+  SELECT m."occurred_at" FROM "message" m
+  WHERE m."chat_id" = chat AND m."occurred_at" > after
+    AND m."type" = 'INBOUND'
+    AND m."content_type" NOT IN ('reaction', 'system')
+    AND NOT message_is_post(m."wa_message_id")
+  ORDER BY m."occurred_at", m."id"
+  LIMIT 1;
 $$;
 
 -- Since when the person waits for an answer: the first message they sent
@@ -106,12 +124,12 @@ BEGIN
   IF NEW."content_type" IN ('reaction', 'system') THEN
     RETURN NULL;
   END IF;
-  IF message_is_post(NEW) OR NEW."content_type" IN ('comment', 'mention') THEN
+  IF message_is_post(NEW."wa_message_id") OR NEW."content_type" IN ('comment', 'mention') THEN
     IF NEW."type" = 'INBOUND' THEN
       UPDATE "chat" SET "has_post_messages" = true
       WHERE "id" = NEW."chat_id" AND NOT "has_post_messages";
     END IF;
-    IF message_is_post(NEW) THEN
+    IF message_is_post(NEW."wa_message_id") THEN
       RETURN NULL;
     END IF;
   END IF;
@@ -121,11 +139,14 @@ BEGIN
       AND ("answered_at" IS NULL OR "answered_at" < NEW."occurred_at")
       AND ("waiting_since" IS NULL OR "waiting_since" > NEW."occurred_at");
   ELSE
+    -- A wait that started before this answer moves to the first message the
+    -- person sent after it, if any: an answer saved late can come between two.
     UPDATE "chat" SET
       "answered_at" = NEW."occurred_at",
       "waiting_since" = CASE
-        WHEN "waiting_since" <= NEW."occurred_at" THEN NULL
-        ELSE "waiting_since" END
+        WHEN "waiting_since" IS NULL OR "waiting_since" > NEW."occurred_at"
+          THEN "waiting_since"
+        ELSE chat_waiting_since(NEW."chat_id", NEW."occurred_at") END
     WHERE "id" = NEW."chat_id"
       AND ("answered_at" IS NULL OR "answered_at" < NEW."occurred_at");
   END IF;
@@ -136,32 +157,14 @@ CREATE TRIGGER "message_track_chat"
 AFTER INSERT ON "message"
 FOR EACH ROW EXECUTE FUNCTION message_track_chat();
 
--- The chats that exist, in one pass over their messages.
-UPDATE "chat" c SET
-  "answered_at" = s."answered_at",
-  "has_post_messages" = s."has_post_messages"
-FROM (
-  SELECT m."chat_id",
-    max(m."occurred_at") FILTER (
-      WHERE m."type" = 'OUTBOUND' AND NOT message_is_post(m)) AS "answered_at",
-    bool_or(m."type" = 'INBOUND'
-      AND (message_is_post(m) OR m."content_type" IN ('comment', 'mention')))
-      AS "has_post_messages"
-  FROM "message" m
-  WHERE m."content_type" NOT IN ('reaction', 'system')
-  GROUP BY m."chat_id"
-) s
-WHERE c."id" = s."chat_id";
+-- Two chats of the same person become one (the connector, `whatsapp-official`
+-- and `instagram` move the messages, then delete the old chat): each message
+-- that arrives counts in the chat that keeps it, as if it were new.
+CREATE TRIGGER "message_track_chat_moved"
+AFTER UPDATE OF "chat_id" ON "message"
+FOR EACH ROW WHEN (OLD."chat_id" IS DISTINCT FROM NEW."chat_id")
+EXECUTE FUNCTION message_track_chat();
 
-UPDATE "chat" c SET "waiting_since" = s."waiting_since"
-FROM (
-  SELECT m."chat_id", min(m."occurred_at") AS "waiting_since"
-  FROM "message" m
-  JOIN "chat" c2 ON c2."id" = m."chat_id"
-  WHERE m."type" = 'INBOUND'
-    AND m."content_type" NOT IN ('reaction', 'system')
-    AND NOT message_is_post(m)
-    AND (c2."answered_at" IS NULL OR m."occurred_at" > c2."answered_at")
-  GROUP BY m."chat_id"
-) s
-WHERE c."id" = s."chat_id";
+-- The chats that exist are filled by the next migration, in a transaction of
+-- its own: here, the lock that the trigger takes on "message" (it blocks
+-- every write) lasts only as long as creating it.

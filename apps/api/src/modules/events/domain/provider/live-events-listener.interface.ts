@@ -18,6 +18,8 @@ export interface ILiveEventsListener {
   subscribe(accountId: string, stream: LiveStream): () => void;
   /** The streams of the account open on this replica. */
   count(accountId: string): number;
+  /** Every stream open on this replica. */
+  total(): number;
   /** Ends every stream and stops listening. */
   shutdown(): Promise<void>;
 }

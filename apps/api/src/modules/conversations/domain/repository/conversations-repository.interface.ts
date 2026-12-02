@@ -2,6 +2,7 @@ import type { DeviceType, InboxTab } from "@pingo/shared-types";
 import { Chat } from "../entity/chat.entity";
 import { ChatMessage } from "../entity/chat-message.entity";
 import { ChatPreview } from "../entity/chat-preview.entity";
+import type { PagePosition } from "../value-object/page-cursor";
 
 /** A position in a chat, newest to oldest. The id breaks a tie between messages
  *  of the same second, so none is skipped or repeated. */
@@ -37,8 +38,15 @@ export interface InboxFilter {
   /** A piece of the name, the number or the username. */
   search?: string | undefined;
   /** Only chats after this one in the list. */
-  after?: { at: Date; id: string } | undefined;
+  after?: PagePosition | undefined;
   limit: number;
+}
+
+export interface InboxPage {
+  chats: ChatPreview[];
+  /** Where the next page starts, as the list was read (a chat may have moved
+   *  up since); null when there is none. */
+  next: PagePosition | null;
 }
 
 /** The words of the messages (`message_search_idx`), the newest first. */
@@ -94,7 +102,7 @@ export interface IConversationsRepository {
   ): Promise<Chat[]>;
   /** The chats of the account, with the newest message of each. It never
    *  reads the messages: each chat has a copy. */
-  listInbox(accountId: string, filter: InboxFilter): Promise<ChatPreview[]>;
+  listInbox(accountId: string, filter: InboxFilter): Promise<InboxPage>;
   findChatPreviews(
     accountId: string,
     chatIds: string[],

@@ -12,16 +12,30 @@ export interface PagePosition {
 export const encodeCursor = ({ at, id }: PagePosition): string =>
   `${at.getTime()}_${id}`;
 
+/** The ids are UUIDs; a long one, or one with spaces, was made up. (It is
+ *  only ever a bound parameter.) */
+const ID = /^[^\s_]{1,64}$/u;
+/** Postgres keeps no time past this one. */
+const LAST_TIME = Date.UTC(9999, 11, 31);
+
 /** A cursor the client made up is a bad request, never a 500. */
 export const decodeCursor = (value: string): PagePosition => {
   const [time, id, extra] = value.split("_");
-  const at = new Date(Number(time));
-  if (!time || !id || extra !== undefined || Number.isNaN(at.getTime())) {
+  const ms = Number(time);
+  if (
+    !time ||
+    !id ||
+    extra !== undefined ||
+    !Number.isInteger(ms) ||
+    ms < 0 ||
+    ms > LAST_TIME ||
+    !ID.test(id)
+  ) {
     throw new BadRequestError(
       "Invalid cursor",
       undefined,
       ErrorCodes.BAD_REQUEST,
     );
   }
-  return { at, id };
+  return { at: new Date(ms), id };
 };

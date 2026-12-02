@@ -3,12 +3,16 @@ import { env } from "@core/config";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
 const RECONNECT_MS = 2000;
+/** A connection that a failover or a NAT dropped without a word reports no
+ *  error: it is asked something now and then, and given this long to answer. */
+const PROBE_MS = 30_000;
+const PROBE_TIMEOUT_MS = 10_000;
 
 export interface PgListenHandlers {
   notification: (payload: string) => void;
-  /** The connection came back after it was lost: what was told meanwhile
-   *  never arrives. */
-  reconnected: () => void;
+  /** It listens, the first time or again after a loss: whatever was told
+   *  before this never arrives. */
+  listening: () => void;
 }
 
 /**
@@ -18,9 +22,9 @@ export interface PgListenHandlers {
 export class PgListenConnection {
   private client: Client | null = null;
   private timer: NodeJS.Timeout | undefined;
+  private probe: NodeJS.Timeout | undefined;
   private isStarted = false;
   private isStopped = false;
-  private wasLost = false;
 
   constructor(
     private readonly channel: string,
@@ -38,6 +42,7 @@ export class PgListenConnection {
   async stop(): Promise<void> {
     this.isStopped = true;
     clearTimeout(this.timer);
+    clearInterval(this.probe);
     await this.client?.end().catch(() => undefined);
   }
 
@@ -46,13 +51,15 @@ export class PgListenConnection {
     const client = new Client({
       connectionString: env.DATABASE_URL,
       connectionTimeoutMillis: 10_000,
+      query_timeout: PROBE_TIMEOUT_MS,
       keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
     });
     let isLost = false;
     const lose = (): void => {
       if (isLost) return;
       isLost = true;
-      this.wasLost = true;
+      clearInterval(this.probe);
       client.removeAllListeners("notification");
       client.end().catch(() => undefined);
       if (this.isStopped) return;
@@ -76,6 +83,11 @@ export class PgListenConnection {
       lose();
       return;
     }
-    if (this.wasLost && !isLost) this.handlers.reconnected();
+    if (isLost || this.isStopped) return;
+    this.probe = setInterval(() => {
+      client.query("SELECT 1").catch(lose);
+    }, PROBE_MS);
+    this.probe.unref();
+    this.handlers.listening();
   }
 }

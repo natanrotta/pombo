@@ -303,15 +303,16 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
     await until(() => expect(tab.events).toEqual([updated]));
   });
 
-  it("asks every stream to read again after the connection comes back", async () => {
+  it("asks the streams to read again once it listens: what came before it never arrives", async () => {
     const tab = heard();
     replicas[0].subscribe(device.accountId, tab);
     await listening(1);
+    await until(() => expect(tab.resyncs).toBe(1));
     const [pid] = await connections();
 
     await prisma.$queryRaw`SELECT pg_terminate_backend(${pid!}::int)`;
 
-    await until(() => expect(tab.resyncs).toBe(1), 8000);
+    await until(() => expect(tab.resyncs).toBe(2), 8000);
     await listening(1);
     await settle(tab);
   });
@@ -326,5 +327,15 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
     expect(tab.ended).toBe(1);
     expect(replicas[0].count(device.accountId)).toBe(0);
     await listening(0);
+  });
+
+  it("ends at once a stream that comes after the shutdown", async () => {
+    await replicas[0].shutdown();
+    const late = heard();
+
+    replicas[0].subscribe(device.accountId, late);
+
+    expect(late.ended).toBe(1);
+    expect(replicas[0].count(device.accountId)).toBe(0);
   });
 });

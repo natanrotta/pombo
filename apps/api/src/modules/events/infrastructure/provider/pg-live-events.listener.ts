@@ -51,6 +51,7 @@ export function parseLiveNotice(
 export class PgLiveEventsListener implements ILiveEventsListener {
   private readonly streams = new Map<string, Set<LiveStream>>();
   private readonly connection: PgListenConnection;
+  private isShutDown = false;
 
   constructor(
     @inject(DI_TOKENS.LoggerProvider)
@@ -58,11 +59,18 @@ export class PgLiveEventsListener implements ILiveEventsListener {
   ) {
     this.connection = new PgListenConnection(LIVE_EVENTS_CHANNEL, logger, {
       notification: (payload) => this.dispatch(payload),
-      reconnected: () => this.each((stream) => stream.resync()),
+      // The first streams opened before it listened, and a lost connection
+      // missed what was told meanwhile.
+      listening: () => this.each((stream) => stream.resync()),
     });
   }
 
   subscribe(accountId: string, stream: LiveStream): () => void {
+    // A request that got here while the server shut down would hold it open.
+    if (this.isShutDown) {
+      stream.end();
+      return () => undefined;
+    }
     let streams = this.streams.get(accountId);
     if (!streams) {
       streams = new Set();
@@ -81,7 +89,14 @@ export class PgLiveEventsListener implements ILiveEventsListener {
     return this.streams.get(accountId)?.size ?? 0;
   }
 
+  total(): number {
+    let total = 0;
+    for (const streams of this.streams.values()) total += streams.size;
+    return total;
+  }
+
   async shutdown(): Promise<void> {
+    this.isShutDown = true;
     const open = [...this.streams.values()].flatMap((set) => [...set]);
     this.streams.clear();
     for (const stream of open) stream.end();
@@ -91,7 +106,11 @@ export class PgLiveEventsListener implements ILiveEventsListener {
   private dispatch(payload: string): void {
     const notice = parseLiveNotice(payload);
     if (!notice) {
-      this.logger.warn({ payload }, "ignored a live event it cannot read");
+      // Whoever wrote it chose the text: only its size is logged.
+      this.logger.warn(
+        { length: payload.length },
+        "ignored a live event it cannot read",
+      );
       return;
     }
     for (const stream of this.streams.get(notice.accountId) ?? []) {

@@ -19,10 +19,13 @@ export const searchWords = (query: string): string[] =>
 
 /**
  * A full-text query that finds every word, each also as the start of a longer
- * one ("joa silv" finds "João Silva"). `null` when the search has no word.
+ * one ("joa silv" finds "João Silva"). `null` when the search has no word
+ * of two characters or more.
  */
 export const toPrefixQuery = (query: string): string | null => {
-  const words = searchWords(query);
+  // A single letter is the start of half the words: it finds nothing useful
+  // and costs the whole index.
+  const words = searchWords(query).filter((word) => word.length >= 2);
   return words.length === 0
     ? null
     : words.map((word) => `${word}:*`).join(" & ");

@@ -82,7 +82,7 @@ describe.skipIf(noTestDatabase)(
           search,
           limit: 50,
         })
-      ).map((preview) => preview.toJSON());
+      ).chats.map((preview) => preview.toJSON());
     /** Another device of the same account. */
     const addSibling = async ({
       accountId,
@@ -193,7 +193,7 @@ describe.skipIf(noTestDatabase)(
           tab: "all",
           limit: 50,
         }),
-      ).toEqual([]);
+      ).toEqual({ chats: [], next: null });
       expect(await sut.findChatPreviews(theirs, [chat.id])).toEqual([]);
       expect(await sut.countUnreadChats(theirs)).toBe(0);
       expect(
@@ -648,9 +648,9 @@ describe.skipIf(noTestDatabase)(
       const tab = async (
         name: "all" | "unread" | "waiting" | "posts" | "groups",
       ) =>
-        (await sut.listInbox(device.accountId, { tab: name, limit: 50 })).map(
-          (preview) => preview.toJSON().jid,
-        );
+        (
+          await sut.listInbox(device.accountId, { tab: name, limit: 50 })
+        ).chats.map((preview) => preview.toJSON().jid);
       expect(await tab("all")).toEqual([
         "unread@lid",
         "answered@lid",
@@ -664,17 +664,19 @@ describe.skipIf(noTestDatabase)(
       expect(await tab("groups")).toEqual(["1@g.us"]);
       expect(await sut.countUnreadChats(device.accountId)).toBe(2);
 
-      const [first] = await sut.listInbox(device.accountId, {
-        tab: "all",
-        limit: 1,
-      });
+      const {
+        chats: [first],
+        next,
+      } = await sut.listInbox(device.accountId, { tab: "all", limit: 1 });
       expect(first?.toJSON().waitingSince).toBe(at(5).toISOString());
+      expect(next).toEqual({ at: first!.lastMessageAt, id: first!.id });
       const rest = await sut.listInbox(device.accountId, {
         tab: "all",
-        after: { at: first!.lastMessageAt!, id: first!.id },
+        after: next!,
         limit: 50,
       });
-      expect(rest.map((preview) => preview.toJSON().jid)).toEqual([
+      expect(rest.next).toBeNull();
+      expect(rest.chats.map((preview) => preview.toJSON().jid)).toEqual([
         "answered@lid",
         "1@g.us",
         "fan@lid",
@@ -698,6 +700,33 @@ describe.skipIf(noTestDatabase)(
       expect((await chatRow(chat)).waiting_since).toEqual(at(4));
     });
 
+    it("an answer saved late, between two messages, leaves the wait at the second", async () => {
+      const chat = await addChat(device, "a@lid", 6);
+      await add(chat, "oi", 1);
+      await add(chat, "alô?", 6);
+      expect((await chatRow(chat)).waiting_since).toEqual(at(1));
+
+      await add(chat, "respondi do celular", 4, { type: "OUTBOUND" });
+
+      expect((await chatRow(chat)).waiting_since).toEqual(at(6));
+      expect((await chatRow(chat)).answered_at).toEqual(at(4));
+    });
+
+    it("the chat that keeps the messages of a merge also keeps the wait", async () => {
+      const kept = await addChat(device, "kept@lid", 1);
+      const gone = await addChat(device, "gone@lid", 2);
+      await add(kept, "nossa resposta", 1, { type: "OUTBOUND" });
+      await add(gone, "oi, sou eu de outro número", 2);
+      expect((await chatRow(kept)).waiting_since).toBeNull();
+
+      await prisma.message.updateMany({
+        where: { chat_id: gone.id },
+        data: { chat_id: kept.id },
+      });
+
+      expect((await chatRow(kept)).waiting_since).toEqual(at(2));
+    });
+
     it("finds a chat by a piece of its name without accents, or its number", async () => {
       const ana = await prisma.chat.create({
         data: {
@@ -717,11 +746,34 @@ describe.skipIf(noTestDatabase)(
             search,
             limit: 50,
           })
-        ).map((preview) => preview.id);
+        ).chats.map((preview) => preview.id);
       expect(await found("joao da conc")).toEqual([ana.id]);
       expect(await found("CONCEIÇÃO")).toEqual([ana.id]);
       expect(await found("+55 (11) 98888")).toEqual([ana.id]);
       expect(await found("50%")).toEqual([]);
+      // A name with a number in it is no phone: "Apto 12" does not bring
+      // every chat whose number has a 12.
+      const apto = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "apto@lid",
+          name: "Apto 12",
+          last_message_at: at(3),
+        },
+      });
+      const twelve = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "twelve@lid",
+          phone: "5512991234567",
+          last_message_at: at(4),
+        },
+      });
+      expect(await found("apto 12")).toEqual([apto.id]);
+      expect(await found("(12) 9912")).toEqual([twelve.id]);
+      expect(await found("88887")).toEqual([ana.id]);
     });
 
     it("finds messages by their words, newest first, and not the deleted ones", async () => {
