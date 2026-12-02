@@ -43,6 +43,7 @@
   "CHAT_NOT_FOUND": "Chat not found",
   "CHAT_CHANGED": "The chat changed after the last message you read. Read its messages again before you answer.",
   "MEDIA_UNAVAILABLE": "This media is no longer available",
+  "MEDIA_NOT_FOUND": "Media not found",
   "MEDIA_TOO_LARGE": "This media is too large to download",
   "OUTBOUND_URL_BLOCKED": "Destination URL not allowed",
   "WEBHOOK_DELIVERY_NOT_FOUND": "Webhook delivery not found",

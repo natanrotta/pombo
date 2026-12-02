@@ -43,6 +43,7 @@
   "CHAT_NOT_FOUND": "Conversa não encontrada",
   "CHAT_CHANGED": "A conversa mudou depois da última mensagem que você leu. Leia as mensagens de novo antes de responder.",
   "MEDIA_UNAVAILABLE": "Esta mídia não está mais disponível",
+  "MEDIA_NOT_FOUND": "Mídia não encontrada",
   "MEDIA_TOO_LARGE": "Esta mídia é grande demais para baixar",
   "OUTBOUND_URL_BLOCKED": "URL de destino não permitida",
   "WEBHOOK_DELIVERY_NOT_FOUND": "Entrega de webhook não encontrada",

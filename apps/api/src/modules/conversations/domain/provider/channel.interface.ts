@@ -66,9 +66,28 @@ export interface IChannel {
     chatKey: string,
     allowedRecipients: string[],
   ): Promise<MarkChatReadResponseDTO>;
+  /** Raises `MEDIA_UNAVAILABLE` (a `GoneError`) when the channel no longer
+   *  has the file. */
   downloadMedia(
     accountId: string,
     deviceId: string,
     messageId: string,
   ): Promise<ChannelMedia>;
+  /** The photo of a chat (of the person, or of the group); null when it has
+   *  none. A channel without it never has its photos fetched. */
+  fetchAvatar?(target: AvatarTarget): Promise<ChannelMedia | null>;
+}
+
+/** The chat whose photo is fetched. `accountId` came from the row, not from a
+ *  request. */
+export interface AvatarTarget {
+  accountId: string;
+  deviceId: string;
+  chatId: string;
+  isGroup: boolean;
+  /** As the chat has them. */
+  jid: string | null;
+  phone: string | null;
+  igsid: string | null;
+  username: string | null;
 }

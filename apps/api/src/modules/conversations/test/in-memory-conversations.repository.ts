@@ -155,6 +155,10 @@ export class InMemoryConversationsRepository implements IConversationsRepository
       .map((props) => new ChatMessage(props));
   }
 
+  async clearRawInternal(): Promise<number> {
+    return 0;
+  }
+
   private chat(matches: (chat: ChatProps) => boolean): Chat | null {
     const props = this.chats.find(matches);
     return props ? new Chat(props) : null;

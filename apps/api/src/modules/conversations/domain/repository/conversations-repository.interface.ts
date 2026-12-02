@@ -55,4 +55,11 @@ export interface IConversationsRepository {
     deviceId: string,
     filter: ListMessagesFilter,
   ): Promise<ChatMessage[]>;
+
+  // ── System-triggered (no tenant scope; never reachable from a request) ───
+  /** Empties `raw` of the messages of every account created before `before`
+   *  whose file is already settled (stored, gone, or never kept), or that have
+   *  none (P15). The connector can no longer quote them nor answer a retry.
+   *  Returns how many. */
+  clearRawInternal(before: Date): Promise<number>;
 }

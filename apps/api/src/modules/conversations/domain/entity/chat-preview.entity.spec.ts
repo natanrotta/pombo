@@ -22,6 +22,14 @@ describe("ChatPreview", () => {
     ).toMatchObject({ deviceId: "d2", jid: "ana@lid", lastMessage: null });
   });
 
+  it("points to the photo, by a path that changes with it", () => {
+    const chat = makeChat();
+    expect(new ChatPreview(chat, null).toJSON().avatarUrl).toBeNull();
+    expect(
+      new ChatPreview(chat, null, "avatars/a/d/c/v1").toJSON().avatarUrl,
+    ).toBe(`/media/avatars/${chat.id}?v=v1`);
+  });
+
   it("has a short text, and no contact card", () => {
     expect(
       lastMessage({

@@ -134,6 +134,7 @@ export const ErrorCodes = {
   CHAT_NOT_FOUND: "CHAT_NOT_FOUND",
   /** The message has no media, or WhatsApp no longer has it. */
   MEDIA_UNAVAILABLE: "MEDIA_UNAVAILABLE",
+  MEDIA_NOT_FOUND: "MEDIA_NOT_FOUND",
   MEDIA_TOO_LARGE: "MEDIA_TOO_LARGE",
   /** The chat has a newer message than the one the caller read. */
   CHAT_CHANGED: "CHAT_CHANGED",

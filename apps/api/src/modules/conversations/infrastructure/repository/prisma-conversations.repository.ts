@@ -1,6 +1,7 @@
 import { injectable } from "tsyringe";
 import {
   MESSAGE_ERROR_REASONS,
+  type MediaStatus,
   type MessageDeletedScope,
   type MessageErrorDTO,
   type MessageStatus,
@@ -13,6 +14,7 @@ import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import type {
   chat as PrismaChat,
+  media_status as PrismaMediaStatus,
   message as PrismaMessage,
 } from "@generated/prisma/client";
 import { Chat } from "@modules/conversations/domain/entity/chat.entity";
@@ -35,11 +37,15 @@ import { parseJson } from "@shared/util/parse-json";
 const WITHOUT_RAW = { raw: true } as const;
 /** Only the list with previews shows it. */
 const WITHOUT_LAST = { last_message: true } as const;
-const WITH_JID = { chat: { select: { jid: true } } } as const;
+const WITH_JID = {
+  chat: { select: { jid: true } },
+  media: { select: { id: true, status: true } },
+} as const;
 
 type ChatRow = Omit<PrismaChat, keyof typeof WITHOUT_LAST>;
 type MessageRow = Omit<PrismaMessage, "raw"> & {
   chat: { jid: string | null };
+  media: { id: string; status: PrismaMediaStatus } | null;
 };
 
 /** `chat.last_message`, as the trigger `message_sync_chat` writes it. */
@@ -61,6 +67,9 @@ const deletedScopeOf = (
   scope: "EVERYONE" | "ME" | null | undefined,
 ): MessageDeletedScope | null =>
   scope === "EVERYONE" ? "everyone" : scope === "ME" ? "me" : null;
+
+/** Little enough to change in a moment: a long update holds back who writes. */
+const RAW_BATCH = 2000;
 
 const reactionKey = (chatId: string, waMessageId: string): string =>
   `${chatId}\u0000${waMessageId}`;
@@ -178,6 +187,10 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         (row.wa_message_id !== null &&
           reactions.get(reactionKey(row.chat_id, row.wa_message_id))) ||
         [],
+      media: row.media && {
+        id: row.media.id,
+        status: row.media.status.toLowerCase() as MediaStatus,
+      },
     });
   }
 
@@ -276,9 +289,17 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     filter: ListChatsFilter,
   ): Promise<ChatPreview[]> {
     try {
-      const rows = await prisma.chat.findMany(chatsOf(deviceIds, filter));
+      const rows = await prisma.chat.findMany({
+        ...chatsOf(deviceIds, filter),
+        include: { contact: { select: { avatar_key: true } } },
+      });
       return rows.map(
-        (row) => new ChatPreview(this.toChat(row), this.toLastMessage(row)),
+        (row) =>
+          new ChatPreview(
+            this.toChat(row),
+            this.toLastMessage(row),
+            row.contact?.avatar_key ?? row.avatar_key,
+          ),
       );
     } catch (error) {
       throw mapPrismaError(error);
@@ -331,6 +352,32 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         take: limit,
       });
       return await this.toMessages(rows);
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async clearRawInternal(before: Date): Promise<number> {
+    try {
+      let total = 0;
+      for (;;) {
+        // Only the message is locked, never its chat, and never one in use.
+        const cleared = await prisma.$executeRaw`
+          UPDATE message SET raw = NULL
+          WHERE id IN (
+            SELECT m.id FROM message m
+            LEFT JOIN message_media mm ON mm.message_id = m.id
+            WHERE m.raw IS NOT NULL
+              AND m.created_at < ${before}
+              -- A file too large to store is read live, from what raw says.
+              AND (NOT m.has_media
+                OR mm.status IN ('STORED', 'UNAVAILABLE')
+                OR (mm.status = 'NOT_STORED' AND m.content_type = 'mention'))
+            LIMIT ${RAW_BATCH}
+            FOR UPDATE OF m SKIP LOCKED)`;
+        total += cleared;
+        if (cleared < RAW_BATCH) return total;
+      }
     } catch (error) {
       throw mapPrismaError(error);
     }

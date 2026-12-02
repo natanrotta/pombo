@@ -43,7 +43,14 @@ describe("ChatMessage", () => {
       deletedAt: null,
       deletedScope: null,
       reactions: [],
+      media: null,
     });
+  });
+
+  it("says where its file is", () => {
+    expect(
+      makeChatMessage({ media: { id: "f", status: "stored" } }).toJSON().media,
+    ).toEqual({ id: "f", status: "stored" });
   });
 
   it("serializes its reactions", () => {

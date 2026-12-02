@@ -134,6 +134,30 @@ describe("S3StorageProvider", () => {
       );
     });
 
+    it("makes a download of an untrusted type, with its name", async () => {
+      mockGetSignedUrl.mockResolvedValue("https://signed-url.com/file");
+
+      await sut.getSignedUrl("key", 300, {
+        disposition: "attachment",
+        fileName: "orçamento 1.pdf",
+        contentType: "application/octet-stream",
+      });
+
+      expect(mockGetSignedUrl).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          ResponseContentDisposition:
+            "attachment; filename*=UTF-8''or%C3%A7amento%201.pdf",
+          ResponseContentType: "application/octet-stream",
+        }),
+        { expiresIn: 300 },
+      );
+    });
+
+    it("knows when it has a bucket and credentials", () => {
+      expect(sut.isConfigured()).toBe(true);
+    });
+
     it("should accept custom expiry", async () => {
       mockGetSignedUrl.mockResolvedValue("https://signed-url.com/file");
 

@@ -18,7 +18,11 @@ export {
   RefreshCredentialResult,
   ScopedTokenResult,
 } from "./jwt-provider.interface";
-export { IStorageProvider, UploadResult } from "./storage-provider.interface";
+export {
+  IStorageProvider,
+  SignedUrlOptions,
+  UploadResult,
+} from "./storage-provider.interface";
 export { ExternalDependencyHealth } from "./health.interface";
 export {
   IQueueProvider,

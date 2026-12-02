@@ -93,6 +93,15 @@ enum message_content_type {
 
 /// Who a deleted message was deleted for: by its author for everybody, or only
 /// in Pingo (`ME`), which also removes its content and its file.
+/// Where the file of a message is (see `message_media`).
+enum media_status {
+  PENDING
+  STORED
+  FAILED
+  UNAVAILABLE
+  NOT_STORED
+}
+
 enum message_deleted_scope {
   EVERYONE
   ME
@@ -526,6 +535,12 @@ model chat {
   /// `chat_link_contact` writes it (see `contact`).
   contact_id String?
 
+  /// The photo of a group, in the storage (a private chat's is its contact's),
+  /// and when the channel was last asked for it. The `avatar-fetch` queue
+  /// writes them; a key that is replaced or dropped goes to `stored_file_deletion`.
+  avatar_key        String?
+  avatar_checked_at DateTime?
+
   /// Only the trigger `message_sync_chat` writes these two. `last_message` is a
   /// copy of the newest stored message (`StoredLastMessage`, in the
   /// conversations repository), so the list of chats never reads `message`; null
@@ -688,6 +703,8 @@ model message {
   instagram_outbox instagram_outbox?
 
   instagram_interaction instagram_interaction?
+
+  media message_media?
 
   // The dedupe key: the provider redelivers whatever was not acknowledged.
   @@unique([chat_id, wa_message_id])
@@ -1096,6 +1113,56 @@ model queue_dead_letter {
 /// One nightly cleanup task (the `maintenance` queue). `ran_on` is the day, in
 /// São Paulo, of its last run: a worker claims the task once a day, after
 /// 03:00, by moving it forward. A task that the code no longer has is ignored.
+/// Where the file of a message is. The trigger `message_media_create` makes one
+/// row per message with media, PENDING (NOT_STORED for an Instagram story
+/// mention, which Meta asks not to keep), and the `media-store` queue copies
+/// the file to the storage, where it stays for good. UNAVAILABLE: the channel
+/// no longer has it. FAILED: it was tried and gave up (the dead letter can
+/// redrive it). The account and the device are copies of the message's, for
+/// the scoped reads.
+model message_media {
+  id          String       @id @default(uuid())
+  account_id  String
+  device_id   String
+  message_id  String       @unique
+  status      media_status @default(PENDING)
+  /// Set once it is STORED.
+  storage_key String?
+  /// As the channel described it; only `storage_key` is trusted to exist.
+  mime_type   String?
+  size_bytes  Int?
+  /// A worker was told about it then; null when none was.
+  claimed_at  DateTime?
+  stored_at   DateTime?
+  created_at  DateTime     @default(now())
+  updated_at  DateTime     @default(now()) @updatedAt
+
+  message message @relation(fields: [message_id], references: [id], onDelete: Cascade)
+
+  @@index([status, claimed_at])
+  @@index([account_id])
+  @@map("message_media")
+}
+
+/// A file of the storage whose row went away: a message, a contact or a chat
+/// deleted (with its device or account), or a photo that was replaced. The
+/// triggers write it; the nightly `storedFiles` task deletes the file and sets
+/// `deleted_at`, and the row stays as the record of it.
+model stored_file_deletion {
+  id           String    @id @default(uuid())
+  storage_key  String    @unique
+  account_id   String
+  /// What owned it: `message_media`, `contact` or `chat`.
+  source       String
+  requested_at DateTime  @default(now())
+  deleted_at   DateTime?
+  /// The last run that could not delete it: the rest of that run goes on.
+  failed_at    DateTime?
+
+  @@index([deleted_at, requested_at])
+  @@map("stored_file_deletion")
+}
+
 model maintenance_task {
   name        String    @id
   ran_on      DateTime? @db.Date

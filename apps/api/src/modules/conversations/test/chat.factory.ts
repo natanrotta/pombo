@@ -62,6 +62,7 @@ export const makeChatMessageProps = (
     deletedAt: null,
     deletedScope: null,
     reactions: [],
+    media: null,
     ...overrides,
   };
 };

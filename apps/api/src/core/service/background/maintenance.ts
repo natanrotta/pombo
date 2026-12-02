@@ -1,9 +1,11 @@
 import { z } from "zod";
-import { container } from "tsyringe";
+import { container, type InjectionToken } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { logger } from "@core/http/logger";
 import type { IEmailVerificationPinRepository } from "@modules/auth/domain/repository/email-verification-pin-repository.interface";
 import type { IPasswordResetTokenRepository } from "@modules/auth/domain/repository/password-reset-token-repository.interface";
+import { PurgeStoredFilesUseCase } from "@modules/conversations/application/use-case/media";
+import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import type { IDeviceEventsRepository } from "@modules/events/domain/repository/device-events-repository.interface";
 import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
@@ -61,9 +63,11 @@ export const RETENTION_DAYS = {
   connectionLog: 90,
   /** A code or a link past its expiry is useless; a day keeps the trail. */
   expiredCredentials: 1,
+  /** The provider's payload of a message whose file is settled (P15). */
+  rawPayloads: 30,
 } as const;
 
-type Resolve = <T>(token: string) => T;
+type Resolve = <T>(token: InjectionToken<T>) => T;
 
 /** Each task deletes one kind of row, in every account, and says how many. */
 export function maintenanceTasks(
@@ -130,6 +134,12 @@ export function maintenanceTasks(
       resolve<IPasswordResetTokenRepository>(
         DI_TOKENS.PasswordResetTokenRepository,
       ).purgeExpired(daysAgo(RETENTION_DAYS.expiredCredentials)),
+    rawPayloads: () =>
+      resolve<IConversationsRepository>(
+        DI_TOKENS.ConversationsRepository,
+      ).clearRawInternal(daysAgo(RETENTION_DAYS.rawPayloads)),
+    // The files of what was deleted: a device, an account, a replaced photo.
+    storedFiles: () => resolve(PurgeStoredFilesUseCase).execute(),
   };
 }
 

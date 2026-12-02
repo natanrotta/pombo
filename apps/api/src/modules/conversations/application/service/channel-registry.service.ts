@@ -41,6 +41,13 @@ export class ChannelRegistry {
     return channel;
   }
 
+  /** The types whose channel can fetch the photo of a chat. */
+  withAvatars(): DeviceType[] {
+    return [...this.byType.values()]
+      .filter((channel) => channel.fetchAvatar !== undefined)
+      .map((channel) => channel.type);
+  }
+
   /** Sends through the device's channel, if it can send that. */
   send(type: DeviceType, input: ChannelSendInput): Promise<ChannelSendResult> {
     const kind: ChannelSendType = input.message.type;

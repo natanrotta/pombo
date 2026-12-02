@@ -97,8 +97,8 @@ describe("ErrorCodes", () => {
     expect(ErrorCodes).toHaveProperty(code, code);
   });
 
-  it("has exactly 81 error codes — bump this when adding one (and its 3 translations)", () => {
-    expect(Object.keys(ErrorCodes)).toHaveLength(81);
+  it("has exactly 82 error codes — bump this when adding one (and its 3 translations)", () => {
+    expect(Object.keys(ErrorCodes)).toHaveLength(82);
   });
 
   describe("locale parity", () => {

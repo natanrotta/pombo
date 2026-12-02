@@ -2,10 +2,13 @@ import { Request, Response } from "express";
 import { ConversationController } from "./conversation.controller";
 
 const mockExecute = vi.fn();
+const mockByMessage = vi.fn();
 
 vi.mock("tsyringe", async (importOriginal) => ({
   ...((await importOriginal()) as object),
-  container: { resolve: vi.fn(() => ({ execute: mockExecute })) },
+  container: {
+    resolve: vi.fn(() => ({ execute: mockExecute, byMessage: mockByMessage })),
+  },
 }));
 
 function mockReqRes(overrides: Partial<Request> = {}) {
@@ -55,18 +58,22 @@ describe("ConversationController", () => {
   });
 
   it("a file is always an opaque download, whatever it claims to be", async () => {
-    mockExecute.mockResolvedValue({
-      data: Buffer.from("<script>"),
-      mimeType: "text/html",
+    const { Readable } = await import("node:stream");
+    const pipe = vi.fn();
+    const body = Object.assign(Readable.from(["<script>"]), { pipe });
+    mockByMessage.mockResolvedValue({
+      kind: "file",
+      body,
+      mimeType: "image/jpeg",
       fileName: 'x".html\r\nSet-Cookie: a=b',
     });
-    const { req, res, send } = mockReqRes({
+    const { req, res } = mockReqRes({
       params: { id: "d1", messageId: "m1" },
     });
 
     await controller.downloadMedia(req, res);
 
-    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", "m1");
+    expect(mockByMessage).toHaveBeenCalledWith("acc-1", "d1", "m1");
     const headers = vi.mocked(res.set).mock.calls[0]![0] as unknown as Record<
       string,
       string
@@ -76,6 +83,6 @@ describe("ConversationController", () => {
     expect(headers["Content-Disposition"]).toMatch(
       /^attachment; filename\*=UTF-8''[^"\r\n]+$/,
     );
-    expect(send).toHaveBeenCalledWith(Buffer.from("<script>"));
+    expect(pipe).toHaveBeenCalledWith(res);
   });
 });

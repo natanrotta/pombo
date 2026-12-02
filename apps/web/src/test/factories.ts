@@ -90,6 +90,7 @@ export const makeChat = (
   lastInboundAt: null,
   unreadCount: 0,
   windowClosesAt: null,
+  avatarUrl: null,
   lastMessage: null,
   ...overrides,
 });
@@ -117,7 +118,7 @@ export const makeMessage = (
   deletedAt: null,
   deletedScope: null,
   reactions: [],
-  ...overrides,
+  media: null,
   ...overrides,
 });
 

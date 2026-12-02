@@ -1,5 +1,7 @@
+import type { InjectionToken } from "tsyringe";
 import type { Mock } from "vitest";
 import { DI_TOKENS } from "@core/container/tokens";
+import { PurgeStoredFilesUseCase } from "@modules/conversations/application/use-case/media";
 import { mockDeadLettersRepository } from "@modules/queues/test/mock-dead-letters.repository";
 import type { IMaintenanceTasksRepository } from "@modules/queues/domain/repository/maintenance-tasks-repository.interface";
 import type {
@@ -47,8 +49,8 @@ describe("maintenanceDay", () => {
 describe("maintenanceTasks", () => {
   const now = new Date("2026-12-03T06:00:00Z");
   const daysAgo = (days: number) => new Date(now.getTime() - days * DAY_MS);
-  const repositories = new Map<string, ReturnType<typeof fakeRepository>>();
-  const resolve = <T>(token: string): T => {
+  const repositories = new Map<unknown, ReturnType<typeof fakeRepository>>();
+  const resolve = <T>(token: InjectionToken<T>): T => {
     if (!repositories.has(token)) repositories.set(token, fakeRepository());
     return repositories.get(token) as T;
   };
@@ -66,7 +68,6 @@ describe("maintenanceTasks", () => {
   it("never deletes a message, a chat or a comment", () => {
     expect(MAINTENANCE_TASK_NAMES).not.toContain("messages");
     expect(MAINTENANCE_TASK_NAMES).not.toContain("instagramInteractions");
-    expect(repositories.has(DI_TOKENS.ConversationsRepository)).toBe(false);
     expect(repositories.has(DI_TOKENS.InstagramInteractionsRepository)).toBe(
       false,
     );
@@ -101,6 +102,13 @@ describe("maintenanceTasks", () => {
     expect(called(DI_TOKENS.DevicesRepository, "purgeConnectionLog")).toEqual([
       daysAgo(90),
     ]);
+  });
+
+  it("empties the payloads of a month ago, and deletes the files let go", () => {
+    expect(
+      called(DI_TOKENS.ConversationsRepository, "clearRawInternal"),
+    ).toEqual([daysAgo(30)]);
+    expect(repositories.get(PurgeStoredFilesUseCase)).toBeDefined();
   });
 
   it("deletes the codes and links that expired a day ago", () => {

@@ -186,6 +186,25 @@ export interface ChatDTO {
   windowClosesAt: string | null;
 }
 
+/** Where the file of a message is. `pending`: not copied yet, read live from
+ *  the channel. `stored`: Pingo keeps it for good. `failed`: copying gave up.
+ *  `unavailable`: the channel no longer has it. `not_stored`: never copied (an
+ *  Instagram story mention), read live while the channel has it. */
+export const MEDIA_STATUSES = [
+  "pending",
+  "stored",
+  "failed",
+  "unavailable",
+  "not_stored",
+] as const;
+export type MediaStatus = (typeof MEDIA_STATUSES)[number];
+
+/** The file of a message, read at `GET /media/:id`. */
+export interface MessageMediaDTO {
+  id: string;
+  status: MediaStatus;
+}
+
 /** `POST /devices/:id/chats/messages` (newest first) and `…/search` item. */
 export interface ChatMessageDTO {
   id: string;
@@ -224,6 +243,8 @@ export interface ChatMessageDTO {
   /** The reactions to it, one per person: the newest one of each, oldest
    *  first. Empty when there is none. */
   reactions: MessageReactionDTO[];
+  /** `null` when it has no file. */
+  media: MessageMediaDTO | null;
 }
 
 /** A reaction to a message. A person has at most one per message. */
@@ -255,6 +276,9 @@ export interface LastMessageDTO extends Pick<
  *  token surfaces return `ChatDTO`. */
 export interface ChatPreviewDTO extends ChatDTO {
   deviceId: string;
+  /** The photo of the person or of the group, a path of the API that changes
+   *  with the photo. `null` when there is none: show the initials. */
+  avatarUrl: string | null;
   /** `null` when no message of the chat is stored. */
   lastMessage: LastMessageDTO | null;
 }

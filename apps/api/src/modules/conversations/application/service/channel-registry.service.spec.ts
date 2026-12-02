@@ -38,6 +38,17 @@ describe("ChannelRegistry", () => {
 
   beforeEach(() => vi.clearAllMocks());
 
+  it("knows which channels fetch photos", () => {
+    const instagram = {
+      ...channel("INSTAGRAM"),
+      fetchAvatar: vi.fn().mockResolvedValue(null),
+    };
+    expect(new ChannelRegistry([whatsapp, instagram]).withAvatars()).toEqual([
+      "INSTAGRAM",
+    ]);
+    expect(registry.withAvatars()).toEqual([]);
+  });
+
   it("picks the channel of the device's type", () => {
     expect(registry.for("WHATSAPP")).toBe(whatsapp);
     expect(registry.for("WHATSAPP_OFFICIAL")).toBe(official);

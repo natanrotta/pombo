@@ -1,29 +1,12 @@
 import { Request, Response } from "express";
 import { container } from "tsyringe";
 import {
-  DownloadMediaUseCase,
   ListChatPreviewsUseCase,
   ListMessagesUseCase,
   MarkChatReadUseCase,
 } from "@modules/conversations/application/use-case/conversations";
-import type { DownloadedMedia } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
-
-/**
- * Writes a file that a stranger sent. The browser must never interpret it as a
- * page of ours: it is always a download, whatever it claims to be.
- */
-export function sendMedia(res: Response, media: DownloadedMedia): Response {
-  const name = encodeURIComponent(media.fileName ?? "media");
-  return res
-    .status(200)
-    .set({
-      "Content-Type": "application/octet-stream",
-      "Content-Disposition": `attachment; filename*=UTF-8''${name}`,
-      "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "private, no-store",
-    })
-    .send(media.data);
-}
+import { ReadMediaUseCase } from "@modules/conversations/application/use-case/media";
+import { streamMedia } from "./media.controller";
 
 /** The inbox, for the dashboard. */
 export class ConversationController {
@@ -51,10 +34,13 @@ export class ConversationController {
     return res.status(200).json({ ok: true, data });
   }
 
-  async downloadMedia(req: Request, res: Response): Promise<Response> {
+  /** Always an opaque download: the dashboard saves it, never shows it. */
+  async downloadMedia(req: Request, res: Response): Promise<void> {
     const { id, messageId } = req.params as { id: string; messageId: string };
-    const useCase = container.resolve(DownloadMediaUseCase);
-    const media = await useCase.execute(req.auth.accountId, id, messageId);
-    return sendMedia(res, media);
+    const file = await container
+      .resolve(ReadMediaUseCase)
+      .byMessage(req.auth.accountId, id, messageId);
+    if (file.kind === "file") return streamMedia(res, file, false);
+    res.redirect(302, file.url);
   }
 }

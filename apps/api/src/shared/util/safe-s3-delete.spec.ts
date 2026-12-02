@@ -2,6 +2,7 @@ import { safeS3Delete } from "./safe-s3-delete";
 
 describe("safeS3Delete", () => {
   const mockStorage = {
+    isConfigured: vi.fn(),
     checkHealth: vi.fn(),
     upload: vi.fn(),
     delete: vi.fn(),

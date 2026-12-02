@@ -52,6 +52,7 @@ export function mockCacheProvider(): MockOf<ICacheProvider> & {
 
 export function mockStorageProvider(): MockOf<IStorageProvider> {
   return {
+    isConfigured: vi.fn().mockReturnValue(true),
     checkHealth: vi
       .fn()
       .mockResolvedValue({ configured: true, reachable: true }),

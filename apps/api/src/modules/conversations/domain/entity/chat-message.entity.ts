@@ -1,6 +1,7 @@
 import type {
   ChatMessageDTO,
   MessageDeletedScope,
+  MessageMediaDTO,
   MessageErrorDTO,
   MessageReactionDTO,
   MessageStatus,
@@ -36,6 +37,8 @@ export interface ChatMessageProps {
   deletedScope: MessageDeletedScope | null;
   /** One per person, oldest first. */
   reactions: MessageReaction[];
+  /** Where its file is; null without one. */
+  media: MessageMediaDTO | null;
 }
 
 export interface MessageReaction {
@@ -47,7 +50,7 @@ export interface MessageReaction {
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
-/** A message of the short-lived inbox. */
+/** A message of the inbox, kept for good. */
 export class ChatMessage {
   constructor(private readonly props: ChatMessageProps) {}
 
@@ -115,6 +118,7 @@ export class ChatMessage {
           reactedAt: reactedAt.toISOString(),
         }),
       ),
+      media: this.props.media,
     };
   }
 }
