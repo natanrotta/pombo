@@ -39,7 +39,6 @@ export const makeWhatsAppDevice = (
   resumeAt: null,
   phoneLastSeenAt: null,
   outreachPausedUntil: null,
-  requireApproval: false,
   hasReceiveSecret: false,
   hasWaitingSecret: false,
   waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
@@ -116,6 +115,8 @@ export const makeMessage = (
   error: null,
   editedAt: null,
   deletedAt: null,
+  reactions: [],
+  ...overrides,
   ...overrides,
 });
 
@@ -161,6 +162,8 @@ export const makeInteraction = (
   canReplyInPrivate: true,
   canHide: true,
   replies: [],
+  messageId: "msg-c1",
+  chatId: "chat-1",
   ...overrides,
 });
 

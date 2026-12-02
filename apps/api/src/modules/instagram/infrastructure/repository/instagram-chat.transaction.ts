@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { moveMessageReactions } from "@core/database/save-message-reaction";
+import type { StoredContent, StoredMessageSource } from "@pingo/shared-types";
 import type { Prisma } from "@generated/prisma/client";
 import type { InstagramTarget } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 
@@ -6,8 +8,9 @@ type Tx = Prisma.TransactionClient;
 
 /*
  * Every transaction that changes an Instagram chat, its messages or its place in
- * the queue locks, in this order: the chat, the rows of the queue, the
- * messages, and the event stream. Any other order can deadlock with these.
+ * the queue locks, in this order: the username (`lockUsername`), the chat, the
+ * rows of the queue, the messages, and the event stream. Any other order can
+ * deadlock with these.
  */
 
 /** The chat of a person, locked, created when it is the first time. */
@@ -58,12 +61,35 @@ export async function lockChatOf(
   deviceId: string,
   messageId: string,
 ): Promise<string | null> {
-  const [row] = await tx.$queryRaw<{ id: string }[]>`
-    SELECT c.id FROM chat c
-    WHERE c.device_id = ${deviceId}
-      AND c.id = (SELECT chat_id FROM message WHERE id = ${messageId})
-    FOR UPDATE OF c`;
-  return row?.id ?? null;
+  return lockFoundChat(tx, deviceId, async () => {
+    const [row] = await tx.$queryRaw<{ chat_id: string }[]>`
+      SELECT chat_id FROM message WHERE id = ${messageId}`;
+    return row?.chat_id ?? null;
+  });
+}
+
+/**
+ * Locks the chat that `find` names, and returns it; null when `find` finds
+ * none. A merge (a username chat joining a chat of direct messages) can move
+ * what `find` looks at while this waits for the old chat, which is then gone:
+ * it looks again, so the move is not taken for "gone". With the chat locked no
+ * merge can move it any more, and a second look that agrees is final.
+ */
+export async function lockFoundChat(
+  tx: Tx,
+  deviceId: string,
+  find: () => Promise<string | null>,
+): Promise<string | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const chatId = await find();
+    if (chatId === null) return null;
+    const rows = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM chat
+      WHERE id = ${chatId} AND device_id = ${deviceId}
+      FOR UPDATE`;
+    if (rows.length > 0 && (await find()) === chatId) return chatId;
+  }
+  return null;
 }
 
 /**
@@ -80,4 +106,157 @@ export async function closeWindow(
     WHERE id = ${chatId}
       AND close_window_at > ${askedAt}
       AND close_window_at - interval '24 hours' <= ${askedAt}`;
+}
+
+/** Serializes who looks for, creates or merges the chat of a username. Taken
+ *  again in the same transaction, it is already held. */
+export async function lockUsername(
+  tx: Tx,
+  deviceId: string,
+  username: string,
+): Promise<void> {
+  const key = `instagram-username:${deviceId}:${username.toLowerCase()}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
+/**
+ * The chat of whoever wrote a comment or a mention, locked: the one of their
+ * direct messages when it has their username, or else the one that only has
+ * the username, created the first time. Meta gives a comment's author an id
+ * that is not the one of the direct messages, so the username is what joins
+ * them.
+ */
+export async function resolveUsernameChat(
+  tx: Tx,
+  { accountId, deviceId }: Pick<InstagramTarget, "accountId" | "deviceId">,
+  username: string,
+): Promise<string> {
+  await lockUsername(tx, deviceId, username);
+  const [found] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM chat
+    WHERE device_id = ${deviceId} AND type = 'INSTAGRAM'
+      AND lower(username) = lower(${username})
+    ORDER BY (igsid IS NULL), last_message_at DESC NULLS LAST, id
+    LIMIT 1
+    FOR UPDATE`;
+  if (found) return found.id;
+  const [created] = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO chat (id, account_id, device_id, type, username)
+    VALUES (${randomUUID()}, ${accountId}, ${deviceId}, 'INSTAGRAM', ${username})
+    RETURNING id`;
+  return created!.id;
+}
+
+/**
+ * A chat of direct messages learned the person's username: the chat that only
+ * had that username (their comments and mentions) joins it, and goes away.
+ * Nothing happens when there is none. Returns the id of the chat that was
+ * merged.
+ */
+export async function adoptUsernameChat(
+  tx: Tx,
+  deviceId: string,
+  chatId: string,
+  username: string,
+): Promise<string | null> {
+  await lockUsername(tx, deviceId, username);
+  const rows = await tx.$queryRaw<{ id: string; igsid: string | null }[]>`
+    SELECT id, igsid FROM chat
+    WHERE device_id = ${deviceId} AND type = 'INSTAGRAM'
+      AND (id = ${chatId}
+        OR (igsid IS NULL AND lower(username) = lower(${username})))
+    ORDER BY id
+    FOR UPDATE`;
+  const into = rows.find((row) => row.id === chatId);
+  const from = rows.find((row) => row.id !== chatId && row.igsid === null);
+  if (!into || !from) return null;
+  await mergeChat(tx, from.id, into.id);
+  return from.id;
+}
+
+/** Both are locked. The unread count and the preview follow the messages
+ *  (the trigger `message_sync_chat`). */
+async function mergeChat(tx: Tx, from: string, into: string): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE instagram_outbox SET chat_id = ${into} WHERE chat_id = ${from}`;
+  // One that is in both stays in the old chat, and goes away with it.
+  await tx.$executeRaw`
+    UPDATE message m SET chat_id = ${into}
+    WHERE m.chat_id = ${from}
+      AND NOT EXISTS (
+        SELECT 1 FROM message o
+        WHERE o.chat_id = ${into} AND o.wa_message_id = m.wa_message_id)`;
+  // GREATEST ignores the nulls.
+  await tx.$executeRaw`
+    UPDATE chat c SET
+      name = COALESCE(c.name, old.name),
+      username = COALESCE(c.username, old.username),
+      last_message_at = GREATEST(c.last_message_at, old.last_message_at),
+      last_inbound_at = GREATEST(c.last_inbound_at, old.last_inbound_at),
+      close_window_at = GREATEST(c.close_window_at, old.close_window_at)
+    FROM chat old
+    WHERE c.id = ${into} AND old.id = ${from}`;
+  // A comment that both have keeps its link, to the copy that stays.
+  await tx.$executeRaw`
+    UPDATE instagram_interaction i SET message_id = kept.id
+    FROM message gone
+    JOIN message kept
+      ON kept.chat_id = ${into} AND kept.wa_message_id = gone.wa_message_id
+    WHERE gone.chat_id = ${from} AND i.message_id = gone.id
+      AND NOT EXISTS (
+        SELECT 1 FROM instagram_interaction o WHERE o.message_id = kept.id)`;
+  await moveMessageReactions(tx, from, into);
+  await tx.$executeRaw`DELETE FROM chat WHERE id = ${from}`;
+}
+
+/** The id of a comment or a mention as a message of the chat. Meta's ids of
+ *  direct messages never have a colon. */
+export const postMessageId = (
+  kind: "comment" | "mention",
+  externalId: string,
+): string => `${kind}:${externalId}`;
+
+/**
+ * A comment or a mention in the chat, locked by the caller. It moves the chat
+ * up and is its newest message, but it is not a direct message: neither the
+ * 24 h window nor `last_inbound_at` change. Ours (`source`) is a public answer:
+ * when its echo came first, the second save says who posted it. Returns its id
+ * and whether it is new.
+ */
+export async function savePostMessage(
+  tx: Tx,
+  { accountId, deviceId }: Pick<InstagramTarget, "accountId" | "deviceId">,
+  chatId: string,
+  message: {
+    type: "comment" | "mention";
+    waMessageId: string;
+    content: StoredContent;
+    /** Null for one of the person's. */
+    source: StoredMessageSource | null;
+    sentByUserId: string | null;
+    occurredAt: Date;
+  },
+): Promise<{ id: string; isNew: boolean }> {
+  const isOurs = message.source !== null;
+  const [saved] = await tx.$queryRaw<{ id: string; is_new: boolean }[]>`
+    INSERT INTO message
+      (id, account_id, device_id, chat_id, type, content_type, content,
+       wa_message_id, source, sent_by_user_id, status, occurred_at)
+    VALUES
+      (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId},
+       ${isOurs ? "OUTBOUND" : "INBOUND"}::message_direction,
+       ${message.type}::message_content_type, ${JSON.stringify(message.content)},
+       ${message.waMessageId}, ${message.source}::message_source,
+       ${message.sentByUserId}, ${isOurs ? "SERVER_ACK" : null}::message_status,
+       ${message.occurredAt})
+    ON CONFLICT (chat_id, wa_message_id) DO UPDATE SET
+      source = CASE WHEN EXCLUDED.source IS NULL OR EXCLUDED.source = 'phone'
+        THEN message.source ELSE EXCLUDED.source END,
+      sent_by_user_id = COALESCE(EXCLUDED.sent_by_user_id, message.sent_by_user_id)
+    RETURNING id, (xmax = 0) AS is_new`;
+  await tx.$executeRaw`
+    UPDATE chat SET
+      last_message_at = GREATEST(last_message_at, ${message.occurredAt}::timestamp)
+    WHERE id = ${chatId}`;
+  return { id: saved!.id, isNew: saved!.is_new };
 }

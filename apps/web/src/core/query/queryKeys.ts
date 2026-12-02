@@ -19,12 +19,15 @@ export const queryKeys = {
   },
   instagram: {
     all: ["instagram"] as const,
-    /** Every list of comments and mentions, whatever its filter. */
+    /** Every read of comments and mentions, whatever the ids. */
     allInteractions: () =>
       [...queryKeys.instagram.all, "interactions"] as const,
-    /** `deviceId` and `kind` are empty for every device and every kind. */
-    interactions: (deviceId: string, kind: string) =>
-      [...queryKeys.instagram.allInteractions(), deviceId, kind] as const,
+    /** The comments and mentions of the messages on screen. */
+    interactions: (deviceId: string, ids: readonly string[]) =>
+      [...queryKeys.instagram.allInteractions(), deviceId, ...ids] as const,
+    /** The picture of a post, or of what a message shares. */
+    preview: (deviceId: string, kind: "post" | "message", id: string) =>
+      [...queryKeys.instagram.all, "preview", deviceId, kind, id] as const,
   },
   official: {
     all: ["official"] as const,
@@ -46,7 +49,6 @@ export const queryKeys = {
     messageStatus: (id: string) =>
       [...queryKeys.messaging.all, "message-status", id] as const,
     queueSummary: () => [...queryKeys.messaging.all, "queue-summary"] as const,
-    review: () => [...queryKeys.messaging.all, "review"] as const,
   },
   conversations: {
     all: ["conversations"] as const,

@@ -135,11 +135,6 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
       await expect(
         sut.findOfficial(device.accountId, device.deviceId),
       ).rejects.toMatchObject(mismatch);
-      await expect(
-        sut.updateSettings(official.accountId, official.deviceId, {
-          requireApproval: true,
-        }),
-      ).rejects.toMatchObject(mismatch);
 
       expect(
         await sut.findById(device.accountId, device.deviceId),
@@ -297,23 +292,6 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
     expect(await hook("onWaiting")).toBeNull();
     const found = await sut.findById(device.accountId, device.deviceId);
     expect(found!.waitingSince).toBeNull();
-  });
-
-  it("changes the settings of its own device only", async () => {
-    const settings = { requireApproval: true };
-    await expect(
-      sut.updateSettings("other", device.deviceId, settings),
-    ).rejects.toMatchObject({ code: "DEVICE_NOT_FOUND" });
-    expect(
-      (await sut.findById(device.accountId, device.deviceId))!.requireApproval,
-    ).toBe(false);
-
-    const saved = await sut.updateSettings(
-      device.accountId,
-      device.deviceId,
-      settings,
-    );
-    expect(saved.requireApproval).toBe(true);
   });
 
   it.each(Object.keys(WAITING_LIMITS) as (keyof WaitingSettings)[])(

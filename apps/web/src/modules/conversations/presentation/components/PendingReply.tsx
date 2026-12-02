@@ -10,7 +10,7 @@ import type { Reply } from "@/modules/conversations/presentation/hooks/useReplie
 /** WhatsApp has it, so the conversation has it too. */
 const SENT = new Set<MessageStatus>(["SERVER_ACK", "DELIVERY_ACK", "READ"]);
 /** A mark alone does not say enough about these. */
-const NEEDS_ATTENTION = new Set<MessageStatus>(["HELD", "UNCERTAIN", "FAILED"]);
+const NEEDS_ATTENTION = new Set<MessageStatus>(["UNCERTAIN", "FAILED"]);
 
 interface PendingReplyProps {
   reply: Reply;
@@ -32,8 +32,7 @@ export function PendingReply({
   const status = data?.status ?? reply.status;
   const reason = data?.failureReason;
   const isSent = SENT.has(status);
-  // Nothing was queued as far as we know, and its key makes a retry safe. One
-  // that failed after that is in Approvals.
+  // Nothing was queued as far as we know, and its key makes a retry safe.
   const isRefused = reply.messageId === null && status === "FAILED";
 
   useEffect(() => {

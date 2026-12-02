@@ -281,21 +281,18 @@ describe("useMessageStatus", () => {
     },
   );
 
-  it.each(["HELD", "UNCERTAIN"] as const)(
-    "polls slowly while %s waits for a person",
-    async (status) => {
-      fakePollInterval();
-      messaging.getStatus.mockResolvedValue(statusOf(status));
-      const { wrapper } = createWrapper();
-      renderHook(() => useMessageStatus("msg-1", true), { wrapper });
+  it("polls slowly while UNCERTAIN waits for a late receipt", async () => {
+    fakePollInterval();
+    messaging.getStatus.mockResolvedValue(statusOf("UNCERTAIN"));
+    const { wrapper } = createWrapper();
+    renderHook(() => useMessageStatus("msg-1", true), { wrapper });
 
-      await advance(0);
-      await advance(19_000);
-      expect(messaging.getStatus).toHaveBeenCalledTimes(1);
-      await advance(1_500);
-      expect(messaging.getStatus).toHaveBeenCalledTimes(2);
-    },
-  );
+    await advance(0);
+    await advance(19_000);
+    expect(messaging.getStatus).toHaveBeenCalledTimes(1);
+    await advance(1_500);
+    expect(messaging.getStatus).toHaveBeenCalledTimes(2);
+  });
 
   it("stops polling after a hard error", async () => {
     fakePollInterval();

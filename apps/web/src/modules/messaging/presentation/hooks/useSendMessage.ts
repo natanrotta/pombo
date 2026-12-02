@@ -66,12 +66,8 @@ export function useSendMessage() {
 }
 
 const MESSAGE_STATUS_POLL_MS = 2_000;
-/** These wait for a person, which can take hours. */
-const REVIEW_STATUS_POLL_MS = 20_000;
-const REVIEW_STATUSES: ReadonlySet<MessageStatus> = new Set<MessageStatus>([
-  "HELD",
-  "UNCERTAIN",
-]);
+/** Only a late receipt settles an UNCERTAIN send, which can take hours. */
+const UNCERTAIN_STATUS_POLL_MS = 20_000;
 const TERMINAL_STATUSES: ReadonlySet<MessageStatus> = new Set<MessageStatus>([
   "READ",
   "FAILED",
@@ -96,8 +92,8 @@ export function useMessageStatus(messageId: string | null, enabled: boolean) {
       if (query.state.status === "error") return false;
       const status = query.state.data?.status;
       if (status && TERMINAL_STATUSES.has(status)) return false;
-      return status && REVIEW_STATUSES.has(status)
-        ? REVIEW_STATUS_POLL_MS
+      return status === "UNCERTAIN"
+        ? UNCERTAIN_STATUS_POLL_MS
         : MESSAGE_STATUS_POLL_MS;
     },
     // Canonical polling pairing: always stale + evict on unmount, so the

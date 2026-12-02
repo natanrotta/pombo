@@ -9,7 +9,8 @@ import { credentialsRateLimit } from "@core/http/middlewares/meta-credentials-ra
 import {
   HideInstagramInteractionDTOSchema,
   InstagramInteractionParamSchema,
-  ListInstagramInteractionsDTOSchema,
+  InstagramInteractionsByIdsDTOSchema,
+  InstagramPostParamSchema,
   MarkInstagramChatReadDTOSchema,
   RegisterInstagramDeviceDTOSchema,
   ReplyInstagramInteractionDTOSchema,
@@ -90,11 +91,28 @@ instagramRoutes.get(
   asyncHandler(controller.downloadMedia.bind(controller)),
 );
 
-// A POST, as the chats: what somebody wrote never goes in a URL.
+instagramRoutes.get(
+  "/devices/:id/media/:messageId/preview",
+  validateRequest({
+    params: UuidParamSchema.extend({ messageId: z.string().uuid() }),
+  }),
+  asyncHandler(controller.previewMedia.bind(controller)),
+);
+
+instagramRoutes.get(
+  "/devices/:id/posts/:mediaId/preview",
+  validateRequest({ params: InstagramPostParamSchema }),
+  asyncHandler(controller.previewPost.bind(controller)),
+);
+
+// Before `/:interactionId`. A POST: the ids of what is on screen.
 instagramRoutes.post(
-  "/interactions/list",
-  validateRequest({ body: ListInstagramInteractionsDTOSchema }),
-  asyncHandler(controller.listInteractions.bind(controller)),
+  "/devices/:id/interactions/by-ids",
+  validateRequest({
+    params: UuidParamSchema,
+    body: InstagramInteractionsByIdsDTOSchema,
+  }),
+  asyncHandler(controller.getInteractionsByIds.bind(controller)),
 );
 
 instagramRoutes.get(

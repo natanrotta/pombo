@@ -9,7 +9,6 @@ import {
   ListConnectionLogUseCase,
   RequestPairingCodeUseCase,
   UpdateDeviceWebhooksUseCase,
-  UpdateDeviceSettingsUseCase,
   ConnectDeviceUseCase,
   DisconnectDeviceUseCase,
   UnlinkDeviceUseCase,
@@ -69,18 +68,6 @@ export class DeviceController {
       req.auth.accountId,
       id,
       req.body.phone,
-    );
-    return res.status(200).json({ ok: true, data: result });
-  }
-
-  async updateSettings(req: Request, res: Response): Promise<Response> {
-    const { id } = req.params as { id: string };
-    const useCase = container.resolve(UpdateDeviceSettingsUseCase);
-    const result = await useCase.execute(
-      req.auth.accountId,
-      id,
-      req.body,
-      req.auth.userId,
     );
     return res.status(200).json({ ok: true, data: result });
   }

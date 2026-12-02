@@ -12,6 +12,7 @@ import type {
   InstagramAccount,
   InstagramDownload,
   InstagramMentionDetails,
+  InstagramPostMedia,
 } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import {
   InstagramApiError,
@@ -44,6 +45,15 @@ const NOT_SENT = new Set([
 ]);
 
 const id = z.union([z.string(), z.number()]).transform(String);
+
+const mediaSchema = z.object({
+  media_type: z.string().nullish(),
+  media_url: z.string().nullish(),
+  thumbnail_url: z.string().nullish(),
+});
+const MEDIA_FIELDS = "media_type,media_url,thumbnail_url";
+/** A CDN may send the file from another of Meta's hosts. */
+const MAX_REDIRECTS = 3;
 
 const errorSchema = z.object({
   error: z.object({
@@ -195,9 +205,48 @@ export class GraphInstagramApi implements IInstagramGraphApi {
     return { name: data.name ?? null, username: data.username ?? null };
   }
 
+  async media(
+    access: InstagramAccess,
+    mediaId: string,
+  ): Promise<InstagramPostMedia> {
+    const data = await this.call(mediaSchema, access.api, access.token, {
+      path: mediaId,
+      query: { fields: MEDIA_FIELDS },
+    });
+    return toPostMedia(data);
+  }
+
+  async mentionedMedia(
+    access: InstagramAccess,
+    mediaId: string,
+  ): Promise<InstagramPostMedia> {
+    const data = await this.call(
+      z.object({ mentioned_media: mediaSchema }),
+      access.api,
+      access.token,
+      {
+        path: access.instagramId,
+        query: {
+          fields: `mentioned_media.media_id(${mediaId}){${MEDIA_FIELDS}}`,
+        },
+      },
+    );
+    return toPostMedia(data.mentioned_media);
+  }
+
   async download(url: string): Promise<InstagramDownload> {
-    this.assertMediaUrl(url);
-    const response = await this.fetch(url, {}, MEDIA_TIMEOUT_MS);
+    let response = await this.fetchMedia(url);
+    // Each hop is checked like the first URL: only Meta's own hosts.
+    for (let hop = 0; isRedirect(response.status); hop++) {
+      const location = response.headers.get("location");
+      await response.body?.cancel();
+      if (location === null || hop >= MAX_REDIRECTS) {
+        throw new InstagramApiError(null, null, "redirect");
+      }
+      response = await this.fetchMedia(
+        new URL(location, response.url || url).href,
+      );
+    }
     if (!response.ok || !response.body) {
       await response.body?.cancel();
       if (response.status >= 500 || response.status === 429) {
@@ -312,6 +361,7 @@ export class GraphInstagramApi implements IInstagramGraphApi {
           mentioned_comment: z.object({
             text: z.string().nullish(),
             timestamp: z.string().nullish(),
+            username: z.string().nullish(),
           }),
         }),
         access.api,
@@ -319,14 +369,14 @@ export class GraphInstagramApi implements IInstagramGraphApi {
         {
           path: access.instagramId,
           query: {
-            fields: `mentioned_comment.comment_id(${commentId}){text,timestamp}`,
+            fields: `mentioned_comment.comment_id(${commentId}){text,timestamp,username}`,
           },
         },
       );
-      const { text, timestamp } = data.mentioned_comment;
+      const { text, timestamp, username } = data.mentioned_comment;
       return {
         text: text ?? null,
-        username: null,
+        username: username ?? null,
         permalink: null,
         occurredAt: timestamp ? new Date(timestamp) : null,
       };
@@ -485,6 +535,11 @@ export class GraphInstagramApi implements IInstagramGraphApi {
     return parsed.data as z.output<S>;
   }
 
+  private fetchMedia(url: string): Promise<Response> {
+    this.assertMediaUrl(url);
+    return this.fetch(url, { redirect: "manual" }, MEDIA_TIMEOUT_MS);
+  }
+
   private async fetch(
     url: URL | string,
     init: object,
@@ -492,8 +547,8 @@ export class GraphInstagramApi implements IInstagramGraphApi {
   ): Promise<Response> {
     try {
       return await fetch(url, {
-        ...init,
         redirect: "error",
+        ...init,
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
@@ -523,3 +578,18 @@ export class GraphInstagramApi implements IInstagramGraphApi {
     throw new InstagramApiError(null, null, "unknown host");
   }
 }
+
+const isRedirect = (status: number): boolean =>
+  status === 301 ||
+  status === 302 ||
+  status === 303 ||
+  status === 307 ||
+  status === 308;
+
+const toPostMedia = (
+  data: z.output<typeof mediaSchema>,
+): InstagramPostMedia => ({
+  mediaType: data.media_type ?? null,
+  mediaUrl: data.media_url ?? null,
+  thumbnailUrl: data.thumbnail_url ?? null,
+});

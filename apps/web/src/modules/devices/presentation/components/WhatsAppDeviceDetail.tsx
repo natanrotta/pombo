@@ -29,7 +29,6 @@ import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { DeleteDeviceButton } from "@/modules/devices/presentation/components/DeleteDeviceButton";
 import { DeviceAlerts } from "@/modules/devices/presentation/components/DeviceAlerts";
 import { DeviceConnectionLogSection } from "@/modules/devices/presentation/components/DeviceConnectionLogSection";
-import { DeviceSettingsSection } from "@/modules/devices/presentation/components/DeviceSettingsSection";
 import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
 import { DeviceWebhooksSection } from "@/modules/devices/presentation/components/DeviceWebhooksSection";
 import { WaitingChatsSection } from "@/modules/devices/presentation/components/WaitingChatsSection";
@@ -172,7 +171,6 @@ export function WhatsAppDeviceDetail({ device }: WhatsAppDeviceDetailProps) {
           </Flex>
         </SectionCard>
 
-        <DeviceSettingsSection device={device} />
         <FailedWebhooksSection deviceId={device.id} />
         <DeviceWebhooksSection device={device} />
         <WaitingChatsSection device={device} />

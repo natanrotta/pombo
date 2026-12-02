@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { injectable } from "tsyringe";
-import type { StoredContent } from "@pingo/shared-types";
+import type { InstagramPostRef, StoredContent } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { recordDeadLetter } from "@core/database/record-dead-letter";
+import { saveMessageReaction } from "@core/database/save-message-reaction";
 import { Prisma } from "@generated/prisma/client";
 import type { InstagramTarget } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type {
@@ -22,7 +23,15 @@ import type {
   QueueFailure,
   WorkState,
 } from "@shared/provider/queue-provider.interface";
-import { lockPersonChat, resolveChat } from "./instagram-chat.transaction";
+import {
+  adoptUsernameChat,
+  lockFoundChat,
+  lockPersonChat,
+  lockUsername,
+  postMessageId,
+  resolveChat,
+  savePostMessage,
+} from "./instagram-chat.transaction";
 
 type Tx = Prisma.TransactionClient;
 
@@ -223,37 +232,30 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
     reaction: { peer: string; mid: string; emoji: string; occurredAt: Date },
   ): Promise<InboxOutcome> {
     const { accountId, deviceId } = target;
-    const content: StoredContent = {
-      reaction: { emoji: reaction.emoji, targetWaMessageId: reaction.mid },
-    };
     try {
       return await prisma.$transaction(async (tx) => {
         const chatId = await lockPersonChat(tx, deviceId, reaction.peer);
         if (!chatId) return "unknown";
-        // A reaction has no id of its own: the message, and when.
-        const [saved] = await tx.$queryRaw<{ id: string }[]>`
-          INSERT INTO message
-            (id, account_id, device_id, chat_id, type, content_type, content,
-             wa_message_id, reply_to_message_id, occurred_at)
-          VALUES
-            (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId}, 'INBOUND',
-             'reaction', ${JSON.stringify(content)},
-             ${`reaction:${reaction.mid}:${reaction.occurredAt.getTime()}`},
-             (SELECT id FROM message
-              WHERE chat_id = ${chatId} AND wa_message_id = ${reaction.mid}),
-             ${reaction.occurredAt})
-          ON CONFLICT (chat_id, wa_message_id) DO NOTHING
-          RETURNING id`;
-        if (!saved) return "done";
-        await tx.$executeRaw`
+        // As before it stopped being a message: the chat moves up, but the
+        // window stays as it is, and it is no preview.
+        const [chat] = await tx.$queryRaw<{ name: string | null }[]>`
           UPDATE chat SET
             last_message_at = GREATEST(last_message_at, ${reaction.occurredAt}::timestamp)
-          WHERE id = ${chatId}`;
-        await appendDeviceEvent(tx, deviceId, "message.received", {
-          messageId: saved.id,
+          WHERE id = ${chatId}
+          RETURNING name`;
+        // A reaction to a message of several files is to its first one, `mid`.
+        await saveMessageReaction(tx, {
+          accountId,
+          deviceId,
           chatId,
           chatJid: null,
-          messageType: "reaction",
+          targetWaMessageId: reaction.mid,
+          reactor: reaction.peer,
+          fromMe: false,
+          sender: reaction.peer,
+          senderName: chat?.name ?? null,
+          emoji: reaction.emoji,
+          occurredAt: reaction.occurredAt,
         });
         return "done";
       });
@@ -265,7 +267,9 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
   async saveSentMessage(
     target: InstagramTarget,
     message: {
-      person: string;
+      person: string | null;
+      interactionId: string;
+      username: string | null;
       mid: string;
       text: string;
       source: "dashboard" | "api" | "mcp";
@@ -276,14 +280,15 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
     const { accountId, deviceId } = target;
     try {
       await prisma.$transaction(async (tx) => {
-        const chat = await resolveChat(tx, target, message.person);
+        const chatId = await this.chatOfPrivateReply(tx, target, message);
+        if (chatId === null) return;
         // Its echo, if it came first, did not know who sent it.
         const [saved] = await tx.$queryRaw<{ id: string; is_new: boolean }[]>`
           INSERT INTO message
             (id, account_id, device_id, chat_id, type, content_type, content,
              wa_message_id, source, sent_by_user_id, status, occurred_at)
           VALUES
-            (${randomUUID()}, ${accountId}, ${deviceId}, ${chat.id}, 'OUTBOUND',
+            (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId}, 'OUTBOUND',
              'text', ${JSON.stringify({ text: message.text })}, ${message.mid},
              ${message.source}::message_source, ${message.sentByUserId},
              'SERVER_ACK', ${message.occurredAt})
@@ -293,14 +298,65 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
         await tx.$executeRaw`
           UPDATE chat SET
             last_message_at = GREATEST(last_message_at, ${message.occurredAt}::timestamp)
-          WHERE id = ${chat.id}`;
+          WHERE id = ${chatId}`;
         if (!saved?.is_new) return;
         await appendDeviceEvent(tx, deviceId, "message.sent", {
           messageId: saved.id,
-          chatId: chat.id,
+          chatId,
           chatJid: null,
           messageType: "text",
           origin: "pingo",
+        });
+      });
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async savePublicReply(
+    target: InstagramTarget,
+    reply: {
+      interactionId: string;
+      commentId: string;
+      text: string;
+      source: "dashboard" | "api" | "mcp";
+      sentByUserId: string | null;
+      occurredAt: Date;
+    },
+  ): Promise<void> {
+    const { deviceId } = target;
+    try {
+      await prisma.$transaction(async (tx) => {
+        const chatId = await lockFoundChat(tx, deviceId, async () => {
+          const [row] = await tx.$queryRaw<{ chat_id: string }[]>`
+            SELECT m.chat_id FROM instagram_interaction i
+            JOIN message m ON m.id = i.message_id
+            WHERE i.id = ${reply.interactionId} AND i.device_id = ${deviceId}`;
+          return row?.chat_id ?? null;
+        });
+        const answered =
+          chatId &&
+          (await tx.instagram_interaction.findUnique({
+            where: { id: reply.interactionId },
+            select: { media_id: true, permalink: true },
+          }));
+        if (!chatId || !answered) return;
+        const post: InstagramPostRef = {
+          interactionId: reply.interactionId,
+          kind: "COMMENT",
+          ...(answered.media_id === null ? {} : { mediaId: answered.media_id }),
+          ...(answered.permalink === null
+            ? {}
+            : { permalink: answered.permalink }),
+          username: target.username,
+        };
+        await savePostMessage(tx, target, chatId, {
+          type: "comment",
+          waMessageId: postMessageId("comment", reply.commentId),
+          content: { text: reply.text, instagram: { post } },
+          source: reply.source,
+          sentByUserId: reply.sentByUserId,
+          occurredAt: reply.occurredAt,
         });
       });
     } catch (error) {
@@ -314,16 +370,70 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
     profile: { name: string | null; username: string | null },
   ): Promise<void> {
     try {
-      await prisma.chat.updateMany({
-        where: { id: chatId, device_id: deviceId, type: "INSTAGRAM" },
-        data: {
-          ...(profile.name === null ? {} : { name: profile.name }),
-          ...(profile.username === null ? {} : { username: profile.username }),
-        },
+      await prisma.$transaction(async (tx) => {
+        if (profile.username !== null) {
+          await adoptUsernameChat(tx, deviceId, chatId, profile.username);
+        }
+        await tx.chat.updateMany({
+          where: { id: chatId, device_id: deviceId, type: "INSTAGRAM" },
+          data: {
+            ...(profile.name === null ? {} : { name: profile.name }),
+            ...(profile.username === null
+              ? {}
+              : { username: profile.username }),
+          },
+        });
       });
     } catch (error) {
       throw mapPrismaError(error);
     }
+  }
+
+  /** The chat of the person when Meta said who it is: it takes over the chat
+   *  of the comment, which only had their username. Otherwise the chat of the
+   *  comment. Locked. */
+  private async chatOfPrivateReply(
+    tx: Tx,
+    target: InstagramTarget,
+    {
+      person,
+      interactionId,
+      username,
+    }: {
+      person: string | null;
+      interactionId: string;
+      username: string | null;
+    },
+  ): Promise<string | null> {
+    if (person === null) {
+      const [row] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT c.id FROM chat c
+        WHERE c.device_id = ${target.deviceId}
+          AND c.id = (
+            SELECT m.chat_id FROM instagram_interaction i
+            JOIN message m ON m.id = i.message_id
+            WHERE i.id = ${interactionId} AND i.device_id = ${target.deviceId})
+        FOR UPDATE OF c`;
+      return row?.id ?? null;
+    }
+    if (username !== null) await lockUsername(tx, target.deviceId, username);
+    const chat = await resolveChat(tx, target, person);
+    if (username === null) return chat.id;
+    // A chat that already knows another username is somebody else's view of
+    // the person: it is left as it is.
+    const [known] = await tx.$queryRaw<{ username: string | null }[]>`
+      SELECT username FROM chat WHERE id = ${chat.id}`;
+    if (
+      known?.username &&
+      known.username.toLowerCase() !== username.toLowerCase()
+    ) {
+      return chat.id;
+    }
+    await adoptUsernameChat(tx, target.deviceId, chat.id, username);
+    await tx.$executeRaw`
+      UPDATE chat SET username = COALESCE(username, ${username})
+      WHERE id = ${chat.id}`;
+    return chat.id;
   }
 
   async markRead(deviceId: string, chatId: string, now: Date): Promise<number> {

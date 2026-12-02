@@ -83,7 +83,6 @@
     "DELIVERY_ACK": "Delivered",
     "READ": "Read",
     "FAILED": "Failed",
-    "HELD": "Waiting for approval",
     "SENDING": "Sending",
     "UNCERTAIN": "Not confirmed",
     "PLAYED": "Played"
@@ -126,7 +125,7 @@
   "ready_one": "{{count}} device ready",
   "ready_other": "{{count}} devices ready",
   "failure": {
-    "rejected": "Rejected in the dashboard",
+    "rejected": "Not approved, so it was not sent",
     "expired": "It took too long to send",
     "no_confirmation": "WhatsApp did not confirm it. It may have been sent.",
     "not_recorded": "The result was lost. It may have been sent.",

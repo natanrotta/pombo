@@ -5,12 +5,16 @@
 // ------------------------------------------------------------------
 
 import type { DeviceType } from "./devices.js";
-import type { InstagramContext } from "./instagram.js";
+import type { InstagramContext, InstagramPostRef } from "./instagram.js";
 import type { MessageErrorDTO } from "./meta-errors.js";
 import type { MessageStatus } from "./messaging.js";
 
 /** Kind of a stored message. `unsupported` means something arrived that Pingo
- *  cannot represent (a poll, an event, …). */
+ *  cannot represent (a poll, an event, …). `reaction` is only of old data: a
+ *  reaction is not a message any more (`ChatMessageDTO.reactions`). Instagram
+ *  only: `comment` (on a post or a live, the person's or our public answer),
+ *  `mention` (of the account, in a post, a comment or a story) and `share` (a
+ *  post, a reel or a story sent in a direct message). */
 export const STORED_MESSAGE_TYPES = [
   "text",
   "image",
@@ -25,15 +29,12 @@ export const STORED_MESSAGE_TYPES = [
   "interactive",
   "system",
   "unsupported",
+  "comment",
+  "mention",
+  "share",
 ] as const;
 
 export type StoredMessageType = (typeof STORED_MESSAGE_TYPES)[number];
-
-/** How far a message we sent got: WhatsApp has it, the phone has it, it was
- *  read. In a group, one person is enough. An unofficial message is only stored
- *  once WhatsApp has it, so the states before that (and `PLAYED` and `FAILED`)
- *  are only of official ones. */
-export type DeliveryStatus = Exclude<MessageStatus, "HELD">;
 
 /** Where a message we sent came from. `phone` was typed on another device. */
 export const STORED_MESSAGE_SOURCES = [
@@ -55,11 +56,6 @@ export interface StoredContent {
     sizeBytes?: number;
     seconds?: number;
   };
-  reaction?: {
-    /** Empty when the reaction was removed. */
-    emoji: string;
-    targetWaMessageId: string;
-  };
   location?: { latitude: number; longitude: number; name?: string };
   contact?: { name?: string; vcard?: string };
   /** `text` is the body, already filled in. */
@@ -71,8 +67,9 @@ export interface StoredContent {
   };
   /** WhatsApp's id of the message this one answers. */
   quotedWaMessageId?: string;
-  /** Instagram only: what the message is about, or what was shared. */
-  instagram?: { context: InstagramContext };
+  /** Instagram only: what the message is about (`context`), and the post that
+   *  a comment, a mention or a share is about (`post`). */
+  instagram?: { context?: InstagramContext; post?: InstagramPostRef };
 }
 
 /** `POST /devices/:id/chats/list` item, most recent first. The reads are POSTs
@@ -110,8 +107,12 @@ export interface ChatMessageDTO {
   waMessageId: string | null;
   senderName: string | null;
   fromMe: boolean;
-  /** `null` for a received message, and when it is not known. */
-  status: DeliveryStatus | null;
+  /** How far a message we sent got: WhatsApp has it, the phone has it, it was
+   *  read. In a group, one person is enough. An unofficial message is only
+   *  stored once WhatsApp has it, so the states before that (and `PLAYED` and
+   *  `FAILED`) are only of official ones. `null` for a received message, and
+   *  when it is not known. */
+  status: MessageStatus | null;
   type: StoredMessageType;
   /** `null` when it cannot be read. */
   content: StoredContent | null;
@@ -128,6 +129,19 @@ export interface ChatMessageDTO {
    *  content any more. */
   editedAt: string | null;
   deletedAt: string | null;
+  /** The reactions to it, one per person: the newest one of each, oldest
+   *  first. Empty when there is none. */
+  reactions: MessageReactionDTO[];
+}
+
+/** A reaction to a message. A person has at most one per message. */
+export interface MessageReactionDTO {
+  emoji: string;
+  /** Of the number or account itself. */
+  fromMe: boolean;
+  /** `null` when the provider did not tell it, and for ours. */
+  senderName: string | null;
+  reactedAt: string;
 }
 
 /** The newest message of a chat, for its line in the list. Its text is cut. */

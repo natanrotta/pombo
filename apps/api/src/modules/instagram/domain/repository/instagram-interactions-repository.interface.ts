@@ -18,6 +18,8 @@ export interface SaveInteractionData {
   username: string | null;
   text: string | null;
   permalink: string | null;
+  /** Meta's `media_product_type` of the post, when it says. */
+  productType: string | null;
   isOurs: boolean;
   occurredAt: Date;
 }
@@ -40,9 +42,10 @@ export interface StartReplyData {
 }
 
 /**
- * Comments and mentions. They are public and about a post: none of it is a
- * message of a chat. The CALLER has resolved every device id by account, but
- * on the system-triggered methods.
+ * Comments and mentions, and what can still be done about them. Each one is
+ * also a message of the chat of who wrote it (found by @username), linked by
+ * `messageId`. The CALLER has resolved every device id by account, but on the
+ * system-triggered methods.
  */
 export interface IInstagramInteractionsRepository {
   list(
@@ -54,6 +57,8 @@ export interface IInstagramInteractionsRepository {
     },
   ): Promise<InstagramInteraction[]>;
   find(deviceId: string, id: string): Promise<InstagramInteraction | null>;
+  /** The ones of the device among `ids`; the others are left out. */
+  findMany(deviceId: string, ids: string[]): Promise<InstagramInteraction[]>;
   setHidden(deviceId: string, id: string, hidden: boolean): Promise<void>;
   findReplyByKey(
     deviceId: string,
@@ -75,8 +80,11 @@ export interface IInstagramInteractionsRepository {
   ): Promise<void>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
-  /** Once per comment or mention: the first save adds the event, unless the
-   *  account itself wrote it. Repeating it changes nothing. */
+  /** Once per comment or mention, with its message in the chat of who wrote
+   *  it (by username; none when Meta did not say who) and the event, which
+   *  says the chat. One of the account itself raises nothing: when it answers
+   *  a comment that is in a chat, it is our message there. Repeating it
+   *  changes nothing. */
   save(target: InstagramTarget, data: SaveInteractionData): Promise<boolean>;
   /** The link of a post that an earlier interaction already has. */
   findPermalinkInternal(

@@ -3,7 +3,7 @@ import type { QueueSummaryResponseDTO } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 
-/** How much is waiting to be sent, and how much is waiting for a person. */
+/** How much is waiting to be sent. */
 @injectable()
 export class GetQueueSummaryUseCase {
   constructor(

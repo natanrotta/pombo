@@ -216,10 +216,6 @@ export const deviceApi = {
     apiClient.post<CreatedDeviceApiResource>("/devices", { name }),
   list: () => apiClient.get<DeviceApiResource[]>("/devices"),
   delete: (id: string) => apiClient.delete<void>(`/devices/${id}`),
-  requireApproval: (id: string) =>
-    apiClient.patch<DeviceApiResource>(`/devices/${id}/settings`, {
-      requireApproval: true,
-    }),
 };
 
 export interface ApiTokenApiResource {
@@ -227,51 +223,9 @@ export interface ApiTokenApiResource {
   name: string;
 }
 
-/** Account module — the API tokens. Setup and cleanup only: the token specs
- *  create and revoke through the page. */
+/** Account module — the API tokens. Cleanup only: the token specs create and
+ *  revoke through the page. */
 export const apiTokenApi = {
-  create: (name: string, deviceId: string) =>
-    apiClient.post<{ token: string; apiToken: ApiTokenApiResource }>(
-      "/account/api-tokens",
-      {
-        name,
-        scopes: ["send"],
-        deviceIds: [deviceId],
-        allowedRecipients: [],
-        allowMediaUrls: false,
-      },
-    ),
   list: () => apiClient.get<ApiTokenApiResource[]>("/account/api-tokens"),
   revoke: (id: string) => apiClient.delete<void>(`/account/api-tokens/${id}`),
-};
-
-export const messageApi = {
-  status: (messageId: string) =>
-    apiClient.get<{ status: string; failureReason: string | null }>(
-      `/messages/${messageId}`,
-    ),
-};
-
-/** The public API, as an agent uses it: a `pgo_` token and no session. */
-export const publicApi = {
-  sendText: async (
-    token: string,
-    deviceId: string,
-    phone: string,
-    text: string,
-  ): Promise<{ messageId: string }> => {
-    const res = await fetch(`${API_BASE_URL}/v1/devices/${deviceId}/send-text`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ phone, message: text }),
-    });
-    if (res.status !== 202) {
-      throw new Error(`[e2e/api-client] public send failed (${res.status})`);
-    }
-    const { data } = (await res.json()) as { data: { messageId: string } };
-    return data;
-  },
 };

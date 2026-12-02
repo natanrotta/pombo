@@ -8,6 +8,7 @@ import type { TemplateChange } from "../repository/message-templates-repository.
 import type {
   IdentityChange,
   InboundMessage,
+  InboundReaction,
   OfficialIdentity,
   StatusUpdate,
   StoredMetaError,
@@ -39,6 +40,7 @@ const MAX_DETAILS = 500;
 /** One thing that happened. Each one can be processed, and repeated, alone. */
 export type WebhookItem =
   | { kind: "message"; phoneNumberId: string; message: InboundMessage }
+  | { kind: "reaction"; phoneNumberId: string; reaction: InboundReaction }
   | { kind: "status"; phoneNumberId: string; update: StatusUpdate }
   | { kind: "identity"; phoneNumberId: string; change: IdentityChange }
   | {
@@ -342,6 +344,20 @@ function readMessage(
 
   const from = readIdentity(contacts, message.from_user_id, message.from);
   if (!from) return [{ kind: "invalid", field: "messages" }];
+  if (message.type === "reaction" && message.reaction) {
+    return [
+      {
+        kind: "reaction",
+        phoneNumberId,
+        reaction: {
+          from,
+          targetWaMessageId: message.reaction.message_id,
+          emoji: message.reaction.emoji ?? "",
+          occurredAt: message.timestamp,
+        },
+      },
+    ];
+  }
   const { type, content, mimeType } = readContent(message);
   return [
     {
@@ -354,8 +370,7 @@ function readMessage(
         content,
         raw: value,
         media: mimeType === undefined ? null : { mimeType },
-        replyToWaMessageId:
-          message.reaction?.message_id ?? message.context?.id ?? null,
+        replyToWaMessageId: message.context?.id ?? null,
         isForwarded:
           message.context?.forwarded === true ||
           message.context?.frequently_forwarded === true,
@@ -406,17 +421,6 @@ function readContent(message: Message): {
         mimeType: media.mime_type ?? null,
       };
     }
-    case "reaction":
-      if (!message.reaction) break;
-      return {
-        type: "reaction",
-        content: {
-          reaction: {
-            emoji: message.reaction.emoji ?? "",
-            targetWaMessageId: message.reaction.message_id,
-          },
-        },
-      };
     case "location": {
       const { location } = message;
       if (!location) break;

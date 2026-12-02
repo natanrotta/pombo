@@ -32,6 +32,15 @@ export interface InstagramMentionDetails {
   occurredAt: Date | null;
 }
 
+/** Where the picture of a post is. Meta's URLs are signed and last a while. */
+export interface InstagramPostMedia {
+  /** `IMAGE`, `VIDEO`, `CAROUSEL_ALBUM`. */
+  mediaType: string | null;
+  mediaUrl: string | null;
+  /** Of a video. */
+  thumbnailUrl: string | null;
+}
+
 export interface InstagramDownload {
   body: Readable;
   mimeType: string;
@@ -101,4 +110,11 @@ export interface IInstagramGraphApi {
   ): Promise<InstagramMentionDetails>;
   /** Of a post of the account. */
   permalink(access: InstagramAccess, mediaId: string): Promise<string | null>;
+  /** A post of the account. */
+  media(access: InstagramAccess, mediaId: string): Promise<InstagramPostMedia>;
+  /** A post of somebody else's that mentions the account in its caption. */
+  mentionedMedia(
+    access: InstagramAccess,
+    mediaId: string,
+  ): Promise<InstagramPostMedia>;
 }

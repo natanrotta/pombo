@@ -17,16 +17,15 @@ export const MESSAGE_TYPES = [
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 
 /**
- * Delivery lifecycle. Mirrors the Prisma `message_status` enum:
- * `HELD → PENDING → SENDING → SERVER_ACK → DELIVERY_ACK → READ`.
+ * Delivery lifecycle. Mirrors the Prisma `message_status` enum, except its
+ * retired `HELD`, which nothing writes any more:
+ * `PENDING → SENDING → SERVER_ACK → DELIVERY_ACK → READ`.
  *
- * `HELD` waits for a person. `UNCERTAIN` was interrupted and may have left: it
- * is never sent again without a person, and a later receipt settles it.
- * `FAILED` was not sent, or (official only) not delivered. `PLAYED` is a voice
+ * `UNCERTAIN` was interrupted and may have left: it is never sent again, and a
+ * later receipt settles it. `FAILED` was not sent, or (official only) not delivered. `PLAYED` is a voice
  * message that was heard (official only).
  */
 export const MESSAGE_STATUSES = [
-  "HELD",
   "PENDING",
   "SENDING",
   "UNCERTAIN",
@@ -116,8 +115,6 @@ export interface SendMessageResponseDTO {
 export interface QueueSummaryResponseDTO {
   /** Accepted but not yet handed to WhatsApp. */
   pending: number;
-  /** Waiting for a person to approve. */
-  held: number;
 }
 
 /** `GET /messages/:id` — the authoritative, pollable status. Never carries the
@@ -130,20 +127,3 @@ export interface MessageStatusResponseDTO {
   updatedAt: string;
 }
 
-/** `GET /messages/review` item: a send that needs a person. `HELD` can be
- *  approved or rejected, `UNCERTAIN` and `FAILED` can be sent again. */
-export interface ReviewMessageDTO {
-  id: string;
-  deviceId: string;
-  recipient: MessageRecipientDTO;
-  type: MessageType;
-  source: MessageSource;
-  status: MessageStatus;
-  failureReason: string | null;
-  /** The recipient had never written to this number. */
-  isFirstContact: boolean;
-  /** The text, the caption or the reaction; `null` when there is none. */
-  text: string | null;
-  createdAt: string;
-  expiresAt: string;
-}

@@ -7,6 +7,10 @@ import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { recordDeadLetter } from "@core/database/record-dead-letter";
+import {
+  saveMessageReaction,
+  settlePersonReactor,
+} from "@core/database/save-message-reaction";
 import type {
   message_status as Status,
   Prisma,
@@ -15,6 +19,7 @@ import type { OfficialTarget } from "@modules/whatsapp-official/domain/repositor
 import type {
   IdentityChange,
   InboundMessage,
+  InboundReaction,
   IOfficialInboxRepository,
   StatusUpdate,
   StoredMetaError,
@@ -53,6 +58,27 @@ function canMove(from: Status, to: Status): boolean {
     return from !== "FAILED" && RANK[from] < RANK.DELIVERY_ACK;
   if (from === "FAILED") return RANK[to] >= RANK.DELIVERY_ACK;
   return RANK[to] > RANK[from];
+}
+
+/** Something of the person arrived: the chat moves up and, unless it was a
+ *  notice, the 24 h window opens. Meta's time, so a late delivery never gives
+ *  more than 24 h. GREATEST ignores the nulls, and makes the order irrelevant. */
+async function touchChat(
+  tx: Prisma.TransactionClient,
+  chatId: string,
+  occurredAt: Date,
+  opensWindow: boolean,
+): Promise<void> {
+  const closesAt = opensWindow
+    ? new Date(occurredAt.getTime() + WINDOW_MS)
+    : null;
+  const inboundAt = opensWindow ? occurredAt : null;
+  await tx.$executeRaw`
+    UPDATE chat SET
+      last_message_at = GREATEST(last_message_at, ${occurredAt}::timestamp),
+      last_inbound_at = GREATEST(last_inbound_at, ${inboundAt}::timestamp),
+      close_window_at = GREATEST(close_window_at, ${closesAt}::timestamp)
+    WHERE id = ${chatId}`;
 }
 
 /** The error for who is told about it. */
@@ -238,23 +264,52 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
         // Meta sent it again: whatever it changed, it already did.
         if (!saved) return;
 
-        // Meta's time, so a late delivery never gives more than 24 h. GREATEST
-        // ignores the nulls, and makes the order of the messages irrelevant.
-        const closesAt = message.opensWindow
-          ? new Date(occurredAt.getTime() + WINDOW_MS)
-          : null;
-        const inboundAt = message.opensWindow ? occurredAt : null;
-        await tx.$executeRaw`
-          UPDATE chat SET
-            last_message_at = GREATEST(last_message_at, ${occurredAt}::timestamp),
-            last_inbound_at = GREATEST(last_inbound_at, ${inboundAt}::timestamp),
-            close_window_at = GREATEST(close_window_at, ${closesAt}::timestamp)
-          WHERE id = ${saved.chat_id}`;
+        await touchChat(tx, saved.chat_id, occurredAt, message.opensWindow);
         await appendDeviceEvent(tx, deviceId, "message.received", {
           messageId: saved.id,
           chatId: saved.chat_id,
           chatJid: null,
           messageType: message.type,
+        });
+      });
+    } catch (cause) {
+      throw mapPrismaError(cause);
+    }
+  }
+
+  async saveReaction(
+    target: OfficialTarget,
+    reaction: InboundReaction,
+  ): Promise<void> {
+    const { from, occurredAt } = reaction;
+    try {
+      await prisma.$transaction(async (tx) => {
+        const chatId = await resolveChat(tx, target, from, {
+          seenAt: occurredAt,
+        });
+        // As before it stopped being a message: it is something the person did,
+        // so it opens the window and moves the chat up, but it is no preview.
+        await touchChat(tx, chatId, occurredAt, true);
+        // The chat is one person, whichever id Meta gave this time: who
+        // reacted is the id the chat has now (as the migration that moved the
+        // old reactions took it), and the rows of an id it had before follow.
+        const [chat] = await tx.$queryRaw<{ person: string }[]>`
+          SELECT COALESCE(bsuid, phone, id) AS person FROM chat
+          WHERE id = ${chatId}`;
+        const reactor = chat?.person ?? chatId;
+        await settlePersonReactor(tx, chatId, reactor);
+        await saveMessageReaction(tx, {
+          accountId: target.accountId,
+          deviceId: target.deviceId,
+          chatId,
+          chatJid: null,
+          targetWaMessageId: reaction.targetWaMessageId,
+          reactor,
+          fromMe: false,
+          sender: from.bsuid ?? from.phone,
+          senderName: from.name ?? null,
+          emoji: reaction.emoji,
+          occurredAt,
         });
       });
     } catch (cause) {

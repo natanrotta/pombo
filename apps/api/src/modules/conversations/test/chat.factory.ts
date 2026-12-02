@@ -60,6 +60,7 @@ export const makeChatMessageProps = (
     error: null,
     editedAt: null,
     deletedAt: null,
+    reactions: [],
     ...overrides,
   };
 };

@@ -160,7 +160,8 @@ export class ProcessInstagramWebhookUseCase {
   ): Promise<Outcome> {
     const { deviceId } = target;
     // Meta also tells about the comments of the account itself, such as the
-    // answers that Pingo posts: nobody must answer them again.
+    // answers that Pingo posts: nobody must answer them again. The others go
+    // to the chat of their author, by username.
     const isOurs =
       item.author.id === target.instagramId ||
       (item.author.username !== null &&
@@ -179,6 +180,7 @@ export class ProcessInstagramWebhookUseCase {
       username: item.author.username,
       text: item.text,
       permalink,
+      productType: item.productType,
       isOurs,
       occurredAt: item.occurredAt,
     });
@@ -210,6 +212,7 @@ export class ProcessInstagramWebhookUseCase {
       username: details?.username ?? null,
       text: details?.text ?? null,
       permalink: details?.permalink ?? null,
+      productType: null,
       isOurs: false,
       occurredAt: details?.occurredAt ?? item.occurredAt,
     });

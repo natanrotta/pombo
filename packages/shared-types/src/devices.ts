@@ -113,8 +113,6 @@ export interface WhatsAppDeviceDTO extends DeviceBaseDTO {
   phoneLastSeenAt: string | null;
   /** While in the future, messages to people who never wrote are refused. */
   outreachPausedUntil: string | null;
-  /** Sends from the API and MCP wait for a person. */
-  requireApproval: boolean;
   lastConnectedAt: string | null;
 }
 
@@ -191,11 +189,6 @@ export interface UpdateDeviceWebhooksRequestDTO extends Partial<DeviceWebhooks> 
   /** The same, for `onWaiting`. */
   onWaitingSecret?: string | null;
   waiting?: Partial<WaitingSettings>;
-}
-
-/** `PATCH /devices/:id/settings` body. */
-export interface UpdateDeviceSettingsRequestDTO {
-  requireApproval: boolean;
 }
 
 /** `GET /devices/:id/qr` — polled while pairing. `qr` is non-null only while

@@ -13,7 +13,6 @@ import {
 import {
   IDevicesRepository,
   CreateDeviceData,
-  UpdateDeviceSettingsData,
   UpdateDeviceWebhooksData,
 } from "@modules/devices/domain/repository/devices-repository.interface";
 import { type DeviceStatus } from "@modules/devices/domain/value-object/device-status";
@@ -89,7 +88,6 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       resumeAt: session.resume_at,
       phoneLastSeenAt: session.phone_last_seen_at,
       outreachPausedUntil: session.outreach_paused_until,
-      requireApproval: session.require_approval,
       lastConnectedAt: session.last_connected_at,
     });
   }
@@ -364,24 +362,6 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       if (error instanceof NotFoundError) throw error;
       throw mapPrismaError(error);
     }
-  }
-
-  async updateSettings(
-    accountId: string,
-    id: string,
-    settings: UpdateDeviceSettingsData,
-  ): Promise<Device> {
-    try {
-      await prisma.device_whatsapp.updateMany({
-        where: { device_id: id, device: { account_id: accountId } },
-        data: { require_approval: settings.requireApproval },
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-    const device = await this.findById(accountId, id);
-    if (!device) throw notFound();
-    return device;
   }
 
   async listConnectionLog(

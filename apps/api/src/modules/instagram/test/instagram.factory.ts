@@ -56,6 +56,8 @@ export const makeInteraction = (
     isHidden: false,
     occurredAt: new Date(),
     replies: [],
+    messageId: null,
+    chatId: null,
     ...overrides,
   });
 };

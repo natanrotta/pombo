@@ -44,6 +44,22 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 	if !e.Info.IsFromMe && !chat.IsGroup {
 		chat.Name = e.Info.PushName
 	}
+	if content.Reaction != nil {
+		// Not a message: it is kept on the message it reacts to. In a group the
+		// member may come by phone or by LID: one canonical JID, as for a chat.
+		var member string
+		if chat.IsGroup && !e.Info.IsFromMe {
+			who, err := wa.CanonicalChat(ctx, client.Store.LIDs, e.Info.Sender, e.Info.SenderAlt)
+			if err != nil {
+				s.log.Error("could not identify who reacted; the reaction will be redelivered", "error", err)
+				return false
+			}
+			member = who.JID
+		}
+		return s.saveReaction(ctx, outbox.ReactionOf(
+			chat, *content.Reaction, e.Info.IsFromMe,
+			e.Info.Sender.ToNonAD().String(), member, e.Info.PushName, e.Info.Timestamp))
+	}
 	raw, err := proto.Marshal(e.Message)
 	if err != nil {
 		s.log.Error("could not encode a message", "error", err)
@@ -51,7 +67,7 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 	}
 	message, err := outbox.Fill(db.Message{
 		Chat: chat, WaID: e.Info.ID,
-		// Quotes, reactions and read receipts need the address as it arrived.
+		// Quotes and read receipts need the address as it arrived.
 		SenderJID:  e.Info.Sender.ToNonAD().String(),
 		SenderName: e.Info.PushName, FromMe: e.Info.IsFromMe,
 		Type: kind, IsForwarded: wa.IsForwarded(e.Message), SentAt: e.Info.Timestamp,
@@ -72,6 +88,20 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 	}
 	if chat.IsGroup {
 		s.fetchGroupName(client, e.Info.Chat)
+	}
+	return true
+}
+
+// saveReaction follows the rules of a received message: saved first,
+// acknowledged after.
+func (s *Session) saveReaction(ctx context.Context, reaction db.Reaction) bool {
+	if err := s.deps.db.SaveReaction(ctx, s.id, reaction); err != nil {
+		if db.IsPermanent(err) {
+			s.log.Error("a reaction cannot be stored and was skipped", "error", err)
+			return true
+		}
+		s.log.Error("could not save a reaction; it will be redelivered", "error", err)
+		return false
 	}
 	return true
 }

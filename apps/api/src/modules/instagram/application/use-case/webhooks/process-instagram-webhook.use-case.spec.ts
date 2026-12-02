@@ -134,7 +134,7 @@ describe("ProcessInstagramWebhookUseCase", () => {
             id: "172",
             text: "quanto custa?",
             from: { id: "2", username: "ana" },
-            media: { id: "181" },
+            media: { id: "181", media_product_type: "REELS" },
           },
         },
       ]),
@@ -156,6 +156,8 @@ describe("ProcessInstagramWebhookUseCase", () => {
       expect.objectContaining({
         kind: "COMMENT",
         commentId: "172",
+        username: "ana",
+        productType: "REELS",
         isOurs: false,
         permalink: "https://www.instagram.com/p/abc/",
       }),

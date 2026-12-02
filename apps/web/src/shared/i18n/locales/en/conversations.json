@@ -49,9 +49,11 @@
     "open": "Open",
     "download": "Download file"
   },
-  "reaction": {
-    "added": "Reacted with {{emoji}}",
-    "removed": "Removed a reaction"
+  "reactions": {
+    "label": "Reactions",
+    "chip": "{{emoji}}: {{names}}",
+    "you": "You",
+    "someone": "Someone"
   },
   "reply": {
     "label": "Reply",
@@ -74,7 +76,8 @@
     "lockedInstagram": "You can only answer within the 24 h window.",
     "imageAlone": "The image goes alone. Write the text afterwards.",
     "attachImage": "Attach image",
-    "bytes": "{{used}}/{{max}} bytes"
+    "bytes": "{{used}}/{{max}} bytes",
+    "publicOnly": "This chat only has comments and mentions. Answer them there; once the person writes in a direct message, the chat takes messages."
   },
   "type": {
     "text": "Text",
@@ -89,7 +92,10 @@
     "unsupported": "This kind of message is not supported yet. Open it on the phone.",
     "template": "Template",
     "interactive": "Reply to a button or a list",
-    "system": "WhatsApp notice"
+    "system": "WhatsApp notice",
+    "comment": "Comment",
+    "mention": "Mention",
+    "share": "Shared post"
   },
   "unknownContact": "Unidentified contact",
   "unread_one": "{{count}} unread message",
@@ -122,5 +128,19 @@
     "story_reply": "Replied to a story",
     "share": "Shared a post",
     "ad": "Came from an ad"
+  },
+  "post": {
+    "commented": "Commented on your post",
+    "commentedLive": "Commented on your live",
+    "commentedReel": "Commented on your reel",
+    "mentioned": "Mentioned you in a post",
+    "mentionedComment": "Mentioned you in a comment",
+    "mentionedStory": "Mentioned you in a story",
+    "shared": "Shared a post",
+    "ourComment": "Your public reply",
+    "openPost": "Open on Instagram",
+    "loading": "Loading the post's picture",
+    "unavailable": "Meta no longer shows this picture.",
+    "picture": "Post picture"
   }
 }

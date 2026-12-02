@@ -3,7 +3,12 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
-import { makeChat, makeInstagramDevice, makeMessage } from "@/test/factories";
+import {
+  makeChat,
+  makeInstagramDevice,
+  makeInteraction,
+  makeMessage,
+} from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import type {
   Chat,
@@ -16,7 +21,15 @@ const repositories = vi.hoisted(() => ({
     markRead: vi.fn(),
     downloadMedia: vi.fn(),
   },
-  instagram: { send: vi.fn(), uploadImage: vi.fn() },
+  instagram: {
+    send: vi.fn(),
+    uploadImage: vi.fn(),
+    getInteractions: vi.fn(),
+    previewPost: vi.fn(),
+    previewMessage: vi.fn(),
+    reply: vi.fn(),
+    hide: vi.fn(),
+  },
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories }));
 
@@ -35,6 +48,7 @@ const chat = makeChat({
   name: null,
   username: "ana.souza",
   unreadCount: 2,
+  lastInboundAt: fromNow(-HOUR),
 });
 const message = (overrides: Partial<ChatMessage> = {}) =>
   makeMessage({ chatJid: null, waMessageId: null, ...overrides });
@@ -172,5 +186,121 @@ describe("an Instagram conversation", () => {
     expect(
       log().queryByRole("button", { name: "Escolher modelo" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("comments, mentions and shares", () => {
+  const comment = message({
+    id: "msg-c1",
+    type: "comment",
+    waMessageId: "comment:c-100",
+    content: {
+      text: "Quanto custa?",
+      instagram: {
+        post: {
+          interactionId: "ix1",
+          kind: "COMMENT",
+          mediaId: "m-100",
+          permalink: "https://www.instagram.com/p/abc/",
+        },
+      },
+    },
+  });
+
+  beforeEach(() => {
+    globalThis.URL.createObjectURL = vi.fn(() => "blob:post");
+    globalThis.URL.revokeObjectURL = vi.fn();
+    instagram.previewPost.mockResolvedValue(new Blob(["x"]));
+    instagram.previewMessage.mockRejectedValue(
+      new AppError("Gone", ErrorCodes.MEDIA_UNAVAILABLE, 410),
+    );
+  });
+
+  it("a comment has its own bubble, with the post's picture and what can be done", async () => {
+    load([comment]);
+    instagram.getInteractions.mockResolvedValue([
+      makeInteraction({ canReplyInPrivate: false }),
+    ]);
+    render();
+    const bubble = await screen.findByText("Comentou na sua publicação");
+    expect(bubble).toBeInTheDocument();
+    expect(
+      await screen.findByRole("img", { name: "Imagem da publicação" }),
+    ).toHaveAttribute("src", "blob:post");
+    expect(instagram.getInteractions).toHaveBeenCalledWith(
+      "i1",
+      ["ix1"],
+      expect.anything(),
+    );
+    expect(instagram.previewPost).toHaveBeenCalledWith("i1", "m-100");
+    expect(
+      await screen.findByRole("button", { name: "Responder em público" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Responder no privado" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("link", { name: "Abrir no Instagram" }),
+    ).toHaveAttribute("href", "https://www.instagram.com/p/abc/");
+  });
+
+  it("answers in public from the bubble, and hides it", async () => {
+    load([comment]);
+    instagram.getInteractions.mockResolvedValue([makeInteraction()]);
+    instagram.reply.mockResolvedValue(makeInteraction());
+    instagram.hide.mockResolvedValue(makeInteraction({ isHidden: true }));
+    render();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Responder em público" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByRole("textbox"), "R$ 10");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Enviar" }),
+    );
+    await waitFor(() =>
+      expect(instagram.reply).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "ix1", deviceId: "i1" }),
+        { kind: "PUBLIC", text: "R$ 10" },
+        expect.any(String),
+      ),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Ocultar" }));
+    await waitFor(() =>
+      expect(instagram.hide).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "ix1" }),
+        true,
+      ),
+    );
+    expect(await screen.findByText("Oculto")).toBeInTheDocument();
+  });
+
+  it("a shared post shows its picture, or says Meta does not show it", async () => {
+    load([
+      message({
+        id: "msg-s1",
+        type: "share",
+        content: { media: {}, instagram: { post: { mediaId: "18012" } } },
+      }),
+    ]);
+    render();
+    expect(
+      await screen.findByText("Compartilhou uma publicação"),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("A Meta não mostra mais esta imagem."),
+    ).toBeInTheDocument();
+    expect(instagram.previewMessage).toHaveBeenCalledWith("i1", "msg-s1");
+    expect(screen.queryByText("Resposta de botão ou lista")).toBeNull();
+  });
+
+  it("a chat with only comments says why nothing can be sent", async () => {
+    load([comment], null);
+    instagram.getInteractions.mockResolvedValue([]);
+    render({ chat: { ...chat, lastInboundAt: null, windowClosesAt: null } });
+    expect(
+      await screen.findByText(/Esta conversa só tem comentários e menções/),
+    ).toBeInTheDocument();
+    expect(input()).toBeDisabled();
   });
 });

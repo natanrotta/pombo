@@ -73,6 +73,9 @@ export const mockOfficialInboxRepository = () => ({
   saveInbound: vi
     .fn<IOfficialInboxRepository["saveInbound"]>()
     .mockResolvedValue(undefined),
+  saveReaction: vi
+    .fn<IOfficialInboxRepository["saveReaction"]>()
+    .mockResolvedValue(undefined),
   applyStatus: vi
     .fn<IOfficialInboxRepository["applyStatus"]>()
     .mockResolvedValue(true),

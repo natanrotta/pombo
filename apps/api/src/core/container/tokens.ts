@@ -85,6 +85,9 @@ export const DI_TOKENS = {
   MetaTokenService: "MetaTokenService",
   /** Calls Meta for an Instagram device, and saves what an error says. */
   InstagramApiService: "InstagramApiService",
+  /** The picture URL of a post, per device, for a few minutes
+   *  (`PreviewInstagramPostUseCase`). One per process. */
+  InstagramPostPictures: "InstagramPostPictures",
 
   // ── Config values ─────────────────────────────────────────────────────
   /** The parsed env object exposed through the `AppConfig` domain port, so

@@ -118,8 +118,11 @@ export class GetDeviceUpdatesUseCase {
     deviceId: string,
     events: DeviceEvent[],
   ): Promise<DeviceEventDTO[]> {
+    // A reaction carries the message it reacts to, when that one is stored.
     const ids = events.flatMap((event) =>
-      "messageId" in event.payload ? [event.payload.messageId] : [],
+      "messageId" in event.payload && event.payload.messageId !== null
+        ? [event.payload.messageId]
+        : [],
     );
     const messages = new Map(
       (await this.conversations.findMessages(deviceId, ids)).map((message) => [
@@ -134,7 +137,12 @@ export class GetDeviceUpdatesUseCase {
           type,
           payload,
           ...("messageId" in payload
-            ? { message: messages.get(payload.messageId) ?? null }
+            ? {
+                message:
+                  (payload.messageId !== null &&
+                    messages.get(payload.messageId)) ||
+                  null,
+              }
             : {}),
           createdAt: createdAt.toISOString(),
         }) as DeviceEventDTO,

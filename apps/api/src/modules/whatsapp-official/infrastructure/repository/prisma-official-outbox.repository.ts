@@ -9,6 +9,7 @@ import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
+import { toMessageStatus } from "@core/database/prisma/message-status";
 import type { Prisma } from "@generated/prisma/client";
 import type { StoredMetaError } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
 import type {
@@ -509,7 +510,7 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
       deviceId: row.device_id,
       chatId: row.chat_id,
       requestHash: row.request_hash,
-      status: row.status,
+      status: toMessageStatus(row.status),
       error:
         row.status === "FAILED"
           ? toErrorDTO({

@@ -118,7 +118,7 @@ specs live in `apps/web/e2e/` (`e2e.md`).
 
 A module takes the name of the API module when it is the same area: `auth`, `account`, `devices`,
 `conversations`, `messaging`, `instagram`. `official`, `templates`, `settings` and `development` exist only in the web. The URL does not follow the module
-name (`/comments` is `instagram`, `/templates` is `templates`, `/sandbox` and `/approvals` are `messaging`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
+name (`/templates` is `templates`, `/sandbox` is `messaging`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
 authority.
 
 ### 2.4 `modules/development` (never ships)
@@ -184,9 +184,10 @@ Instagram professional account, through Meta's Graph API):
   checklist and the token section are shared (`SetupChecklist`, `TokenSection`); each type wraps them.
 - **`official`** is a leaf. It owns the official sends, their status, the upload of files, and the
   texts of Meta's errors (`messageErrorText`, `accountErrorText`; namespace `official`).
-- **`instagram`** owns the Instagram calls (`HttpInstagramRepository`: sends, uploads, comments and
-  mentions) and the `/comments` page with its reply and hide flows (namespace `instagram`). The
-  Instagram thread of the inbox lives in `conversations` and uses it.
+- **`instagram`** owns the Instagram calls (`HttpInstagramRepository`: sends, uploads, the state of
+  comments and mentions, the pictures of posts) and the reply and hide flows (`InteractionReplyModal`,
+  namespace `instagram`). There is no comments page: a comment, a mention or a share is a message, and
+  the Instagram thread of the inbox (`conversations`, `InstagramPostBubble`) draws it with these.
 - **`templates`** owns the page, the import and `TemplatePicker`, which the inbox and the sandbox use.
 - **`shared/components/ui/DeviceTypeIcon`** is the only icon of a type. It always has a name, and its
   seal means "official API", never Meta's verification of the business.

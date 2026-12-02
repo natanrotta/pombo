@@ -151,13 +151,10 @@ describe("DeviceController", () => {
     });
   });
 
-  it("updateSettings and listConnectionLog are scoped to the account", async () => {
+  it("listConnectionLog is scoped to the account", async () => {
     mockExecute.mockResolvedValue([]);
-    const body = { requireApproval: true };
-    const { req, res } = mockReqRes({ params: { id: "d1" }, body });
+    const { req, res } = mockReqRes({ params: { id: "d1" } });
 
-    await controller.updateSettings(req, res);
-    expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "d1", body, "u-1");
     await controller.listConnectionLog(req, res);
     expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "d1");
   });

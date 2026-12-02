@@ -80,11 +80,7 @@ messageRoutes.post(
   asyncHandler(messageController.sendDocument),
 );
 
-// Declared before "/messages/:id" — otherwise these are parsed as an id.
-messageRoutes.get(
-  "/messages/review",
-  asyncHandler(messageController.listForReview.bind(messageController)),
-);
+// Declared before "/messages/:id" — otherwise it is parsed as an id.
 messageRoutes.get(
   "/messages/queue",
   asyncHandler(messageController.getQueueSummary.bind(messageController)),
@@ -94,22 +90,6 @@ messageRoutes.get(
   "/messages/:id",
   validateRequest({ params: UuidParamSchema }),
   asyncHandler(messageController.getStatus.bind(messageController)),
-);
-
-messageRoutes.post(
-  "/messages/:id/approve",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(messageController.approve),
-);
-messageRoutes.post(
-  "/messages/:id/reject",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(messageController.reject),
-);
-messageRoutes.post(
-  "/messages/:id/resend",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(messageController.resend),
 );
 
 export { messageRoutes };

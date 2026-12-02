@@ -67,9 +67,7 @@ describe("an official device", () => {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.getByText("Conversas esperando resposta")).toBeVisible();
-    for (const text of ["Histórico de conexão", "Aprovar antes de enviar"]) {
-      expect(screen.queryByText(text)).not.toBeInTheDocument();
-    }
+    expect(screen.queryByText("Histórico de conexão")).not.toBeInTheDocument();
     expect(devices.listConnectionLog).not.toHaveBeenCalled();
     expect(devices.getOfficialSetup).not.toHaveBeenCalled();
   });
@@ -148,13 +146,12 @@ describe("an official device", () => {
   });
 });
 
-it("an unofficial device keeps its session, its settings and every webhook", async () => {
+it("an unofficial device keeps its session and every webhook", async () => {
   render(makeWhatsAppDevice({ identifier: "5511999990000" }));
   const section = await webhooks();
   expect(section.getByLabelText("Ao conectar")).toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Desconectar" }),
   ).toBeInTheDocument();
-  expect(screen.getByText("Aprovar antes de enviar")).toBeInTheDocument();
   expect(screen.queryByText("Credenciais")).not.toBeInTheDocument();
 });

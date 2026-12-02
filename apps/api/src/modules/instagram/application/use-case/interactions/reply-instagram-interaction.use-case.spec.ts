@@ -80,6 +80,22 @@ describe("ReplyInstagramInteractionUseCase", () => {
     });
   });
 
+  it("an answer in public is ours in the chat of what it answers", async () => {
+    const { sut, inbox, interaction } = setup();
+    await sut.execute(input(interaction.id));
+    expect(inbox.savePublicReply).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: "device-1" }),
+      expect.objectContaining({
+        interactionId: interaction.id,
+        commentId: "comment-2",
+        text: "Obrigado!",
+        source: "dashboard",
+        sentByUserId: "user-1",
+      }),
+    );
+    expect(inbox.saveSentMessage).not.toHaveBeenCalled();
+  });
+
   it("answers a mention in the post where it was made", async () => {
     const mention = makeInteraction({
       kind: "MENTION",
@@ -110,10 +126,13 @@ describe("ReplyInstagramInteractionUseCase", () => {
       expect.objectContaining({ deviceId: "device-1" }),
       expect.objectContaining({
         person: "998877",
+        interactionId: interaction.id,
+        username: "ana",
         mid: "mid-private",
         source: "dashboard",
       }),
     );
+    expect(inbox.savePublicReply).not.toHaveBeenCalled();
   });
 
   it("refuses what Meta no longer allows, before asking", async () => {
@@ -198,6 +217,7 @@ describe("ReplyInstagramInteractionUseCase", () => {
     await expect(
       refused.sut.execute(input(refused.interaction.id)),
     ).rejects.toBeInstanceOf(InstagramApiError);
+    expect(refused.inbox.savePublicReply).not.toHaveBeenCalled();
     expect(refused.interactions.finishReply).toHaveBeenCalledWith("reply-1", {
       status: "FAILED",
       externalId: null,

@@ -49,9 +49,11 @@
     "open": "Abrir",
     "download": "Baixar arquivo"
   },
-  "reaction": {
-    "added": "Reagiu com {{emoji}}",
-    "removed": "Removeu a reação"
+  "reactions": {
+    "label": "Reações",
+    "chip": "{{emoji}}: {{names}}",
+    "you": "Você",
+    "someone": "Alguém"
   },
   "reply": {
     "label": "Responder",
@@ -74,7 +76,8 @@
     "lockedInstagram": "Só é possível responder dentro da janela de 24h.",
     "imageAlone": "A imagem vai sozinha. Escreva o texto depois.",
     "attachImage": "Anexar imagem",
-    "bytes": "{{used}}/{{max}} bytes"
+    "bytes": "{{used}}/{{max}} bytes",
+    "publicOnly": "Esta conversa só tem comentários e menções. Responda por eles; quando a pessoa escrever no direct, a conversa passa a aceitar mensagens."
   },
   "type": {
     "text": "Texto",
@@ -89,7 +92,10 @@
     "unsupported": "Este tipo de mensagem ainda não é compatível. Abra no celular.",
     "template": "Modelo",
     "interactive": "Resposta de botão ou lista",
-    "system": "Aviso do WhatsApp"
+    "system": "Aviso do WhatsApp",
+    "comment": "Comentário",
+    "mention": "Menção",
+    "share": "Publicação compartilhada"
   },
   "unknownContact": "Contato sem identificação",
   "unread_one": "{{count}} mensagem não lida",
@@ -122,5 +128,19 @@
     "story_reply": "Respondeu a um story",
     "share": "Compartilhou uma publicação",
     "ad": "Veio de um anúncio"
+  },
+  "post": {
+    "commented": "Comentou na sua publicação",
+    "commentedLive": "Comentou na sua live",
+    "commentedReel": "Comentou no seu reel",
+    "mentioned": "Mencionou você em uma publicação",
+    "mentionedComment": "Mencionou você em um comentário",
+    "mentionedStory": "Mencionou você em um story",
+    "shared": "Compartilhou uma publicação",
+    "ourComment": "Sua resposta pública",
+    "openPost": "Abrir no Instagram",
+    "loading": "Carregando a imagem da publicação",
+    "unavailable": "A Meta não mostra mais esta imagem.",
+    "picture": "Imagem da publicação"
   }
 }

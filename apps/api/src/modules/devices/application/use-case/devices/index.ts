@@ -6,7 +6,6 @@ export { RequestPairingCodeUseCase } from "./request-pairing-code.use-case";
 export { ListDeviceGroupsUseCase } from "./list-device-groups.use-case";
 export { ListConnectionLogUseCase } from "./list-connection-log.use-case";
 export { UpdateDeviceWebhooksUseCase } from "./update-device-webhooks.use-case";
-export { UpdateDeviceSettingsUseCase } from "./update-device-settings.use-case";
 export { ConnectDeviceUseCase } from "./connect-device.use-case";
 export { DisconnectDeviceUseCase } from "./disconnect-device.use-case";
 export { UnlinkDeviceUseCase } from "./unlink-device.use-case";

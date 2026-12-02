@@ -250,4 +250,59 @@ describe("GraphInstagramApi", () => {
   ])("never fetches a file from %s", async (url) => {
     await expect(sut.download(url)).rejects.toBeInstanceOf(InstagramApiError);
   });
+
+  it("reads where the picture of a post is", async () => {
+    facebook.answer(200, {
+      media_type: "VIDEO",
+      media_url: "https://scontent.cdninstagram.com/v.mp4",
+      thumbnail_url: "https://scontent.cdninstagram.com/t.jpg",
+    });
+    await expect(sut.media(ACCESS, "1790000")).resolves.toEqual({
+      mediaType: "VIDEO",
+      mediaUrl: "https://scontent.cdninstagram.com/v.mp4",
+      thumbnailUrl: "https://scontent.cdninstagram.com/t.jpg",
+    });
+    expect(facebook.received.at(-1)?.query.get("fields")).toBe(
+      "media_type,media_url,thumbnail_url",
+    );
+  });
+
+  describe("a redirect of Meta's CDN", () => {
+    const answer = (status: number, location?: string) =>
+      new Response(status === 200 ? "img" : null, {
+        status,
+        headers: {
+          "content-type": "image/jpeg",
+          ...(location ? { location } : {}),
+        },
+      });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it("is followed to another host of Meta's", async () => {
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+          answer(302, "https://scontent.cdninstagram.com/p.jpg"),
+        )
+        .mockResolvedValueOnce(answer(200));
+      const file = await sut.download(
+        "https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1",
+      );
+      expect(file.mimeType).toBe("image/jpeg");
+      expect(String(fetch.mock.calls[1]?.[0])).toBe(
+        "https://scontent.cdninstagram.com/p.jpg",
+      );
+    });
+
+    it("is never followed to any other host", async () => {
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(answer(302, "https://evil.example/p.jpg"));
+      await expect(
+        sut.download("https://lookaside.fbsbx.com/ig_messaging_cdn/?a=1"),
+      ).rejects.toBeInstanceOf(InstagramApiError);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+  });
 });

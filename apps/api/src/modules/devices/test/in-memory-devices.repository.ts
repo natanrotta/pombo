@@ -20,7 +20,6 @@ import {
 import {
   IDevicesRepository,
   CreateDeviceData,
-  UpdateDeviceSettingsData,
   UpdateDeviceWebhooksData,
 } from "@modules/devices/domain/repository/devices-repository.interface";
 import { ConflictError, NotFoundError } from "@shared/error";
@@ -231,18 +230,6 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
       return new InstagramDevice(changed);
     }
     this.patch(id, change(this.owned(accountId, id)));
-    return new Device(this.devices.get(id)!);
-  }
-
-  async updateSettings(
-    accountId: string,
-    id: string,
-    settings: UpdateDeviceSettingsData,
-  ): Promise<Device> {
-    const other = this.officials.get(id) ?? this.instagrams.get(id);
-    if (other?.accountId === accountId) throw this.wrongType();
-    this.owned(accountId, id);
-    this.patch(id, settings);
     return new Device(this.devices.get(id)!);
   }
 

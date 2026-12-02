@@ -1,8 +1,6 @@
 import type {
   InstagramInteraction,
-  InstagramInteractionsPage,
   InstagramMedia,
-  ListInteractionsInput,
   ReplyInteractionInput,
   SendInstagramInput,
   SendInstagramResult,
@@ -22,11 +20,16 @@ export interface InstagramRepository {
     mimeType: string,
     options: UploadOptions,
   ): Promise<InstagramMedia>;
-  /** Newest first. `before` is the previous page's `nextBefore`. */
-  listInteractions(
-    input: ListInteractionsInput,
+  /** The ones of the device among `ids`; the others are left out. */
+  getInteractions(
+    deviceId: string,
+    ids: string[],
     signal?: AbortSignal,
-  ): Promise<InstagramInteractionsPage>;
+  ): Promise<InstagramInteraction[]>;
+  /** The picture of a post that a comment or a mention is about. */
+  previewPost(deviceId: string, mediaId: string): Promise<Blob>;
+  /** The picture of what a message shares (a post, a story). */
+  previewMessage(deviceId: string, messageId: string): Promise<Blob>;
   /** A repeated key returns the first answer instead of posting another. */
   reply(
     interaction: Pick<InstagramInteraction, "id" | "deviceId">,

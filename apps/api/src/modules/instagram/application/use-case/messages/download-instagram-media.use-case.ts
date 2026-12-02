@@ -6,6 +6,7 @@ import { InstagramApiService } from "@modules/instagram/application/service/inst
 import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
 import { InstagramApiError } from "@modules/instagram/domain/value-object/instagram-error";
+import { isPicture } from "@modules/instagram/domain/value-object/instagram-preview";
 import { GoneError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -17,7 +18,8 @@ export interface InstagramMediaDownload {
 }
 
 /** Fetches the file of a message from Meta's CDN, where it stays for a while.
- *  Pingo only has where it is. */
+ *  Pingo only has where it is. `preview`: only a picture, to show inside the
+ *  bubble of a share or a story mention. */
 @injectable()
 export class DownloadInstagramMediaUseCase {
   constructor(
@@ -35,6 +37,7 @@ export class DownloadInstagramMediaUseCase {
     accountId: string,
     deviceId: string,
     messageId: string,
+    { preview = false }: { preview?: boolean } = {},
   ): Promise<InstagramMediaDownload> {
     await this.instagram.credentials(accountId, deviceId);
     const message = await this.conversations.findMessage(deviceId, messageId);
@@ -49,6 +52,10 @@ export class DownloadInstagramMediaUseCase {
     if (url === null) throw unavailable();
     try {
       const { body, mimeType } = await this.graph.download(url);
+      if (preview && !isPicture(mimeType)) {
+        body.destroy();
+        throw unavailable();
+      }
       return {
         body,
         fileName: message.toJSON().content?.media?.fileName ?? null,

@@ -290,7 +290,6 @@ func TestFillAddsTheContentAndWhatIsReadWithoutIt(t *testing.T) {
 		{"media that answers", wa.Content{
 			QuotedWaMessageID: "Q", Media: &wa.Media{MimeType: "image/png", SizeBytes: 10},
 		}, db.Message{HasMedia: true, MediaMime: "image/png", MediaSize: 10, ReplyToWaID: "Q"}},
-		{"reaction", wa.Content{Reaction: &wa.Reaction{TargetWaMessageID: "T"}}, db.Message{ReplyToWaID: "T"}},
 	} {
 		got, err := Fill(db.Message{}, tc.content, []byte("\n\x02oi"))
 		if err != nil {
@@ -373,6 +372,40 @@ func TestQuoteReadsBothFormsOfTheRawMessage(t *testing.T) {
 		}
 		if err != nil || quote.GetQuotedMessage().GetConversation() != "oi" || quote.GetStanzaID() != "WA1" {
 			t.Errorf("%s: %v, %v", raw, quote, err)
+		}
+	}
+}
+
+func TestReactionOfKeepsOneReactorPerPerson(t *testing.T) {
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	private := db.Chat{JID: "1@lid", Phone: "551"}
+	group := db.Chat{JID: "g@g.us", IsGroup: true}
+	reaction := wa.Reaction{Emoji: "👍", TargetWaMessageID: "T"}
+	for _, tc := range []struct {
+		name   string
+		chat   db.Chat
+		fromMe bool
+		sender string
+		member string
+		want   db.Reaction
+	}{
+		{"ours, whatever device sent it", private, true, "me@s.whatsapp.net", "", db.Reaction{
+			Chat: private, Reactor: db.OwnReactor, FromMe: true,
+		}},
+		{"theirs in a private chat, by phone or LID", private, false, "551@s.whatsapp.net", "", db.Reaction{
+			Chat: private, Reactor: "1@lid", SenderJID: "551@s.whatsapp.net", SenderName: "Ana",
+		}},
+		{"theirs in a group, by who sent it", group, false, "2@lid", "", db.Reaction{
+			Chat: group, Reactor: "2@lid", SenderJID: "2@lid", SenderName: "Ana",
+		}},
+		{"theirs in a group by phone, as the member's LID", group, false, "552@s.whatsapp.net", "2@lid", db.Reaction{
+			Chat: group, Reactor: "2@lid", SenderJID: "552@s.whatsapp.net", SenderName: "Ana",
+		}},
+	} {
+		got := ReactionOf(tc.chat, reaction, tc.fromMe, tc.sender, tc.member, "Ana", at)
+		tc.want.TargetWaID, tc.want.Emoji, tc.want.At = "T", "👍", at
+		if got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
 }

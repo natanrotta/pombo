@@ -117,6 +117,29 @@ describe("ProcessWebhookUseCase", () => {
     expect(inbox.completeEvent).toHaveBeenCalledExactlyOnceWith("event-1", NOW);
   });
 
+  it("keeps a reaction on its message, never as a message", async () => {
+    const { execute, inbox } = setup(
+      payload(
+        change({
+          messages: [
+            {
+              ...text("wamid.reaction"),
+              type: "reaction",
+              reaction: { message_id: "wamid.1", emoji: "👍" },
+            },
+          ],
+        }),
+      ),
+    );
+    await execute();
+    expect(inbox.saveInbound).not.toHaveBeenCalled();
+    expect(inbox.saveReaction).toHaveBeenCalledExactlyOnceWith(
+      target,
+      expect.objectContaining({ targetWaMessageId: "wamid.1", emoji: "👍" }),
+    );
+    expect(inbox.completeEvent).toHaveBeenCalledExactlyOnceWith("event-1", NOW);
+  });
+
   it("applies what is about the templates and the account", async () => {
     const { execute, inbox, accounts, templates, queues } = setup(
       payload(

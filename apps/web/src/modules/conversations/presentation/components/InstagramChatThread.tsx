@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Flex } from "@chakra-ui/react";
 import type { InstagramDevice } from "@/modules/devices";
+import {
+  InteractionReplyModal,
+  useHideInteraction,
+  useInstagramInteractions,
+  type InstagramInteraction,
+  type ReplyKind,
+} from "@/modules/instagram";
 import { ChatGone } from "@/modules/conversations/presentation/components/ChatGone";
 import { InstagramComposer } from "@/modules/conversations/presentation/components/InstagramComposer";
+import { InstagramPostBubble } from "@/modules/conversations/presentation/components/InstagramPostBubble";
 import { MessageList } from "@/modules/conversations/presentation/components/MessageList";
 import { OfficialPendingReply } from "@/modules/conversations/presentation/components/OfficialPendingReply";
 import { ThreadHeader } from "@/modules/conversations/presentation/components/ThreadHeader";
@@ -14,7 +22,21 @@ import { useInstagramReplies } from "@/modules/conversations/presentation/hooks/
 import { useMessageErrorAction } from "@/modules/conversations/presentation/hooks/useMessageErrorAction";
 import { useMessagingWindow } from "@/modules/conversations/presentation/hooks/useMessagingWindow";
 import type { InstagramReplyContent } from "@/modules/conversations/presentation/utils/instagramReplyContent";
-import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
+import type {
+  Chat,
+  ChatMessage,
+} from "@/modules/conversations/domain/entities/Conversation";
+
+const POST_TYPES = new Set<ChatMessage["type"]>([
+  "comment",
+  "mention",
+  "share",
+]);
+
+interface ReplyTarget {
+  interaction: InstagramInteraction;
+  kind: ReplyKind;
+}
 
 interface InstagramChatThreadProps {
   device: InstagramDevice;
@@ -67,6 +89,52 @@ export function InstagramChatThread({
     ({ messageId }) => messageId === null || !storedIds.has(messageId),
   );
 
+  // Comments, mentions and shares have their own bubble; a comment or a
+  // mention also its interaction, read for the ones on screen.
+  const interactionIds = useMemo(
+    () =>
+      thread.messages.flatMap((message) => {
+        const id = message.content?.instagram?.post?.interactionId;
+        return id && !message.fromMe && POST_TYPES.has(message.type)
+          ? [id]
+          : [];
+      }),
+    [thread.messages],
+  );
+  const interactions = useInstagramInteractions(device.id, interactionIds);
+  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+  const hide = useHideInteraction();
+  const handleReply = useCallback(
+    (interaction: InstagramInteraction, kind: ReplyKind) =>
+      setReplyTarget({ interaction, kind }),
+    [],
+  );
+  const { mutate: hideInteraction } = hide;
+  const handleToggleHidden = useCallback(
+    (interaction: InstagramInteraction) =>
+      hideInteraction({ interaction, hidden: !interaction.isHidden }),
+    [hideInteraction],
+  );
+  const hidingId = hide.isPending ? hide.variables?.interaction.id : undefined;
+  const renderMessage = useCallback(
+    (message: ChatMessage) => {
+      if (!POST_TYPES.has(message.type)) return null;
+      const id = message.content?.instagram?.post?.interactionId;
+      const interaction = id ? interactions.get(id) : undefined;
+      return (
+        <InstagramPostBubble
+          deviceId={device.id}
+          message={message}
+          interaction={interaction}
+          onReply={handleReply}
+          onToggleHidden={handleToggleHidden}
+          isHiding={interaction !== undefined && interaction.id === hidingId}
+        />
+      );
+    },
+    [device.id, interactions, handleReply, handleToggleHidden, hidingId],
+  );
+
   const handleSend = useCallback(
     (content: InstagramReplyContent) => {
       send(content);
@@ -94,12 +162,25 @@ export function InstagramChatThread({
         )}
         scrollRef={scrollRef}
         onErrorAction={handleErrorAction}
+        renderMessage={renderMessage}
       />
       <InstagramComposer
         device={device}
         messagingWindow={messagingWindow}
+        // Never wrote in a direct message: only comments and mentions.
+        isPublicOnly={
+          chat.lastInboundAt === null && messagingWindow.state !== "open"
+        }
         onSend={handleSend}
       />
+      {replyTarget && (
+        <InteractionReplyModal
+          key={`${replyTarget.interaction.id}-${replyTarget.kind}`}
+          interaction={replyTarget.interaction}
+          kind={replyTarget.kind}
+          onClose={() => setReplyTarget(null)}
+        />
+      )}
     </Flex>
   );
 }

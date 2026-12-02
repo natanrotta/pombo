@@ -79,6 +79,14 @@ describe("SendInstagramMessageUseCase", () => {
     });
   });
 
+  it("never sends to a chat that only has comments and mentions", async () => {
+    const { sut, outbox } = setup({ igsid: null, windowClosesAt: null });
+    await expect(sut.execute(input())).rejects.toMatchObject({
+      code: ErrorCodes.INSTAGRAM_PUBLIC_ONLY_CHAT,
+    });
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+
   it("never sends outside of the 24 h window, and expires with it", async () => {
     const closed = setup({ windowClosesAt: new Date(Date.now() - 1000) });
     await expect(closed.sut.execute(input())).rejects.toMatchObject({
@@ -190,9 +198,8 @@ describe("SendInstagramMessageUseCase", () => {
         input({ idempotencyKey: "key-3", replyToMessageId: elsewhere.id }),
       ),
     ).rejects.toMatchObject({ code: ErrorCodes.MESSAGE_NOT_FOUND });
-    // A reaction or a deleted message cannot be quoted at Meta.
+    // A deleted message cannot be quoted at Meta.
     for (const [key, overrides] of [
-      ["key-4", { type: "reaction" as const }],
       ["key-5", { deletedAt: new Date() }],
     ] as const) {
       const unquotable = conversations.addMessage({

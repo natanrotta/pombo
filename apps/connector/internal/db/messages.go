@@ -30,7 +30,7 @@ type Message struct {
 	HasMedia   bool
 	MediaMime  string
 	MediaSize  uint64
-	// ReplyToWaID is WhatsApp's id of what it answers or reacts to.
+	// ReplyToWaID is WhatsApp's id of what it answers.
 	ReplyToWaID string
 	IsForwarded bool
 	Content     string
@@ -190,9 +190,9 @@ func mergePhoneChat(ctx context.Context, tx pgx.Tx, deviceID string, chat Chat) 
 		return nil
 	}
 	if lidID == "" {
-		_, err = tx.Exec(ctx, `UPDATE chat SET jid = $2, updated_at = now() WHERE id = $1`, phoneID, chat.JID)
+		err = renameChat(ctx, tx, phoneID, phoneJID, chat.JID)
 	} else {
-		err = mergeChats(ctx, tx, phoneID, lidID)
+		err = mergeChats(ctx, tx, phoneID, lidID, phoneJID, chat.JID)
 	}
 	if err != nil {
 		return err
@@ -200,13 +200,27 @@ func mergePhoneChat(ctx context.Context, tx pgx.Tx, deviceID string, chat Chat) 
 	// Unsent rows follow, or the same person would have two parallel queues.
 	_, err = tx.Exec(ctx, `
 		UPDATE outbox_message SET to_jid = $3, updated_at = now()
-		WHERE device_id = $1 AND to_jid = $2 AND status IN ('HELD', 'PENDING')`,
+		WHERE device_id = $1 AND to_jid = $2 AND status = 'PENDING'`,
 		deviceID, phoneJID, chat.JID)
 	return err
 }
 
-// mergeChats needs both chats locked. A message that both have is kept once.
-func mergeChats(ctx context.Context, tx pgx.Tx, fromID, toID string) error {
+// renameChat gives a chat its new JID. In a private chat that JID is also who
+// reacted (Reaction.Reactor), so the reactions follow it.
+func renameChat(ctx context.Context, tx pgx.Tx, chatID, fromJID, toJID string) error {
+	if _, err := tx.Exec(ctx, `UPDATE chat SET jid = $2, updated_at = now() WHERE id = $1`,
+		chatID, toJID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE message_reaction SET reactor = $3, updated_at = now()
+		WHERE chat_id = $1 AND reactor = $2`, chatID, fromJID, toJID)
+	return err
+}
+
+// mergeChats needs both chats locked. A message that both have is kept once,
+// and so is a reaction (the newest).
+func mergeChats(ctx context.Context, tx pgx.Tx, fromID, toID, fromJID, toJID string) error {
 	if _, err := tx.Exec(ctx, `
 		UPDATE chat SET
 			name = COALESCE(chat.name, old.name),
@@ -222,6 +236,9 @@ func mergeChats(ctx context.Context, tx pgx.Tx, fromID, toID string) error {
 			SELECT 1 FROM message o
 			WHERE o.chat_id = $2 AND o.wa_message_id = m.wa_message_id)`,
 		fromID, toID); err != nil {
+		return err
+	}
+	if err := moveReactions(ctx, tx, fromID, toID, fromJID, toJID); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `DELETE FROM chat WHERE id = $1`, fromID)

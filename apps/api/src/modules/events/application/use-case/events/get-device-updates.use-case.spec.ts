@@ -109,6 +109,30 @@ describe("GetDeviceUpdatesUseCase", () => {
     expect(found[2]).not.toHaveProperty("message");
   });
 
+  it("attaches to a reaction the message it reacts to, when it is stored", async () => {
+    const stored = conversations.addMessage({ deviceId, chatJid: "1@lid" });
+    for (const messageId of [stored.id, null]) {
+      events.append(deviceId, "message.reaction", {
+        chatId: "chat-1@lid",
+        chatJid: "1@lid",
+        messageId,
+        targetWaMessageId: "WA",
+        emoji: "👍",
+        fromMe: false,
+        sender: "1@lid",
+        senderName: "Ana",
+      });
+    }
+
+    const { events: found } = await get({ cursor: 0 });
+    expect(found.map(({ type }) => type)).toEqual([
+      "message.reaction",
+      "message.reaction",
+    ]);
+    expect(found[0]!.message).toEqual(stored.toJSON());
+    expect(found[1]!.message).toBeNull();
+  });
+
   it("follows an official device too", async () => {
     deviceId = devices.seedOfficial({ accountId: "a" }).id;
     events.append(deviceId, "official.status", { status: "ACTIVE" });

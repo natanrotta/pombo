@@ -21,6 +21,8 @@ const IMAGE_ONLY = ["image"] as const;
 interface InstagramComposerProps {
   device: InstagramDevice;
   messagingWindow: MessagingWindow;
+  /** The chat only has comments and mentions: nothing can be sent there. */
+  isPublicOnly?: boolean;
   onSend: (content: InstagramReplyContent) => void;
 }
 
@@ -30,6 +32,7 @@ interface InstagramComposerProps {
 export function InstagramComposer({
   device,
   messagingWindow,
+  isPublicOnly = false,
   onSend,
 }: InstagramComposerProps) {
   const { t } = useTranslation("conversations");
@@ -63,6 +66,8 @@ export function InstagramComposer({
     <Stack gap={2} p={3} borderTopWidth="1px" borderColor="border.subtle">
       {isBlocked ? (
         <Notice tone="warning">{t("reply.blocked")}</Notice>
+      ) : isPublicOnly ? (
+        <Notice tone="info">{t("reply.publicOnly")}</Notice>
       ) : (
         <MessagingWindowBar {...messagingWindow} hasTemplates={false} />
       )}

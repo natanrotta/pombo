@@ -16,6 +16,7 @@ export const DEVICE_EVENT_TYPES = [
   "message.received",
   "message.sent",
   "message.status",
+  "message.reaction",
   "device.alert",
   "chats.waiting",
   "message.updated",
@@ -72,6 +73,25 @@ export interface DeviceEventPayloads {
     /** Official only, when it failed. */
     error?: MessageErrorDTO;
   };
+  /** Somebody reacted to a message, changed the reaction, or removed it
+   *  (`emoji: ""`). A reaction is not a message: it is not in the chat. */
+  "message.reaction": {
+    chatId: string;
+    /** `null` in an official or Instagram device. */
+    chatJid: string | null;
+    /** Our id of the message it reacts to; `null` when that one is not stored. */
+    messageId: string | null;
+    /** The provider's id of that message (`ChatMessageDTO.waMessageId`). */
+    targetWaMessageId: string;
+    /** Empty when the reaction was removed. */
+    emoji: string;
+    fromMe: boolean;
+    /** Who reacted: the JID, the phone or BSUID, the IGSID. `null` for ours. */
+    sender: string | null;
+    senderName: string | null;
+    /** Ours, sent through Pingo: the `messageId` returned by the send. */
+    outboxId?: string;
+  };
   "device.alert": {
     kind: DeviceAlertKind;
     reason?: string;
@@ -87,6 +107,10 @@ export interface DeviceEventPayloads {
     interactionId: string;
     kind: InstagramInteractionKind;
     mediaId: string | null;
+    /** The chat of who wrote it, and its message there; `null` when Meta did
+     *  not say who it was. */
+    chatId: string | null;
+    messageId: string | null;
   };
   /** Chats wait for an answer, and they had not been announced yet. */
   "chats.waiting": {
@@ -103,8 +127,9 @@ export type DeviceEventDTO = {
     seq: number;
     type: T;
     payload: DeviceEventPayloads[T];
-    /** The stored message of `message.received` / `message.sent`; `null` when
-     *  it was already purged. Absent on the other types. */
+    /** The stored message of `message.received` / `message.sent`, or the one
+     *  that `message.reaction` reacts to; `null` when it is not stored (any
+     *  more). Absent on the other types. */
     message?: ChatMessageDTO | null;
     createdAt: string;
   };

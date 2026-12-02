@@ -131,7 +131,7 @@ fi
 
 # E-M4: a test id that is not one the app already exposes. Keep this list in
 # sync with patterns/e2e.md § The 5 selector rules.
-known_ids='app-modal(-primary|-cancel)?|confirm-dialog(-confirm|-cancel)?|entity-card|page-header-primary-action|filter-bar-search|save-button|empty-state-action|toast|language-option-.*|user-menu-(trigger|sign-out)|devices-add|sandbox-queue(-item)?|api-token|review-message|chat-message|google-signin|styleguide-.*'
+known_ids='app-modal(-primary|-cancel)?|confirm-dialog(-confirm|-cancel)?|entity-card|page-header-primary-action|filter-bar-search|save-button|empty-state-action|toast|language-option-.*|user-menu-(trigger|sign-out)|devices-add|sandbox-queue(-item)?|api-token|chat-message|google-signin|styleguide-.*'
 unknown_ids="$(grep -nE 'getByTestId\(' "$file" | grep -vE "getByTestId\([\"'\`](${known_ids})[\"'\`]" | head -3)"
 if [ -n "$unknown_ids" ]; then
   warn "E-M4: new test id — verify role/label/text were tried first. If it is necessary, add the data-cy to the source component, document why in the POM and list it in patterns/e2e.md. Lines: $unknown_ids"

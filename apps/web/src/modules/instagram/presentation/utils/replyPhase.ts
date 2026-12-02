@@ -4,7 +4,6 @@ import type { MessageStatus } from "@pingo/shared-types";
 export type ReplyPhase = "sending" | "sent" | "uncertain" | "failed";
 
 const PHASES: Record<MessageStatus, ReplyPhase> = {
-  HELD: "sending",
   PENDING: "sending",
   SENDING: "sending",
   UNCERTAIN: "uncertain",

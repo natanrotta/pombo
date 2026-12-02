@@ -2,7 +2,6 @@ import type { QueueSummaryResponseDTO } from "@pingo/shared-types";
 import {
   OutboxMessage,
   type OutboxMessageProps,
-  REJECTED_REASON,
 } from "@modules/messaging/domain/entity/outbox-message.entity";
 import type {
   EnqueueData,
@@ -54,44 +53,7 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
         (row) =>
           (row as Row).accountId === accountId && statuses.includes(row.status),
       ).length;
-    return { pending: count(["PENDING", "SENDING"]), held: count(["HELD"]) };
-  }
-
-  async listForReview(
-    accountId: string,
-    limit: number,
-  ): Promise<OutboxMessage[]> {
-    return this.all()
-      .filter(
-        (row) =>
-          (row as Row).accountId === accountId &&
-          ["HELD", "UNCERTAIN", "FAILED"].includes(row.status) &&
-          row.failureReason !== REJECTED_REASON,
-      )
-      .slice(0, limit)
-      .map((row) => new OutboxMessage(row));
-  }
-
-  async transition(
-    accountId: string,
-    id: string,
-    from: MessageStatus[],
-    to: {
-      status: MessageStatus;
-      failureReason: string | null;
-      requeueUntil?: Date;
-    },
-  ): Promise<boolean> {
-    const row = this.rows.get(id);
-    if (row?.accountId !== accountId || !from.includes(row.status)) {
-      return false;
-    }
-    this.patch(id, {
-      status: to.status,
-      failureReason: to.failureReason,
-      ...(to.requeueUntil ? { expiresAt: to.requeueUntil } : {}),
-    });
-    return true;
+    return { pending: count(["PENDING", "SENDING"]) };
   }
 
   async findByIdempotencyKey(

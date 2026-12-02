@@ -76,6 +76,9 @@ export const mockInstagramInboxRepository = () => ({
   saveSentMessage: vi
     .fn<IInstagramInboxRepository["saveSentMessage"]>()
     .mockResolvedValue(undefined),
+  savePublicReply: vi
+    .fn<IInstagramInboxRepository["savePublicReply"]>()
+    .mockResolvedValue(undefined),
   saveProfile: vi
     .fn<IInstagramInboxRepository["saveProfile"]>()
     .mockResolvedValue(undefined),
@@ -117,6 +120,9 @@ export const mockInstagramInteractionsRepository = () => ({
   find: vi
     .fn<IInstagramInteractionsRepository["find"]>()
     .mockResolvedValue(null),
+  findMany: vi
+    .fn<IInstagramInteractionsRepository["findMany"]>()
+    .mockResolvedValue([]),
   setHidden: vi
     .fn<IInstagramInteractionsRepository["setHidden"]>()
     .mockResolvedValue(undefined),
@@ -190,4 +196,10 @@ export const mockInstagramGraphApi = () => ({
   permalink: vi
     .fn<IInstagramGraphApi["permalink"]>()
     .mockResolvedValue("https://www.instagram.com/p/abc/"),
+  media: vi.fn<IInstagramGraphApi["media"]>().mockResolvedValue({
+    mediaType: "IMAGE",
+    mediaUrl: "https://scontent.cdninstagram.com/p.jpg",
+    thumbnailUrl: null,
+  }),
+  mentionedMedia: vi.fn<IInstagramGraphApi["mentionedMedia"]>(),
 });

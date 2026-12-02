@@ -9,7 +9,6 @@ import {
 import {
   RegisterDeviceDTOSchema,
   RequestPairingCodeDTOSchema,
-  UpdateDeviceSettingsDTOSchema,
   UpdateDeviceWebhooksDTOSchema,
 } from "@modules/devices/application/dto/device.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
@@ -62,15 +61,6 @@ deviceRoutes.post(
     body: RequestPairingCodeDTOSchema,
   }),
   asyncHandler(deviceController.requestPairingCode.bind(deviceController)),
-);
-
-deviceRoutes.patch(
-  "/:id/settings",
-  validateRequest({
-    params: UuidParamSchema,
-    body: UpdateDeviceSettingsDTOSchema,
-  }),
-  asyncHandler(deviceController.updateSettings.bind(deviceController)),
 );
 
 deviceRoutes.patch(

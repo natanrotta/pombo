@@ -41,7 +41,30 @@ describe("ChatMessage", () => {
       error: null,
       editedAt: null,
       deletedAt: null,
+      reactions: [],
     });
+  });
+
+  it("serializes its reactions", () => {
+    expect(
+      makeChatMessage({
+        reactions: [
+          {
+            emoji: "👍",
+            fromMe: true,
+            senderName: null,
+            reactedAt: new Date("2025-01-02"),
+          },
+        ],
+      }).toJSON().reactions,
+    ).toEqual([
+      {
+        emoji: "👍",
+        fromMe: true,
+        senderName: null,
+        reactedAt: "2025-01-02T00:00:00.000Z",
+      },
+    ]);
   });
 
   it("serializes every step of a message we sent, and why it failed", () => {

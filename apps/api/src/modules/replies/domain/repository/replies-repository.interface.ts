@@ -31,7 +31,7 @@ export interface WaitingChat {
   /** When its first unanswered message was sent. */
   waitingSince: Date;
   newMessages: number;
-  /** Its newest messages, oldest first, without the reactions. */
+  /** Its newest messages, oldest first. */
   messageIds: string[];
   /** The newest of the ones that wait for an answer. */
   newMessageIds: string[];
@@ -45,12 +45,12 @@ export interface WaitingChatsPage {
 
 /**
  * The chats that wait for an answer, private or group. A message waits when the
- * other side sent it, it is not a reaction, nobody dismissed it, and nothing of
- * ours covers it:
+ * other side sent it, nobody dismissed it, and nothing of ours covers it (a
+ * reaction is not a message, so it never waits):
  * - something typed on the phone covers what was sent before it;
  * - a Pingo message covers what was stored before it was ACCEPTED, not before it
  *   left: whoever wrote it had seen nothing newer. It counts while it waits for
- *   its turn or for approval, and stops counting if it fails or expires.
+ *   its turn, and stops counting if it fails or expires.
  *
  * In an official device there is no phone to type on, so only the second rule
  * applies, over the stored messages. What somebody sends with another system

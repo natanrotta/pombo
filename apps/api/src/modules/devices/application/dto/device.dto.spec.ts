@@ -3,13 +3,11 @@ import { WAITING_LIMITS, type WaitingSettings } from "@pingo/shared-types";
 import type {
   RegisterDeviceRequestDTO,
   RequestPairingCodeRequestDTO,
-  UpdateDeviceSettingsRequestDTO,
   UpdateDeviceWebhooksRequestDTO,
 } from "@pingo/shared-types";
 import {
   RegisterDeviceDTOSchema,
   RequestPairingCodeDTOSchema,
-  UpdateDeviceSettingsDTOSchema,
   UpdateDeviceWebhooksDTOSchema,
 } from "./device.dto";
 
@@ -125,21 +123,6 @@ describe("waiting", () => {
   });
 });
 
-describe("UpdateDeviceSettingsDTOSchema", () => {
-  it("accepts only a real boolean, and nothing else", () => {
-    expect(
-      UpdateDeviceSettingsDTOSchema.parse({ requireApproval: true }),
-    ).toEqual({ requireApproval: true });
-    for (const body of [
-      {},
-      { requireApproval: "false" },
-      { requireApproval: true, status: "CONNECTED" },
-    ]) {
-      expect(UpdateDeviceSettingsDTOSchema.safeParse(body).success).toBe(false);
-    }
-  });
-});
-
 describe("RequestPairingCodeDTOSchema", () => {
   it("keeps only the digits", () => {
     expect(
@@ -164,9 +147,6 @@ describe("device request DTOs ↔ @pingo/shared-types", () => {
     expectTypeOf<
       z.input<typeof UpdateDeviceWebhooksDTOSchema>
     >().toEqualTypeOf<UpdateDeviceWebhooksRequestDTO>();
-    expectTypeOf<
-      z.input<typeof UpdateDeviceSettingsDTOSchema>
-    >().toEqualTypeOf<UpdateDeviceSettingsRequestDTO>();
     expectTypeOf<
       z.input<typeof RequestPairingCodeDTOSchema>
     >().toEqualTypeOf<RequestPairingCodeRequestDTO>();

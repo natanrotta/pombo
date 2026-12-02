@@ -48,9 +48,11 @@ enum device_status {
 }
 
 /// Lifecycle of an outbox message:
-/// HELD → PENDING → SENDING → SERVER_ACK → DELIVERY_ACK → READ.
+/// PENDING → SENDING → SERVER_ACK → DELIVERY_ACK → READ.
+/// HELD is retired (the approvals were removed): nothing writes it, and it is
+/// kept only because Postgres cannot drop an enum value in place.
 /// UNCERTAIN: the send was interrupted and may have left, so it is never sent
-/// again without a person; a later receipt settles it. FAILED is final.
+/// again; a later receipt settles it. FAILED is final.
 enum message_status {
   HELD
   PENDING
@@ -69,7 +71,7 @@ enum message_direction {
 }
 
 /// `system` is a notice of the provider. `unsupported` is something Pingo cannot
-/// represent.
+/// represent. `comment`, `mention` and `share` are of Instagram only.
 enum message_content_type {
   text
   image
@@ -84,6 +86,9 @@ enum message_content_type {
   interactive
   system
   unsupported
+  comment
+  mention
+  share
 }
 
 /// Where an outbound message came from. `phone` was typed on another device.
@@ -152,8 +157,7 @@ enum outbox_message_type {
   reaction
 }
 
-/// Which surface accepted a send. Only `dashboard` is a person, so only the
-/// others can be held for approval.
+/// Which surface accepted a send. Only `dashboard` is a person.
 enum outbox_source {
   dashboard
   api
@@ -361,9 +365,9 @@ model device {
   @@map("device")
 }
 
-/// The session of an unofficial device. The connector owns every column but
-/// `require_approval`, and reads no other kind of device: every query of its
-/// starts here, so an official one does not exist for it.
+/// The session of an unofficial device. The connector owns every column, and
+/// reads no other kind of device: every query of its starts here, so an
+/// official one does not exist for it.
 model device_whatsapp {
   device_id             String        @id
   /// Always WHATSAPP (`device_whatsapp_type_chk`, not modeled by Prisma).
@@ -386,7 +390,9 @@ model device_whatsapp {
   phone_last_seen_at    DateTime?
   /// While in the future, messages to people who never wrote are not sent.
   outreach_paused_until DateTime?
-  /// Sends from the API or MCP wait for a person.
+  /// Retired with the approvals: nothing reads or writes it. It stays one
+  /// release so the previous image (Prisma selects every column) still runs
+  /// during the deploy and a rollback; the next release drops it.
   require_approval      Boolean       @default(false)
   updated_at            DateTime      @default(now()) @updatedAt
 
@@ -495,6 +501,14 @@ model chat {
   phone    String?
   jid      String?
   bsuid    String?
+  /// An Instagram chat has its `igsid` once the person wrote in a direct
+  /// message. Until then, one that only has comments and mentions is known by
+  /// `username` alone: `chat_instagram_username_key` (a partial unique index
+  /// that Prisma does not model) keeps one such chat per username and device,
+  /// and `chat_identity_chk` asks an Instagram chat for one of the two. A
+  /// comment or a mention finds the chat of its username, of direct messages
+  /// or not, through `chat_instagram_username_idx` (an expression index on
+  /// `lower(username)`, also not modeled).
   igsid    String?
   username String?
   name     String?
@@ -525,6 +539,7 @@ model chat {
   outbox   whatsapp_official_outbox[]
 
   instagram_outbox instagram_outbox[]
+  reactions        message_reaction[]
 
   // For the foreign keys that keep a row in the device and the account of its
   // chat.
@@ -579,7 +594,7 @@ model message {
   /// The user who sent it from the dashboard.
   sent_by_user_id String?
 
-  /// What it answers or reacts to, when that is stored. No foreign key: the
+  /// What it answers, when that is stored. No foreign key: the
   /// other message can be purged first.
   reply_to_message_id String?
   is_forwarded        Boolean @default(false)
@@ -617,6 +632,8 @@ model message {
 
   instagram_outbox instagram_outbox?
 
+  instagram_interaction instagram_interaction?
+
   // The dedupe key: the provider redelivers whatever was not acknowledged.
   @@unique([chat_id, wa_message_id])
   @@index([chat_id, occurred_at, id])
@@ -624,6 +641,43 @@ model message {
   @@index([device_id, wa_message_id])
   @@index([created_at])
   @@map("message")
+}
+
+/// The reaction of one person to one message: an event on that message, never a
+/// message of its own. One row per person and message, and the newest reaction
+/// wins: an older one that arrives late changes nothing. A removal keeps the
+/// row as a tombstone (an empty emoji) so that a late older reaction cannot
+/// bring it back: every read skips those, and the purge deletes them with the
+/// rest. It is found by the provider's id of the message it reacts to, so a
+/// reaction to a message that is not stored (yet, or any more) is kept too.
+/// The connector, `whatsapp-official` and `instagram` write it.
+model message_reaction {
+  id                   String  @id @default(dbgenerated("(gen_random_uuid())::text"))
+  account_id           String
+  device_id            String
+  chat_id              String
+  /// The provider's id of the message it reacts to (`message.wa_message_id`).
+  target_wa_message_id String
+  /// Who reacted, the same for one person in a chat: the member's canonical
+  /// JID in a group (the LID when known), the chat's JID in a private chat,
+  /// the id the official chat has now (BSUID, else phone, else its id), the
+  /// IGSID. `me` for the reactions of the number or account itself.
+  reactor              String
+  from_me              Boolean
+  sender_name          String?
+  /// Empty: removed (a tombstone, see above).
+  emoji                String
+  /// By the provider's clock: the order in which the reactions happened.
+  occurred_at          DateTime
+
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  chat chat @relation(fields: [chat_id, device_id, account_id], references: [id, device_id, account_id], onDelete: Cascade)
+
+  @@unique([chat_id, target_wa_message_id, reactor])
+  @@index([updated_at])
+  @@map("message_reaction")
 }
 
 // ============================================================
@@ -1068,8 +1122,9 @@ model instagram_outbox {
   @@map("instagram_outbox")
 }
 
-/// A comment or a mention. It is public and about a post, so it is not a message
-/// of a chat. Purged after MESSAGE_RETENTION_DAYS.
+/// A comment or a mention, and what can still be done about it. It is also a
+/// message (`comment`, `mention`) of the chat of who wrote it: `message_id`.
+/// Purged after MESSAGE_RETENTION_DAYS.
 model instagram_interaction {
   id          String                     @id @default(uuid())
   device_id   String
@@ -1089,10 +1144,14 @@ model instagram_interaction {
   /// The account itself wrote it: nobody is told about it.
   is_ours     Boolean                    @default(false)
   is_hidden   Boolean                    @default(false)
+  /// Its message in the chat; null when Meta did not say who wrote it, and
+  /// after the message is purged.
+  message_id  String?                    @unique
   occurred_at DateTime
   created_at  DateTime                   @default(now())
   updated_at  DateTime                   @updatedAt
 
+  message   message?                      @relation(fields: [message_id], references: [id], onDelete: SetNull)
   device    device                        @relation(fields: [device_id], references: [id], onDelete: Cascade)
   // Only an Instagram device has one.
   instagram device_instagram              @relation(fields: [device_id], references: [device_id], onDelete: Cascade, map: "instagram_interaction_instagram_fkey")

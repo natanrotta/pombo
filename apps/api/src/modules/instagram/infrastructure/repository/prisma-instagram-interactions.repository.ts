@@ -1,12 +1,15 @@
 import { injectable } from "tsyringe";
 import type {
   InstagramInteractionKind,
+  InstagramPostRef,
   MessageStatus,
+  StoredContent,
 } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
+import { toMessageStatus } from "@core/database/prisma/message-status";
 import { Prisma } from "@generated/prisma/client";
 import {
   InstagramInteraction,
@@ -20,10 +23,17 @@ import type {
   StartReplyData,
 } from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
 import { ConflictError } from "@shared/error";
+import {
+  lockFoundChat,
+  postMessageId,
+  resolveUsernameChat,
+  savePostMessage,
+} from "./instagram-chat.transaction";
 import { ErrorCodes } from "@shared/error/error-codes";
 
 const WITH_REPLIES = {
   replies: { orderBy: { created_at: "asc" } },
+  message: { select: { chat_id: true } },
 } as const satisfies Prisma.instagram_interactionInclude;
 
 type Row = Prisma.instagram_interactionGetPayload<{
@@ -78,6 +88,22 @@ export class PrismaInstagramInteractionsRepository implements IInstagramInteract
         include: WITH_REPLIES,
       });
       return row && toEntity(row);
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async findMany(
+    deviceId: string,
+    ids: string[],
+  ): Promise<InstagramInteraction[]> {
+    if (ids.length === 0) return [];
+    try {
+      const rows = await prisma.instagram_interaction.findMany({
+        where: { id: { in: ids }, device_id: deviceId },
+        include: WITH_REPLIES,
+      });
+      return rows.map(toEntity);
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -182,9 +208,10 @@ export class PrismaInstagramInteractionsRepository implements IInstagramInteract
   }
 
   async save(
-    { deviceId }: InstagramTarget,
+    target: InstagramTarget,
     data: SaveInteractionData,
   ): Promise<boolean> {
+    const { deviceId } = target;
     const externalId = data.commentId ?? `media:${data.mediaId ?? ""}`;
     try {
       return await prisma.$transaction(async (tx) => {
@@ -202,11 +229,64 @@ export class PrismaInstagramInteractionsRepository implements IInstagramInteract
           ON CONFLICT (device_id, kind, external_id) DO NOTHING
           RETURNING id`;
         if (!saved) return false;
-        if (data.isOurs) return true;
+        const type = data.kind === "MENTION" ? "mention" : "comment";
+        const post: InstagramPostRef = {
+          interactionId: saved.id,
+          kind: data.kind,
+          ...(data.mediaId === null ? {} : { mediaId: data.mediaId }),
+          ...(data.permalink === null ? {} : { permalink: data.permalink }),
+          ...(data.username === null ? {} : { username: data.username }),
+          ...(data.productType === null
+            ? {}
+            : { productType: data.productType }),
+        };
+        const content: StoredContent = {
+          ...(data.text === null ? {} : { text: data.text }),
+          instagram: { post },
+        };
+        const waMessageId = postMessageId(type, externalId);
+
+        if (data.isOurs) {
+          // Ours, posted here or on the Instagram app: an answer to a comment
+          // that is in a chat goes to that chat. Nobody is told about it.
+          const chatId =
+            data.parentId === null
+              ? null
+              : await lockChatOfComment(tx, deviceId, data.parentId);
+          if (chatId === null) return true;
+          const message = await savePostMessage(tx, target, chatId, {
+            type: "comment",
+            waMessageId,
+            content,
+            source: "phone",
+            sentByUserId: null,
+            occurredAt: data.occurredAt,
+          });
+          await linkMessage(tx, saved.id, message.id);
+          return true;
+        }
+
+        let chatId: string | null = null;
+        let messageId: string | null = null;
+        if (data.username !== null) {
+          chatId = await resolveUsernameChat(tx, target, data.username);
+          const message = await savePostMessage(tx, target, chatId, {
+            type,
+            waMessageId,
+            content,
+            source: null,
+            sentByUserId: null,
+            occurredAt: data.occurredAt,
+          });
+          messageId = message.id;
+          await linkMessage(tx, saved.id, messageId);
+        }
         await appendDeviceEvent(tx, deviceId, "interaction.received", {
           interactionId: saved.id,
           kind: data.kind,
           mediaId: data.mediaId,
+          chatId,
+          messageId,
         });
         return true;
       });
@@ -295,7 +375,7 @@ const toReply = (row: ReplyRow): InstagramReplyProps => ({
   text: row.text,
   // Only a person or a token answers: never "phone".
   source: row.source as InstagramReplyProps["source"],
-  status: row.status,
+  status: toMessageStatus(row.status),
   requestHash: row.request_hash,
   errorReason: row.error_reason,
   createdAt: row.created_at,
@@ -316,4 +396,37 @@ const toEntity = (row: Row): InstagramInteraction =>
     isHidden: row.is_hidden,
     occurredAt: row.occurred_at,
     replies: row.replies.map(toReply),
+    messageId: row.message_id,
+    chatId: row.message?.chat_id ?? null,
   });
+
+/** The chat of the message of a comment, locked; null when it has none. */
+async function lockChatOfComment(
+  tx: Prisma.TransactionClient,
+  deviceId: string,
+  commentId: string,
+): Promise<string | null> {
+  return lockFoundChat(tx, deviceId, async () => {
+    const [row] = await tx.$queryRaw<{ chat_id: string }[]>`
+      SELECT m.chat_id FROM instagram_interaction i
+      JOIN message m ON m.id = i.message_id
+      WHERE i.device_id = ${deviceId}
+        AND i.comment_id = ${commentId}
+        AND i.kind IN ('COMMENT', 'LIVE_COMMENT')
+      LIMIT 1`;
+    return row?.chat_id ?? null;
+  });
+}
+
+/** A message that another comment already has stays with it. */
+async function linkMessage(
+  tx: Prisma.TransactionClient,
+  interactionId: string,
+  messageId: string,
+): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE instagram_interaction SET message_id = ${messageId}
+    WHERE id = ${interactionId}
+      AND NOT EXISTS (
+        SELECT 1 FROM instagram_interaction WHERE message_id = ${messageId})`;
+}

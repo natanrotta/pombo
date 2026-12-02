@@ -11,6 +11,8 @@ import { PrismaInstagramAccountsRepository } from "@modules/instagram/infrastruc
 import { PrismaInstagramInboxRepository } from "@modules/instagram/infrastructure/repository/prisma-instagram-inbox.repository";
 import { PrismaInstagramInteractionsRepository } from "@modules/instagram/infrastructure/repository/prisma-instagram-interactions.repository";
 import { PrismaInstagramOutboxRepository } from "@modules/instagram/infrastructure/repository/prisma-instagram-outbox.repository";
+import { POST_PICTURES } from "@modules/instagram/application/use-case/messages/preview-instagram-post.use-case";
+import { MemoCache } from "@shared/util/memo-cache";
 
 export function registerInstagramModule(container: DependencyContainer): void {
   container.registerSingleton<IInstagramGraphApi>(
@@ -36,4 +38,8 @@ export function registerInstagramModule(container: DependencyContainer): void {
   container.register(DI_TOKENS.InstagramApiService, {
     useClass: InstagramApiService,
   });
+  container.registerInstance(
+    DI_TOKENS.InstagramPostPictures,
+    new MemoCache<string | null>(POST_PICTURES),
+  );
 }

@@ -11,7 +11,10 @@ import { MessageBubble } from "@/modules/conversations/presentation/components/M
 import type { ChatMessagesState } from "@/modules/conversations/presentation/hooks/useConversations";
 import { dayKey } from "@/modules/conversations/presentation/utils/chatDates";
 import { chatTitle } from "@/modules/conversations/presentation/utils/chatTitle";
-import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
+import type {
+  Chat,
+  ChatMessage,
+} from "@/modules/conversations/domain/entities/Conversation";
 
 const startsDay = (date: string, previous: string | undefined): boolean =>
   previous === undefined || dayKey(date) !== dayKey(previous);
@@ -25,6 +28,8 @@ interface MessageListProps<Reply> {
   scrollRef: RefObject<HTMLDivElement | null>;
   /** The button of a message that failed. Must be stable. */
   onErrorAction?: (action: MetaErrorAction) => void;
+  /** A bubble of the type of chat for a message; null for the usual one. */
+  renderMessage?: (message: ChatMessage) => ReactNode | null;
 }
 
 /** The messages of a conversation, oldest first. */
@@ -35,6 +40,7 @@ export function MessageList<Reply extends { id: string; sentAt: string }>({
   renderReply,
   scrollRef,
   onErrorAction,
+  renderMessage,
 }: MessageListProps<Reply>) {
   const { t } = useTranslation("conversations");
   const { messages, isError, hasOlder, isLoadingOlder, loadOlder } = thread;
@@ -106,13 +112,15 @@ export function MessageList<Reply extends { id: string; sentAt: string }>({
             {startsDay(message.sentAt, messages[index - 1]?.sentAt) && (
               <DaySeparator date={message.sentAt} />
             )}
-            <MessageBubble
-              deviceId={chat.deviceId}
-              deviceType={chat.type}
-              message={message}
-              isGroup={chat.isGroup}
-              onErrorAction={onErrorAction}
-            />
+            {renderMessage?.(message) ?? (
+              <MessageBubble
+                deviceId={chat.deviceId}
+                deviceType={chat.type}
+                message={message}
+                isGroup={chat.isGroup}
+                onErrorAction={onErrorAction}
+              />
+            )}
           </Fragment>
         ))}
         {replies.map((reply, index) => (

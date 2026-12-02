@@ -295,11 +295,6 @@
     "copy": "Copy the code",
     "instructions": "On the phone, open WhatsApp > Linked devices > Link a device > Link with phone number, and type this code."
   },
-  "settings": {
-    "title": "Agents",
-    "requireApproval": "Approve before sending",
-    "requireApprovalHelper": "Messages sent through the API and MCP wait in Approvals. What you send from the dashboard goes out directly."
-  },
   "failedWebhooks": {
     "title": "Undelivered webhooks",
     "description": "Every attempt failed. Fix the destination, then resend.",

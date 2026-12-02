@@ -151,25 +151,27 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
       expect(chat!.messageIds).toHaveLength(3);
     });
 
-    it("not because of a reaction, theirs or after an answer", async () => {
-      await addChat("ana@lid");
-      await addMessage("ana@lid", 20, { type: "OUTBOUND" });
-      await addMessage("ana@lid", 10, { content_type: "reaction" });
+    it("not because of a reaction: it is not a message", async () => {
+      const chat = await addChat("ana@lid");
+      const answer = await addMessage("ana@lid", 20, { type: "OUTBOUND" });
+      await prisma.message_reaction.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          chat_id: chat.id,
+          target_wa_message_id: (
+            await prisma.message.findUniqueOrThrow({ where: { id: answer } })
+          ).wa_message_id!,
+          reactor: "ana@lid",
+          from_me: false,
+          emoji: "👍",
+          occurred_at: ago(10),
+        },
+      });
       expect(await waiting()).toEqual([]);
     });
 
-    it("a reaction after a question does not hide the question", async () => {
-      await addChat("ana@lid");
-      const question = await addMessage("ana@lid", 20);
-      await addMessage("ana@lid", 10, { content_type: "reaction" });
-      expect((await list()).chats[0]).toMatchObject({
-        messageIds: [question],
-        newMessageIds: [question],
-      });
-    });
-
     it.each<[MessageStatus, boolean]>([
-      ["HELD", false],
       ["PENDING", false],
       ["SENDING", false],
       ["UNCERTAIN", false],
@@ -186,7 +188,7 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
     it("again when the answer expired before it left", async () => {
       await addChat("ana@lid");
       await addMessage("ana@lid", 20);
-      await addSend("ana@lid", 10, "HELD", { expires_at: ago(1) });
+      await addSend("ana@lid", 10, "PENDING", { expires_at: ago(1) });
       expect(await waiting()).toEqual(["ana@lid"]);
     });
 
@@ -608,8 +610,23 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
       expect((await newIds()).sort()).toEqual([late, next].sort());
     });
 
-    it("not a reaction or a notice, nor what came before it was turned on", async () => {
-      await add(20, { content_type: "reaction" });
+    it("never for a comment or a mention, and our public answer answers no direct message", async () => {
+      // The same SQL serves Instagram, which saves its posts' messages so.
+      await add(15, { content_type: "comment", wa_message_id: "comment:1" });
+      await add(14, { content_type: "mention", wa_message_id: "mention:2" });
+      expect(await newIds()).toEqual([]);
+      const direct = await add(10);
+      await add(5, {
+        type: "OUTBOUND",
+        status: "SERVER_ACK",
+        source: "dashboard",
+        content_type: "comment",
+        wa_message_id: "comment:3",
+      });
+      expect(await newIds()).toEqual([direct]);
+    });
+
+    it("not a notice, nor what came before it was turned on", async () => {
       await add(15, { content_type: "system" });
       await add(60);
       expect(await newIds({ since: ago(30) })).toEqual([]);

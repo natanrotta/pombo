@@ -125,21 +125,125 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     expect(kept!.edited_at).toEqual(latest);
   });
 
-  it("a reaction is saved once and points at its message", async () => {
-    const { chatId } = await sut.saveMessage(target, instagramMessage());
-    const reaction = {
-      peer: "998877",
-      mid: "m1",
-      emoji: "❤️",
-      occurredAt: new Date(),
-    };
-    await sut.saveReaction(target, reaction);
-    await sut.saveReaction(target, reaction);
-    const rows = await prisma.message.findMany({
-      where: { chat_id: chatId, content_type: "reaction" },
+  describe("reactions", () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute));
+    const react = (emoji: string, minute: number, mid = "m2") =>
+      sut.saveReaction(target, {
+        peer: "998877",
+        mid,
+        emoji,
+        occurredAt: at(minute),
+      });
+    const twoFiles = () =>
+      sut.saveMessage(
+        target,
+        instagramMessage({
+          mid: "m2",
+          occurredAt: at(0),
+          // As the webhook reads them: each file one millisecond later.
+          parts: ["m2", "m2#1"].map((mid, index) => ({
+            mid,
+            type: "image" as const,
+            content: { media: {} },
+            mediaUrl: null,
+            occurredAt: new Date(at(0).getTime() + index),
+          })),
+        }),
+      );
+
+    it("wait for the chat of the person, and are never a message", async () => {
+      expect(await react("❤️", 1)).toBe("unknown");
+      const { chatId } = await twoFiles();
+      const before = await prisma.chat.findUniqueOrThrow({
+        where: { id: chatId },
+      });
+      expect(await react("❤️", 1)).toBe("done");
+      const chat = await prisma.chat.findUniqueOrThrow({
+        where: { id: chatId },
+      });
+      expect(await messagesOf(chatId)).toHaveLength(2);
+      expect(chat).toMatchObject({
+        last_message: before.last_message,
+        unread_count: 2,
+        close_window_at: before.close_window_at,
+        last_message_at: at(1),
+      });
+      expect(await eventTypes(target.deviceId)).toEqual([
+        "message.received",
+        "message.received",
+        "message.reaction",
+      ]);
     });
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.reply_to_message_id).not.toBeNull();
+
+    it("go on the first file of their message; the newest wins, an unreact removes it", async () => {
+      const { chatId } = await twoFiles();
+      await sut.saveProfile(target.deviceId, chatId, {
+        name: "Ana",
+        username: "ana",
+      });
+      await react("❤️", 3);
+      await react("👍", 2);
+      await react("❤️", 3);
+      const page = await conversations.listMessages(target.deviceId, {
+        chatId,
+        limit: 10,
+      });
+      expect(
+        page.map((message) => {
+          const { waMessageId, reactions } = message.toJSON();
+          return [waMessageId, reactions];
+        }),
+      ).toEqual([
+        ["m2#1", []],
+        [
+          "m2",
+          [
+            {
+              emoji: "❤️",
+              fromMe: false,
+              senderName: "Ana",
+              reactedAt: at(3).toISOString(),
+            },
+          ],
+        ],
+      ]);
+      const event = await prisma.device_event.findFirstOrThrow({
+        where: { device_id: target.deviceId, type: "message.reaction" },
+      });
+      expect(event.payload).toEqual({
+        chatId,
+        chatJid: null,
+        messageId: page[1]!.id,
+        targetWaMessageId: "m2",
+        emoji: "❤️",
+        fromMe: false,
+        sender: "998877",
+        senderName: "Ana",
+      });
+
+      await react("", 4);
+      // A tombstone keeps the order (a late ❤️ stays removed); no read shows it.
+      await react("❤️", 3);
+      expect(
+        await prisma.message_reaction.findMany({
+          where: { chat_id: chatId },
+          select: { emoji: true },
+        }),
+      ).toEqual([{ emoji: "" }]);
+      expect(
+        (
+          await conversations.listMessages(target.deviceId, {
+            chatId,
+            limit: 10,
+          })
+        ).map((message) => message.toJSON().reactions),
+      ).toEqual([[], []]);
+      expect(
+        (await eventTypes(target.deviceId)).filter(
+          (type) => type === "message.reaction",
+        ),
+      ).toHaveLength(2);
+    });
   });
 
   it("an echo waits for its send, then is not saved twice", async () => {
@@ -223,6 +327,8 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
   it("a private answer starts the chat once, without opening the window, in either order", async () => {
     await sut.saveSentMessage(target, {
       person: "555",
+      interactionId: "no-interaction",
+      username: null,
       mid: "pr-1",
       text: "oi",
       source: "dashboard",
@@ -247,6 +353,8 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     );
     await sut.saveSentMessage(target, {
       person: "556",
+      interactionId: "no-interaction",
+      username: null,
       mid: "pr-2",
       text: "oi",
       source: "mcp",

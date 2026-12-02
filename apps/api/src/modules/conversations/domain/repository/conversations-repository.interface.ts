@@ -24,8 +24,10 @@ export interface ListMessagesFilter {
 }
 
 /**
- * The inbox of both types of device. The connector and `whatsapp-official` write
- * it: nothing here creates or changes a message.
+ * The inbox of every type of device. The connector, `whatsapp-official` and
+ * `instagram` write it: nothing here creates or changes a message. A message
+ * comes with its reactions (`message_reaction`), read for the whole page in one
+ * query.
  *
  * The tenant of a row is its device. Every method but the purge takes one or
  * more device ids that the CALLER has already resolved with
@@ -57,8 +59,9 @@ export interface IConversationsRepository {
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** Deletes old messages of every account, and so their copies in the chats
-   *  (by the trigger `message_sync_chat`). What the connector is using at that
-   *  moment stays for the next run. Chats stay: they are how the
-   *  first-contact limit knows who has already written. */
+   *  (by the trigger `message_sync_chat`), and the reactions that did not
+   *  change since then. What the connector is using at that moment stays for
+   *  the next run. Chats stay: they are how the first-contact limit knows who
+   *  has already written. Returns how many messages. */
   purgeMessages(before: Date): Promise<number>;
 }

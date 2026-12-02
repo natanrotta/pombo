@@ -295,11 +295,6 @@
     "copy": "Copiar código",
     "instructions": "No celular, abra WhatsApp > Aparelhos conectados > Conectar um aparelho > Conectar com número de telefone e digite este código."
   },
-  "settings": {
-    "title": "Agentes",
-    "requireApproval": "Aprovar antes de enviar",
-    "requireApprovalHelper": "Os envios feitos pela API e por MCP esperam em Aprovações. O que você envia pelo painel sai direto."
-  },
   "failedWebhooks": {
     "title": "Webhooks não entregues",
     "description": "As tentativas acabaram. Corrija o destino e reenvie.",

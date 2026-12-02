@@ -162,7 +162,7 @@ devices: {
   qr: (id: string) => [...queryKeys.devices.all, "qr", id] as const,
   groups: (id: string) => [...queryKeys.devices.all, "groups", id] as const,
 },
-// the other namespaces: account (apiTokens()) · messaging (messageStatus(id), queueSummary(), review()) · official (messageStatus(id)) · templates (list(deviceId)) · conversations (chats(deviceId, search), messages(chatId)). A chat is known by its `id` everywhere (keys, selection, React keys); its `jid` is `null` in an official chat and only goes to unofficial sends
+// the other namespaces: account (apiTokens()) · messaging (messageStatus(id), queueSummary()) · official (messageStatus(id)) · templates (list(deviceId)) · conversations (chats(deviceId, search), messages(chatId)). A chat is known by its `id` everywhere (keys, selection, React keys); its `jid` is `null` in an official chat and only goes to unofficial sends
 ```
 
 **Rules:** factory pattern (functions for parameterized keys); hierarchical (`all` is the root, narrow keys nest under it); **never** invalidate a broader key than necessary; **never** `queryClient.invalidateQueries()` without a `queryKey`.
@@ -449,7 +449,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 
 ### i18n
 
-- Namespaces: `common`, `auth`, `settings`, `devices`, `conversations`, `approvals`, `sandbox`, `official`, `templates` (`NAMESPACES` in `shared/i18n/index.ts`). A new one is registered there (with its pt-BR resource) **and** in `locales/{en,es}/index.ts`
+- Namespaces: `common`, `auth`, `settings`, `devices`, `conversations`, `sandbox`, `official`, `templates` (`NAMESPACES` in `shared/i18n/index.ts`). A new one is registered there (with its pt-BR resource) **and** in `locales/{en,es}/index.ts`
 - File per namespace per language: `shared/i18n/locales/{pt-BR,en,es}/{namespace}.json`
 - Keys use **dot notation**: `"list.title"`, `"actions.save"`, `"register.nameRequired"`
 - Interpolation: `t("profile.security.resetEmailSent", { email: user.email })`

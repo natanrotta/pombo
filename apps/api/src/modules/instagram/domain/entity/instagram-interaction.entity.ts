@@ -32,6 +32,9 @@ export interface InstagramInteractionProps {
   isHidden: boolean;
   occurredAt: Date;
   replies: InstagramReplyProps[];
+  /** Its message, and the chat it is in. */
+  messageId: string | null;
+  chatId: string | null;
 }
 
 /** A comment or a mention, and what can still be done about it. */
@@ -60,6 +63,14 @@ export class InstagramInteraction {
 
   get occurredAt(): Date {
     return this.props.occurredAt;
+  }
+
+  get username(): string | null {
+    return this.props.username;
+  }
+
+  get chatId(): string | null {
+    return this.props.chatId;
   }
 
   /** Meta answers a comment of the account itself, and a mention, only in the
@@ -116,6 +127,8 @@ export class InstagramInteraction {
         errorReason: reply.errorReason,
         createdAt: reply.createdAt.toISOString(),
       })),
+      messageId: this.props.messageId,
+      chatId: this.chatId,
     };
   }
 }

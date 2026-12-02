@@ -6,6 +6,7 @@ import { TemplateFooter } from "@/modules/templates";
 import { MessageBubbleFrame } from "@/modules/conversations/presentation/components/MessageBubbleFrame";
 import { MessageError } from "@/modules/conversations/presentation/components/MessageError";
 import { MessageMedia } from "@/modules/conversations/presentation/components/MessageMedia";
+import { MessageReactions } from "@/modules/conversations/presentation/components/MessageReactions";
 import { MessageText } from "@/modules/conversations/presentation/components/MessageText";
 import { messageText } from "@/modules/conversations/presentation/utils/messageText";
 import type {
@@ -104,6 +105,7 @@ export const MessageBubble = memo(function MessageBubble({
               onAction={onErrorAction}
             />
           )}
+          <MessageReactions reactions={message.reactions} />
         </>
       }
     >

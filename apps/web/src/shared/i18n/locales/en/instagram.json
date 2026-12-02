@@ -1,12 +1,4 @@
 {
-  "title": "Comments and mentions",
-  "description": "What people write in public on your Instagram accounts.",
-  "filter": {
-    "device": "Account",
-    "kind": "Kind",
-    "allDevices": "All accounts",
-    "allKinds": "All kinds"
-  },
   "kind": {
     "COMMENT": "Comment",
     "LIVE_COMMENT": "Live comment",
@@ -14,9 +6,6 @@
   },
   "hidden": "Hidden",
   "unknownUser": "Person with no @",
-  "noText": "Meta did not send the text.",
-  "device": "Account: {{name}}",
-  "openPost": "Open the post",
   "replies": "Replies",
   "replyKind": {
     "PUBLIC": "Public reply",
@@ -55,23 +44,5 @@
   "replied": {
     "PUBLIC": "Reply posted.",
     "PRIVATE": "Private reply sent."
-  },
-  "loadMore": "Load more",
-  "empty": {
-    "title": "No comments yet",
-    "description": "Comments and mentions show up here when Meta sends them."
-  },
-  "noResults": {
-    "title": "Nothing with this filter",
-    "description": "Change the account or the kind to see others."
-  },
-  "error": {
-    "title": "Could not load",
-    "description": "Try again in a moment."
-  },
-  "noAccount": {
-    "title": "No Instagram account",
-    "description": "Register a professional account to see its comments and mentions here.",
-    "action": "Go to devices"
   }
 }

@@ -88,6 +88,22 @@ yarn monitor-status
 Before the domain works, only the last step of `yarn deploy` fails (the check from outside). The version is live on the
 server: `make app-status` shows it.
 
+### Release notes that change how to deploy
+
+**Reactions become events (the release with the migrations `20261202120000` to `20261202120300`).**
+
+1. **Back up first:** `make backup-now`, then `make backup-check`. The migration `20261202120100_message_reactions`
+   moves the reactions out of `message` into `message_reaction` and cannot be undone in place: the backup is the
+   only way back.
+2. **Deploy the API and replace the connector right after it:** `yarn deploy`, choose the version, and answer
+   **replace**. Until the connector of this version runs, the old one keeps writing reactions as rows of `message`,
+   which nothing moves to `message_reaction` afterwards.
+3. **Tell the customers before:** this is a breaking change of the outbound webhooks. A reaction is the new event
+   `message.reaction` (`{ chatId, chatJid, messageId | null, targetWaMessageId, emoji, fromMe, sender, senderName }`,
+   `emoji: ""` when it was removed), on `onReceive` for theirs and `onSend` for ours. It is no longer a
+   `message.received` / `message.sent` with the type `reaction`. The approvals are gone too: no send waits in
+   `HELD` any more, and the review routes are removed.
+
 ### Optional: the GitHub runner
 
 Only for `yarn deploy:actions`. Its cutover (`deploy-api.yml`) runs on a self-hosted runner on the server.
@@ -204,8 +220,9 @@ fight each other.
 4. Start it: `docker start pingo-connector`.
 5. Test each number with a message in each direction. If one fails, use **Unlink** and pair it again. The
    device, its settings, its tokens and its history stay.
-6. Review those messages in **Approvals**, and resend only what did not arrive. The same goes for anything
-   else there: a message that left after the backup is back in its earlier state.
+6. Those messages stay `UNCERTAIN` until a late receipt settles them: Pingo never sends them again. Check the
+   chats in **Conversations**, and send as a new message only what did not arrive. A message that left after the
+   backup is back in its earlier state too.
 
 ---
 
@@ -332,6 +349,9 @@ It uses the same Meta app, secret and verify token as the official WhatsApp, and
 | DMs never arrive, even from the team, and comments do | Meta's known limitation: an account linked to a Facebook Page may need that Page in the login, with `pages_show_list`. |
 | Dead letters of `instagram-webhook-process` | An item that Pingo cannot read: `make dlq-list` shows the field. Fix the reader, then redrive. |
 | A comment answer "not confirmed" | Meta did not answer. Pingo never posts it again: look at the post before you answer again. |
+| Where are the comments and mentions? | In the inbox, in the chat of who wrote them (there is no comments page): it is found by @username. Somebody who never wrote in a direct message has a chat with only the @username, which cannot be sent to; it joins their direct-message chat as soon as Pingo learns the username there (their first message, or our private answer). |
+| A comment or a share shows "Meta no longer shows this picture" | Normal for a story that expired, or a post Meta does not show to the account. The text and the link to the post stay. |
+| A comment with no chat | Meta did not say who wrote it (no `from.username`), or a mention whose details Meta refused. It is still in the API and MCP (`instagram_interactions`), with `chatId: null`. |
 
 **Roll back** below the version that added Instagram only with no Instagram device left: the older code cannot read
 a device or a chat of that type. Delete them in the dashboard first, or roll forward instead.

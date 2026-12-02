@@ -354,16 +354,12 @@ describe("SendMessageUseCase", () => {
     });
   });
 
-  describe("approval", () => {
-    it.each<[MessageSource, string]>([
-      ["mcp", "HELD"],
-      ["api", "HELD"],
-      ["dashboard", "PENDING"],
-    ])("a send from %s becomes %s", async (source, status) => {
-      devices.patch(deviceId, { requireApproval: true });
-      expect((await send({ source })).status).toBe(status);
-    });
-  });
+  it.each<MessageSource>(["mcp", "api", "dashboard"])(
+    "a send from %s is queued at once",
+    async (source) => {
+      expect((await send({ source })).status).toBe("PENDING");
+    },
+  );
 
   describe("the last message the caller read", () => {
     const say = (
@@ -371,10 +367,9 @@ describe("SendMessageUseCase", () => {
     ) =>
       conversations.addMessage({ deviceId, chatJid: "ana@lid", ...overrides });
 
-    it("sends when it is the newest one, not counting reactions", async () => {
+    it("sends when it is the newest one", async () => {
       say();
       const { id } = say();
-      say({ type: "reaction" });
       await send({ lastMessageId: id });
       expect(outbox.all()).toHaveLength(1);
     });

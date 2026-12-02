@@ -107,21 +107,20 @@ describe("SendOfficialMessageUseCase", () => {
     const prepare = () => {
       const context = setup();
       context.addChat(inHours(2));
-      const add = (minute: number, type: "text" | "reaction" = "text") =>
+      const add = (minute: number) =>
         context.conversations.addMessage({
           deviceId: "device-1",
           chatJid: null,
           chatId: "chat-1",
-          type,
           sentAt: new Date(NOW.getTime() - HOUR_MS + minute * 60_000),
         }).id;
       return { ...context, add };
     };
 
-    it("lets the answer go when only reactions came after it", async () => {
+    it("lets the answer go when it is the newest one", async () => {
       const { execute, add, outbox } = prepare();
+      add(0);
       const lastMessageId = add(1);
-      add(2, "reaction");
       await execute({ lastMessageId });
       expect(outbox.enqueue).toHaveBeenCalledOnce();
     });

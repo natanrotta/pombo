@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type {
   InstagramContext,
+  InstagramPostRef,
   StoredContent,
   StoredMessageType,
 } from "@pingo/shared-types";
@@ -73,6 +74,8 @@ export type InstagramWebhookItem =
       commentId: string;
       mediaId: string | null;
       parentId: string | null;
+      /** Meta's `media_product_type` of the post: `FEED`, `REELS`… */
+      productType: string | null;
       author: { id: string | null; username: string | null };
       text: string | null;
       occurredAt: Date;
@@ -116,7 +119,10 @@ const payloadSchema = z.object({
 
 const attachmentSchema = z.object({
   type: z.string(),
-  payload: z.object({ url: z.string().nullish() }).passthrough().nullish(),
+  payload: z
+    .object({ url: z.string().nullish(), ig_post_media_id: id.nullish() })
+    .passthrough()
+    .nullish(),
 });
 
 const eventSchema = z.object({
@@ -155,7 +161,9 @@ const commentSchema = z.object({
   text,
   parent_id: pathId.nullish(),
   from: z.object({ id: id.nullish(), username: text }).nullish(),
-  media: z.object({ id: pathId }).nullish(),
+  media: z
+    .object({ id: pathId, media_product_type: z.string().max(40).nullish() })
+    .nullish(),
 });
 
 const mentionSchema = z.object({
@@ -171,15 +179,8 @@ const MEDIA: Record<string, StoredMessageType> = {
   file: "document",
 };
 
-/** What is shared, and is not a file of its own. */
-const SHARES: Record<string, InstagramContext> = {
-  story_mention: "story_mention",
-  share: "share",
-  ig_post: "share",
-  ig_reel: "share",
-  reel: "share",
-  story: "share",
-};
+/** What is shared: a post, a reel or a story, whose picture Meta sends. */
+const SHARES = new Set(["share", "ig_post", "ig_reel", "reel", "story"]);
 
 export function readInstagramWebhook(
   payload: unknown,
@@ -224,6 +225,7 @@ function readChange(
           commentId: comment.id,
           mediaId: comment.media?.id ?? null,
           parentId: comment.parent_id ?? null,
+          productType: comment.media?.media_product_type ?? null,
           author: {
             id: comment.from?.id ?? null,
             username: comment.from?.username ?? null,
@@ -356,7 +358,6 @@ function readParts(
     const url = attachment.payload?.url ?? null;
     const text = index === 0 ? caption : undefined;
     const media = MEDIA[attachment.type];
-    const share = SHARES[attachment.type];
     const base = {
       mid: midOf(index),
       occurredAt: at(index),
@@ -373,13 +374,28 @@ function readParts(
         },
       };
     }
-    if (share) {
+    if (SHARES.has(attachment.type)) {
+      const mediaId = attachment.payload?.ig_post_media_id ?? null;
+      const post: InstagramPostRef = mediaId === null ? {} : { mediaId };
       return {
         ...base,
-        type: "interactive",
+        type: "share",
         content: {
+          media: {},
           ...(text === undefined ? {} : { text }),
-          instagram: { context: share },
+          instagram: { post },
+        },
+      };
+    }
+    // The person mentioned the account in a story: the story is the file.
+    if (attachment.type === "story_mention") {
+      return {
+        ...base,
+        type: "mention",
+        content: {
+          media: {},
+          ...(text === undefined ? {} : { text }),
+          instagram: { context: "story_mention" },
         },
       };
     }

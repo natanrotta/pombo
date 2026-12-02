@@ -40,7 +40,6 @@ export function makeDevice(overrides: Partial<DeviceProps> = {}): Device {
     resumeAt: null,
     phoneLastSeenAt: null,
     outreachPausedUntil: null,
-    requireApproval: false,
     webhookSecret: "secret-".padEnd(64, "0"),
     sealedReceiveSecret: null,
     sealedWaitingSecret: null,

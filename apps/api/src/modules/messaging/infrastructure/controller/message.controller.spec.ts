@@ -114,22 +114,6 @@ describe("MessageController", () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
-  it.each(["approve", "reject", "resend"] as const)(
-    "%s records who decided",
-    async (action) => {
-      mockExecute.mockResolvedValue({});
-      const { req, res, status } = mockReqRes({ params: { id: "m1" } });
-      await controller[action](req, res);
-      expect(mockExecute).toHaveBeenCalledWith({
-        accountId: "acc-1",
-        userId: "u-1",
-        messageId: "m1",
-        action,
-      });
-      expect(status).toHaveBeenCalledWith(200);
-    },
-  );
-
   it("the reads are scoped to the session's account", async () => {
     mockExecute.mockResolvedValue({});
     const { req, res } = mockReqRes({ params: { id: "m1" } });
@@ -137,8 +121,6 @@ describe("MessageController", () => {
     await controller.getStatus(req, res);
     expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "m1");
     await controller.getQueueSummary(req, res);
-    expect(mockExecute).toHaveBeenLastCalledWith("acc-1");
-    await controller.listForReview(req, res);
     expect(mockExecute).toHaveBeenLastCalledWith("acc-1");
   });
 });

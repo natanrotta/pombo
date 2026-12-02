@@ -1,11 +1,32 @@
+import { prisma } from "@core/database/prisma/prisma-client";
+import { PrismaRepliesRepository } from "@modules/replies/infrastructure/repository/prisma-replies.repository";
 import {
   eventTypes,
+  instagramMessage,
   seedInstagram,
 } from "@modules/instagram/test/instagram.seed";
 import type { SaveInteractionData } from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { noTestDatabase } from "@test/database";
+import { PrismaInstagramInboxRepository } from "./prisma-instagram-inbox.repository";
 import { PrismaInstagramInteractionsRepository } from "./prisma-instagram-interactions.repository";
+import { adoptUsernameChat } from "./instagram-chat.transaction";
+
+/** Backends of this database that wait for a row lock. */
+const waitingOnLocks = async (): Promise<number> => {
+  const [row] = await prisma.$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM pg_stat_activity
+    WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+  return row?.n ?? 0;
+};
+
+const until = async (done: () => Promise<boolean>): Promise<void> => {
+  for (let tries = 0; tries < 200; tries++) {
+    if (await done()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error("timed out");
+};
 
 describe.skipIf(noTestDatabase)("PrismaInstagramInteractionsRepository", () => {
   const sut = new PrismaInstagramInteractionsRepository();
@@ -27,6 +48,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInteractionsRepository", () => {
     username: "ana",
     text: "quanto custa?",
     permalink: "https://www.instagram.com/p/x/",
+    productType: "FEED",
     isOurs: false,
     occurredAt: new Date(),
     ...overrides,
@@ -172,5 +194,306 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInteractionsRepository", () => {
         .isHidden,
     ).toBe(true);
     expect(await sut.purge(new Date(Date.now() + 1000))).toBe(1);
+  });
+
+  describe("in the chats", () => {
+    const inbox = new PrismaInstagramInboxRepository();
+    const chatsOf = () =>
+      prisma.chat.findMany({
+        where: { device_id: target.deviceId },
+        orderBy: { created_at: "asc" },
+      });
+    const messagesOf = (chatId: string) =>
+      prisma.message.findMany({
+        where: { chat_id: chatId },
+        orderBy: { occurred_at: "asc" },
+      });
+    const interactionOf = async (commentId: string) => {
+      const all = await sut.list([target.deviceId], { limit: 50 });
+      return all.find((one) => one.commentId === commentId)!.toJSON(new Date());
+    };
+
+    it("a comment of somebody with no chat makes one by username: unread, newest, no window, no wait", async () => {
+      const at = new Date(Date.now() - 60_000);
+      await sut.save(target, comment({ occurredAt: at }));
+      const [chat] = await chatsOf();
+      expect(chat).toMatchObject({
+        type: "INSTAGRAM",
+        igsid: null,
+        username: "ana",
+        unread_count: 1,
+        last_message_at: at,
+        last_inbound_at: null,
+        close_window_at: null,
+      });
+      const [message] = await messagesOf(chat!.id);
+      expect(message).toMatchObject({
+        type: "INBOUND",
+        content_type: "comment",
+        wa_message_id: "comment:c1",
+      });
+      const interaction = await interactionOf("c1");
+      expect(JSON.parse(message!.content)).toEqual({
+        text: "quanto custa?",
+        instagram: {
+          post: {
+            interactionId: interaction.id,
+            kind: "COMMENT",
+            mediaId: "p1",
+            permalink: "https://www.instagram.com/p/x/",
+            username: "ana",
+            productType: "FEED",
+          },
+        },
+      });
+      expect(chat!.last_message).toMatchObject({ contentType: "comment" });
+      expect(interaction).toMatchObject({
+        chatId: chat!.id,
+        messageId: message!.id,
+      });
+      const [event] = await prisma.device_event.findMany({
+        where: { device_id: target.deviceId },
+      });
+      expect(event?.payload).toEqual({
+        interactionId: interaction.id,
+        kind: "COMMENT",
+        mediaId: "p1",
+        chatId: chat!.id,
+        messageId: message!.id,
+      });
+
+      // A second comment of the same person, in other letters, joins it.
+      await sut.save(target, comment({ commentId: "c2", username: "ANA" }));
+      expect(await chatsOf()).toHaveLength(1);
+      expect(await messagesOf(chat!.id)).toHaveLength(2);
+    });
+
+    it("a comment goes to the chat of the direct messages that has the username, and never waits", async () => {
+      const replies = new PrismaRepliesRepository();
+      const { chatId } = await inbox.saveMessage(target, instagramMessage());
+      await inbox.saveProfile(target.deviceId, chatId, {
+        name: "Ana",
+        username: "ana",
+      });
+      const before = await prisma.chat.findUniqueOrThrow({
+        where: { id: chatId },
+      });
+      await sut.save(
+        target,
+        comment({ occurredAt: new Date(Date.now() + 1000) }),
+      );
+      expect(await chatsOf()).toHaveLength(1);
+      const after = await prisma.chat.findUniqueOrThrow({
+        where: { id: chatId },
+      });
+      expect(after.unread_count).toBe(2);
+      expect(after.close_window_at).toEqual(before.close_window_at);
+      expect(after.last_inbound_at).toEqual(before.last_inbound_at);
+      const waiting = await replies.listWaiting(target.deviceId, {
+        type: "INSTAGRAM",
+        since: new Date(Date.now() - 3600_000),
+        now: new Date(),
+        allowedRecipients: [],
+        limit: 10,
+        messagesPerChat: 15,
+        reserveUntil: null,
+      });
+      const [direct] = await messagesOf(chatId);
+      expect(waiting.chats.map(({ newMessageIds }) => newMessageIds)).toEqual([
+        [direct!.id],
+      ]);
+    });
+
+    it("the chat of the direct messages takes over the one of the username once it learns it", async () => {
+      await sut.save(target, comment());
+      const [byUsername] = await chatsOf();
+      const { chatId } = await inbox.saveMessage(target, instagramMessage());
+      await inbox.saveProfile(target.deviceId, chatId, {
+        name: "Ana",
+        username: "ana",
+      });
+      const chats = await chatsOf();
+      expect(chats.map(({ id }) => id)).toEqual([chatId]);
+      expect(chats[0]).toMatchObject({ unread_count: 2, username: "ana" });
+      expect(
+        (await messagesOf(chatId)).map(({ content_type }) => content_type),
+      ).toEqual(["comment", "text"]);
+      expect(await interactionOf("c1")).toMatchObject({ chatId });
+      expect(byUsername!.id).not.toBe(chatId);
+      // A new comment now goes there too.
+      await sut.save(target, comment({ commentId: "c9" }));
+      expect(await chatsOf()).toHaveLength(1);
+    });
+
+    it("a public answer waiting for a chat that a merge takes away lands in the chat that stays", async () => {
+      await sut.save(target, comment());
+      const answered = await interactionOf("c1");
+      const { chatId } = await inbox.saveMessage(target, instagramMessage());
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let holding!: () => void;
+      const held = new Promise<void>((resolve) => {
+        holding = resolve;
+      });
+      // The merge holds both chats until it commits, deleting the old one.
+      const merge = prisma.$transaction(
+        async (tx) => {
+          await adoptUsernameChat(tx, target.deviceId, chatId, "ana");
+          holding();
+          await gate;
+        },
+        { timeout: 20_000 },
+      );
+      await held;
+      const reply = inbox.savePublicReply(target, {
+        interactionId: answered.id,
+        commentId: "ours-1",
+        text: "R$ 10",
+        source: "dashboard",
+        sentByUserId: null,
+        occurredAt: new Date(),
+      });
+      await until(async () => (await waitingOnLocks()) > 0);
+      release();
+      await Promise.all([merge, reply]);
+
+      expect((await chatsOf()).map(({ id }) => id)).toEqual([chatId]);
+      expect(
+        (await messagesOf(chatId)).map(({ wa_message_id }) => wa_message_id),
+      ).toEqual(expect.arrayContaining(["comment:c1", "comment:ours-1"]));
+    });
+
+    it("our public answer is ours in the chat, once, whether its echo comes before or after", async () => {
+      await sut.save(target, comment());
+      const answered = await interactionOf("c1");
+      await inbox.savePublicReply(target, {
+        interactionId: answered.id,
+        commentId: "ours-1",
+        text: "R$ 10",
+        source: "dashboard",
+        sentByUserId: null,
+        occurredAt: new Date(),
+      });
+      // Meta's echo of our own comment: linked, never a second message.
+      await sut.save(
+        target,
+        comment({
+          commentId: "ours-1",
+          parentId: "c1",
+          authorId: target.instagramId,
+          username: target.username,
+          text: "R$ 10",
+          isOurs: true,
+        }),
+      );
+      // The echo of an answer whose request is still on its way.
+      await sut.save(
+        target,
+        comment({
+          commentId: "ours-2",
+          parentId: "c1",
+          username: target.username,
+          text: "pix",
+          isOurs: true,
+        }),
+      );
+      await inbox.savePublicReply(target, {
+        interactionId: answered.id,
+        commentId: "ours-2",
+        text: "pix",
+        source: "mcp",
+        sentByUserId: null,
+        occurredAt: new Date(),
+      });
+      const messages = await messagesOf(answered.chatId!);
+      expect(
+        messages.map(({ type, content_type, source, wa_message_id }) => [
+          type,
+          content_type,
+          source,
+          wa_message_id,
+        ]),
+      ).toEqual([
+        ["INBOUND", "comment", null, "comment:c1"],
+        ["OUTBOUND", "comment", "dashboard", "comment:ours-1"],
+        ["OUTBOUND", "comment", "mcp", "comment:ours-2"],
+      ]);
+      // Ours raise nothing.
+      expect(await eventTypes(target.deviceId)).toEqual([
+        "interaction.received",
+      ]);
+    });
+
+    it("a private answer goes to the person's chat, which takes over the one of the comment", async () => {
+      await sut.save(target, comment());
+      const answered = await interactionOf("c1");
+      await inbox.saveSentMessage(target, {
+        person: "777",
+        interactionId: answered.id,
+        username: "ana",
+        mid: "pm-1",
+        text: "te chamei no direct",
+        source: "dashboard",
+        sentByUserId: null,
+        occurredAt: new Date(),
+      });
+      const chats = await chatsOf();
+      expect(chats).toEqual([
+        expect.objectContaining({ igsid: "777", username: "ana" }),
+      ]);
+      expect(
+        (await messagesOf(chats[0]!.id)).map(
+          ({ content_type }) => content_type,
+        ),
+      ).toEqual(["comment", "text"]);
+      expect(await interactionOf("c1")).toMatchObject({ chatId: chats[0]!.id });
+    });
+
+    it("a private answer without the person goes to the chat of the comment", async () => {
+      await sut.save(target, comment());
+      const answered = await interactionOf("c1");
+      await inbox.saveSentMessage(target, {
+        person: null,
+        interactionId: answered.id,
+        username: "ana",
+        mid: "pm-2",
+        text: "oi",
+        source: "api",
+        sentByUserId: null,
+        occurredAt: new Date(),
+      });
+      expect(await messagesOf(answered.chatId!)).toHaveLength(2);
+    });
+
+    it("a mention by somebody Meta does not name is kept, in no chat", async () => {
+      await sut.save(
+        target,
+        comment({ kind: "MENTION", commentId: null, username: null }),
+      );
+      expect(await chatsOf()).toEqual([]);
+      const [mention] = await sut.list([target.deviceId], { limit: 1 });
+      expect(mention!.toJSON(new Date())).toMatchObject({
+        chatId: null,
+        messageId: null,
+      });
+    });
+
+    it("finds several by id, only of the device", async () => {
+      await sut.save(target, comment());
+      const [one] = await sut.list([target.deviceId], { limit: 1 });
+      expect(
+        (await sut.findMany(target.deviceId, [one!.id, "nope"])).map(
+          ({ id }) => id,
+        ),
+      ).toEqual([one!.id]);
+      const other = await seedInstagram();
+      try {
+        expect(await sut.findMany(other.deviceId, [one!.id])).toEqual([]);
+      } finally {
+        await other.remove();
+      }
+    });
   });
 });

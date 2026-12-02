@@ -2,14 +2,15 @@ import { httpClient } from "@/core/http/httpClient";
 import type { InstagramRepository } from "@/modules/instagram/domain/repositories/InstagramRepository";
 import type {
   InstagramInteraction,
-  InstagramInteractionsPage,
   InstagramMedia,
-  ListInteractionsInput,
   ReplyInteractionInput,
   SendInstagramInput,
   SendInstagramResult,
   UploadOptions,
 } from "@/modules/instagram/domain/entities/Instagram";
+
+/** The most ids `POST …/interactions/by-ids` takes at once. */
+const BY_IDS_LIMIT = 100;
 
 type InteractionRef = Pick<InstagramInteraction, "id" | "deviceId">;
 
@@ -52,15 +53,39 @@ export class HttpInstagramRepository implements InstagramRepository {
     );
   }
 
-  // A POST, so that nothing somebody wrote ends up in a URL.
-  listInteractions(
-    input: ListInteractionsInput,
+  /** The API reads at most `BY_IDS_LIMIT` per call: more go in several. */
+  async getInteractions(
+    deviceId: string,
+    ids: string[],
     signal?: AbortSignal,
-  ): Promise<InstagramInteractionsPage> {
-    return httpClient.post<ListInteractionsInput, InstagramInteractionsPage>(
-      "/instagram/interactions/list",
-      input,
-      { signal },
+  ): Promise<InstagramInteraction[]> {
+    const chunks: string[][] = [];
+    for (let start = 0; start < ids.length; start += BY_IDS_LIMIT) {
+      chunks.push(ids.slice(start, start + BY_IDS_LIMIT));
+    }
+    const pages = await Promise.all(
+      chunks.map((chunk) =>
+        httpClient.post<{ ids: string[] }, InstagramInteraction[]>(
+          `/instagram/devices/${deviceId}/interactions/by-ids`,
+          { ids: chunk },
+          { signal },
+        ),
+      ),
+    );
+    return pages.flat();
+  }
+
+  previewPost(deviceId: string, mediaId: string): Promise<Blob> {
+    return httpClient.get<never, Blob>(
+      `/instagram/devices/${deviceId}/posts/${mediaId}/preview`,
+      { responseType: "blob" },
+    );
+  }
+
+  previewMessage(deviceId: string, messageId: string): Promise<Blob> {
+    return httpClient.get<never, Blob>(
+      `/instagram/devices/${deviceId}/media/${messageId}/preview`,
+      { responseType: "blob" },
     );
   }
 

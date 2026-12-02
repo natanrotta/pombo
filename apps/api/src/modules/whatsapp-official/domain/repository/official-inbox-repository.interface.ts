@@ -33,7 +33,7 @@ export interface InboundMessage {
   /** The item of the webhook. */
   raw: unknown;
   media: { mimeType: string | null } | null;
-  /** Meta's id of the message it answers or reacts to. */
+  /** Meta's id of the message it answers. */
   replyToWaMessageId: string | null;
   isForwarded: boolean;
   /** By Meta's clock. */
@@ -42,6 +42,18 @@ export interface InboundMessage {
   /** A notice of WhatsApp, and not something the person wrote, does not open the
    *  24 h window. */
   opensWindow: boolean;
+}
+
+/** A reaction of the person, which is not a message: it is kept on the message
+ *  it reacts to. */
+export interface InboundReaction {
+  from: OfficialIdentity;
+  /** Meta's id of the message it reacts to. */
+  targetWaMessageId: string;
+  /** Empty when the person removed it. */
+  emoji: string;
+  /** By Meta's clock. */
+  occurredAt: Date;
 }
 
 const OFFICIAL_RECEIPTS = [
@@ -98,6 +110,17 @@ export interface IOfficialInboxRepository {
    * window included, and adds the event. Repeating it changes nothing.
    */
   saveInbound(target: OfficialTarget, message: InboundMessage): Promise<void>;
+  /**
+   * In one transaction: finds or creates the chat of the person, as a message
+   * does, moves its dates (a reaction opens the 24 h window too) and keeps the
+   * newest reaction of the person to that message, with the event
+   * `message.reaction` when it changed. Never a message: the preview of the
+   * chat stays. Repeating it changes nothing.
+   */
+  saveReaction(
+    target: OfficialTarget,
+    reaction: InboundReaction,
+  ): Promise<void>;
   /** Only moves forward, in any order. False when there is no such message. */
   applyStatus(deviceId: string, update: StatusUpdate): Promise<boolean>;
   /** The person changed their number or their id. The chat stays. False when

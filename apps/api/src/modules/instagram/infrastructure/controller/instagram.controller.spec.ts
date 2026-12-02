@@ -1,3 +1,4 @@
+import { PassThrough, Readable } from "node:stream";
 import type { Request, Response } from "express";
 import { container } from "tsyringe";
 import {
@@ -6,12 +7,14 @@ import {
   UpdateInstagramCredentialsUseCase,
 } from "@modules/instagram/application/use-case/devices";
 import {
+  GetInstagramInteractionsByIdsUseCase,
   HideInstagramInteractionUseCase,
-  ListInstagramInteractionsUseCase,
   ReplyInstagramInteractionUseCase,
 } from "@modules/instagram/application/use-case/interactions";
 import {
+  DownloadInstagramMediaUseCase,
   MarkInstagramChatReadUseCase,
+  PreviewInstagramPostUseCase,
   SendInstagramMessageUseCase,
 } from "@modules/instagram/application/use-case/messages";
 import { BadRequestError } from "@shared/error";
@@ -128,13 +131,13 @@ describe("InstagramController", () => {
     expect(execute).toHaveBeenCalledWith("account-1", "device-1", "chat-1");
   });
 
-  it("lists, answers and hides comments of the account only", async () => {
-    const list = setup({ body: { limit: 10 } });
-    await controller.listInteractions(list.req, list.response);
+  it("reads, answers and hides comments of the account only", async () => {
+    const list = setup({ body: { ids: ["i-1"] } });
+    await controller.getInteractionsByIds(list.req, list.response);
     expect(container.resolve).toHaveBeenCalledWith(
-      ListInstagramInteractionsUseCase,
+      GetInstagramInteractionsByIdsUseCase,
     );
-    expect(execute).toHaveBeenCalledWith("account-1", { limit: 10 });
+    expect(execute).toHaveBeenCalledWith("account-1", "device-1", ["i-1"]);
 
     const reply = setup({
       body: { kind: "PUBLIC", text: "oi" },
@@ -165,4 +168,40 @@ describe("InstagramController", () => {
     );
     expect(execute).toHaveBeenCalledWith("account-1", "device-1", "i-1", true);
   });
+
+  it.each([
+    [
+      "previewPost",
+      PreviewInstagramPostUseCase,
+      { mediaId: "1790000" },
+      ["account-1", "device-1", "1790000"],
+    ],
+    [
+      "previewMedia",
+      DownloadInstagramMediaUseCase,
+      { messageId: "m-1" },
+      ["account-1", "device-1", "m-1", { preview: true }],
+    ],
+  ] as const)(
+    "%s streams a picture that the browser may keep for a while",
+    async (method, useCase, params, args) => {
+      execute.mockResolvedValue({
+        body: Readable.from(["x"]),
+        fileName: null,
+        mimeType: "image/jpeg",
+      });
+      const { req } = setup({ params });
+      const set = vi.fn();
+      const res = Object.assign(new PassThrough(), {
+        status: vi.fn().mockReturnThis(),
+        set,
+      });
+      await controller[method](req, res as unknown as Response);
+      expect(container.resolve).toHaveBeenCalledWith(useCase);
+      expect(execute).toHaveBeenCalledWith(...args);
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({ "Cache-Control": "private, max-age=300" }),
+      );
+    },
+  );
 });

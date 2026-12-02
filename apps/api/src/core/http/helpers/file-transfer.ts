@@ -36,12 +36,17 @@ function readFileName(header: string | undefined): string {
 export async function streamDownload(
   res: Response,
   { body, fileName }: { body: Readable; fileName: string | null },
+  /** A picture shown inside a page may stay this long in the browser. */
+  { maxAgeSeconds = 0 }: { maxAgeSeconds?: number } = {},
 ): Promise<void> {
   res.status(200).set({
     "Content-Type": "application/octet-stream",
     "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName ?? "media")}`,
     "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "private, no-store",
+    "Cache-Control":
+      maxAgeSeconds > 0
+        ? `private, max-age=${maxAgeSeconds}`
+        : "private, no-store",
   });
   try {
     await pipeline(body, res);

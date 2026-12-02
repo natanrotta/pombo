@@ -77,6 +77,44 @@ test.describe("Inbox Reply", () => {
     ).not.toBeInViewport();
   });
 
+  test("shows the reactions under their message, never as a message", async ({
+    page,
+  }) => {
+    await mockInbox(page, "CONNECTED");
+    const reactedAt = "2026-03-10T13:05:00.000Z";
+    await page.route(`**/api/devices/${DEVICE_ID}/chats/messages`, (route) =>
+      route.fulfill({
+        json: {
+          ok: true,
+          data: createMockMessagesPage([
+            createMockMessage({
+              id: "message-reacted",
+              chatId: CHAT.id,
+              content: { text: "Pode ser amanhã?" },
+              reactions: [
+                { emoji: "👍", fromMe: false, senderName: "Ana", reactedAt },
+                { emoji: "👍", fromMe: true, senderName: null, reactedAt },
+                { emoji: "❤️", fromMe: false, senderName: "Ana", reactedAt },
+              ],
+            }),
+          ]),
+        },
+      }),
+    );
+    await inboxPage.goto();
+    await inboxPage.openChat(CHAT.name);
+
+    const message = inboxPage.thread.getByTestId("chat-message");
+    await expect(message).toHaveCount(1);
+    const chips = message.getByTestId("message-reaction");
+    await expect(chips).toHaveCount(2);
+    await expect(chips.first()).toHaveText("👍2");
+    await expect(chips.first()).toHaveAttribute("data-mine", "true");
+    await expect(chips.last()).toHaveText("❤️");
+    await chips.first().hover();
+    await expect(page.getByRole("tooltip")).toContainText("Ana, Você");
+  });
+
   test("scrolling up loads the older messages, 20 at a time", async ({
     page,
   }) => {

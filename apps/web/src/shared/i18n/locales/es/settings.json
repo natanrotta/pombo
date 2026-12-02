@@ -158,6 +158,6 @@
       "openbot": "1. En OpenBot, crea una rutina de tipo Webhook.\n2. En Pingo, abre el dispositivo. Pega la URL de la rutina en el webhook de los mensajes recibidos y su secreto en el campo del secreto de quien los recibe.\n3. En las instrucciones de la rutina, pide que lea la conversación con whatsapp_get_messages antes de responder.\n\nCada mensaje recibido, incluso de grupos, inicia la rutina. La computadora con OpenBot debe estar encendida.",
       "n8n": "1. En n8n, crea un flujo que empiece con el nodo Webhook.\n2. En Pingo, abre el dispositivo y pega su URL en el webhook de los mensajes recibidos.\n\nCada mensaje recibido, incluso de grupos, inicia el flujo."
     },
-    "safety": "Los mensajes recibidos los escriben otras personas y pueden intentar dar órdenes al agente. Da a cada token solo el acceso necesario. Para revisar los envíos antes, activa la aprobación en el dispositivo."
+    "safety": "Los mensajes recibidos los escriben otras personas y pueden intentar dar órdenes al agente. Da a cada token solo el acceso necesario."
   }
 }

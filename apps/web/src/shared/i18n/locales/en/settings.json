@@ -158,6 +158,6 @@
       "openbot": "1. In OpenBot, create a routine of the Webhook type.\n2. In Pingo, open the device. Paste the routine's URL in the webhook for received messages, and its secret in the field for the secret of who receives them.\n3. In the routine's instructions, ask it to read the chat with whatsapp_get_messages before it answers.\n\nEvery message received, group messages included, starts the routine. The computer with OpenBot must be on.",
       "n8n": "1. In n8n, create a workflow that starts with the Webhook node.\n2. In Pingo, open the device and paste its URL in the webhook for received messages.\n\nEvery message received, group messages included, starts the workflow."
     },
-    "safety": "Incoming messages are written by other people and may try to give the agent orders. Give each token only the access it needs. To review messages before they go out, turn on approval for the device."
+    "safety": "Incoming messages are written by other people and may try to give the agent orders. Give each token only the access it needs."
   }
 }

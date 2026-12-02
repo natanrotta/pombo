@@ -1,12 +1,4 @@
 {
-  "title": "Comentarios y menciones",
-  "description": "Lo que las personas escriben en público en tus cuentas de Instagram.",
-  "filter": {
-    "device": "Cuenta",
-    "kind": "Tipo",
-    "allDevices": "Todas las cuentas",
-    "allKinds": "Todos los tipos"
-  },
   "kind": {
     "COMMENT": "Comentario",
     "LIVE_COMMENT": "Comentario en vivo",
@@ -14,9 +6,6 @@
   },
   "hidden": "Oculto",
   "unknownUser": "Persona sin @",
-  "noText": "Meta no envió el texto.",
-  "device": "Cuenta: {{name}}",
-  "openPost": "Abrir la publicación",
   "replies": "Respuestas",
   "replyKind": {
     "PUBLIC": "Respuesta pública",
@@ -55,23 +44,5 @@
   "replied": {
     "PUBLIC": "Respuesta publicada.",
     "PRIVATE": "Respuesta privada enviada."
-  },
-  "loadMore": "Cargar más",
-  "empty": {
-    "title": "Ningún comentario todavía",
-    "description": "Los comentarios y las menciones aparecen aquí cuando Meta los envía."
-  },
-  "noResults": {
-    "title": "Nada con este filtro",
-    "description": "Cambia la cuenta o el tipo para ver otros."
-  },
-  "error": {
-    "title": "No se pudo cargar",
-    "description": "Inténtalo de nuevo en un momento."
-  },
-  "noAccount": {
-    "title": "Ninguna cuenta de Instagram",
-    "description": "Registra una cuenta profesional para ver aquí sus comentarios y menciones.",
-    "action": "Ir a dispositivos"
   }
 }

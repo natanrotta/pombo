@@ -71,8 +71,8 @@ what official devices had stored encrypted.
    (`db.IsPermanent`): it is logged and skipped, or it would reconnect forever.
 2. **The event `seq` has no gaps and follows the commit order.** `db.AppendEvent` is the LAST
    statement of a transaction: it locks the device's stream until the commit. The connector appends
-   what happens on WhatsApp. The API appends only the decisions about a message (approve, reject,
-   resend), through `core/database/append-device-event.ts`, which follows the same rules: change
+   what happens on WhatsApp. The API appends only its own events (the chats that wait, from
+   `replies`), through `core/database/append-device-event.ts`, which follows the same rules: change
    both together. Right after the event, it calls `pg_notify('device_events', <device id>)`:
    Postgres delivers it on the commit, so the API wakes up only for an event it can read. It only
    saves time: the table says what happened.
@@ -84,10 +84,9 @@ what official devices had stored encrypted.
    came before the message was saved, they are when the receipt was applied.) A "played" receipt
    counts as READ. In a received message, `read_at` is when we marked it as read.
 4. **When in doubt, do not send again.** An error after the message may have left is `UNCERTAIN`:
-   only a receipt or a person moves it. Classify a new error in `internal/outbox/classify.go`, with
+   only a receipt moves it. Classify a new error in `internal/outbox/classify.go`, with
    a test. The fallback is always ambiguous.
-5. **An `UNCERTAIN` or `FAILED` message does not hold its chat**: the next ones go out. A message
-   that a person resends later may arrive after them.
+5. **An `UNCERTAIN` or `FAILED` message does not hold its chat**: the next ones go out.
 6. **The pace belongs here** (gap, per-minute ceiling, one send at a time per number). A delay set
    when a message is queued would release a burst after a reconnection.
 7. **Content is stored in clear, as JSON text.** `content` and `raw` are never `jsonb`: it refuses
@@ -100,17 +99,31 @@ what official devices had stored encrypted.
    the API's migrations) writes both, in the transaction that saves, updates, moves or deletes the
    message: never write them from Go or from the API. A new way to change `content_type`,
    `occurred_at` or another column it reads goes in the trigger too.
-9. **A chat is its `id`.** `message.chat_id` and the events point to it; the JID is only how
+9. **A reaction is not a message.** It is a row of `message_reaction`, one per person and message
+   it reacts to (by WhatsApp's id, so it may come before that message): the newest one wins, an
+   older one that arrives late changes nothing. An empty emoji (a removal) keeps the row as a
+   tombstone, so a late older reaction cannot bring it back; every read skips tombstones and the
+   API's purge deletes them. On the same second (WhatsApp counts in seconds) a removal wins, and
+   between two emojis the last to arrive does; a tombstone loses no tie. It is saved like a
+   received message (with its chat, acknowledged after the commit), moves the chat up as a
+   message did, but never becomes its preview. Only a change of the emoji people see adds the
+   event `message.reaction` (not a redelivery, nor the removal of a reaction nobody saw).
+   Who reacted is `me` for ours, the chat's JID in a private chat, the member's canonical JID in a
+   group (`wa.CanonicalChat`: the LID when known; a member first seen by phone with no known LID
+   becomes a second reactor once it is known); a chat that changes its JID or merges takes its
+   reactions along. `db.SaveReaction` and the API's `saveMessageReaction` follow the same rules
+   (one SQL statement, the same in both): change both together.
+10. **A chat is its `id`.** `message.chat_id` and the events point to it; the JID is only how
    WhatsApp finds it, unique per device. `account_id` comes from `device`, when the chat is saved. A
    device that is gone gives no row there (`db.ErrNotFound`), which is ignored and is not the same
    as a message that is already stored. A message is unique by `(chat_id, wa_message_id)`, and
    `reply_to_message_id` is looked up with that key when it is saved: null if that one is not stored.
-10. **A person has one chat.** When WhatsApp reveals the LID of a chat saved under the phone, the
+11. **A person has one chat.** When WhatsApp reveals the LID of a chat saved under the phone, the
     chat changes its JID and **keeps its id**. If the LID already has a chat, the messages move to
     it with their ids (one that both have is kept once), and only then the other chat is deleted:
     deleting it first would delete its messages. Both chats are locked before that, in the order of
     their ids. Unsent rows of the queue follow.
-11. **Bad timing must not become a reconnection.** A failed save makes the session reconnect. The
+12. **Bad timing must not become a reconnection.** A failed save makes the session reconnect. The
     trigger locks the chat after the message (when marking as read too), and the saves do the
     opposite. So `db.inTx` retries a deadlock, and also a chat whose new JID was taken meanwhile
     (what runs inside it must be safe to repeat), and the API's purge never waits for a lock.

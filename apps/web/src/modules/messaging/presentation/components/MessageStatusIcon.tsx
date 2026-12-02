@@ -12,7 +12,6 @@ import type { MessageStatus } from "@/modules/messaging/domain/entities/Message"
 
 /** The marks WhatsApp uses, so nobody has to learn new ones. */
 const MARKS: Record<MessageStatus, { icon: IconType; color: string }> = {
-  HELD: { icon: FiClock, color: "status.warning.fg" },
   PENDING: { icon: FiClock, color: "text.muted" },
   SENDING: { icon: FiClock, color: "text.muted" },
   SERVER_ACK: { icon: FiCheck, color: "text.muted" },

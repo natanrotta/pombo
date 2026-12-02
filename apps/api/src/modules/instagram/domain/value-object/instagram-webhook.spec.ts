@@ -84,7 +84,7 @@ describe("readInstagramWebhook", () => {
     });
   });
 
-  it("one row per file, and what is shared has its context", () => {
+  it("one row per file, and a story mention is a mention with its story", () => {
     const [item] = readInstagramWebhook(
       entry({
         messaging: [
@@ -111,8 +111,9 @@ describe("readInstagramWebhook", () => {
       }),
       expect.objectContaining({
         mid: "m1#1",
-        type: "interactive",
-        content: { instagram: { context: "story_mention" } },
+        type: "mention",
+        content: { media: {}, instagram: { context: "story_mention" } },
+        mediaUrl: "https://x.fbcdn.net/s",
         occurredAt: new Date(1796168963124),
       }),
       expect.objectContaining({
@@ -121,6 +122,56 @@ describe("readInstagramWebhook", () => {
         mediaUrl: null,
       }),
     ]);
+  });
+
+  it("a shared post is a share with its media id and picture, as Meta sends it", () => {
+    // The shape of a real ig_post share: no text, the URL on lookaside.
+    const [item] = readInstagramWebhook(
+      entry({
+        messaging: [
+          message({
+            attachments: [
+              {
+                type: "ig_post",
+                payload: {
+                  ig_post_media_id: "18012345678901234",
+                  url: "https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1",
+                },
+              },
+            ],
+          }),
+        ],
+      }),
+    )!;
+    expect(item?.kind === "message" && item.message.parts).toEqual([
+      expect.objectContaining({
+        mid: "m1",
+        type: "share",
+        content: {
+          media: {},
+          instagram: { post: { mediaId: "18012345678901234" } },
+        },
+        mediaUrl: "https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1",
+      }),
+    ]);
+  });
+
+  it("a reel or a story shared without a media id is still a share", () => {
+    const [item] = readInstagramWebhook(
+      entry({
+        messaging: [
+          message({
+            attachments: [
+              { type: "ig_reel", payload: { url: "https://x.fbcdn.net/r" } },
+            ],
+          }),
+        ],
+      }),
+    )!;
+    expect(item?.kind === "message" && item.message.parts[0]).toMatchObject({
+      type: "share",
+      content: { media: {}, instagram: { post: {} } },
+    });
   });
 
   it("marks answers to stories, and deleted messages have no parts", () => {
@@ -217,6 +268,7 @@ describe("readInstagramWebhook", () => {
         commentId: "17865799348089039",
         mediaId: "123123123",
         parentId: "1231231234",
+        productType: "FEED",
         author: { id: "232323232", username: "test" },
         occurredAt: new Date(1796168963000),
       }),

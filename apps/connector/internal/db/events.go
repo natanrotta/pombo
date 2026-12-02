@@ -15,6 +15,7 @@ const (
 	EventMessageReceived = "message.received"
 	EventMessageSent     = "message.sent"
 	EventMessageStatus   = "message.status"
+	EventMessageReaction = "message.reaction"
 	EventDeviceAlert     = "device.alert"
 )
 

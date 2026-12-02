@@ -17,7 +17,6 @@ import type {
   DeviceConnectionResult,
   ConnectionLogEntry,
   PairingCode,
-  UpdateDeviceSettingsInput,
   WebhookDelivery,
 } from "@/modules/devices/domain/entities/Device";
 
@@ -42,16 +41,6 @@ export class HttpDeviceRepository implements DeviceRepository {
   ): Promise<Device> {
     return httpClient.patch<UpdateDeviceWebhooksInput, Device>(
       `/devices/${id}/webhooks`,
-      input,
-    );
-  }
-
-  updateSettings(
-    id: string,
-    input: UpdateDeviceSettingsInput,
-  ): Promise<Device> {
-    return httpClient.patch<UpdateDeviceSettingsInput, Device>(
-      `/devices/${id}/settings`,
       input,
     );
   }

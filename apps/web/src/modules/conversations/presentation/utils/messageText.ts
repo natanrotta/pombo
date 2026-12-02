@@ -11,11 +11,6 @@ export function messageText(
 ): string | null {
   if (content === null) return t("unreadable");
   if (content.text !== undefined) return content.text;
-  if (content.reaction) {
-    return content.reaction.emoji
-      ? t("reaction.added", { emoji: content.reaction.emoji })
-      : t("reaction.removed");
-  }
   if (content.location) {
     const { name, latitude, longitude } = content.location;
     return [name, `${latitude}, ${longitude}`].filter(Boolean).join(" · ");

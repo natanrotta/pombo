@@ -66,8 +66,7 @@ const waitingMessages = (
       WHERE o.device_id = c.device_id
         AND o.to_jid IN (c.jid, c.phone || '@s.whatsapp.net')
         AND o.status <> 'FAILED'
-        AND NOT (o.status IN ('HELD', 'PENDING')
-          AND o.expires_at <= ${now}::timestamp)
+        AND NOT (o.status = 'PENDING' AND o.expires_at <= ${now}::timestamp)
     ) sent
     WHERE c.device_id = ${deviceId}
       AND c.last_inbound_at >= ${since}::timestamp
@@ -99,7 +98,6 @@ const waitingMessages = (
     WHERE chat_id = answered.chat_id
       AND occurred_at >= GREATEST(answered.from_at, answered.typed_at)
       AND type = 'INBOUND'
-      AND content_type <> 'reaction'
       AND (answered.at IS NULL OR created_at > answered.at)
       AND (answered.typed_at IS NULL OR occurred_at > answered.typed_at)
     OFFSET 0
@@ -120,6 +118,14 @@ const waitingMessages = (
  * that expired before it left does not, even if no worker has failed it yet. The
  * notes above about MATERIALIZED, OFFSET 0 and `from_at` also apply.
  */
+/** A comment or a mention of Instagram that came from a post (`comment:…`,
+ *  `mention:…`, as `instagram` saves them): it is public, so nobody waits
+ *  for a direct message about it, and our public answer is no answer to the
+ *  person's direct messages either. */
+const isPostMessage = (alias: string) => Prisma.sql`(
+  COALESCE(${Prisma.raw(alias)}.wa_message_id, '') LIKE 'comment:%'
+  OR COALESCE(${Prisma.raw(alias)}.wa_message_id, '') LIKE 'mention:%')`;
+
 const queuedWaitingMessages =
   (queue: Prisma.Sql, { onlyOpen }: { onlyOpen: boolean }) =>
   (deviceId: string, { since, now }: WaitingWindow): Prisma.Sql => Prisma.sql`
@@ -134,6 +140,7 @@ const queuedWaitingMessages =
         AND o.occurred_at >= ${since}::timestamp
         AND o.type = 'OUTBOUND'
         AND o.status IS DISTINCT FROM 'FAILED'
+        AND NOT ${isPostMessage("o")}
         AND NOT EXISTS (
           SELECT 1 FROM ${queue} q
           WHERE q.id = o.id
@@ -151,11 +158,12 @@ const queuedWaitingMessages =
   FROM answered
   CROSS JOIN LATERAL (
     SELECT id, chat_id, occurred_at
-    FROM message
+    FROM message w
     WHERE chat_id = answered.chat_id
       AND occurred_at >= answered.from_at
       AND type = 'INBOUND'
-      AND content_type NOT IN ('reaction', 'system')
+      AND content_type <> 'system'
+      AND NOT ${isPostMessage("w")}
       AND (answered.at IS NULL OR created_at > answered.at)
     OFFSET 0
   ) m
@@ -287,7 +295,6 @@ export class PrismaRepliesRepository implements IRepliesRepository {
               SELECT id, occurred_at
               FROM message
               WHERE chat_id = chosen.id
-                AND content_type <> 'reaction'
               ORDER BY occurred_at DESC, id DESC
               LIMIT ${messagesPerChat}
             ) m

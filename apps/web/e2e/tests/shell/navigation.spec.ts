@@ -27,11 +27,6 @@ test.describe("Shell Navigation", () => {
         url: /\/templates$/,
         heading: /^modelos$|^templates$/i,
       },
-      {
-        name: /^aprovações$|^approvals$/i,
-        url: /\/approvals$/,
-        heading: /^aprovações$|^approvals$/i,
-      },
       { name: /^sandbox$/i, url: /\/sandbox$/, heading: /^sandbox$/i },
       { name: /^perfil$|^profile$/i, url: /\/perfil$/, heading: /^perfil$|^profile$/i },
       { name: /^api$/i, url: /\/api$/, heading: /^api e mcp$|^api and mcp$/i },
@@ -133,7 +128,7 @@ test.describe("Shell Navigation", () => {
 
     test("shows every item, inside the bar", async () => {
       const links = shell.mainNav.getByRole("link");
-      await expect(links).toHaveCount(8);
+      await expect(links).toHaveCount(7);
       for (const link of await links.all()) {
         await expect(link).toBeInViewport({ ratio: 1 });
       }

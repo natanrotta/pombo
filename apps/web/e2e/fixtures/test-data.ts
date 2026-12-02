@@ -54,7 +54,6 @@ export function createMockDevice<T extends { id: string; name: string }>(
     resumeAt: null,
     phoneLastSeenAt: null,
     outreachPausedUntil: null,
-    requireApproval: false,
     hasReceiveSecret: false,
     hasWaitingSecret: false,
     waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
@@ -201,6 +200,12 @@ export function createMockMessage<T extends { id: string; chatId: string }>(
     error: null,
     editedAt: null,
     deletedAt: null,
+    reactions: [] as {
+      emoji: string;
+      fromMe: boolean;
+      senderName: string | null;
+      reactedAt: string;
+    }[],
     ...overrides,
   };
 }

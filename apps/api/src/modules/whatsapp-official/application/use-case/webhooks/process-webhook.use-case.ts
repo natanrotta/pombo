@@ -105,6 +105,7 @@ export class ProcessWebhookUseCase {
       }
 
       case "message":
+      case "reaction":
       case "status":
       case "identity":
         return this.applyToNumber(item);
@@ -125,6 +126,9 @@ export class ProcessWebhookUseCase {
     switch (item.kind) {
       case "message":
         await this.inbox.saveInbound(target, item.message);
+        return "done";
+      case "reaction":
+        await this.inbox.saveReaction(target, item.reaction);
         return "done";
       case "identity":
         return (await this.inbox.changeIdentity(target.deviceId, item.change))

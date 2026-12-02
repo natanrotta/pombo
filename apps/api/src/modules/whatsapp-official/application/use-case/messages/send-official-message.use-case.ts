@@ -10,10 +10,7 @@ import { DI_TOKENS } from "@core/container/tokens";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
-import {
-  hasReadLatest,
-  RECENT_MESSAGES,
-} from "@modules/conversations/domain/value-object/last-read";
+import { hasReadLatest } from "@modules/conversations/domain/value-object/last-read";
 import type { SendOfficialMessageDTO } from "@modules/whatsapp-official/application/dto/official-message.dto";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
@@ -242,10 +239,10 @@ export class SendOfficialMessageUseCase {
     const recent = chat
       ? await this.conversations.listMessages(deviceId, {
           chatId: chat.id,
-          limit: RECENT_MESSAGES,
+          limit: 1,
         })
       : [];
-    if (hasReadLatest(recent, lastMessageId)) return;
+    if (hasReadLatest(recent[0], lastMessageId)) return;
     throw new ConflictError(
       "The chat has newer messages: read it again before you answer",
       undefined,

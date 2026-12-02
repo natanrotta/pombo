@@ -15,7 +15,6 @@ import type {
   DeviceConnectionResult,
   ConnectionLogEntry,
   PairingCode,
-  UpdateDeviceSettingsInput,
   WebhookDelivery,
 } from "@/modules/devices/domain/entities/Device";
 
@@ -31,7 +30,6 @@ export interface DeviceRepository {
   getById(id: string, signal?: AbortSignal): Promise<Device>;
   create(input: CreateDeviceInput): Promise<CreatedDevice>;
   updateWebhooks(id: string, input: UpdateDeviceWebhooksInput): Promise<Device>;
-  updateSettings(id: string, input: UpdateDeviceSettingsInput): Promise<Device>;
   connect(id: string): Promise<DeviceConnectionResult>;
   /** Pauses the session and keeps the pairing. */
   disconnect(id: string): Promise<DeviceConnectionResult>;

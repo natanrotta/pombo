@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@core/database/prisma/prisma-client";
-import type { StatusUpdate } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
+import type {
+  InboundReaction,
+  StatusUpdate,
+} from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
 import {
   identity,
   inbound,
@@ -188,6 +191,190 @@ describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
       expect((await chats())[0]!.close_window_at).toEqual(
         new Date("2026-01-02T14:00:00.000Z"),
       );
+    });
+  });
+
+  describe("reactions", () => {
+    const reaction = (
+      emoji: string,
+      time: string,
+      overrides: Partial<InboundReaction> = {},
+    ): InboundReaction => ({
+      from: { ...identity("BR.1", "5511"), name: "Ana" },
+      targetWaMessageId: "wamid.target",
+      emoji,
+      occurredAt: at(time),
+      ...overrides,
+    });
+    const reactions = () =>
+      prisma.message_reaction.findMany({
+        where: { device_id: device.deviceId },
+        orderBy: { occurred_at: "asc" },
+      });
+
+    it("are no message: the preview stays, the window opens, the event says it", async () => {
+      await sut.saveInbound(
+        device,
+        inbound(identity("BR.1", "5511"), { waMessageId: "wamid.target" }),
+      );
+      await sut.saveReaction(device, reaction("👍", "13:00"));
+      const [chat] = await chats();
+      expect(chat!.messages).toHaveLength(1);
+      expect(chat).toMatchObject({
+        unread_count: 1,
+        last_message: { id: chat!.messages[0]!.id },
+        last_message_at: at("13:00"),
+        last_inbound_at: at("13:00"),
+        close_window_at: new Date("2026-01-02T13:00:00.000Z"),
+      });
+      expect(await reactions()).toMatchObject([
+        {
+          chat_id: chat!.id,
+          target_wa_message_id: "wamid.target",
+          reactor: "BR.1",
+          from_me: false,
+          sender_name: "Ana",
+          emoji: "👍",
+        },
+      ]);
+      expect(await events("message.reaction")).toMatchObject([
+        {
+          payload: {
+            chatId: chat!.id,
+            chatJid: null,
+            messageId: chat!.messages[0]!.id,
+            targetWaMessageId: "wamid.target",
+            emoji: "👍",
+            fromMe: false,
+            sender: "BR.1",
+            senderName: "Ana",
+          },
+        },
+      ]);
+      expect(await events("message.received")).toHaveLength(1);
+    });
+
+    it("the newest wins in any order, a removal is kept as a tombstone, a repeat changes nothing", async () => {
+      await sut.saveReaction(device, reaction("❤️", "13:00"));
+      await sut.saveReaction(device, reaction("👍", "12:30"));
+      await sut.saveReaction(device, reaction("❤️", "13:00"));
+      expect((await reactions()).map(({ emoji }) => emoji)).toEqual(["❤️"]);
+      // Its target is not stored: it is kept anyway, with no id of ours.
+      expect(await events("message.reaction")).toMatchObject([
+        { payload: { emoji: "❤️", messageId: null } },
+      ]);
+
+      await sut.saveReaction(device, reaction("", "12:45"));
+      expect(await reactions()).toHaveLength(1);
+      await sut.saveReaction(device, reaction("", "14:00"));
+      await sut.saveReaction(device, reaction("", "14:00"));
+      // The add it removed, redelivered late, does not bring it back.
+      await sut.saveReaction(device, reaction("❤️", "13:00"));
+      expect((await reactions()).map(({ emoji }) => emoji)).toEqual([""]);
+      expect(
+        (await events("message.reaction")).map(({ payload }) => payload),
+      ).toMatchObject([{ emoji: "❤️" }, { emoji: "" }]);
+      expect((await chats())[0]!.messages).toEqual([]);
+    });
+
+    it("in the same second, a removal wins and between two emojis the last does", async () => {
+      const on = (target: string) => ({ targetWaMessageId: target });
+      await sut.saveReaction(device, reaction("👍", "13:00", on("A")));
+      await sut.saveReaction(device, reaction("", "13:00", on("A")));
+      await sut.saveReaction(device, reaction("👍", "13:00", on("A")));
+      await sut.saveReaction(device, reaction("👍", "13:00", on("B")));
+      await sut.saveReaction(device, reaction("❤️", "13:00", on("B")));
+      await sut.saveReaction(device, reaction("❤️", "13:00", on("B")));
+      // Nobody saw a reaction here: the removal is kept, and tells nobody.
+      await sut.saveReaction(device, reaction("", "13:00", on("C")));
+      await sut.saveReaction(device, reaction("🔥", "13:00", on("C")));
+
+      expect(
+        (await reactions())
+          .map((row) => `${row.target_wa_message_id}=${row.emoji}`)
+          .sort(),
+      ).toEqual(["A=", "B=❤️", "C="]);
+      expect(
+        (await events("message.reaction")).map(
+          ({ payload }) =>
+            `${(payload as { targetWaMessageId: string }).targetWaMessageId}=${(payload as { emoji: string }).emoji}`,
+        ),
+      ).toEqual(["A=👍", "A=", "B=👍", "B=❤️"]);
+    });
+
+    it("are the chat's person, whichever id Meta gives each time", async () => {
+      await sut.saveReaction(device, reaction("👍", "13:00"));
+      await sut.saveReaction(
+        device,
+        reaction("❤️", "13:30", { from: identity(null, "5511") }),
+      );
+      expect(
+        (await reactions()).map((row) => [row.reactor, row.emoji]),
+      ).toEqual([["BR.1", "❤️"]]);
+
+      // Known by the phone first, by the BSUID later: still one row.
+      await sut.saveReaction(
+        device,
+        reaction("🔥", "13:00", {
+          from: identity(null, "5522"),
+          targetWaMessageId: "wamid.other",
+        }),
+      );
+      await sut.saveReaction(
+        device,
+        reaction("😂", "13:30", {
+          from: identity("BR.2", "5522"),
+          targetWaMessageId: "wamid.other",
+        }),
+      );
+      expect(
+        (await reactions())
+          .filter((row) => row.target_wa_message_id === "wamid.other")
+          .map((row) => [row.reactor, row.emoji]),
+      ).toEqual([["BR.2", "😂"]]);
+    });
+
+    it("follow the person when two chats are merged", async () => {
+      await sut.saveReaction(
+        device,
+        reaction("👍", "09:00", { from: identity(null, "5511") }),
+      );
+      await sut.saveReaction(
+        device,
+        reaction("🔥", "09:30", {
+          from: identity("BR.1"),
+          targetWaMessageId: "wamid.other",
+        }),
+      );
+      expect(await chats()).toHaveLength(2);
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      const [chat, ...others] = await chats();
+      expect(others).toEqual([]);
+      expect(
+        (await reactions()).map((row) => [row.chat_id, row.emoji]),
+      ).toEqual([
+        [chat!.id, "👍"],
+        [chat!.id, "🔥"],
+      ]);
+      // Both are the person's, by the id the chat has now; newest wins.
+      expect(new Set((await reactions()).map((row) => row.reactor))).toEqual(
+        new Set(["BR.1"]),
+      );
+    });
+
+    it("of one person in two merged chats collide, and the newest stays", async () => {
+      await sut.saveReaction(
+        device,
+        reaction("👍", "09:00", { from: identity(null, "5511") }),
+      );
+      await sut.saveReaction(
+        device,
+        reaction("🔥", "09:30", { from: identity("BR.1") }),
+      );
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      expect(
+        (await reactions()).map((row) => [row.reactor, row.emoji]),
+      ).toEqual([["BR.1", "🔥"]]);
     });
   });
 

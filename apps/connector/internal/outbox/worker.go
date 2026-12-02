@@ -40,6 +40,7 @@ type Session interface {
 type Store interface {
 	ClaimNext(ctx context.Context, deviceID, newWaID string) (*db.OutboxItem, error)
 	CompleteSend(ctx context.Context, deviceID, outboxID string, m db.Message) error
+	CompleteReaction(ctx context.Context, deviceID, outboxID string, r db.Reaction) error
 	Reschedule(ctx context.Context, outboxID string, at time.Time, reason string) error
 	EndSend(ctx context.Context, deviceID, outboxID, status, reason string) error
 	PauseOutreach(ctx context.Context, deviceID string, until time.Time, reason string, code int) error
@@ -109,7 +110,10 @@ func (w *Worker) step(ctx context.Context) error {
 	w.paced(time.Now())
 	if failure == nil {
 		saved := w.persist(ctx, func(ctx context.Context) error {
-			return w.store.CompleteSend(ctx, w.deviceID, item.ID, *sent)
+			if sent.reaction != nil {
+				return w.store.CompleteReaction(ctx, w.deviceID, item.ID, *sent.reaction)
+			}
+			return w.store.CompleteSend(ctx, w.deviceID, item.ID, *sent.message)
 		})
 		if saved {
 			return nil
@@ -123,9 +127,15 @@ func (w *Worker) step(ctx context.Context) error {
 	return nil
 }
 
+// sent is what a send leaves: a message, or a reaction, which is not one.
+type sent struct {
+	message  *db.Message
+	reaction *db.Reaction
+}
+
 func (w *Worker) send(
 	ctx context.Context, client *whatsmeow.Client, item *db.OutboxItem,
-) (*db.Message, *Failure) {
+) (*sent, *Failure) {
 	var out Outgoing
 	if err := json.Unmarshal([]byte(item.Content), &out); err != nil {
 		return nil, &Failure{Outcome: Permanent, Reason: "invalid_content"}
@@ -148,37 +158,74 @@ func (w *Worker) send(
 		failure := ClassifySend(err)
 		return nil, &failure
 	}
-	sent, err := w.record(ctx, client, to, message, response)
+	recorded, err := w.record(ctx, client, to, message, response)
 	if err != nil {
 		// It was sent. Losing our own copy is not a reason to say otherwise, but
 		// the row cannot be completed without it; a receipt will settle it.
 		w.log.Error("could not record a sent message", "outboxId", item.ID, "error", err)
 		return nil, &Failure{Outcome: Ambiguous, Reason: "not_recorded"}
 	}
-	return sent, nil
+	return recorded, nil
 }
 
 func (w *Worker) record(
 	ctx context.Context, client *whatsmeow.Client, to types.JID,
 	message *waE2E.Message, response whatsmeow.SendResponse,
-) (*db.Message, error) {
+) (*sent, error) {
 	chat, err := wa.CanonicalChat(ctx, client.Store.LIDs, response.Chat, to)
 	if err != nil {
 		return nil, err
+	}
+	kind, content, _ := wa.Extract(message)
+	if content.Reaction != nil {
+		reaction := ReactionOf(chat, *content.Reaction, true, "", "", "", response.Timestamp)
+		return &sent{reaction: &reaction}, nil
 	}
 	raw, err := proto.Marshal(message)
 	if err != nil {
 		return nil, err
 	}
-	kind, content, _ := wa.Extract(message)
 	sender := response.Sender
 	if sender.IsEmpty() {
 		sender = client.Store.GetJID()
 	}
-	return Fill(db.Message{
+	m, err := Fill(db.Message{
 		Chat: chat, WaID: response.ID, SenderJID: sender.ToNonAD().String(),
 		FromMe: true, Type: kind, SentAt: response.Timestamp,
 	}, content, raw)
+	if err != nil {
+		return nil, err
+	}
+	return &sent{message: m}, nil
+}
+
+// ReactionOf is a reaction as it is stored. Who reacted must be the same
+// person every time: ours is db.OwnReactor whatever device sent it; in a
+// private chat it is the person of the chat, by the chat's canonical JID
+// (WhatsApp may address them by phone or by LID); in a group, the member, by
+// the same canonical JID (`member`, from wa.CanonicalChat: the LID when it is
+// known), or the sender as it arrived when that is empty. A member whose LID
+// was not known yet the first time is a second reactor once it is: whatsmeow
+// learns the mapping later, and nothing rewrites the rows it already has.
+func ReactionOf(
+	chat db.Chat, reaction wa.Reaction, fromMe bool, senderJID, member, senderName string, at time.Time,
+) db.Reaction {
+	r := db.Reaction{
+		Chat: chat, TargetWaID: reaction.TargetWaMessageID, FromMe: fromMe,
+		Emoji: reaction.Emoji, At: at,
+	}
+	switch {
+	case fromMe:
+		r.Reactor = db.OwnReactor
+	case chat.IsGroup:
+		r.Reactor, r.SenderJID, r.SenderName = member, senderJID, senderName
+		if member == "" {
+			r.Reactor = senderJID
+		}
+	default:
+		r.Reactor, r.SenderJID, r.SenderName = chat.JID, senderJID, senderName
+	}
+	return r
 }
 
 // Fill adds what comes from the content of a message: the content itself, and
@@ -193,9 +240,6 @@ func Fill(m db.Message, content wa.Content, raw []byte) (*db.Message, error) {
 		m.HasMedia, m.MediaMime, m.MediaSize = true, media.MimeType, media.SizeBytes
 	}
 	m.ReplyToWaID = content.QuotedWaMessageID
-	if content.Reaction != nil {
-		m.ReplyToWaID = content.Reaction.TargetWaMessageID
-	}
 	return &m, nil
 }
 

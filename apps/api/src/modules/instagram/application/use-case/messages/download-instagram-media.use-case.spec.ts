@@ -60,6 +60,17 @@ describe("DownloadInstagramMediaUseCase", () => {
     });
   });
 
+  it("a preview is only a picture", async () => {
+    const { sut, inbox, graph, message } = setup();
+    inbox.findMediaUrl.mockResolvedValue("https://lookaside.fbsbx.com/a");
+    const body = Readable.from(["x"]);
+    graph.download.mockResolvedValue({ body, mimeType: "video/mp4" });
+    await expect(
+      sut.execute("account-1", DEVICE, message.id, { preview: true }),
+    ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_UNAVAILABLE });
+    expect(body.destroyed).toBe(true);
+  });
+
   it("an unknown message does not exist", async () => {
     await expect(
       setup().sut.execute("account-1", DEVICE, "nope"),

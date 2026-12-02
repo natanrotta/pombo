@@ -8,10 +8,7 @@ import { DI_TOKENS } from "@core/container/tokens";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
-import {
-  hasReadLatest,
-  RECENT_MESSAGES,
-} from "@modules/conversations/domain/value-object/last-read";
+import { hasReadLatest } from "@modules/conversations/domain/value-object/last-read";
 import { hasWindow } from "@modules/conversations/domain/value-object/service-window";
 import type { SendInstagramMessageDTO } from "@modules/instagram/application/dto/instagram.dto";
 import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
@@ -114,6 +111,14 @@ export class SendInstagramMessageUseCase {
       );
     }
     if (previous) return this.replay(previous, requestHash);
+    // Known only by the username of its comments: Meta has no one to send to.
+    if (chat.igsid === null) {
+      throw new ConflictError(
+        "This chat only has comments and mentions",
+        undefined,
+        ErrorCodes.INSTAGRAM_PUBLIC_ONLY_CHAT,
+      );
+    }
     await this.assertUnchanged(input, chat);
 
     const now = new Date();
@@ -184,9 +189,9 @@ export class SendInstagramMessageUseCase {
     if (lastMessageId === undefined) return;
     const recent = await this.conversations.listMessages(deviceId, {
       chatId: chat.id,
-      limit: RECENT_MESSAGES,
+      limit: 1,
     });
-    if (hasReadLatest(recent, lastMessageId)) return;
+    if (hasReadLatest(recent[0], lastMessageId)) return;
     throw new ConflictError(
       "The chat has newer messages: read it again before you answer",
       undefined,
@@ -223,11 +228,8 @@ export class SendInstagramMessageUseCase {
     );
     const found = message?.toJSON();
     const waMessageId = found?.waMessageId;
-    // A reaction or a deleted message is nothing Meta can quote.
-    const canQuote =
-      found !== undefined &&
-      found.type !== "reaction" &&
-      found.deletedAt === null;
+    // A deleted message is nothing Meta can quote.
+    const canQuote = found !== undefined && found.deletedAt === null;
     if (message && waMessageId && canQuote && message.chatId === chat.id) {
       return { id: message.id, mid: waMessageId.split("#")[0]! };
     }

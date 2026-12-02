@@ -1,17 +1,11 @@
 import type { ChatMessage } from "../entity/chat-message.entity";
 
-/** How far back the last message the caller read is looked for. */
-export const RECENT_MESSAGES = 20;
-
-/** Whether nothing but reactions came after the message that the caller read.
- *  `recent` is the newest messages of its chat, newest first. */
+/** Whether the message that the caller read is still the newest one of its
+ *  chat. `newest` is the chat's newest message, if any. A reaction is not a
+ *  message, so it never makes a chat newer. */
 export function hasReadLatest(
-  recent: ChatMessage[],
+  newest: ChatMessage | undefined,
   lastMessageId: string,
 ): boolean {
-  const position = recent.findIndex(({ id }) => id === lastMessageId);
-  return (
-    position >= 0 &&
-    recent.slice(0, position).every((message) => message.isReaction)
-  );
+  return newest?.id === lastMessageId;
 }

@@ -9,8 +9,6 @@ import type {
   SendDocumentInput,
   SendGroupInput,
   SendChatInput,
-  ReviewAction,
-  ReviewMessage,
   SendMessageResult,
   MessageStatusResult,
   QueueSummary,
@@ -82,21 +80,6 @@ export class HttpMessagingRepository implements MessagingRepository {
 
   getQueueSummary(signal?: AbortSignal): Promise<QueueSummary> {
     return httpClient.get<never, QueueSummary>("/messages/queue", { signal });
-  }
-
-  listForReview(signal?: AbortSignal): Promise<ReviewMessage[]> {
-    return httpClient.get<never, ReviewMessage[]>("/messages/review", {
-      signal,
-    });
-  }
-
-  review(
-    messageId: string,
-    action: ReviewAction,
-  ): Promise<MessageStatusResult> {
-    return httpClient.post<never, MessageStatusResult>(
-      `/messages/${messageId}/${action}`,
-    );
   }
 
   /** Every send needs an Idempotency-Key. In the Sandbox each click is a new

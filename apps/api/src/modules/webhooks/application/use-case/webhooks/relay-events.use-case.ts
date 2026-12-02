@@ -39,6 +39,7 @@ const HOOKS: Record<WebhookType, keyof DeviceWebhooks> = {
   "device.alert": "onAlert",
   "message.received": "onReceive",
   "message.sent": "onSend",
+  "message.reaction": "onReceive",
   "message.status": "onMessageStatus",
   "chats.waiting": "onWaiting",
   "device.official_status": "onAlert",
@@ -113,7 +114,7 @@ export class RelayEventsUseCase {
       if (content.type === "device.connected") {
         cancelDisconnectsBefore = event.seq;
       }
-      const hook = HOOKS[content.type];
+      const hook = hookOf(content);
       // No URL: webhooks are optional.
       if (!device.webhooks[hook] || !device.webhookSecret) continue;
       created.push({
@@ -171,6 +172,9 @@ export class RelayEventsUseCase {
         chatIds.add(event.payload.chatId);
       } else if (event.type === "message.sent" && device.webhooks.onSend) {
         chatIds.add(event.payload.chatId);
+      } else if (event.type === "message.reaction") {
+        const hook = event.payload.fromMe ? "onSend" : "onReceive";
+        if (device.webhooks[hook]) chatIds.add(event.payload.chatId);
       }
     }
     const [chats, messages] = await Promise.all([
@@ -214,11 +218,17 @@ export class RelayEventsUseCase {
 
       case "interaction.received": {
         const { interactionId, kind, mediaId } = event.payload;
+        // Events saved before the comments entered the chats have no chat.
+        const chatId = event.payload.chatId ?? null;
+        const messageId = event.payload.messageId ?? null;
         return kind === "MENTION"
-          ? { type: "mention.received", data: { interactionId, mediaId } }
+          ? {
+              type: "mention.received",
+              data: { interactionId, mediaId, chatId, messageId },
+            }
           : {
               type: "comment.received",
-              data: { interactionId, kind, mediaId },
+              data: { interactionId, kind, mediaId, chatId, messageId },
             };
       }
 
@@ -257,6 +267,18 @@ export class RelayEventsUseCase {
         };
       }
 
+      case "message.reaction": {
+        const { outboxId = null, ...reaction } = event.payload;
+        return {
+          type: "message.reaction",
+          data: {
+            ...reaction,
+            phone: chats.get(reaction.chatId)?.phone ?? null,
+            outboxId,
+          },
+        };
+      }
+
       case "message.received": {
         if (!device.webhooks.onReceive) return null;
         const { messageId, chatId, chatJid, messageType } = event.payload;
@@ -281,6 +303,12 @@ export class RelayEventsUseCase {
     return null;
   }
 }
+
+/** A reaction goes where the messages of its side go. */
+const hookOf = (content: Content): keyof DeviceWebhooks =>
+  content.type === "message.reaction" && content.data.fromMe
+    ? "onSend"
+    : HOOKS[content.type];
 
 const sessionContent = (payload: {
   status: DeviceStatus;

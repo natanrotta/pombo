@@ -1,5 +1,9 @@
+import type { InstagramInteractionsByIdsRequestDTO } from "@pingo/shared-types";
+import type { z } from "zod";
 import {
   HideInstagramInteractionDTOSchema,
+  InstagramInteractionsByIdsDTOSchema,
+  InstagramPostParamSchema,
   ListInstagramInteractionsDTOSchema,
   RegisterInstagramDeviceDTOSchema,
   ReplyInstagramInteractionDTOSchema,
@@ -84,5 +88,36 @@ describe("Instagram DTOs", () => {
       ListInstagramInteractionsDTOSchema.safeParse({ kind: "STORY" }).success,
     ).toBe(false);
     expect(HideInstagramInteractionDTOSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("asks for 1 to 100 interactions by their ids", () => {
+    expectTypeOf<
+      z.input<typeof InstagramInteractionsByIdsDTOSchema>
+    >().toEqualTypeOf<InstagramInteractionsByIdsRequestDTO>();
+    expect(InstagramInteractionsByIdsDTOSchema.parse({ ids: [CHAT] })).toEqual({
+      ids: [CHAT],
+    });
+    for (const wrong of [
+      { ids: [] },
+      { ids: ["nope"] },
+      { ids: Array.from({ length: 101 }, () => CHAT) },
+      { ids: [CHAT], extra: 1 },
+    ]) {
+      expect(InstagramInteractionsByIdsDTOSchema.safeParse(wrong).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it("a post is one of Meta's numeric ids, never a path", () => {
+    expect(
+      InstagramPostParamSchema.safeParse({ id: CHAT, mediaId: "1790000" })
+        .success,
+    ).toBe(true);
+    for (const mediaId of ["../me", "abc", ""]) {
+      expect(
+        InstagramPostParamSchema.safeParse({ id: CHAT, mediaId }).success,
+      ).toBe(false);
+    }
   });
 });

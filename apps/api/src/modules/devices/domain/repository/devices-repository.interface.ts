@@ -25,10 +25,6 @@ export interface UpdateDeviceWebhooksData extends Partial<DeviceWebhooks> {
   waiting?: { [K in keyof WaitingSettings]?: number | undefined };
 }
 
-export interface UpdateDeviceSettingsData {
-  requireApproval: boolean;
-}
-
 /**
  * Registration and settings of a device.
  *
@@ -72,11 +68,6 @@ export interface IDevicesRepository {
     id: string,
     webhooks: UpdateDeviceWebhooksData,
   ): Promise<AnyDevice>;
-  updateSettings(
-    accountId: string,
-    id: string,
-    settings: UpdateDeviceSettingsData,
-  ): Promise<Device>;
   delete(accountId: string, id: string): Promise<void>;
   /** The newest `limit` status changes; empty for another account's device. */
   listConnectionLog(

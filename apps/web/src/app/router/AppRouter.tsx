@@ -59,19 +59,9 @@ const InboxPage = lazyWithRetry(() =>
     default: m.InboxPage,
   }))
 );
-const InstagramInteractionsPage = lazyWithRetry(() =>
-  import("@/modules/instagram/presentation/pages/InstagramInteractionsPage").then(
-    (m) => ({ default: m.InstagramInteractionsPage }),
-  )
-);
 const TemplatesPage = lazyWithRetry(() =>
   import("@/modules/templates/presentation/pages/TemplatesPage").then((m) => ({
     default: m.TemplatesPage,
-  }))
-);
-const ApprovalsPage = lazyWithRetry(() =>
-  import("@/modules/messaging/presentation/pages/ApprovalsPage").then((m) => ({
-    default: m.ApprovalsPage,
   }))
 );
 const SandboxPage = lazyWithRetry(() =>
@@ -179,12 +169,7 @@ export function AppRouter() {
         />
 
         <Route path={ROUTE_PATHS.inbox} element={<InboxPage />} />
-        <Route
-          path={ROUTE_PATHS.interactions}
-          element={<InstagramInteractionsPage />}
-        />
         <Route path={ROUTE_PATHS.templates} element={<TemplatesPage />} />
-        <Route path={ROUTE_PATHS.approvals} element={<ApprovalsPage />} />
         <Route path={ROUTE_PATHS.sandbox} element={<SandboxPage />} />
 
         <Route path={ROUTE_PATHS.profile} element={<ProfilePage />} />

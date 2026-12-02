@@ -103,6 +103,9 @@ export const ErrorCodes = {
   INSTAGRAM_ALREADY_REGISTERED: "INSTAGRAM_ALREADY_REGISTERED",
   /** Only one private answer per comment, within 7 days, and not after a live. */
   INSTAGRAM_REPLY_UNAVAILABLE: "INSTAGRAM_REPLY_UNAVAILABLE",
+  /** The chat only has comments and mentions: the person never wrote in a
+   *  direct message, so nothing can be sent there. */
+  INSTAGRAM_PUBLIC_ONLY_CHAT: "INSTAGRAM_PUBLIC_ONLY_CHAT",
   /** Meta refused the operation. */
   META_REQUEST_FAILED: "META_REQUEST_FAILED",
   /** Outside of the 24 h window, only a template can be sent. */
@@ -124,9 +127,6 @@ export const ErrorCodes = {
   FIRST_CONTACT_LIMIT: "FIRST_CONTACT_LIMIT",
   /** WhatsApp restricted first contacts from this number for now. */
   OUTREACH_PAUSED: "OUTREACH_PAUSED",
-  /** Approving, rejecting or resending a message whose state no longer allows
-   *  it. */
-  MESSAGE_STATE_CONFLICT: "MESSAGE_STATE_CONFLICT",
 
   // Conversations
   CHAT_NOT_FOUND: "CHAT_NOT_FOUND",

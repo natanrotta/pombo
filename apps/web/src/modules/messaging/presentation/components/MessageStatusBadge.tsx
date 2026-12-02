@@ -7,7 +7,6 @@ const STATUS_TONE: Record<
   MessageStatus,
   "neutral" | "info" | "success" | "warning" | "error"
 > = {
-  HELD: "warning",
   PENDING: "neutral",
   SENDING: "info",
   UNCERTAIN: "warning",

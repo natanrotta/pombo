@@ -3,7 +3,6 @@ import type {
   QueueSummaryResponseDTO,
 } from "@pingo/shared-types";
 import { OutboxMessage } from "../entity/outbox-message.entity";
-import { type MessageStatus } from "../value-object/message-status";
 import { type MessageType } from "../value-object/message-type";
 import type { OutgoingContent } from "../value-object/outgoing-content";
 
@@ -17,7 +16,6 @@ export interface EnqueueData {
   toJid: string;
   type: MessageType;
   content: OutgoingContent;
-  status: Extract<MessageStatus, "HELD" | "PENDING">;
   expiresAt: Date;
   /** Set when the recipient never wrote to this number: the send is refused if
    *  it would exceed this many different people since `since`. */
@@ -31,8 +29,7 @@ export type EnqueueResult =
   | { kind: "first-contact-limit" };
 
 /**
- * The send queue. The API adds to it and decides what needs a person; the
- * connector does the rest.
+ * The send queue. The API adds to it; the connector does the rest.
  *
  * The rows have no `account_id`: their tenant is the device. Methods that take
  * an `accountId` are scoped through it. For the others, the CALLER must have
@@ -42,26 +39,6 @@ export interface IOutboxRepository {
   // ── Tenant-scoped ───────────────────────────────────────────────────────
   findById(accountId: string, id: string): Promise<OutboxMessage | null>;
   summarize(accountId: string): Promise<QueueSummaryResponseDTO>;
-  /** Messages that need a person: up to `limit` held, then uncertain, then
-   *  failed, each newest first. Rejected ones are left out: somebody has
-   *  already decided. */
-  listForReview(accountId: string, limit: number): Promise<OutboxMessage[]>;
-  /**
-   * Moves a message only if its status is still one of `from`, and returns
-   * whether it moved: two people deciding at once cannot both win. The change
-   * goes to the device's event log in the same transaction.
-   */
-  transition(
-    accountId: string,
-    id: string,
-    from: MessageStatus[],
-    to: {
-      status: MessageStatus;
-      failureReason: string | null;
-      /** Restarts the deadline, the attempts and the wait. */
-      requeueUntil?: Date;
-    },
-  ): Promise<boolean>;
 
   // ── The caller has resolved the device ──────────────────────────────────
   findByIdempotencyKey(

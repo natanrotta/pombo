@@ -7,10 +7,7 @@ import type {
 import { DI_TOKENS } from "@core/container/tokens";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
-import {
-  hasReadLatest,
-  RECENT_MESSAGES,
-} from "@modules/conversations/domain/value-object/last-read";
+import { hasReadLatest } from "@modules/conversations/domain/value-object/last-read";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { Device } from "@modules/devices/domain/entity/device.entity";
 import type { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
@@ -159,11 +156,6 @@ export class SendMessageUseCase {
       toJid: recipient.jid,
       type: input.message.type,
       content: toContent(input.message),
-      // The dashboard is already a person.
-      status:
-        device.requireApproval && input.source !== "dashboard"
-          ? "HELD"
-          : "PENDING",
       expiresAt: new Date(now + this.config.OUTBOX_TTL_HOURS * HOUR_MS),
       firstContact: isFirstContact
         ? {
@@ -353,10 +345,10 @@ export class SendMessageUseCase {
     const recent = chat
       ? await this.conversations.listMessages(deviceId, {
           chatId: chat.id,
-          limit: RECENT_MESSAGES,
+          limit: 1,
         })
       : [];
-    if (hasReadLatest(recent, lastMessageId)) return;
+    if (hasReadLatest(recent[0], lastMessageId)) return;
     throw new ConflictError(
       "The chat has newer messages: read it again before you answer",
       undefined,

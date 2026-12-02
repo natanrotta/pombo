@@ -38,7 +38,6 @@ export interface DeviceProps extends BaseDeviceProps {
   resumeAt: Date | null;
   phoneLastSeenAt: Date | null;
   outreachPausedUntil: Date | null;
-  requireApproval: boolean;
   lastConnectedAt: Date | null;
 }
 
@@ -111,10 +110,6 @@ export class Device extends BaseDevice<DeviceProps> {
     return this.props.status === "CONNECTED";
   }
 
-  get requireApproval(): boolean {
-    return this.props.requireApproval;
-  }
-
   /** WhatsApp restricted messages to people who never wrote to this number. */
   isOutreachPaused(now: Date): boolean {
     const until = this.props.outreachPausedUntil;
@@ -145,7 +140,6 @@ export class Device extends BaseDevice<DeviceProps> {
       resumeAt: iso(this.props.resumeAt),
       phoneLastSeenAt: iso(this.props.phoneLastSeenAt),
       outreachPausedUntil: iso(this.props.outreachPausedUntil),
-      requireApproval: this.requireApproval,
       webhooks: this.webhooks,
       hasReceiveSecret: this.sealedReceiveSecret !== null,
       hasWaitingSecret: this.sealedWaitingSecret !== null,

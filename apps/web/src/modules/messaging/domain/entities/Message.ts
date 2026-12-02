@@ -8,7 +8,6 @@ import type {
   MessageStatusResponseDTO,
   QueueSummaryResponseDTO,
   MessageType,
-  ReviewMessageDTO,
   SendAudioMessageRequestDTO,
   SendChatMessageRequestDTO,
   SendDocumentMessageRequestDTO,
@@ -49,6 +48,3 @@ export interface SandboxSend {
 export type MessageStatusResult = MessageStatusResponseDTO;
 /** `GET /messages/queue` — how many sends are still waiting. */
 export type QueueSummary = QueueSummaryResponseDTO;
-/** A send that needs a person: waiting for approval, uncertain or failed. */
-export type ReviewMessage = ReviewMessageDTO;
-export type ReviewAction = "approve" | "reject" | "resend";

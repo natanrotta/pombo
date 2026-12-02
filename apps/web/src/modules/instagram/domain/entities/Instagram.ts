@@ -5,9 +5,7 @@
  */
 import type {
   InstagramInteractionDTO,
-  InstagramInteractionsPageDTO,
   InstagramMediaUploadDTO,
-  ListInstagramInteractionsRequestDTO,
   ReplyInstagramInteractionRequestDTO,
   SendInstagramMessageRequestDTO,
   SendInstagramMessageResponseDTO,
@@ -17,6 +15,7 @@ export type {
   InstagramContext,
   InstagramInteractionKind,
   InstagramMessageContent,
+  InstagramPostRef,
 } from "@pingo/shared-types";
 
 export type SendInstagramInput = SendInstagramMessageRequestDTO;
@@ -24,10 +23,9 @@ export type SendInstagramInput = SendInstagramMessageRequestDTO;
 export type SendInstagramResult = SendInstagramMessageResponseDTO;
 /** A file that Pingo keeps for a day, to be sent. */
 export type InstagramMedia = InstagramMediaUploadDTO;
-/** A comment or a mention. It is public. */
+/** A comment or a mention, and what can still be done about it. It is
+ *  public, and it is also a message of the chat of who wrote it. */
 export type InstagramInteraction = InstagramInteractionDTO;
-export type InstagramInteractionsPage = InstagramInteractionsPageDTO;
-export type ListInteractionsInput = ListInstagramInteractionsRequestDTO;
 export type ReplyKind = ReplyInstagramInteractionRequestDTO["kind"];
 export type ReplyInteractionInput = ReplyInstagramInteractionRequestDTO;
 

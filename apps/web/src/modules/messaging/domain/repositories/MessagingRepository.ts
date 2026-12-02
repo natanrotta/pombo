@@ -6,8 +6,6 @@ import type {
   SendDocumentInput,
   SendGroupInput,
   SendChatInput,
-  ReviewAction,
-  ReviewMessage,
   SendMessageResult,
   MessageStatusResult,
   QueueSummary,
@@ -46,6 +44,4 @@ export interface MessagingRepository {
     signal?: AbortSignal,
   ): Promise<MessageStatusResult>;
   getQueueSummary(signal?: AbortSignal): Promise<QueueSummary>;
-  listForReview(signal?: AbortSignal): Promise<ReviewMessage[]>;
-  review(messageId: string, action: ReviewAction): Promise<MessageStatusResult>;
 }

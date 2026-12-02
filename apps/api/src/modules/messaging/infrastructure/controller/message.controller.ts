@@ -5,9 +5,6 @@ import { toMediaMessage } from "@modules/messaging/application/dto/message.dto";
 import {
   GetMessageStatusUseCase,
   GetQueueSummaryUseCase,
-  ListReviewMessagesUseCase,
-  type ReviewAction,
-  ReviewMessageUseCase,
   SendMessageUseCase,
 } from "@modules/messaging/application/use-case/messages";
 import type { SendRecipient } from "@modules/messaging/application/use-case/messages/send-message.use-case";
@@ -106,34 +103,6 @@ export class MessageController {
   async getQueueSummary(req: Request, res: Response): Promise<Response> {
     const useCase = container.resolve(GetQueueSummaryUseCase);
     const data = await useCase.execute(req.auth.accountId);
-    return res.status(200).json({ ok: true, data });
-  }
-
-  async listForReview(req: Request, res: Response): Promise<Response> {
-    const useCase = container.resolve(ListReviewMessagesUseCase);
-    const data = await useCase.execute(req.auth.accountId);
-    return res.status(200).json({ ok: true, data });
-  }
-
-  approve = (req: Request, res: Response): Promise<Response> =>
-    this.review(req, res, "approve");
-  reject = (req: Request, res: Response): Promise<Response> =>
-    this.review(req, res, "reject");
-  resend = (req: Request, res: Response): Promise<Response> =>
-    this.review(req, res, "resend");
-
-  private async review(
-    req: Request,
-    res: Response,
-    action: ReviewAction,
-  ): Promise<Response> {
-    const { id } = req.params as { id: string };
-    const data = await container.resolve(ReviewMessageUseCase).execute({
-      accountId: req.auth.accountId,
-      userId: req.auth.userId,
-      messageId: id,
-      action,
-    });
     return res.status(200).json({ ok: true, data });
   }
 }

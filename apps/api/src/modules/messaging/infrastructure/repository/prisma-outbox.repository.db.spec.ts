@@ -18,7 +18,6 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
     toJid: "ana@lid",
     type: "text",
     content: { text: "oi" },
-    status: "PENDING",
     expiresAt: inAnHour,
     firstContact: null,
     ...overrides,
@@ -30,18 +29,13 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
         firstContact: { limit: 2, since: new Date(Date.now() - 86_400_000) },
       }),
     );
-  const events = () =>
-    prisma.device_event.findMany({
-      where: { device_id: device.deviceId },
-      orderBy: { seq: "asc" },
-    });
 
   beforeEach(async () => {
     device = await seedDevice();
   });
   afterEach(() => device.remove());
 
-  it("keeps the content in clear, and reads null from what is not JSON", async () => {
+  it("keeps the content in clear, and still reads a row that is not JSON", async () => {
     const key = randomUUID();
     await sut.enqueue(
       data({ idempotencyKey: key, content: { text: "a\u0000b" } }),
@@ -52,20 +46,17 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
         idempotency_key: key,
       },
     };
-    const readText = async () => {
-      const message = await sut.findByIdempotencyKey(device.deviceId, key);
-      return message!.toReview({ jid: "ana@lid", name: null, phone: null })
-        .text;
-    };
     const row = await prisma.outbox_message.findUniqueOrThrow({ where });
     expect(row.content).toBe('{"text":"a\\u0000b"}');
-    expect(await readText()).toBe("a\u0000b");
+    expect(row.status).toBe("PENDING");
 
     await prisma.outbox_message.update({
       where,
       data: { content: "v1.not-converted" },
     });
-    expect(await readText()).toBeNull();
+    expect((await sut.findByIdempotencyKey(device.deviceId, key))?.id).toBe(
+      row.id,
+    );
   });
 
   it("simultaneous first contacts never pass the limit", async () => {
@@ -119,78 +110,6 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
       { source: "dashboard", sent_by_user_id: "user-1" },
     );
     expect(await sent({})).toEqual({ source: "mcp", sent_by_user_id: null });
-  });
-
-  it("of two simultaneous decisions one wins, and only it makes an event", async () => {
-    const held = await sut.enqueue(data({ status: "HELD" }));
-    const id = "message" in held ? held.message.id : "";
-    const decide = (status: "PENDING" | "FAILED") =>
-      sut.transition(device.accountId, id, ["HELD"], {
-        status,
-        failureReason: status === "FAILED" ? "rejected" : null,
-      });
-
-    const won = await Promise.all([decide("FAILED"), decide("PENDING")]);
-
-    expect(won.filter(Boolean)).toHaveLength(1);
-    const [event, ...others] = await events();
-    expect(others).toEqual([]);
-    expect(event).toMatchObject({
-      seq: 1,
-      type: "message.status",
-      payload: won[0]
-        ? { outboxId: id, status: "FAILED", reason: "rejected" }
-        : { outboxId: id, status: "PENDING" },
-    });
-  });
-
-  it("concurrent decisions leave no gap in the event log", async () => {
-    const ids = await Promise.all(
-      Array.from({ length: 10 }, async (_, i) => {
-        const held = await sut.enqueue(
-          data({ status: "HELD", toJid: `${i}@lid` }),
-        );
-        return "message" in held ? held.message.id : "";
-      }),
-    );
-    await Promise.all(
-      ids.map((id) =>
-        sut.transition(device.accountId, id, ["HELD"], {
-          status: "PENDING",
-          failureReason: null,
-        }),
-      ),
-    );
-    expect((await events()).map(({ seq }) => seq)).toEqual(
-      ids.map((_, i) => i + 1),
-    );
-  });
-
-  it("never decides for another account", async () => {
-    const held = await sut.enqueue(data({ status: "HELD" }));
-    const id = "message" in held ? held.message.id : "";
-    expect(
-      await sut.transition("another", id, ["HELD"], {
-        status: "PENDING",
-        failureReason: null,
-      }),
-    ).toBe(false);
-    expect(await events()).toEqual([]);
-  });
-
-  it("many failures do not hide what waits for a decision", async () => {
-    await sut.enqueue(data({ status: "HELD" }));
-    for (let i = 0; i < 3; i++) await sut.enqueue(data());
-    await prisma.outbox_message.updateMany({
-      where: { device_id: device.deviceId, status: "PENDING" },
-      data: { status: "FAILED" },
-    });
-    const list = await sut.listForReview(device.accountId, 2);
-    expect(list.map(({ status }) => status)).toEqual([
-      "HELD",
-      "FAILED",
-      "FAILED",
-    ]);
   });
 
   it("purges what is old and settled, never what is still in the queue", async () => {

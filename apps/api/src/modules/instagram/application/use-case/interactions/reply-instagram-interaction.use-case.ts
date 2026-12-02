@@ -172,8 +172,9 @@ export class ReplyInstagramInteractionUseCase {
     { reply, source, userId }: ReplyInstagramInteractionInput,
     now: Date,
   ): Promise<void> {
+    let externalId: string;
     try {
-      const externalId = await this.instagram.call(credentials, (access) =>
+      externalId = await this.instagram.call(credentials, (access) =>
         reply.kind === "PRIVATE"
           ? this.privateReply(access, credentials, interaction, {
               text: reply.text,
@@ -194,11 +195,6 @@ export class ReplyInstagramInteractionUseCase {
                 reply.text,
               ),
       );
-      await this.interactions.finishReply(replyId, {
-        status: "SERVER_ACK",
-        externalId,
-        errorReason: null,
-      });
     } catch (error) {
       const isRefusal =
         error instanceof InstagramApiError && !error.mayHaveArrived;
@@ -217,9 +213,26 @@ export class ReplyInstagramInteractionUseCase {
       }
       throw error;
     }
+    await this.interactions.finishReply(replyId, {
+      status: "SERVER_ACK",
+      externalId,
+      errorReason: null,
+    });
+    // The answer in public is also ours in the chat of what it answers.
+    if (reply.kind === "PUBLIC") {
+      await this.inbox.savePublicReply(credentials, {
+        interactionId: interaction.id,
+        commentId: externalId,
+        text: reply.text,
+        source,
+        sentByUserId: userId ?? null,
+        occurredAt: now,
+      });
+    }
   }
 
-  /** The message starts the chat with who commented, or continues it. */
+  /** The message starts the chat with who commented, or continues it: the
+   *  one of the comment, which joins it. */
   private async privateReply(
     access: InstagramAccess,
     credentials: InstagramCredentials,
@@ -236,16 +249,16 @@ export class ReplyInstagramInteractionUseCase {
       interaction.commentId!,
       message.text,
     );
-    if (sent.person) {
-      await this.inbox.saveSentMessage(credentials, {
-        person: sent.person,
-        mid: sent.mid,
-        text: message.text,
-        source: message.source,
-        sentByUserId: message.userId,
-        occurredAt: message.now,
-      });
-    }
+    await this.inbox.saveSentMessage(credentials, {
+      person: sent.person,
+      interactionId: interaction.id,
+      username: interaction.username,
+      mid: sent.mid,
+      text: message.text,
+      source: message.source,
+      sentByUserId: message.userId,
+      occurredAt: message.now,
+    });
     return sent.mid;
   }
 

@@ -83,7 +83,6 @@
     "DELIVERY_ACK": "Entregue",
     "READ": "Lida",
     "FAILED": "Falhou",
-    "HELD": "Aguardando aprovação",
     "SENDING": "Enviando",
     "UNCERTAIN": "Sem confirmação",
     "PLAYED": "Reproduzida"
@@ -126,7 +125,7 @@
   "ready_one": "{{count}} device pronto",
   "ready_other": "{{count}} devices prontos",
   "failure": {
-    "rejected": "Recusada no painel",
+    "rejected": "Não foi aprovada, então não foi enviada",
     "expired": "O prazo para enviar acabou",
     "no_confirmation": "O WhatsApp não confirmou. Ela pode ter sido enviada.",
     "not_recorded": "O resultado do envio se perdeu. Ela pode ter sido enviada.",

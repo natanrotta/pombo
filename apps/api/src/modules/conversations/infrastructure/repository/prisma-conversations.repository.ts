@@ -1,13 +1,14 @@
 import { injectable } from "tsyringe";
 import {
-  type DeliveryStatus,
   MESSAGE_ERROR_REASONS,
   type MessageErrorDTO,
+  type MessageStatus,
   metaErrorReason,
   metaErrorRule,
   type StoredContent,
   type StoredMessageType,
 } from "@pingo/shared-types";
+import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import type {
@@ -15,7 +16,10 @@ import type {
   message as PrismaMessage,
 } from "@generated/prisma/client";
 import { Chat } from "@modules/conversations/domain/entity/chat.entity";
-import { ChatMessage } from "@modules/conversations/domain/entity/chat-message.entity";
+import {
+  ChatMessage,
+  type MessageReaction,
+} from "@modules/conversations/domain/entity/chat-message.entity";
 import {
   ChatPreview,
   type LastMessageProps,
@@ -44,7 +48,7 @@ interface StoredLastMessage {
   type: "INBOUND" | "OUTBOUND";
   contentType: StoredMessageType;
   senderName: string | null;
-  status: DeliveryStatus | null;
+  status: MessageStatus | null;
   content: string;
   occurredAt: string;
   errorCode: number | null;
@@ -53,6 +57,9 @@ interface StoredLastMessage {
 
 /** Little enough to delete in a moment: a long delete holds back who writes. */
 const PURGE_BATCH = 2000;
+
+const reactionKey = (chatId: string, waMessageId: string): string =>
+  `${chatId}\u0000${waMessageId}`;
 
 function chatsOf(deviceIds: string[], filter: ListChatsFilter) {
   const search = filter.search?.trim();
@@ -135,7 +142,10 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     };
   }
 
-  private toMessage(row: MessageRow): ChatMessage {
+  private toMessage(
+    row: MessageRow,
+    reactions: Map<string, MessageReaction[]>,
+  ): ChatMessage {
     return new ChatMessage({
       id: row.id,
       deviceId: row.device_id,
@@ -145,7 +155,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       senderName: row.sender_name,
       fromMe: row.type === "OUTBOUND",
       // The CHECK of the table refuses the one that is missing here.
-      status: row.status as DeliveryStatus | null,
+      status: row.status as MessageStatus | null,
       type: row.content_type,
       hasMedia: row.has_media,
       content: parseJson<StoredContent>(row.content),
@@ -158,7 +168,45 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       error: this.toError(row),
       editedAt: row.edited_at,
       deletedAt: row.deleted_at,
+      reactions:
+        (row.wa_message_id !== null &&
+          reactions.get(reactionKey(row.chat_id, row.wa_message_id))) ||
+        [],
     });
+  }
+
+  /** The messages with their reactions, read for the whole page at once. A
+   *  reaction points to the provider's id of its message, and not to our row:
+   *  it can come before the message. */
+  private async toMessages(rows: MessageRow[]): Promise<ChatMessage[]> {
+    const targets = rows.flatMap((row) =>
+      row.wa_message_id === null ? [] : [row.wa_message_id],
+    );
+    const found =
+      targets.length === 0
+        ? []
+        : await prisma.message_reaction.findMany({
+            where: {
+              chat_id: { in: [...new Set(rows.map((row) => row.chat_id))] },
+              target_wa_message_id: { in: targets },
+              // A removed one is a tombstone that only keeps the order.
+              emoji: { not: "" },
+            },
+            orderBy: [{ occurred_at: "asc" }, { id: "asc" }],
+          });
+    const reactions = new Map<string, MessageReaction[]>();
+    for (const reaction of found) {
+      const key = reactionKey(reaction.chat_id, reaction.target_wa_message_id);
+      const list = reactions.get(key) ?? [];
+      list.push({
+        emoji: reaction.emoji,
+        fromMe: reaction.from_me,
+        senderName: reaction.sender_name,
+        reactedAt: reaction.occurred_at,
+      });
+      reactions.set(key, list);
+    }
+    return rows.map((row) => this.toMessage(row, reactions));
   }
 
   async findChat(deviceId: string, jid: string): Promise<Chat | null> {
@@ -244,7 +292,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         include: WITH_JID,
         where: { device_id: deviceId, id: { in: ids } },
       });
-      return rows.map((row) => this.toMessage(row));
+      return await this.toMessages(rows);
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -276,7 +324,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         orderBy: [{ occurred_at: "desc" }, { id: "desc" }],
         take: limit,
       });
-      return rows.map((row) => this.toMessage(row));
+      return await this.toMessages(rows);
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -287,8 +335,26 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     for (;;) {
       const deleted = await this.purgeBatch(before);
       // A smaller batch is not the last one: part of it can be in use.
-      if (deleted === 0) return total;
+      if (deleted === 0) break;
       total += deleted;
+    }
+    await this.purgeReactions(before);
+    return total;
+  }
+
+  /** A reaction (or the tombstone of a removed one) that did not change since
+   *  then: its message is gone too, or goes in the next run. Nothing else locks these rows, and no trigger reads
+   *  them. */
+  private async purgeReactions(before: Date): Promise<void> {
+    try {
+      await deleteInBatches((limit) =>
+        prisma.message_reaction.deleteMany({
+          where: { updated_at: { lt: before } },
+          limit,
+        }),
+      );
+    } catch (error) {
+      throw mapPrismaError(error);
     }
   }
 

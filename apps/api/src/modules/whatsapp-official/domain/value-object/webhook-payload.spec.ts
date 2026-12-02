@@ -287,16 +287,20 @@ describe("readWebhook", () => {
       ["a new reaction", { message_id: "wamid.old", emoji: "👍" }, "👍"],
       ["a removed one, without the emoji", { message_id: "wamid.old" }, ""],
       ["a removed one", { message_id: "wamid.old", emoji: "" }, ""],
-    ])("reads %s", (_name, reaction, emoji) => {
-      const message = readOne({ type: "reaction", reaction });
-      expect(message).toMatchObject({
-        type: "reaction",
-        replyToWaMessageId: "wamid.old",
-        opensWindow: true,
-      });
-      expect(message.content).toEqual({
-        reaction: { emoji, targetWaMessageId: "wamid.old" },
-      });
+    ])("reads %s as a reaction, not a message", (_name, reaction, emoji) => {
+      const items = readMessages([received({ type: "reaction", reaction })]);
+      expect(items).toEqual([
+        {
+          kind: "reaction",
+          phoneNumberId: expect.any(String),
+          reaction: {
+            from: expect.objectContaining({ bsuid: BSUID, phone: PHONE }),
+            targetWaMessageId: "wamid.old",
+            emoji,
+            occurredAt: new Date(AT * 1000),
+          },
+        },
+      ]);
     });
 
     it("keeps what cannot be shown, with Meta's reason", () => {

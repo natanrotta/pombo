@@ -10,6 +10,7 @@ import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
+import { toMessageStatus } from "@core/database/prisma/message-status";
 import type { Prisma } from "@generated/prisma/client";
 import type { InstagramOutgoing } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type {
@@ -419,7 +420,7 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
         deviceId: row.device_id,
         chatId: row.chat_id,
         requestHash: row.request_hash,
-        status: row.status,
+        status: toMessageStatus(row.status),
         error:
           row.status === "FAILED"
             ? toSendErrorDTO({

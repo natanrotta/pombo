@@ -79,10 +79,7 @@ func (d *DB) ClaimNext(ctx context.Context, deviceID, newWaID string) (*OutboxIt
 // first, so the status only moves forward.
 func (d *DB) CompleteSend(ctx context.Context, deviceID, outboxID string, m Message) error {
 	return ignoreGone(d.inTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `
-			UPDATE outbox_message SET status = 'SERVER_ACK', failure_reason = NULL, updated_at = now()
-			WHERE id = $1 AND device_id = $2 AND status IN ('SENDING', 'UNCERTAIN')`,
-			outboxID, deviceID); err != nil {
+		if err := markSent(ctx, tx, deviceID, outboxID); err != nil {
 			return err
 		}
 		chat, err := upsertChat(ctx, tx, deviceID, m.Chat, m.SentAt, true)
@@ -100,6 +97,16 @@ func (d *DB) CompleteSend(ctx context.Context, deviceID, outboxID string, m Mess
 			Origin: "pingo", OutboxID: outboxID,
 		})
 	}))
+}
+
+// markSent moves a claimed send to SERVER_ACK. A receipt may have arrived
+// first, so the status only moves forward.
+func markSent(ctx context.Context, tx pgx.Tx, deviceID, outboxID string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE outbox_message SET status = 'SERVER_ACK', failure_reason = NULL, updated_at = now()
+		WHERE id = $1 AND device_id = $2 AND status IN ('SENDING', 'UNCERTAIN')`,
+		outboxID, deviceID)
+	return err
 }
 
 // Reschedule puts back a message that certainly did not leave.
@@ -132,7 +139,7 @@ func (d *DB) RecoverInterrupted(ctx context.Context) error {
 func (d *DB) ExpireStale(ctx context.Context) error {
 	return d.inTx(ctx, func(tx pgx.Tx) error {
 		return endSends(ctx, tx, OutboxFailed, "expired",
-			`status IN ('PENDING', 'HELD') AND expires_at <= now()`)
+			`status = 'PENDING' AND expires_at <= now()`)
 	})
 }
 

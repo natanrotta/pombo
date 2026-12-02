@@ -2,16 +2,10 @@ import { injectable } from "tsyringe";
 import type { QueueSummaryResponseDTO } from "@pingo/shared-types";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
-import { appendDeviceEvent } from "@core/database/append-device-event";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import type {
-  outbox_message as PrismaOutbox,
-  Prisma,
-} from "@generated/prisma/client";
-import {
-  OutboxMessage,
-  REJECTED_REASON,
-} from "@modules/messaging/domain/entity/outbox-message.entity";
+import { toMessageStatus } from "@core/database/prisma/message-status";
+import type { outbox_message as PrismaOutbox } from "@generated/prisma/client";
+import { OutboxMessage } from "@modules/messaging/domain/entity/outbox-message.entity";
 import type {
   EnqueueData,
   EnqueueResult,
@@ -42,7 +36,7 @@ export class PrismaOutboxRepository implements IOutboxRepository {
       type: row.type,
       content: parseJson<OutgoingContent>(row.content),
       isFirstContact: row.is_first_contact,
-      status: row.status,
+      status: toMessageStatus(row.status),
       failureReason: row.failure_reason,
       expiresAt: row.expires_at,
       createdAt: row.created_at,
@@ -71,87 +65,7 @@ export class PrismaOutboxRepository implements IOutboxRepository {
         },
       });
     try {
-      const [pending, held] = await Promise.all([
-        count(["PENDING", "SENDING"]),
-        count(["HELD"]),
-      ]);
-      return { pending, held };
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async listForReview(
-    accountId: string,
-    limit: number,
-  ): Promise<OutboxMessage[]> {
-    const list = (where: Prisma.outbox_messageWhereInput) =>
-      prisma.outbox_message.findMany({
-        where: { ...where, device: { account_id: accountId } },
-        orderBy: { created_at: "desc" },
-        take: limit,
-      });
-    try {
-      // One limit each: a wave of failures must not hide what waits for a
-      // decision.
-      const lists = await Promise.all([
-        list({ status: "HELD", expires_at: { gt: new Date() } }),
-        list({ status: "UNCERTAIN" }),
-        list({
-          status: "FAILED",
-          // `not` alone would also drop the rows with no reason.
-          OR: [
-            { failure_reason: null },
-            { failure_reason: { not: REJECTED_REASON } },
-          ],
-        }),
-      ]);
-      return lists.flat().map((row) => this.toEntity(row));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async transition(
-    accountId: string,
-    id: string,
-    from: MessageStatus[],
-    to: {
-      status: MessageStatus;
-      failureReason: string | null;
-      requeueUntil?: Date;
-    },
-  ): Promise<boolean> {
-    try {
-      return await prisma.$transaction(async (tx) => {
-        const [moved] = await tx.outbox_message.updateManyAndReturn({
-          where: {
-            id,
-            status: { in: from },
-            device: { account_id: accountId },
-          },
-          data: {
-            status: to.status,
-            failure_reason: to.failureReason,
-            ...(to.requeueUntil
-              ? {
-                  attempts: 0,
-                  send_after: new Date(),
-                  expires_at: to.requeueUntil,
-                }
-              : {}),
-          },
-          select: { device_id: true },
-        });
-        if (!moved) return false;
-        // An agent whose message was held learns the decision from this.
-        await appendDeviceEvent(tx, moved.device_id, "message.status", {
-          outboxId: id,
-          status: to.status,
-          ...(to.failureReason ? { reason: to.failureReason } : {}),
-        });
-        return true;
-      });
+      return { pending: await count(["PENDING", "SENDING"]) };
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -225,7 +139,6 @@ export class PrismaOutboxRepository implements IOutboxRepository {
             type: data.type,
             content: JSON.stringify(data.content),
             is_first_contact: data.firstContact !== null,
-            status: data.status,
             expires_at: data.expiresAt,
           },
         });

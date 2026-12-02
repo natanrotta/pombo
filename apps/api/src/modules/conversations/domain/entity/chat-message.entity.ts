@@ -1,7 +1,8 @@
 import type {
   ChatMessageDTO,
-  DeliveryStatus,
   MessageErrorDTO,
+  MessageReactionDTO,
+  MessageStatus,
   StoredContent,
   StoredMessageSource,
   StoredMessageType,
@@ -17,7 +18,7 @@ export interface ChatMessageProps {
   waMessageId: string | null;
   senderName: string | null;
   fromMe: boolean;
-  status: DeliveryStatus | null;
+  status: MessageStatus | null;
   type: StoredMessageType;
   hasMedia: boolean;
   /** null when it cannot be read. */
@@ -32,6 +33,15 @@ export interface ChatMessageProps {
   /** Instagram only. */
   editedAt: Date | null;
   deletedAt: Date | null;
+  /** One per person, oldest first. */
+  reactions: MessageReaction[];
+}
+
+export interface MessageReaction {
+  emoji: string;
+  fromMe: boolean;
+  senderName: string | null;
+  reactedAt: Date;
 }
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
@@ -50,10 +60,6 @@ export class ChatMessage {
 
   get chatJid(): string | null {
     return this.props.chatJid;
-  }
-
-  get isReaction(): boolean {
-    return this.props.type === "reaction";
   }
 
   get hasMedia(): boolean {
@@ -93,6 +99,12 @@ export class ChatMessage {
       error: this.props.error,
       editedAt: iso(this.props.editedAt),
       deletedAt: iso(this.props.deletedAt),
+      reactions: this.props.reactions.map(
+        ({ reactedAt, ...reaction }): MessageReactionDTO => ({
+          ...reaction,
+          reactedAt: reactedAt.toISOString(),
+        }),
+      ),
     };
   }
 }

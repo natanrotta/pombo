@@ -9,20 +9,29 @@ import {
 } from "@modules/instagram/application/use-case/devices";
 import {
   GetInstagramInteractionUseCase,
+  GetInstagramInteractionsByIdsUseCase,
   HideInstagramInteractionUseCase,
-  ListInstagramInteractionsUseCase,
   ReplyInstagramInteractionUseCase,
 } from "@modules/instagram/application/use-case/interactions";
 import {
   DownloadInstagramMediaUseCase,
   GetInstagramMessageUseCase,
   MarkInstagramChatReadUseCase,
+  PreviewInstagramPostUseCase,
   SendInstagramMessageUseCase,
   UploadInstagramMediaUseCase,
 } from "@modules/instagram/application/use-case/messages";
 import { BadRequestError } from "@shared/error";
 
-type Params = { id: string; interactionId: string; messageId: string };
+type Params = {
+  id: string;
+  interactionId: string;
+  messageId: string;
+  mediaId: string;
+};
+
+/** The picture of a post changes little, and each one is a call to Meta. */
+const PREVIEW_MAX_AGE_SECONDS = 300;
 
 /** A send or an answer leaves to Instagram: a retry must not repeat it. */
 function requireIdempotencyKey(req: Request): string {
@@ -110,10 +119,32 @@ export class InstagramController {
     await streamDownload(res, media);
   }
 
-  async listInteractions(req: Request, res: Response): Promise<Response> {
+  /** The picture of a shared post or a story mention, inside its bubble. */
+  async previewMedia(req: Request, res: Response): Promise<void> {
+    const { id, messageId } = req.params as Params;
+    const media = await container
+      .resolve(DownloadInstagramMediaUseCase)
+      .execute(req.auth.accountId, id, messageId, { preview: true });
+    await streamDownload(res, media, {
+      maxAgeSeconds: PREVIEW_MAX_AGE_SECONDS,
+    });
+  }
+
+  async previewPost(req: Request, res: Response): Promise<void> {
+    const { id, mediaId } = req.params as Params;
+    const media = await container
+      .resolve(PreviewInstagramPostUseCase)
+      .execute(req.auth.accountId, id, mediaId);
+    await streamDownload(res, media, {
+      maxAgeSeconds: PREVIEW_MAX_AGE_SECONDS,
+    });
+  }
+
+  async getInteractionsByIds(req: Request, res: Response): Promise<Response> {
+    const { id } = req.params as Params;
     const data = await container
-      .resolve(ListInstagramInteractionsUseCase)
-      .execute(req.auth.accountId, req.body);
+      .resolve(GetInstagramInteractionsByIdsUseCase)
+      .execute(req.auth.accountId, id, req.body.ids);
     return res.status(200).json({ ok: true, data });
   }
 

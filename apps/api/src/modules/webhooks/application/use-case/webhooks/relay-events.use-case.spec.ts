@@ -228,6 +228,62 @@ describe("RelayEventsUseCase", () => {
     ]);
   });
 
+  it("sends a reaction where the messages of its side go, never as a message", async () => {
+    conversations.addChat({ deviceId, jid: "x@lid", phone: "5511" });
+    const reaction = {
+      chatId: "chat-x@lid",
+      chatJid: "x@lid",
+      messageId: "stored",
+      targetWaMessageId: "WA1",
+      emoji: "👍",
+      fromMe: false,
+      sender: "x@lid",
+      senderName: "Ana",
+    };
+    events.append(deviceId, "message.reaction", reaction);
+    events.append(deviceId, "message.reaction", {
+      ...reaction,
+      emoji: "",
+      fromMe: true,
+      sender: null,
+      senderName: null,
+      outboxId: "o1",
+    });
+
+    const { deliveries: created } = await relay();
+    expect(created.map(({ hook, event }) => [hook, event.type])).toEqual([
+      ["onReceive", "message.reaction"],
+      ["onSend", "message.reaction"],
+    ]);
+    expect(created.map(({ event }) => event.data)).toEqual([
+      { ...reaction, phone: "5511", outboxId: null },
+      {
+        ...reaction,
+        phone: "5511",
+        emoji: "",
+        fromMe: true,
+        sender: null,
+        senderName: null,
+        outboxId: "o1",
+      },
+    ]);
+  });
+
+  it("drops a reaction whose side has no URL", async () => {
+    devices.patch(deviceId, { webhooks: { ...ALL_HOOKS, onSend: null } });
+    events.append(deviceId, "message.reaction", {
+      chatId: "chat-x@lid",
+      chatJid: "x@lid",
+      messageId: null,
+      targetWaMessageId: "WA1",
+      emoji: "👍",
+      fromMe: true,
+      sender: null,
+      senderName: null,
+    });
+    expect(await relay()).toMatchObject({ toSeq: 1, deliveries: [] });
+  });
+
   it("moves past everything when no webhook is set, or there is no secret", async () => {
     session("CONNECTED");
     devices.patch(deviceId, { webhookSecret: null });
@@ -342,11 +398,15 @@ describe("RelayEventsUseCase", () => {
       interactionId: "i-1",
       kind: "LIVE_COMMENT",
       mediaId: "p1",
+      chatId: "c-1",
+      messageId: "m-1",
     });
     events.append(deviceId, "interaction.received", {
       interactionId: "i-2",
       kind: "MENTION",
       mediaId: "p2",
+      chatId: null,
+      messageId: null,
     });
 
     const { deliveries: created } = await relay();
@@ -361,12 +421,18 @@ describe("RelayEventsUseCase", () => {
       [
         "onComment",
         "comment.received",
-        { interactionId: "i-1", kind: "LIVE_COMMENT", mediaId: "p1" },
+        {
+          interactionId: "i-1",
+          kind: "LIVE_COMMENT",
+          mediaId: "p1",
+          chatId: "c-1",
+          messageId: "m-1",
+        },
       ],
       [
         "onMention",
         "mention.received",
-        { interactionId: "i-2", mediaId: "p2" },
+        { interactionId: "i-2", mediaId: "p2", chatId: null, messageId: null },
       ],
     ]);
   });
@@ -380,6 +446,8 @@ describe("RelayEventsUseCase", () => {
       interactionId: "i-1",
       kind: "COMMENT",
       mediaId: null,
+      chatId: null,
+      messageId: null,
     });
     expect(await relay()).toMatchObject({ toSeq: 1, deliveries: [] });
   });

@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import {
+  moveMessageReactions,
+  settlePersonReactor,
+} from "@core/database/save-message-reaction";
 import type { Prisma } from "@generated/prisma/client";
 import type { OfficialTarget } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
 import type { OfficialIdentity } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
@@ -205,9 +209,15 @@ async function mergeChat(tx: Tx, from: string, into: string): Promise<void> {
       close_window_at = GREATEST(c.close_window_at, old.close_window_at)
     FROM chat old
     WHERE c.id = ${into} AND old.id = ${from}`;
+  await moveMessageReactions(tx, from, into);
   const [old] = await tx.$queryRaw<{ phone: string | null }[]>`
     DELETE FROM chat WHERE id = ${from} RETURNING phone`;
   // Only now is it free: two chats cannot have it at once.
-  await tx.$executeRaw`
-    UPDATE chat SET phone = COALESCE(phone, ${old?.phone ?? null}) WHERE id = ${into}`;
+  const [kept] = await tx.$queryRaw<{ person: string }[]>`
+    UPDATE chat SET phone = COALESCE(phone, ${old?.phone ?? null}) WHERE id = ${into}
+    RETURNING COALESCE(bsuid, phone, id) AS person`;
+  // The person's reactions that came from the old chat are the ones of the
+  // chat that stays, by the id it has now (`saveReaction` settles a later
+  // change of it): newest wins where both had one.
+  if (kept) await settlePersonReactor(tx, into, kept.person);
 }

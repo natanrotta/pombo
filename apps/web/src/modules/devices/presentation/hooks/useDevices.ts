@@ -13,7 +13,6 @@ import type {
   CreateDeviceInput,
   Device,
   DeviceRef,
-  UpdateDeviceSettingsInput,
   UpdateDeviceWebhooksInput,
 } from "@/modules/devices/domain/entities/Device";
 
@@ -294,20 +293,6 @@ export function useUpdateDeviceWebhooks(id: string) {
       repositories.devices.updateWebhooks(id, input),
     // The input can carry a secret: do not keep it in the mutation cache.
     gcTime: 0,
-    onSuccess: (device) => {
-      queryClient.setQueryData(queryKeys.devices.detail(id), device);
-      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });
-    },
-    onError: (error) => handleError(error),
-  });
-}
-
-export function useUpdateDeviceSettings(id: string) {
-  const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
-  return useMutation({
-    mutationFn: (input: UpdateDeviceSettingsInput) =>
-      repositories.devices.updateSettings(id, input),
     onSuccess: (device) => {
       queryClient.setQueryData(queryKeys.devices.detail(id), device);
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });

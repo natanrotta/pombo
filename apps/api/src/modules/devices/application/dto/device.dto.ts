@@ -66,10 +66,6 @@ export const UpdateDeviceWebhooksDTOSchema = z
   })
   .strict();
 
-export const UpdateDeviceSettingsDTOSchema = z
-  .object({ requireApproval: z.boolean() })
-  .strict();
-
 // Stored and sent as digits: WhatsApp has no use for the mask.
 export const RequestPairingCodeDTOSchema = z.object({
   phone: z
@@ -79,9 +75,6 @@ export const RequestPairingCodeDTOSchema = z.object({
 });
 
 export type RegisterDeviceDTO = z.infer<typeof RegisterDeviceDTOSchema>;
-export type UpdateDeviceSettingsDTO = z.infer<
-  typeof UpdateDeviceSettingsDTOSchema
->;
 export type UpdateDeviceWebhooksDTO = z.infer<
   typeof UpdateDeviceWebhooksDTOSchema
 >;

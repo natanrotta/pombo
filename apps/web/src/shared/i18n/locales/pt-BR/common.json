@@ -29,9 +29,7 @@
     "profile": "Perfil",
     "api": "API",
     "inbox": "Conversas",
-    "approvals": "Aprovações",
-    "templates": "Modelos",
-    "interactions": "Comentários e menções"
+    "templates": "Modelos"
   },
   "notFound": {
     "title": "Página não encontrada",

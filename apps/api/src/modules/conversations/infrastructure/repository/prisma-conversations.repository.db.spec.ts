@@ -502,6 +502,112 @@ describe.skipIf(noTestDatabase)(
       ).toBe(0);
     });
 
+    describe("reactions", () => {
+      const react = (
+        chat: PrismaChat,
+        target: string,
+        reactor: string,
+        emoji: string,
+        minute: number,
+        data: Partial<Prisma.message_reactionUncheckedCreateInput> = {},
+      ) =>
+        prisma.message_reaction.create({
+          data: {
+            account_id: chat.account_id,
+            device_id: chat.device_id,
+            chat_id: chat.id,
+            target_wa_message_id: target,
+            reactor,
+            from_me: reactor === "me",
+            sender_name: reactor === "me" ? null : reactor,
+            emoji,
+            occurred_at: at(minute),
+            ...data,
+          },
+        });
+
+      it("come with the message they react to, oldest first, in one page", async () => {
+        const chat = await addChat(device, "a@lid");
+        const elsewhere = await addChat(device, "b@lid");
+        // Before the message is stored: it is found by the provider's id.
+        await react(chat, "W1", "ana@lid", "❤️", 3);
+        await react(chat, "W1", "me", "👍", 2);
+        await react(elsewhere, "W1", "bia@lid", "😂", 4);
+        await react(chat, "W2", "ana@lid", "🔥", 5);
+        // A removed one is a tombstone: never shown.
+        await react(chat, "W2", "bia@lid", "", 6);
+        await add(chat, "first", 1, { wa_message_id: "W1" });
+        await add(chat, "second", 2, { wa_message_id: "W2" });
+        await add(chat, "none", 3);
+        await add(elsewhere, "other chat", 1, { wa_message_id: "W1" });
+
+        const page = (
+          await sut.listMessages(device.deviceId, {
+            chatId: chat.id,
+            limit: 10,
+          })
+        ).map((message) => message.toJSON());
+        expect(
+          page.map(({ content, reactions }) => [content?.text, reactions]),
+        ).toEqual([
+          ["none", []],
+          [
+            "second",
+            [
+              {
+                emoji: "🔥",
+                fromMe: false,
+                senderName: "ana@lid",
+                reactedAt: at(5).toISOString(),
+              },
+            ],
+          ],
+          [
+            "first",
+            [
+              {
+                emoji: "👍",
+                fromMe: true,
+                senderName: null,
+                reactedAt: at(2).toISOString(),
+              },
+              {
+                emoji: "❤️",
+                fromMe: false,
+                senderName: "ana@lid",
+                reactedAt: at(3).toISOString(),
+              },
+            ],
+          ],
+        ]);
+        const [other] = await sut.findMessages(device.deviceId, [
+          (
+            await prisma.message.findFirstOrThrow({
+              where: { chat_id: elsewhere.id },
+            })
+          ).id,
+        ]);
+        expect(other?.toJSON().reactions.map(({ emoji }) => emoji)).toEqual([
+          "😂",
+        ]);
+      });
+
+      it("go with the purge once they are that old", async () => {
+        const chat = await addChat(device, "a@lid");
+        const old = new Date(Date.UTC(2000, 0, 1));
+        await react(chat, "W1", "ana@lid", "👍", 1, { updated_at: old });
+        await react(chat, "W1", "bia@lid", "", 1, { updated_at: old });
+        await react(chat, "W1", "me", "❤️", 2);
+        await sut.purgeMessages(new Date(Date.UTC(2000, 0, 2)));
+        expect(
+          await prisma.message_reaction.findMany({
+            where: { chat_id: chat.id },
+            select: { emoji: true },
+          }),
+        ).toEqual([{ emoji: "❤️" }]);
+      });
+    });
+
     it("pages through a conversation without skipping or repeating", async () => {
       const chat = await addChat(device, "a@lid");
       const tie = randomUUID().slice(1);

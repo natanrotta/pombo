@@ -295,11 +295,6 @@
     "copy": "Copiar el código",
     "instructions": "En el teléfono, abre WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono y escribe este código."
   },
-  "settings": {
-    "title": "Agentes",
-    "requireApproval": "Aprobar antes de enviar",
-    "requireApprovalHelper": "Los envíos por la API y MCP esperan en Aprobaciones. Lo que envías desde el panel sale directo."
-  },
   "failedWebhooks": {
     "title": "Webhooks no entregados",
     "description": "Se agotaron los intentos. Corrige el destino y reenvía.",

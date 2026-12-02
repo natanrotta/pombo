@@ -29,16 +29,24 @@ describe("queryKeys", () => {
   });
 
   describe("instagram namespace", () => {
-    it("nests every filtered list of interactions under one key", () => {
-      expect(queryKeys.instagram.interactions("i1", "COMMENT")).toEqual([
+    it("nests every read of interactions under one key", () => {
+      expect(queryKeys.instagram.interactions("d1", ["a", "b"])).toEqual([
         "instagram",
         "interactions",
-        "i1",
-        "COMMENT",
+        "d1",
+        "a",
+        "b",
       ]);
-      expect(
-        queryKeys.instagram.interactions("", "").slice(0, 2),
-      ).toEqual(queryKeys.instagram.allInteractions());
+      expect(queryKeys.instagram.interactions("d1", []).slice(0, 2)).toEqual(
+        queryKeys.instagram.allInteractions(),
+      );
+      expect(queryKeys.instagram.preview("d1", "post", "p1")).toEqual([
+        "instagram",
+        "preview",
+        "d1",
+        "post",
+        "p1",
+      ]);
     });
   });
 

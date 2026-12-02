@@ -1,7 +1,9 @@
 // ------------------------------------------------------------------
 // Instagram — a professional account as a device (`/api/instagram/*` and
 // `/api/v1/instagram/*`). Its chats and messages are the ones of
-// `conversations.ts`; comments and mentions are public, so they are not.
+// `conversations.ts`. A comment or a mention is also a message of the chat of
+// its author (`comment`, `mention`), linked to its interaction, which keeps
+// what can still be done about it.
 // ------------------------------------------------------------------
 
 import type { MessageSource, MessageStatus } from "./messaging.js";
@@ -36,6 +38,23 @@ export const INSTAGRAM_INTERACTION_KINDS = [
 
 export type InstagramInteractionKind =
   (typeof INSTAGRAM_INTERACTION_KINDS)[number];
+
+/** The post that a `comment`, `mention` or `share` message is about, as it was
+ *  when the message arrived. What can still be done about a comment or a
+ *  mention is in its interaction (`interactionId`). */
+export interface InstagramPostRef {
+  /** Absent in what came in a direct message (a share, a story mention). */
+  interactionId?: string;
+  kind?: InstagramInteractionKind;
+  /** Meta's id of the post: its picture is
+   *  `GET /instagram/devices/:id/posts/:mediaId/preview`. */
+  mediaId?: string;
+  permalink?: string;
+  /** Who wrote the comment or the mention. */
+  username?: string;
+  /** Meta's `media_product_type` of a commented post: `FEED`, `REELS`… */
+  productType?: string;
+}
 
 /** Meta's limits. A text is counted in bytes (UTF-8), not in characters. */
 export const INSTAGRAM_TEXT_MAX_BYTES = 1000;
@@ -140,11 +159,20 @@ export interface InstagramInteractionDTO {
   canReplyInPrivate: boolean;
   canHide: boolean;
   replies: InstagramReplyDTO[];
+  /** The message of the chat that shows it; `null` when Meta did not say who
+   *  wrote it, or after the message was purged. */
+  messageId: string | null;
+  chatId: string | null;
 }
 
-/** `POST /instagram/interactions/list` body, and the token API's. */
+/** `POST /instagram/devices/:id/interactions/by-ids` body: the interactions of
+ *  the messages on screen. */
+export interface InstagramInteractionsByIdsRequestDTO {
+  ids: string[];
+}
+
+/** The token API's list of the interactions of a device. */
 export interface ListInstagramInteractionsRequestDTO {
-  /** Every Instagram device of the account when absent (dashboard only). */
   deviceId?: string;
   kind?: InstagramInteractionKind;
   /** `nextBefore` of the previous page. */
