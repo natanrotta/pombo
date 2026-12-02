@@ -1,6 +1,9 @@
 import { SAMPLE_MESSAGES, type StoredContent } from "@pingo/shared-types";
 import { makeChatMessage } from "@modules/conversations/test/chat.factory";
-import type { ChatMessage } from "./chat-message.entity";
+import {
+  type ChatMessage,
+  DELETE_FOR_EVERYONE_WINDOW_MS,
+} from "./chat-message.entity";
 
 const make = (content: StoredContent | null): ChatMessage =>
   makeChatMessage({ id: "m", chatJid: "9@lid", waMessageId: "WA", content });
@@ -140,5 +143,31 @@ describe("ChatMessage with every kind of content", () => {
         makeChatMessage({ content: sample.content }).matches(term),
       ),
     ).toBe(true);
+  });
+
+  describe("canBeDeletedForEveryone", () => {
+    const sentAt = new Date("2026-01-01T00:00:00Z");
+    const at = (ms: number): Date => new Date(sentAt.getTime() + ms);
+
+    it("takes back one of ours inside the window", () => {
+      const ours = makeChatMessage({ fromMe: true, sentAt });
+      expect(ours.canBeDeletedForEveryone(at(1000))).toBe(true);
+      expect(
+        ours.canBeDeletedForEveryone(at(DELETE_FOR_EVERYONE_WINDOW_MS)),
+      ).toBe(true);
+    });
+
+    it.each([
+      ["the person's", { fromMe: false }, 1000],
+      ["an old one", { fromMe: true }, DELETE_FOR_EVERYONE_WINDOW_MS + 1],
+      ["a deleted one", { fromMe: true, deletedAt: new Date() }, 1000],
+      ["one WhatsApp never took", { fromMe: true, waMessageId: null }, 1000],
+    ] as const)("refuses %s", (_, overrides, after) => {
+      expect(
+        makeChatMessage({ ...overrides, sentAt }).canBeDeletedForEveryone(
+          at(after),
+        ),
+      ).toBe(false);
+    });
   });
 });

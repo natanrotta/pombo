@@ -198,6 +198,18 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
             fileName: "document.pdf",
             caption: "Optional caption",
           }),
+          send("Send a location", {
+            type: "location",
+            location: {
+              latitude: -23.5614,
+              longitude: -46.6559,
+              name: "Office",
+            },
+          }),
+          send("Send a contact card", {
+            type: "contacts",
+            contacts: [{ name: "Ana", phones: ["5511999999999"] }],
+          }),
           send("Send template", {
             type: "template",
             templateId: "{{templateId}}",
@@ -224,7 +236,7 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
               header: [],
               url: url([...MESSAGE]),
               description:
-                "`?for=me` (default) deletes it only in Pingo, with its file; `?for=everyone` where the channel can.",
+                "`?for=me` (default) deletes it only in Pingo, with its file (204). `?for=everyone`, where the channel can and only for one of ours from the last 60 hours, is queued like a send (202): follow it with Get message.",
             },
           },
           get(

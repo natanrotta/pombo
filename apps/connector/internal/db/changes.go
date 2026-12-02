@@ -21,6 +21,8 @@ const (
 type messageUpdated struct {
 	messageReceived
 	Change string `json:"change"`
+	// OutboxID is the send that made the change, when Pingo did.
+	OutboxID string `json:"outboxId,omitempty"`
 }
 
 // MessageChange is what the author did to a message already stored. Outbound
@@ -44,29 +46,49 @@ type MessageChange struct {
 // gets its ack.
 func (d *DB) ApplyChange(ctx context.Context, deviceID string, change MessageChange) error {
 	return ignoreGone(d.inTx(ctx, func(tx pgx.Tx) error {
-		var (
-			ref changed
-			ok  bool
-			err error
-		)
-		switch change.Kind {
-		case ChangeDeleted:
-			ref, ok, err = deleteForEveryone(ctx, tx, deviceID, change)
-		case ChangeEdited:
-			ref, ok, err = edit(ctx, tx, deviceID, change)
-		default:
-			return errors.New("unknown change")
-		}
-		if err != nil || !ok {
+		return applyChange(ctx, tx, deviceID, change, "")
+	}))
+}
+
+// CompleteRevoke records a delete for everyone of ours that WhatsApp accepted:
+// the send is done, and the message is emptied as when our phone deletes it.
+// change names the message (ChatJID, WaID, At); it is always a delete of ours.
+// A message deleted or gone meanwhile only completes the send, and so does a
+// redelivery.
+func (d *DB) CompleteRevoke(ctx context.Context, deviceID, outboxID string, change MessageChange) error {
+	change.Kind, change.Outbound, change.Authors = ChangeDeleted, true, nil
+	return ignoreGone(d.inTx(ctx, func(tx pgx.Tx) error {
+		if err := markSent(ctx, tx, deviceID, outboxID); err != nil {
 			return err
 		}
-		return appendEvent(ctx, tx, deviceID, EventMessageUpdated, messageUpdated{
-			messageReceived: messageReceived{
-				MessageID: ref.ID, ChatID: ref.ChatID, ChatJID: change.ChatJID, MessageType: ref.Type,
-			},
-			Change: change.Kind,
-		})
+		return applyChange(ctx, tx, deviceID, change, outboxID)
 	}))
+}
+
+// applyChange ends with the event, the last statement of the transaction.
+func applyChange(ctx context.Context, tx pgx.Tx, deviceID string, change MessageChange, outboxID string) error {
+	var (
+		ref changed
+		ok  bool
+		err error
+	)
+	switch change.Kind {
+	case ChangeDeleted:
+		ref, ok, err = deleteForEveryone(ctx, tx, deviceID, change)
+	case ChangeEdited:
+		ref, ok, err = edit(ctx, tx, deviceID, change)
+	default:
+		return errors.New("unknown change")
+	}
+	if err != nil || !ok {
+		return err
+	}
+	return appendEvent(ctx, tx, deviceID, EventMessageUpdated, messageUpdated{
+		messageReceived: messageReceived{
+			MessageID: ref.ID, ChatID: ref.ChatID, ChatJID: change.ChatJID, MessageType: ref.Type,
+		},
+		Change: change.Kind, OutboxID: outboxID,
+	})
 }
 
 type changed struct{ ID, ChatID, Type string }

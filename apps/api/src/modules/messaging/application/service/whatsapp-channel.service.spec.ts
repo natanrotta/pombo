@@ -79,6 +79,49 @@ describe("WhatsAppChannel", () => {
     );
   });
 
+  it("shares a place and contact cards, quoting what it answers", async () => {
+    const location = { latitude: -23.5, longitude: -46.6 };
+    const contacts = [{ name: "Ana", phones: ["5511999990000"] }];
+    await channel.send(
+      input({ message: { type: "location", location }, replyToMessageId: "q" }),
+    );
+    await channel.send(input({ message: { type: "contacts", contacts } }));
+    expect(
+      sendMessage.execute.mock.calls.map(([call]) => call.message),
+    ).toEqual([
+      { type: "location", location, quotedMessageId: "q" },
+      { type: "contacts", contacts, quotedMessageId: undefined },
+    ]);
+  });
+
+  it("queues a delete for everyone as a revoke, with no file allowed", async () => {
+    sendMessage.execute.mockResolvedValue({
+      messageId: "s-1",
+      status: "PENDING",
+    });
+    await expect(
+      channel.deleteForEveryone({
+        accountId: "a",
+        deviceId: "d",
+        to: "ana@lid",
+        messageId: "m-1",
+        idempotencyKey: "delete-for-everyone:m-1",
+        source: "dashboard",
+        allowedRecipients: [],
+      }),
+    ).resolves.toEqual({ messageId: "s-1", status: "PENDING" });
+    expect(sendMessage.execute).toHaveBeenCalledWith({
+      accountId: "a",
+      deviceId: "d",
+      recipient: { chatJid: "ana@lid" },
+      message: { type: "revoke", targetMessageId: "m-1" },
+      idempotencyKey: "delete-for-everyone:m-1",
+      source: "dashboard",
+      allowedRecipients: [],
+      allowMediaUrls: false,
+    });
+  });
+
   it("says where a send is, and which message it became", async () => {
     const at = "2026-12-02T12:00:00.000Z";
     messageStatus.execute.mockResolvedValue({

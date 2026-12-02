@@ -6,6 +6,8 @@ import type {
   MessageSource,
   MessageStatus,
   SentMessageDTO,
+  SharedContact,
+  SharedLocation,
 } from "@pingo/shared-types";
 
 /** A file of `POST /media`, with a link the channel fetches it by. The link
@@ -27,17 +29,23 @@ export type ChannelMediaSource =
 export const mediaLinkOf = (media: ChannelMediaSource): string =>
   media.upload ? media.upload.link : media.url;
 
+/** The kinds of message that carry a file. */
+export type ChannelFileType =
+  "image" | "audio" | "video" | "document" | "sticker" | "gif";
+
 /** A message any channel may be asked to send. Whether it may is in
  *  `CHANNEL_CAPABILITIES` and `CHANNEL_MEDIA`, checked before the channel sees
  *  it. */
 export type ChannelMessage =
   | { type: "text"; text: string }
   | {
-      type: "image" | "audio" | "video" | "document";
+      type: ChannelFileType;
       media: ChannelMediaSource;
       caption?: string;
       fileName?: string;
     }
+  | { type: "location"; location: SharedLocation }
+  | { type: "contacts"; contacts: SharedContact[] }
   | { type: "reaction"; emoji: string; targetMessageId: string }
   | {
       type: "template";
@@ -71,6 +79,18 @@ export interface ChannelSendInput {
   allowMediaUrls: boolean;
   /** Nothing is sent when the chat has a newer message (CHAT_CHANGED). */
   lastMessageId?: string;
+}
+
+export interface ChannelDeleteInput {
+  accountId: string;
+  deviceId: string;
+  /** The chat of the message, as the channel names chats (`chatKey`). */
+  to: string;
+  /** The message, as the chat has it. */
+  messageId: string;
+  idempotencyKey: string;
+  source: MessageSource;
+  allowedRecipients: string[];
 }
 
 /** The answer of a send: queued, not delivered. `recipient` is who WhatsApp
@@ -117,6 +137,9 @@ export interface IChannel {
     deviceId: string,
     messageId: string,
   ): Promise<ChannelMedia>;
+  /** Takes one of our messages back for everybody, paced like a send. Only
+   *  a channel with `deleteForEveryone` has it. */
+  deleteForEveryone?(input: ChannelDeleteInput): Promise<ChannelSendResult>;
   /** The photo of a chat (of the person, or of the group); null when it has
    *  none. A channel without it never has its photos fetched. */
   fetchAvatar?(target: AvatarTarget): Promise<ChannelMedia | null>;

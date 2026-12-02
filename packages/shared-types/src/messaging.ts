@@ -12,6 +12,11 @@ export const MESSAGE_TYPES = [
   "video",
   "document",
   "reaction",
+  "sticker",
+  "gif",
+  "location",
+  "contacts",
+  "revoke",
 ] as const;
 
 export type MessageType = (typeof MESSAGE_TYPES)[number];

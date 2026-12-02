@@ -14,9 +14,31 @@ export const CHANNEL_SEND_TYPES = [
   "document",
   "template",
   "reaction",
+  "sticker",
+  /** A video that plays in a loop, without sound. */
+  "gif",
+  "location",
+  "contacts",
 ] as const;
 
 export type ChannelSendType = (typeof CHANNEL_SEND_TYPES)[number];
+
+/** A place a send shares. */
+export interface SharedLocation {
+  latitude: number;
+  longitude: number;
+  name?: string | undefined;
+  address?: string | undefined;
+}
+
+/** A contact card a send shares. Phones are digits only. */
+export interface SharedContact {
+  name: string;
+  phones: string[];
+}
+
+/** How many contact cards one send shares at most. */
+export const MAX_SHARED_CONTACTS = 10;
 
 /** What one type of device can do. The API refuses what is not here, the
  *  dashboard hides it, and the MCP describes it. */
@@ -50,10 +72,21 @@ export const CHANNEL_CAPABILITIES: Readonly<
   Record<DeviceType, ChannelCapabilities>
 > = {
   WHATSAPP: {
-    send: ["text", "image", "audio", "video", "document", "reaction"],
+    send: [
+      "text",
+      "image",
+      "audio",
+      "video",
+      "document",
+      "reaction",
+      "sticker",
+      "gif",
+      "location",
+      "contacts",
+    ],
     quote: true,
     react: true,
-    deleteForEveryone: false,
+    deleteForEveryone: true,
     markRead: true,
     serviceWindowHours: null,
     templates: false,
@@ -100,9 +133,32 @@ export const canChannelSend = (
 // only some types, up to its own size.
 // ------------------------------------------------------------------
 
-export const MEDIA_KINDS = ["image", "audio", "video", "document"] as const;
+export const MEDIA_KINDS = [
+  "image",
+  "audio",
+  "video",
+  "document",
+  "sticker",
+] as const;
 
 export type MediaKind = (typeof MEDIA_KINDS)[number];
+
+/** The kind of file a send carries; null when it carries none. A GIF is a
+ *  video file. */
+export const fileKindOfSend = (type: ChannelSendType): MediaKind | null => {
+  switch (type) {
+    case "image":
+    case "audio":
+    case "video":
+    case "document":
+    case "sticker":
+      return type;
+    case "gif":
+      return "video";
+    default:
+      return null;
+  }
+};
 
 export interface MediaRule {
   maxBytes: number;
@@ -133,6 +189,8 @@ export const CHANNEL_MEDIA: Readonly<
       maxBytes: QR_MAX_BYTES,
       mimeTypes: OFFICIAL_MEDIA.document.mimeTypes,
     },
+    // What WhatsApp takes for an animated sticker; a still one is smaller.
+    sticker: { maxBytes: 500 * 1024, mimeTypes: ["image/webp"] },
   },
   WHATSAPP_OFFICIAL: OFFICIAL_MEDIA,
   INSTAGRAM: { image: INSTAGRAM_IMAGE },

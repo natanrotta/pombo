@@ -6,6 +6,7 @@ import {
   CHANNEL_CAPABILITIES,
   type DeviceResponseDTO,
   type DeviceType,
+  MAX_SHARED_CONTACTS,
 } from "@pingo/shared-types";
 import {
   type ApiAccess,
@@ -37,6 +38,7 @@ import {
   MarkReadArgsSchema,
   NoReplyNeededArgsSchema,
   SearchMessagesArgsSchema,
+  MCP_SEND_TYPES,
   type SendArgs,
   SendArgsSchema,
   StatusArgsSchema,
@@ -208,6 +210,10 @@ const toMessage = (args: SendArgs): SendRequestMessage => {
         emoji: args.emoji ?? "",
         targetMessageId: args.reactToMessageId ?? "",
       };
+    case "location":
+      return { type: "location", location: args.location! };
+    case "contacts":
+      return { type: "contacts", contacts: args.contacts! };
     default:
       return {
         type: args.type,
@@ -561,6 +567,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     description: [
       "Sends a WhatsApp message that a real person receives. It cannot be undone.",
       "The answer says who it really goes to (recipient): check it. Status PENDING means queued, not delivered: follow it with whatsapp_get_updates.",
+      "A QR code number also sends a sticker (a WebP file), a gif (an MP4 that loops without sound), a location and contact cards.",
       "An official number (type WHATSAPP_OFFICIAL) sends text, image, audio or document, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED). Instagram sends text or an image. Its answer has the chatId, and not the recipient. A kind of message the device cannot send is refused (CHANNEL_NOT_SUPPORTED): see capabilities in whatsapp_status.",
       "A file is mediaId (a file uploaded with POST /api/v1/media, for 24 hours) or mediaUrl.",
       "Prefer answering people who already wrote. Writing first to someone is limited per day, because it can get the number banned.",
@@ -574,7 +581,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       },
       type: {
         type: "string",
-        enum: ["text", "image", "audio", "video", "document", "reaction"],
+        enum: [...MCP_SEND_TYPES],
         description: "Default text.",
       },
       text: {
@@ -604,6 +611,33 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       reactToMessageId: {
         type: "string",
         description: "The message to react to, in the same chat.",
+      },
+      location: {
+        type: "object",
+        description: "For a location.",
+        properties: {
+          latitude: { type: "number", minimum: -90, maximum: 90 },
+          longitude: { type: "number", minimum: -180, maximum: 180 },
+          name: { type: "string", description: "The place's name." },
+          address: { type: "string" },
+        },
+        required: ["latitude", "longitude"],
+      },
+      contacts: {
+        type: "array",
+        description: `For contact cards: 1 to ${MAX_SHARED_CONTACTS}.`,
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            phones: {
+              type: "array",
+              items: { type: "string" },
+              description: "With country code, like 5511999999999.",
+            },
+          },
+          required: ["name"],
+        },
       },
       lastMessageId: {
         type: "string",

@@ -5,10 +5,13 @@ import {
   type ChannelCapabilities,
   type ChannelSendType,
   type DeviceType,
+  fileKindOfSend,
+  type MediaKind,
   mediaKindOf,
 } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import {
+  type ChannelDeleteInput,
   type ChannelSendInput,
   type ChannelSendResult,
   type IChannel,
@@ -27,7 +30,7 @@ const notSupported = (what: string, type: DeviceType): BadRequestError =>
 /** A URL is checked by its channel when it is fetched; an upload, here. */
 function assertFits(
   type: DeviceType,
-  kind: "image" | "audio" | "video" | "document",
+  kind: MediaKind,
   upload: { mimeType: string; sizeBytes: number },
 ): void {
   const rule = CHANNEL_MEDIA[type][kind];
@@ -92,9 +95,9 @@ export class ChannelRegistry {
       const fileKind =
         message.type === "template"
           ? mediaKindOf(upload.mimeType)
-          : message.type;
+          : fileKindOfSend(message.type);
       try {
-        if (!fileKind || fileKind === "reaction" || fileKind === "text") {
+        if (!fileKind) {
           throw notSupported(`send a ${upload.mimeType} file`, type);
         }
         assertFits(type, fileKind, upload);
@@ -103,5 +106,22 @@ export class ChannelRegistry {
       }
     }
     return this.for(type).send(input);
+  }
+
+  /** Takes one of our messages back for everybody, if the channel can. */
+  deleteForEveryone(
+    type: DeviceType,
+    input: ChannelDeleteInput,
+  ): Promise<ChannelSendResult> {
+    const channel = this.byType.get(type);
+    if (
+      !this.capabilities(type).deleteForEveryone ||
+      !channel?.deleteForEveryone
+    ) {
+      return Promise.reject(
+        notSupported("delete a message for everyone", type),
+      );
+    }
+    return channel.deleteForEveryone(input);
   }
 }

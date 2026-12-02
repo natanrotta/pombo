@@ -7,9 +7,11 @@ import {
   validateRequest,
 } from "@core/http/middlewares";
 import {
+  DeleteChatMessageQuerySchema,
   ListChatPreviewsDTOSchema,
   ListChatMessagesDTOSchema,
   MarkChatReadDTOSchema,
+  ReactChatMessageDTOSchema,
   SearchInboxMessagesDTOSchema,
 } from "@modules/conversations/application/dto/conversation.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
@@ -56,6 +58,25 @@ conversationRoutes.post(
   guard,
   validateRequest({ params: UuidParamSchema, body: MarkChatReadDTOSchema }),
   asyncHandler(controller.markRead.bind(controller)),
+);
+
+const messageParams = UuidParamSchema.extend({ messageId: z.string().uuid() });
+
+conversationRoutes.post(
+  "/devices/:id/chats/messages/:messageId/reactions",
+  guard,
+  validateRequest({ params: messageParams, body: ReactChatMessageDTOSchema }),
+  asyncHandler(controller.react.bind(controller)),
+);
+
+conversationRoutes.delete(
+  "/devices/:id/chats/messages/:messageId",
+  guard,
+  validateRequest({
+    params: messageParams,
+    query: DeleteChatMessageQuerySchema,
+  }),
+  asyncHandler(controller.deleteMessage.bind(controller)),
 );
 
 conversationRoutes.get(

@@ -1,3 +1,4 @@
+import type { SharedContact, SharedLocation } from "@pingo/shared-types";
 import type { MediaMessageType } from "./message-type";
 
 interface Quotable {
@@ -17,7 +18,11 @@ export type OutgoingMessage =
       caption?: string | undefined;
       fileName?: string | undefined;
     } & Quotable)
-  | { type: "reaction"; emoji: string; targetMessageId: string };
+  | ({ type: "location"; location: SharedLocation } & Quotable)
+  | ({ type: "contacts"; contacts: SharedContact[] } & Quotable)
+  | { type: "reaction"; emoji: string; targetMessageId: string }
+  /** "Delete for everyone" of one of our messages. */
+  | { type: "revoke"; targetMessageId: string };
 
 /**
  * The JSON in the outbox row. The connector reads it
@@ -30,6 +35,8 @@ export interface OutgoingContent {
   quotedMessageId?: string | undefined;
   emoji?: string | undefined;
   targetMessageId?: string | undefined;
+  location?: SharedLocation | undefined;
+  contacts?: SharedContact[] | undefined;
 }
 
 /** The same test the connector uses to decide to download it (`fetch.go`). */
@@ -50,6 +57,18 @@ export const toContent = (message: OutgoingMessage): OutgoingContent => {
       return { text: message.text, quotedMessageId: message.quotedMessageId };
     case "reaction":
       return { emoji: message.emoji, targetMessageId: message.targetMessageId };
+    case "revoke":
+      return { targetMessageId: message.targetMessageId };
+    case "location":
+      return {
+        location: message.location,
+        quotedMessageId: message.quotedMessageId,
+      };
+    case "contacts":
+      return {
+        contacts: message.contacts,
+        quotedMessageId: message.quotedMessageId,
+      };
     default:
       return {
         media: message.media,

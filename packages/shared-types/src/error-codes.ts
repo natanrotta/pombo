@@ -110,6 +110,9 @@ export const ErrorCodes = {
   META_REQUEST_FAILED: "META_REQUEST_FAILED",
   /** This type of device cannot send this kind of message, or do this. */
   CHANNEL_NOT_SUPPORTED: "CHANNEL_NOT_SUPPORTED",
+  /** Only one of our own messages, recent enough and still there, is deleted
+   *  for everyone. */
+  MESSAGE_NOT_DELETABLE: "MESSAGE_NOT_DELETABLE",
   /** Outside of the 24 h window, only a template can be sent. */
   WINDOW_CLOSED: "WINDOW_CLOSED",
   TEMPLATE_NOT_FOUND: "TEMPLATE_NOT_FOUND",

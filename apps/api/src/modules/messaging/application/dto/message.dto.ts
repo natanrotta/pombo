@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_SHARED_CONTACTS } from "@pingo/shared-types";
 import { chatJidField } from "@modules/conversations/application/dto/conversation.dto";
 import type { MediaMessageType } from "@modules/messaging/domain/value-object/message-type";
 import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
@@ -8,6 +9,38 @@ export const MAX_TEXT_LENGTH = 4096;
 
 export const textField = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
 const phone = z.string().trim().min(5).max(32);
+
+/** A place to share. */
+export const sharedLocationField = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    name: z.string().trim().min(1).max(256).optional(),
+    address: z.string().trim().min(1).max(512).optional(),
+  })
+  .strict();
+
+/** Contact cards to share; a phone is kept as its digits. */
+export const sharedContactsField = z
+  .array(
+    z
+      .object({
+        name: z.string().trim().min(1).max(256),
+        phones: z
+          .array(
+            z
+              .string()
+              .regex(/^[\d\s()+.-]+$/)
+              .transform((value) => value.replace(/\D/g, ""))
+              .pipe(z.string().min(8).max(15)),
+          )
+          .max(5)
+          .default([]),
+      })
+      .strict(),
+  )
+  .min(1)
+  .max(MAX_SHARED_CONTACTS);
 const nonEmpty = z.string().trim().min(1);
 const caption = textField.optional();
 

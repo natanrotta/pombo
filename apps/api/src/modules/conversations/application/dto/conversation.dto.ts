@@ -96,6 +96,18 @@ export const MarkChatReadDTOSchema = z
   .object({ chatJid: chatJidField })
   .strict();
 
+export const ReactChatMessageDTOSchema = z
+  .object({
+    /** `""` takes the reaction back. */
+    emoji: z.string().max(16),
+  })
+  .strict();
+
+/** "me" only in Pingo; "everyone", where the channel can. */
+export const DeleteChatMessageQuerySchema = z
+  .object({ for: z.enum(["me", "everyone"]).default("me") })
+  .strict();
+
 export type ListChatsDTO = z.infer<typeof ListChatsDTOSchema>;
 export type ListChatPreviewsDTO = z.infer<typeof ListChatPreviewsDTOSchema>;
 export type ListMessagesDTO =

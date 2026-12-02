@@ -150,16 +150,24 @@ export class PublicApiController {
     const { accountId, allowedRecipients } = requireAccess(req);
     const { messageId } = req.params as { messageId: string };
     const scope = (req.query as { for: DeleteScope }).for;
-    await container
-      .resolve(DeleteMessageUseCase)
-      .execute(
-        accountId,
-        deviceOf(res).id,
-        messageId,
-        scope,
-        allowedRecipients,
-      );
-    return res.status(204).send();
+    const sent = await container.resolve(DeleteMessageUseCase).execute({
+      accountId,
+      deviceId: deviceOf(res).id,
+      messageId,
+      scope,
+      allowedRecipients,
+      source: "api",
+      idempotencyKey: idempotencyKeyOf(req),
+    });
+    if (!sent) return res.status(204).send();
+    // For everyone: queued like a send, followed by GET …/messages/:id.
+    const data: SentMessageResponseDTO = {
+      messageId: sent.messageId,
+      status: sent.status,
+      chatId: sent.chatId ?? null,
+      recipient: sent.recipient ?? null,
+    };
+    return res.status(202).json({ ok: true, data });
   }
 
   async react(req: Request, res: Response): Promise<Response> {

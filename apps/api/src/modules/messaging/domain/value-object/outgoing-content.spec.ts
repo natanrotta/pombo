@@ -21,6 +21,24 @@ describe("toContent", () => {
     expect(
       toContent({ type: "reaction", emoji: "", targetMessageId: "t" }),
     ).toEqual({ emoji: "", targetMessageId: "t" });
+    expect(toContent({ type: "revoke", targetMessageId: "t" })).toEqual({
+      targetMessageId: "t",
+    });
+    const location = { latitude: -23.5, longitude: -46.6, name: "Loja" };
+    expect(
+      toContent({ type: "location", location, quotedMessageId: "q" }),
+    ).toEqual({ location, quotedMessageId: "q" });
+    const contacts = [{ name: "Ana", phones: ["5511999990000"] }];
+    expect(toContent({ type: "contacts", contacts })).toEqual({
+      contacts,
+      quotedMessageId: undefined,
+    });
+    expect(toContent({ type: "gif", media: "https://e.com/a.mp4" })).toEqual({
+      media: "https://e.com/a.mp4",
+      text: undefined,
+      fileName: undefined,
+      quotedMessageId: undefined,
+    });
   });
 });
 

@@ -7,6 +7,7 @@ import {
   chatKeyOf,
 } from "@modules/conversations/application/service/chat-target";
 import type {
+  ChannelFileType,
   ChannelMediaSource,
   ChannelMessage,
   ChannelSendResult,
@@ -29,9 +30,12 @@ export type RequestMedia = { url: string } | { id: string };
 
 /** As `ChannelMessage`, but a file is a URL or the id of an upload. */
 export type SendRequestMessage =
-  | Extract<ChannelMessage, { type: "text" | "reaction" }>
+  | Extract<
+      ChannelMessage,
+      { type: "text" | "reaction" | "location" | "contacts" }
+    >
   | {
-      type: "image" | "audio" | "video" | "document";
+      type: ChannelFileType;
       media: RequestMedia;
       caption?: string | undefined;
       fileName?: string | undefined;
@@ -121,6 +125,8 @@ export class SendChannelMessageUseCase {
     switch (message.type) {
       case "text":
       case "reaction":
+      case "location":
+      case "contacts":
         return message;
       case "template": {
         const { headerMedia, ...template } = message;

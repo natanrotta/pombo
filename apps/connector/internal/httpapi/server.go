@@ -320,6 +320,9 @@ func (s *Server) media(ctx context.Context, r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if stored.Raw == "" { // deleted, or its original was purged
+		return nil, db.ErrNotFound
+	}
 	message, err := wa.DecodeRaw(stored.Raw)
 	if err != nil {
 		// Not the original error, which can quote the message.

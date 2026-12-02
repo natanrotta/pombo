@@ -1,5 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { Request, Response } from "express";
 import { container } from "tsyringe";
+import {
+  DeleteMessageUseCase,
+  type DeleteScope,
+  ReactToMessageUseCase,
+} from "@modules/conversations/application/use-case/channel-messages";
+import type { ChannelSendResult } from "@modules/conversations/domain/provider/channel.interface";
 import {
   ListMessagesUseCase,
   MarkChatReadUseCase,
@@ -11,6 +18,17 @@ import {
 } from "@modules/conversations/application/use-case/inbox";
 import { ReadMediaUseCase } from "@modules/conversations/application/use-case/media";
 import { streamMedia } from "./media.controller";
+
+/** A retry of the dashboard sends the same key; without one, a new action. */
+const idempotencyKeyOf = (req: Request): string =>
+  req.header("idempotency-key")?.trim() || randomUUID();
+
+const queued = (sent: ChannelSendResult) => ({
+  messageId: sent.messageId,
+  status: sent.status,
+  chatId: sent.chatId ?? null,
+  recipient: sent.recipient ?? null,
+});
 
 /** The inbox, for the dashboard. */
 export class ConversationController {
@@ -48,6 +66,36 @@ export class ConversationController {
       req.body.chatJid,
     );
     return res.status(200).json({ ok: true, data });
+  }
+
+  /** A reaction of the person at the dashboard, queued like a send. */
+  async react(req: Request, res: Response): Promise<Response> {
+    const { id, messageId } = req.params as { id: string; messageId: string };
+    const sent = await container.resolve(ReactToMessageUseCase).execute({
+      accountId: req.auth.accountId,
+      deviceId: id,
+      messageId,
+      emoji: (req.body as { emoji: string }).emoji,
+      idempotencyKey: idempotencyKeyOf(req),
+      source: "dashboard",
+      allowedRecipients: [],
+    });
+    return res.status(202).json({ ok: true, data: queued(sent) });
+  }
+
+  /** "For me" is done (204); "for everyone" is queued like a send (202). */
+  async deleteMessage(req: Request, res: Response): Promise<Response> {
+    const { id, messageId } = req.params as { id: string; messageId: string };
+    const sent = await container.resolve(DeleteMessageUseCase).execute({
+      accountId: req.auth.accountId,
+      deviceId: id,
+      messageId,
+      scope: (req.query as { for: DeleteScope }).for,
+      source: "dashboard",
+      idempotencyKey: idempotencyKeyOf(req),
+    });
+    if (!sent) return res.status(204).send();
+    return res.status(202).json({ ok: true, data: queued(sent) });
   }
 
   /** Always an opaque download: the dashboard saves it, never shows it. */

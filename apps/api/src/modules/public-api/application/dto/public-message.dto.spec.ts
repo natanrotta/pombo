@@ -38,6 +38,16 @@ describe("SendPublicMessageDTOSchema", () => {
     { type: "audio", media: { url: "https://e.com/a.ogg" } },
     { type: "video", media: { id: UPLOAD } },
     { type: "document", media: { id: UPLOAD }, fileName: "a.pdf" },
+    { type: "sticker", media: { id: UPLOAD } },
+    { type: "gif", media: { id: UPLOAD }, caption: "haha" },
+    {
+      type: "location",
+      location: { latitude: -23.5, longitude: -46.6, name: "Loja" },
+    },
+    {
+      type: "contacts",
+      contacts: [{ name: "Ana", phones: ["+55 (11) 99999-0000"] }],
+    },
     {
       type: "template",
       templateId: CHAT,
@@ -55,7 +65,11 @@ describe("SendPublicMessageDTOSchema", () => {
     { type: "image", media: { id: UPLOAD, url: "https://e.com/a" } },
     { type: "image", media: { url: "ftp://e.com/a.png" } },
     { type: "image", media: { url: "file:///etc/passwd" } },
-    { type: "sticker", media: { id: UPLOAD } },
+    { type: "poll", media: { id: UPLOAD } },
+    { type: "sticker", media: { id: UPLOAD }, caption: "no caption" },
+    { type: "location", location: { latitude: 91, longitude: 0 } },
+    { type: "contacts", contacts: [] },
+    { type: "contacts", contacts: [{ name: "Ana", phones: ["12"] }] },
     { type: "template", templateId: CHAT, variables: { "body.1": "\ud83d" } },
   ])("refuses the message %j", (message) => {
     expect(parse({ to: { chatId: CHAT }, message }).success).toBe(false);
@@ -125,5 +139,21 @@ describe("the other public bodies", () => {
         chatJid: "ana@lid",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("shared contacts", () => {
+  it("keeps a phone as its digits", () => {
+    const parsed = SendPublicMessageDTOSchema.parse({
+      to: { chatId: "3f1c2f0e-0000-4000-8000-000000000001" },
+      message: {
+        type: "contacts",
+        contacts: [{ name: "Ana", phones: ["+55 (11) 99999-0000"] }],
+      },
+    });
+    expect(parsed.message).toEqual({
+      type: "contacts",
+      contacts: [{ name: "Ana", phones: ["5511999990000"] }],
+    });
   });
 });

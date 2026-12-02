@@ -283,34 +283,44 @@ func (d *DB) SetChatName(ctx context.Context, deviceID, jid, name string) error 
 	return err
 }
 
-// StoredMessage is what quoting, reacting and fetching media need.
+// StoredMessage is what quoting, reacting, deleting and fetching media need.
 type StoredMessage struct {
 	ChatJID   string
 	WaID      string
 	SenderJID string
-	Raw       string
+	// Raw is empty once the message is deleted, or its original was purged.
+	Raw string
+	// Outbound is a message of ours, sent through Pingo or typed on the phone.
+	Outbound bool
+	Deleted  bool
 }
+
+// storedColumns are read by scanStored, in its order.
+const storedColumns = `c.jid, m.wa_message_id, coalesce(m.sender_jid, ''), coalesce(m.raw, ''),
+	m.type = 'OUTBOUND', m.deleted_at IS NOT NULL`
 
 func scanStored(row pgx.Row) (StoredMessage, error) {
 	var m StoredMessage
-	err := row.Scan(&m.ChatJID, &m.WaID, &m.SenderJID, &m.Raw)
+	err := row.Scan(&m.ChatJID, &m.WaID, &m.SenderJID, &m.Raw, &m.Outbound, &m.Deleted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return m, err
 }
 
+// FindMessage loads a message by its Pingo id, deleted or without its original
+// too: whoever needs Raw checks it.
 func (d *DB) FindMessage(ctx context.Context, deviceID, id string) (StoredMessage, error) {
 	return scanStored(d.pool.QueryRow(ctx, `
-		SELECT c.jid, m.wa_message_id, m.sender_jid, m.raw
+		SELECT `+storedColumns+`
 		FROM message m JOIN chat c ON c.id = m.chat_id
-		WHERE m.device_id = $1 AND m.id = $2 AND m.raw IS NOT NULL`, deviceID, id))
+		WHERE m.device_id = $1 AND m.id = $2 AND m.wa_message_id IS NOT NULL`, deviceID, id))
 }
 
 // FindOwnByWaID answers a retry: someone could not decrypt what we sent.
 func (d *DB) FindOwnByWaID(ctx context.Context, deviceID, waID string) (StoredMessage, error) {
 	return scanStored(d.pool.QueryRow(ctx, `
-		SELECT c.jid, m.wa_message_id, m.sender_jid, m.raw
+		SELECT `+storedColumns+`
 		FROM message m JOIN chat c ON c.id = m.chat_id
 		WHERE m.device_id = $1 AND m.wa_message_id = $2 AND m.type = 'OUTBOUND'
 		  AND m.raw IS NOT NULL

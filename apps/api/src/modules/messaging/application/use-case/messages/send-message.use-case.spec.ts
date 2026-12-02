@@ -458,6 +458,11 @@ describe("SendMessageUseCase", () => {
       { type: "text", text: "oi", quotedMessageId: id },
       { type: "image", media: "aGVsbG8=", quotedMessageId: id },
       { type: "reaction", emoji: "👍", targetMessageId: id },
+      {
+        type: "location",
+        location: { latitude: 1, longitude: 2 },
+        quotedMessageId: id,
+      },
     ];
 
     it("accepts a message of the same chat", async () => {
@@ -480,6 +485,78 @@ describe("SendMessageUseCase", () => {
         }
       }
       expect(outbox.all()).toEqual([]);
+    });
+  });
+
+  describe("delete for everyone", () => {
+    const revoke = (targetMessageId: string) =>
+      send({ message: { type: "revoke", targetMessageId } });
+
+    it("queues the revoke of one of ours, in its chat", async () => {
+      const { id } = conversations.addMessage({
+        deviceId,
+        chatJid: "ana@lid",
+        fromMe: true,
+        sentAt: new Date(),
+      });
+      await expect(revoke(id)).resolves.toMatchObject({ status: "PENDING" });
+      expect(outbox.all()[0]).toMatchObject({
+        toJid: "ana@lid",
+        type: "revoke",
+        content: { targetMessageId: id },
+      });
+    });
+
+    it.each([
+      ["the person's", { fromMe: false, sentAt: new Date() }],
+      ["an old one", { fromMe: true, sentAt: new Date("2020-01-01") }],
+      [
+        "a deleted one",
+        { fromMe: true, sentAt: new Date(), deletedAt: new Date() },
+      ],
+    ])("refuses %s", async (_, overrides) => {
+      const { id } = conversations.addMessage({
+        deviceId,
+        chatJid: "ana@lid",
+        ...overrides,
+      });
+      await expect(revoke(id)).rejects.toMatchObject({
+        code: ErrorCodes.MESSAGE_NOT_DELETABLE,
+      });
+      expect(outbox.all()).toEqual([]);
+    });
+
+    it("is no first contact, even where only we wrote", async () => {
+      conversations.addChat({ deviceId, jid: "novo@lid" });
+      const { id } = conversations.addMessage({
+        deviceId,
+        chatJid: "novo@lid",
+        fromMe: true,
+        sentAt: new Date(),
+      });
+      devices.patch(deviceId, {
+        outreachPausedUntil: new Date(Date.now() + 60_000),
+      });
+      await send({
+        recipient: { chatJid: "novo@lid" },
+        message: { type: "revoke", targetMessageId: id },
+      });
+      expect(outbox.all()[0]).toMatchObject({
+        type: "revoke",
+        isFirstContact: false,
+      });
+    });
+
+    it("never reaches a message of another chat", async () => {
+      const { id } = conversations.addMessage({
+        deviceId,
+        chatJid: "beto@lid",
+        fromMe: true,
+        sentAt: new Date(),
+      });
+      await expect(revoke(id)).rejects.toMatchObject({
+        code: ErrorCodes.MESSAGE_NOT_FOUND,
+      });
     });
   });
 });

@@ -41,6 +41,7 @@ type Store interface {
 	ClaimNext(ctx context.Context, deviceID, newWaID string) (*db.OutboxItem, error)
 	CompleteSend(ctx context.Context, deviceID, outboxID string, m db.Message) error
 	CompleteReaction(ctx context.Context, deviceID, outboxID string, r db.Reaction) error
+	CompleteRevoke(ctx context.Context, deviceID, outboxID string, change db.MessageChange) error
 	Reschedule(ctx context.Context, outboxID string, at time.Time, reason string) error
 	EndSend(ctx context.Context, deviceID, outboxID, status, reason string) error
 	PauseOutreach(ctx context.Context, deviceID string, until time.Time, reason string, code int) error
@@ -110,8 +111,11 @@ func (w *Worker) step(ctx context.Context) error {
 	w.paced(time.Now())
 	if failure == nil {
 		saved := w.persist(ctx, func(ctx context.Context) error {
-			if sent.reaction != nil {
+			switch {
+			case sent.reaction != nil:
 				return w.store.CompleteReaction(ctx, w.deviceID, item.ID, *sent.reaction)
+			case sent.change != nil:
+				return w.store.CompleteRevoke(ctx, w.deviceID, item.ID, *sent.change)
 			}
 			return w.store.CompleteSend(ctx, w.deviceID, item.ID, *sent.message)
 		})
@@ -127,10 +131,12 @@ func (w *Worker) step(ctx context.Context) error {
 	return nil
 }
 
-// sent is what a send leaves: a message, or a reaction, which is not one.
+// sent is what a send leaves: a message, or a reaction or a delete for
+// everyone, which are not one.
 type sent struct {
 	message  *db.Message
 	reaction *db.Reaction
+	change   *db.MessageChange
 }
 
 func (w *Worker) send(
@@ -155,8 +161,17 @@ func (w *Worker) send(
 	}
 	response, err := client.SendMessage(ctx, to, message, whatsmeow.SendRequestExtra{ID: item.WaID})
 	if err != nil {
+		// A revoke that may have left is settled as any send: UNCERTAIN, never
+		// sent again. Like an uncertain reaction it changes nothing of ours: it
+		// has no message of its own, so only a receipt of its id can move the
+		// row, and the message it deletes keeps showing. Nothing else would tell:
+		// WhatsApp does not echo to this device what it sent.
 		failure := ClassifySend(err)
 		return nil, &failure
+	}
+	if item.Type == "revoke" {
+		change := revoked(to, message, response.Timestamp)
+		return &sent{change: &change}, nil
 	}
 	recorded, err := w.record(ctx, client, to, message, response)
 	if err != nil {
@@ -166,6 +181,18 @@ func (w *Worker) send(
 		return nil, &Failure{Outcome: Ambiguous, Reason: "not_recorded"}
 	}
 	return recorded, nil
+}
+
+// revoked is the change a revoke of ours made, applied as when our phone
+// deletes one (rule 13). `to` is the target's chat: build checked it.
+func revoked(to types.JID, message *waE2E.Message, at time.Time) db.MessageChange {
+	if at.IsZero() {
+		at = time.Now()
+	}
+	return db.MessageChange{
+		ChatJID: to.String(), WaID: message.GetProtocolMessage().GetKey().GetID(),
+		Outbound: true, Kind: db.ChangeDeleted, At: at,
+	}
 }
 
 func (w *Worker) record(

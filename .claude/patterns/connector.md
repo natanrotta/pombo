@@ -144,6 +144,13 @@ what official devices had stored encrypted.
     per number, and fetches the file only from WhatsApp's own servers. When WhatsApp says a photo
     changed (`events.Picture`), the chat's `avatar_checked_at` is cleared, and the API's queue
     `avatar-fetch` takes it first.
+16. **What the outbox sends:** a text, a file (image, video, audio, document; a sticker only as
+    WebP, a GIF only as MP4, by the bytes), a location, 1–10 contacts (the vCards are written
+    here), a reaction, and a delete for everyone. Only a text shows "typing…". A delete for
+    everyone is only of our own messages, not deleted yet, in the chat the row is addressed to.
+    It goes through the outbox, paced like any send, and is recorded as when our phone deletes
+    one (rule 13), with `message.updated`, in the transaction that completes the send. When it is
+    uncertain nothing is deleted here, as with an uncertain reaction.
 
 ## 4. Security
 

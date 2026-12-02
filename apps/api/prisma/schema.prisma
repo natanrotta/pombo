@@ -171,6 +171,12 @@ enum outbox_message_type {
   video
   document
   reaction
+  sticker
+  gif
+  location
+  contacts
+  /// "Delete for everyone" of one of our messages (QR code).
+  revoke
 }
 
 /// Which surface accepted a send. Only `dashboard` is a person.

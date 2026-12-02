@@ -94,4 +94,60 @@ describe("ConversationController", () => {
     );
     expect(pipe).toHaveBeenCalledWith(res);
   });
+
+  it("reacts from the dashboard, as 202", async () => {
+    mockExecute.mockResolvedValue({ messageId: "r-1", status: "PENDING" });
+    const { req, res, status, json } = mockReqRes({
+      params: { id: "d1", messageId: "m-1" },
+      body: { emoji: "👍" },
+      header: ((name: string) =>
+        name === "idempotency-key" ? "key-1" : undefined) as Request["header"],
+    });
+    await controller.react(req, res);
+    expect(mockExecute).toHaveBeenCalledWith({
+      accountId: "acc-1",
+      deviceId: "d1",
+      messageId: "m-1",
+      emoji: "👍",
+      idempotencyKey: "key-1",
+      source: "dashboard",
+      allowedRecipients: [],
+    });
+    expect(status).toHaveBeenCalledWith(202);
+    expect(json).toHaveBeenCalledWith({
+      ok: true,
+      data: {
+        messageId: "r-1",
+        status: "PENDING",
+        chatId: null,
+        recipient: null,
+      },
+    });
+  });
+
+  it("deletes for me as 204, and queues a delete for everyone as 202", async () => {
+    mockExecute.mockResolvedValueOnce(null);
+    const forMe = mockReqRes({
+      params: { id: "d1", messageId: "m-1" },
+      query: { for: "me" },
+    });
+    await controller.deleteMessage(forMe.req, forMe.res);
+    expect(mockExecute).toHaveBeenCalledWith({
+      accountId: "acc-1",
+      deviceId: "d1",
+      messageId: "m-1",
+      scope: "me",
+      source: "dashboard",
+      idempotencyKey: expect.any(String),
+    });
+    expect(forMe.status).toHaveBeenCalledWith(204);
+
+    mockExecute.mockResolvedValueOnce({ messageId: "s-1", status: "PENDING" });
+    const forEveryone = mockReqRes({
+      params: { id: "d1", messageId: "m-1" },
+      query: { for: "everyone" },
+    });
+    await controller.deleteMessage(forEveryone.req, forEveryone.res);
+    expect(forEveryone.status).toHaveBeenCalledWith(202);
+  });
 });

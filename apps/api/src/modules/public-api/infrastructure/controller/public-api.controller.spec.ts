@@ -177,17 +177,42 @@ describe("PublicApiController", () => {
   });
 
   it("deletes with the scope asked, as 204", async () => {
-    useCase.execute.mockResolvedValue(undefined);
+    useCase.execute.mockResolvedValue(null);
     const { req, res, status, send } = mockReqRes({
       params: { deviceId: "d1", messageId: "m-1" },
       query: { for: "me" },
     });
     await controller.deleteMessage(req, res);
-    expect(useCase.execute).toHaveBeenCalledWith("acc-1", "d1", "m-1", "me", [
-      "5511999990000",
-    ]);
+    expect(useCase.execute).toHaveBeenCalledWith({
+      accountId: "acc-1",
+      deviceId: "d1",
+      messageId: "m-1",
+      scope: "me",
+      allowedRecipients: ["5511999990000"],
+      source: "api",
+      idempotencyKey: expect.any(String),
+    });
     expect(status).toHaveBeenCalledWith(204);
     expect(send).toHaveBeenCalled();
+  });
+
+  it("queues a delete for everyone, as 202 with the send to follow", async () => {
+    useCase.execute.mockResolvedValue({ messageId: "s-1", status: "PENDING" });
+    const { req, res, status, json } = mockReqRes({
+      params: { deviceId: "d1", messageId: "m-1" },
+      query: { for: "everyone" },
+    });
+    await controller.deleteMessage(req, res);
+    expect(status).toHaveBeenCalledWith(202);
+    expect(json).toHaveBeenCalledWith({
+      ok: true,
+      data: {
+        messageId: "s-1",
+        status: "PENDING",
+        chatId: null,
+        recipient: null,
+      },
+    });
   });
 
   it("reacts to a message, as 202", async () => {

@@ -155,6 +155,74 @@ describe("ChannelRegistry", () => {
     });
   });
 
+  describe("a file of a sticker or a GIF", () => {
+    const file = (
+      type: "sticker" | "gif",
+      mimeType: string,
+      sizeBytes: number,
+    ) =>
+      input({
+        type,
+        media: {
+          upload: {
+            id: "u1",
+            link: "https://bucket.s3/u1",
+            mimeType,
+            sizeBytes,
+            fileName: null,
+          },
+        },
+      });
+
+    it("a GIF is checked as a video, a sticker as a WebP", async () => {
+      await registry.send("WHATSAPP", file("gif", "video/mp4", 1024));
+      await registry.send("WHATSAPP", file("sticker", "image/webp", 1024));
+      expect(whatsapp.send).toHaveBeenCalledTimes(2);
+      await expect(
+        registry.send("WHATSAPP", file("sticker", "image/png", 1024)),
+      ).rejects.toMatchObject({ code: ErrorCodes.FILE_INVALID_TYPE });
+      await expect(
+        registry.send("WHATSAPP", file("sticker", "image/webp", 600 * 1024)),
+      ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_TOO_LARGE });
+    });
+
+    it("is refused where the channel sends none", async () => {
+      await expect(
+        registry.send("WHATSAPP_OFFICIAL", file("sticker", "image/webp", 10)),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+    });
+  });
+
+  describe("a delete for everyone", () => {
+    const request = {
+      accountId: "a",
+      deviceId: "d",
+      to: "9@lid",
+      messageId: "m",
+      idempotencyKey: "delete-for-everyone:m",
+      source: "api" as const,
+      allowedRecipients: [],
+    };
+
+    it("goes to a channel that has it", async () => {
+      const deleteForEveryone = vi
+        .fn()
+        .mockResolvedValue({ messageId: "s", status: "PENDING" });
+      const qr = { ...channel("WHATSAPP"), deleteForEveryone };
+      await new ChannelRegistry([qr]).deleteForEveryone("WHATSAPP", request);
+      expect(deleteForEveryone).toHaveBeenCalledWith(request);
+    });
+
+    it("is refused by a type that cannot, or a channel without it", async () => {
+      await expect(
+        registry.deleteForEveryone("WHATSAPP_OFFICIAL", request),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+      await expect(
+        registry.deleteForEveryone("WHATSAPP", request),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+    });
+  });
+
   it("describes what each type can do", () => {
     expect(registry.capabilities("WHATSAPP")).toMatchObject({
       chatKey: "jid",

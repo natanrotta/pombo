@@ -101,7 +101,12 @@ export interface DeviceEventPayloads {
   };
   /** The author edited a message, or deleted it for everyone (WhatsApp and
    *  Instagram). */
-  "message.updated": StoredMessageRef & { change: "edited" | "deleted" };
+  "message.updated": StoredMessageRef & {
+    change: "edited" | "deleted";
+    /** A delete for everyone asked through Pingo: the `messageId` returned by
+     *  the delete. */
+    outboxId?: string;
+  };
   /** Instagram only: a comment, a comment of a live, or a mention. Read it with
    *  the interactions of the device. */
   "interaction.received": {

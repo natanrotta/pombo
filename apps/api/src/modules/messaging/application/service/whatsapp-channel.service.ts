@@ -13,6 +13,7 @@ import {
 } from "@modules/conversations/application/use-case/conversations";
 import type {
   AvatarTarget,
+  ChannelDeleteInput,
   ChannelMedia,
   ChannelMessage,
   ChannelSendInput,
@@ -22,7 +23,10 @@ import type {
 import { mediaLinkOf } from "@modules/conversations/domain/provider/channel.interface";
 import type { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
 import { GetMessageStatusUseCase } from "@modules/messaging/application/use-case/messages/get-message-status.use-case";
-import { SendMessageUseCase } from "@modules/messaging/application/use-case/messages/send-message.use-case";
+import {
+  type SendRecipient,
+  SendMessageUseCase,
+} from "@modules/messaging/application/use-case/messages/send-message.use-case";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
 
@@ -39,6 +43,10 @@ const toOutgoing = (
         emoji: message.emoji,
         targetMessageId: message.targetMessageId,
       };
+    case "location":
+      return { type: "location", location: message.location, quotedMessageId };
+    case "contacts":
+      return { type: "contacts", contacts: message.contacts, quotedMessageId };
     case "template":
       // Refused by the registry first (`CHANNEL_CAPABILITIES`).
       throw new BadRequestError(
@@ -58,6 +66,10 @@ const toOutgoing = (
       };
   }
 };
+
+// A chat's key is never taken for a phone: only digits are one.
+const recipientOf = (to: string): SendRecipient =>
+  /^\d+$/.test(to) ? { phone: to } : { chatJid: to };
 
 /** The WhatsApp of a QR code: the outbox and the connector. */
 @injectable()
@@ -83,16 +95,28 @@ export class WhatsAppChannel implements IChannel {
     return this.sendMessage.execute({
       accountId: input.accountId,
       deviceId: input.deviceId,
-      // A chat's key is never taken for a phone: only digits are one.
-      recipient: /^\d+$/.test(input.to)
-        ? { phone: input.to }
-        : { chatJid: input.to },
+      recipient: recipientOf(input.to),
       message: toOutgoing(input.message, input.replyToMessageId),
       idempotencyKey: input.idempotencyKey,
       source: input.source,
       allowedRecipients: input.allowedRecipients,
       allowMediaUrls: input.allowMediaUrls,
       lastMessageId: input.lastMessageId,
+    });
+  }
+
+  /** A revoke, queued and paced like any send. The use case checks that it is
+   *  one of ours, recent enough. */
+  deleteForEveryone(input: ChannelDeleteInput): Promise<ChannelSendResult> {
+    return this.sendMessage.execute({
+      accountId: input.accountId,
+      deviceId: input.deviceId,
+      recipient: recipientOf(input.to),
+      message: { type: "revoke", targetMessageId: input.messageId },
+      idempotencyKey: input.idempotencyKey,
+      source: input.source,
+      allowedRecipients: input.allowedRecipients,
+      allowMediaUrls: false,
     });
   }
 

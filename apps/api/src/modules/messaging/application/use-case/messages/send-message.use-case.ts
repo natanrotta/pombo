@@ -6,6 +6,7 @@ import type {
 } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
+import { messageNotDeletable } from "@modules/conversations/domain/entity/chat-message.entity";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
 import { hasReadLatest } from "@modules/conversations/domain/value-object/last-read";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
@@ -134,12 +135,20 @@ export class SendMessageUseCase {
 
     const recipient = await this.resolve(device, input);
     this.assertAllowed(recipient, input.allowedRecipients);
-    await this.assertReferences(device, recipient.jid, input.message);
+    await this.assertReferences(
+      device,
+      recipient.jid,
+      input.message,
+      new Date(),
+    );
     await this.assertUnchanged(device, recipient.chat, input.lastMessageId);
 
     const now = Date.now();
+    // Taking one of ours back writes to nobody new.
     const isFirstContact =
-      !isGroupJid(recipient.jid) && !recipient.chat?.hasWritten;
+      input.message.type !== "revoke" &&
+      !isGroupJid(recipient.jid) &&
+      !recipient.chat?.hasWritten;
     if (isFirstContact && device.isOutreachPaused(new Date(now))) {
       throw new TooManyRequestsError(
         "WhatsApp restricted first contacts from this number",
@@ -329,15 +338,17 @@ export class SendMessageUseCase {
 
   /**
    * A quoted message is copied into the new one, so it must come from the same
-   * chat. Otherwise quoting would carry what one person wrote to another.
+   * chat. Otherwise quoting would carry what one person wrote to another. Only
+   * one of ours, recent enough, is deleted for everyone.
    */
   private async assertReferences(
     device: Device,
     chatJid: string,
     message: OutgoingMessage,
+    now: Date,
   ): Promise<void> {
     const id =
-      message.type === "reaction"
+      message.type === "reaction" || message.type === "revoke"
         ? message.targetMessageId
         : message.quotedMessageId;
     if (id === undefined) return;
@@ -352,6 +363,9 @@ export class SendMessageUseCase {
         undefined,
         ErrorCodes.MESSAGE_NOT_FOUND,
       );
+    }
+    if (message.type === "revoke" && !referenced.canBeDeletedForEveryone(now)) {
+      throw messageNotDeletable();
     }
   }
 

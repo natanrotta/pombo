@@ -1,11 +1,17 @@
 import { z } from "zod";
 import {
   chatJidField,
+  DeleteChatMessageQuerySchema,
+  ReactChatMessageDTOSchema,
   ListChatMessagesDTOSchema,
   ListMessagesDTOSchema,
   SearchMessagesDTOSchema,
 } from "@modules/conversations/application/dto/conversation.dto";
-import { textField } from "@modules/messaging/application/dto/message.dto";
+import {
+  sharedContactsField,
+  sharedLocationField,
+  textField,
+} from "@modules/messaging/application/dto/message.dto";
 
 // E.164: an optional leading +, a non-zero first digit, 8–15 digits total.
 const E164 = /^\+?[1-9]\d{7,14}$/;
@@ -60,6 +66,14 @@ export const PublicMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("image"), media, caption }).strict(),
   z.object({ type: z.literal("audio"), media }).strict(),
   z.object({ type: z.literal("video"), media, caption }).strict(),
+  z.object({ type: z.literal("sticker"), media }).strict(),
+  z.object({ type: z.literal("gif"), media, caption }).strict(),
+  z
+    .object({ type: z.literal("location"), location: sharedLocationField })
+    .strict(),
+  z
+    .object({ type: z.literal("contacts"), contacts: sharedContactsField })
+    .strict(),
   z
     .object({
       type: z.literal("document"),
@@ -90,16 +104,9 @@ export const SendPublicMessageDTOSchema = z
   })
   .strict();
 
-export const ReactPublicDTOSchema = z
-  .object({
-    /** `""` takes the reaction back. */
-    emoji: z.string().max(16),
-  })
-  .strict();
+export const ReactPublicDTOSchema = ReactChatMessageDTOSchema;
 
-export const DeleteMessageQuerySchema = z
-  .object({ for: z.enum(["me", "everyone"]).default("me") })
-  .strict();
+export const DeleteMessageQuerySchema = DeleteChatMessageQuerySchema;
 
 export const MarkChatReadPublicDTOSchema = chatTarget;
 

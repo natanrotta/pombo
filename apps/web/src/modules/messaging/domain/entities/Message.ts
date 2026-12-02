@@ -25,8 +25,11 @@ export type { MessageStatus, MessageType } from "@pingo/shared-types";
  *  backend as a `text` outbox row — it is NOT a backend message type. A
  *  reaction needs a message to react to, so it is not offered. Each type of
  *  device offers some of them (`DEVICE_CAPABILITIES`). */
+/** What the sandbox sends: a fixed list, not every kind of the outbox. */
 export type SandboxMessageType =
-  Exclude<MessageType, "reaction"> | "group" | "template";
+  | Extract<MessageType, "text" | "image" | "audio" | "video" | "document">
+  | "group"
+  | "template";
 
 export type SendTextInput = SendTextMessageRequestDTO;
 /** A message to a conversation of the inbox. */

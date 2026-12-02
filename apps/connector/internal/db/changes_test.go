@@ -53,6 +53,64 @@ func TestTheAuthorDeletesForEveryone(t *testing.T) {
 	}
 }
 
+func TestOurRevokeCompletesItsSend(t *testing.T) {
+	d, deviceID := testDB(t)
+	at := time.Now().UTC().Truncate(time.Second)
+	ours := inbound("M1", "1@lid", "")
+	ours.FromMe = true
+	if err := d.SaveMessage(t.Context(), deviceID, ours); err != nil {
+		t.Fatal(err)
+	}
+	// The person's message with the same id is not ours to delete.
+	if err := d.SaveMessage(t.Context(), deviceID, inbound("M1", "2@lid", "")); err != nil {
+		t.Fatal(err)
+	}
+	ours.ID = one[string](t, d, `SELECT id FROM message WHERE device_id = $1 AND type = 'OUTBOUND'`, deviceID)
+	stored, err := d.FindMessage(t.Context(), deviceID, ours.ID)
+	if err != nil || !stored.Outbound || stored.Deleted || stored.Raw == "" || stored.ChatJID != "1@lid" {
+		t.Fatalf("before: %+v, %v", stored, err)
+	}
+
+	id := enqueue(t, d, deviceID, "1@lid", false, 0)
+	exec(t, d, `UPDATE outbox_message SET type = 'revoke' WHERE id = $1`, id)
+	if _, err := d.ClaimNext(t.Context(), deviceID, "WR1"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // a redelivery changes nothing
+		if err := d.CompleteRevoke(t.Context(), deviceID, id, MessageChange{ChatJID: "1@lid", WaID: "M1", At: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if status(t, d, id) != "SERVER_ACK" {
+		t.Errorf("the send is %s", status(t, d, id))
+	}
+	if !one[bool](t, d, `
+		SELECT content = '{}' AND content_type = 'system' AND raw IS NULL
+			AND deleted_scope = 'EVERYONE' AND deleted_at = $2
+		FROM message WHERE id = $1`, ours.ID, at) {
+		t.Error("the message still says what it said")
+	}
+	if one[bool](t, d, `
+		SELECT deleted_at IS NOT NULL FROM message
+		WHERE device_id = $1 AND wa_message_id = 'M1' AND type = 'INBOUND'`, deviceID) {
+		t.Error("the person's message was deleted")
+	}
+	if n := one[int](t, d, `SELECT count(*) FROM message WHERE device_id = $1`, deviceID); n != 2 {
+		t.Errorf("%d messages: a revoke is not one", n)
+	}
+	if !one[bool](t, d, `
+		SELECT count(*) = 1 AND bool_and(payload->>'messageId' = $2 AND payload->>'change' = 'deleted'
+			AND payload->>'chatJid' = '1@lid' AND payload->>'messageType' = 'text'
+			AND payload->>'outboxId' = $3)
+		FROM device_event WHERE device_id = $1 AND type = 'message.updated'`, deviceID, ours.ID, id) {
+		t.Error("not one event for the delete")
+	}
+	stored, err = d.FindMessage(t.Context(), deviceID, ours.ID)
+	if err != nil || !stored.Deleted || stored.Raw != "" {
+		t.Errorf("after: %+v, %v", stored, err)
+	}
+}
+
 func TestTheAuthorEditsTheText(t *testing.T) {
 	d, deviceID := testDB(t)
 	at := time.Now().UTC().Truncate(time.Second)
