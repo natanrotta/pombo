@@ -558,6 +558,13 @@ model chat {
   /// null in an unofficial one.
   close_window_at DateTime?
 
+  /// Only the trigger `message_track_chat` writes these three. Since when the
+  /// person waits for an answer (null: nobody waits), when we last answered,
+  /// and whether the chat has a comment or a mention (the "Mídias" tab).
+  waiting_since     DateTime?
+  answered_at       DateTime?
+  has_post_messages Boolean   @default(false)
+
   created_at DateTime @default(now())
   updated_at DateTime @default(now()) @updatedAt
 
@@ -578,6 +585,10 @@ model chat {
   @@unique([device_id, igsid])
   @@index([device_id, phone])
   @@index([device_id, last_message_at])
+  /// The inbox of the account. Also, not modeled: `chat_unread_idx` and
+  /// `chat_waiting_idx` (partial, for the tabs) and `chat_search_idx`
+  /// (trigrams of `chat_search_text`).
+  @@index([account_id, last_message_at(sort: Desc), id(sort: Desc)])
   @@index([device_id, last_inbound_at])
   @@index([contact_id])
   @@map("chat")
@@ -711,7 +722,8 @@ model message {
   @@index([chat_id, occurred_at, id])
   @@index([device_id, occurred_at, id])
   @@index([device_id, wa_message_id])
-  @@index([created_at])
+  // Not modeled: `message_search_idx` (the words, by account) and
+  // `message_raw_created_at_idx` (partial, for the payload cleanup).
   @@map("message")
 }
 

@@ -35,6 +35,7 @@ describe("ConversationController", () => {
 
   it.each([
     ["listChats", []],
+    ["searchMessages", []],
     ["listMessages", ["d1"]],
   ] as const)(
     "%s is scoped to the session's account",
@@ -49,6 +50,14 @@ describe("ConversationController", () => {
       expect(json).toHaveBeenCalledWith({ ok: true, data: [] });
     },
   );
+
+  it("summary reads only the session's account", async () => {
+    mockExecute.mockResolvedValue({ unreadChats: 2 });
+    const { req, res, json } = mockReqRes();
+    await controller.summary(req, res);
+    expect(mockExecute).toHaveBeenCalledWith("acc-1");
+    expect(json).toHaveBeenCalledWith({ ok: true, data: { unreadChats: 2 } });
+  });
 
   it("markRead passes the chat", async () => {
     mockExecute.mockResolvedValue({ read: 1 });

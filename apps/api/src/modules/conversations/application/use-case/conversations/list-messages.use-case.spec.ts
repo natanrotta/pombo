@@ -5,7 +5,7 @@ import { ErrorCodes } from "@shared/error/error-codes";
 
 describe("ListMessagesUseCase", () => {
   const devices = new InMemoryDevicesRepository();
-  const conversations = new InMemoryConversationsRepository();
+  const conversations = new InMemoryConversationsRepository("a");
   const sut = new ListMessagesUseCase(devices, conversations);
   const device = devices.seed({ accountId: "a" });
   const chatJid = "1@lid";
@@ -37,6 +37,76 @@ describe("ListMessagesUseCase", () => {
     expect(pages).toBe(3);
     expect(seen).toHaveLength(7);
     expect(new Set(seen).size).toBe(7);
+  });
+
+  it("pages forward from a position, the same messages as backward", async () => {
+    const all = (await sut.execute("a", device.id, { chatJid, limit: 50 }))
+      .messages;
+    expect(all).toHaveLength(7);
+    const oldest = all.at(-1)!;
+    const first = await sut.execute("a", device.id, { chatJid, limit: 50 });
+    expect(first.nextAfter).toBeNull();
+
+    const seen: string[] = [];
+    let after: string | undefined = `${Date.parse(oldest.sentAt)}_${oldest.id}`;
+    do {
+      const page = await sut.execute("a", device.id, {
+        chatJid,
+        after,
+        limit: 2,
+      });
+      // Each page is newest first, like every other.
+      seen.unshift(...page.messages.map((message) => message.id));
+      expect(page.nextBefore).not.toBeNull();
+      after = page.nextAfter ?? undefined;
+    } while (after);
+    expect(seen).toEqual(all.slice(0, -1).map((message) => message.id));
+  });
+
+  it("opens around a message, with it and both ways to go on", async () => {
+    const all = (await sut.execute("a", device.id, { chatJid, limit: 50 }))
+      .messages;
+    const target = all[3]!;
+    const page = await sut.execute("a", device.id, {
+      chatJid,
+      around: target.id,
+      limit: 3,
+    });
+    expect(page.messages.map((message) => message.id)).toEqual(
+      all.slice(2, 5).map((message) => message.id),
+    );
+    expect(page.nextAfter).not.toBeNull();
+    expect(page.nextBefore).not.toBeNull();
+
+    const edge = await sut.execute("a", device.id, {
+      chatJid,
+      around: all[0]!.id,
+      limit: 5,
+    });
+    expect(edge.messages.map((message) => message.id)).toEqual(
+      all.slice(0, 3).map((message) => message.id),
+    );
+    expect(edge.nextAfter).toBeNull();
+  });
+
+  it("asks for one way only, and a message of this chat", async () => {
+    const [message] = (await sut.execute("a", device.id, { chatJid, limit: 1 }))
+      .messages;
+    await expect(
+      sut.execute("a", device.id, {
+        chatJid,
+        before: "1_x",
+        around: message!.id,
+        limit: 3,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    const elsewhere = conversations.addMessage({
+      deviceId: device.id,
+      chatJid: "elsewhere@lid",
+    });
+    await expect(
+      sut.execute("a", device.id, { chatJid, around: elsewhere.id, limit: 3 }),
+    ).rejects.toMatchObject({ code: ErrorCodes.MESSAGE_NOT_FOUND });
   });
 
   it("reads an official chat by its id, with the end of its window", async () => {

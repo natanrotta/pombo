@@ -6,7 +6,7 @@ import { ErrorCodes } from "@shared/error/error-codes";
 
 describe("DownloadMediaUseCase", () => {
   const devices = new InMemoryDevicesRepository();
-  const conversations = new InMemoryConversationsRepository();
+  const conversations = new InMemoryConversationsRepository("a");
   const gateway = new FakeWhatsAppGateway();
   const sut = new DownloadMediaUseCase(devices, conversations, gateway);
   const device = devices.seed({ accountId: "a" });

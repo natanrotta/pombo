@@ -184,10 +184,14 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       await react("❤️", 3);
       await react("👍", 2);
       await react("❤️", 3);
-      const page = await conversations.listMessages(target.deviceId, {
-        chatId,
-        limit: 10,
-      });
+      const page = await conversations.listMessages(
+        target.accountId,
+        target.deviceId,
+        {
+          chatId,
+          limit: 10,
+        },
+      );
       expect(
         page.map((message) => {
           const { waMessageId, reactions } = message.toJSON();
@@ -232,7 +236,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       ).toEqual([{ emoji: "" }]);
       expect(
         (
-          await conversations.listMessages(target.deviceId, {
+          await conversations.listMessages(target.accountId, target.deviceId, {
             chatId,
             limit: 10,
           })
@@ -373,10 +377,14 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       name: "Ana",
       username: "ana.silva",
     });
-    const found = await conversations.listChats(target.deviceId, {
-      search: "@ana.s",
-      limit: 10,
-    });
+    const found = await conversations.listChats(
+      target.accountId,
+      target.deviceId,
+      {
+        search: "@ana.s",
+        limit: 10,
+      },
+    );
     expect(found.map((chat) => chat.toJSON())).toEqual([
       expect.objectContaining({
         id: chatId,

@@ -1,17 +1,33 @@
 import { Request, Response } from "express";
 import { container } from "tsyringe";
 import {
-  ListChatPreviewsUseCase,
   ListMessagesUseCase,
   MarkChatReadUseCase,
 } from "@modules/conversations/application/use-case/conversations";
+import {
+  GetInboxSummaryUseCase,
+  ListInboxUseCase,
+  SearchInboxMessagesUseCase,
+} from "@modules/conversations/application/use-case/inbox";
 import { ReadMediaUseCase } from "@modules/conversations/application/use-case/media";
 import { streamMedia } from "./media.controller";
 
 /** The inbox, for the dashboard. */
 export class ConversationController {
   async listChats(req: Request, res: Response): Promise<Response> {
-    const useCase = container.resolve(ListChatPreviewsUseCase);
+    const useCase = container.resolve(ListInboxUseCase);
+    const data = await useCase.execute(req.auth.accountId, req.body);
+    return res.status(200).json({ ok: true, data });
+  }
+
+  async summary(req: Request, res: Response): Promise<Response> {
+    const useCase = container.resolve(GetInboxSummaryUseCase);
+    const data = await useCase.execute(req.auth.accountId);
+    return res.status(200).json({ ok: true, data });
+  }
+
+  async searchMessages(req: Request, res: Response): Promise<Response> {
+    const useCase = container.resolve(SearchInboxMessagesUseCase);
     const data = await useCase.execute(req.auth.accountId, req.body);
     return res.status(200).json({ ok: true, data });
   }

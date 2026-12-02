@@ -92,6 +92,8 @@ export const makeChat = (
   windowClosesAt: null,
   avatarUrl: null,
   lastMessage: null,
+  waitingSince: null,
+  hasPostMessages: false,
   ...overrides,
 });
 

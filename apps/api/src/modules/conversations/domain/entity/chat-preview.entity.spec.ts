@@ -22,6 +22,26 @@ describe("ChatPreview", () => {
     ).toMatchObject({ deviceId: "d2", jid: "ana@lid", lastMessage: null });
   });
 
+  it("says since when the person waits, and whether it has comments", () => {
+    const chat = makeChat({ lastMessageAt: new Date("2026-12-03T10:00:00Z") });
+    expect(new ChatPreview(chat, null).toJSON()).toMatchObject({
+      waitingSince: null,
+      hasPostMessages: false,
+    });
+    const preview = new ChatPreview(chat, null, null, {
+      waitingSince: new Date("2026-12-03T09:00:00Z"),
+      hasPostMessages: true,
+    });
+    expect(preview.toJSON()).toMatchObject({
+      waitingSince: "2026-12-03T09:00:00.000Z",
+      hasPostMessages: true,
+    });
+    expect([preview.id, preview.lastMessageAt]).toEqual([
+      chat.id,
+      new Date("2026-12-03T10:00:00Z"),
+    ]);
+  });
+
   it("points to the photo, by a path that changes with it", () => {
     const chat = makeChat();
     expect(new ChatPreview(chat, null).toJSON().avatarUrl).toBeNull();

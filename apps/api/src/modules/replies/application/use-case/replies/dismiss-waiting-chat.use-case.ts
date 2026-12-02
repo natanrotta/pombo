@@ -38,8 +38,8 @@ export class DismissWaitingChatUseCase {
       );
     }
     const chat = await (CHANNEL_CAPABILITIES[device.type].chatKey === "jid"
-      ? this.conversations.findChat(device.id, chatJid)
-      : this.conversations.findChatById(device.id, chatJid));
+      ? this.conversations.findChat(accountId, device.id, chatJid)
+      : this.conversations.findChatById(accountId, device.id, chatJid));
     if (!chat) {
       throw new NotFoundError(
         "Chat not found",
@@ -57,6 +57,7 @@ export class DismissWaitingChatUseCase {
       );
     }
     const message = await this.conversations.findMessage(
+      accountId,
       device.id,
       lastMessageId,
     );

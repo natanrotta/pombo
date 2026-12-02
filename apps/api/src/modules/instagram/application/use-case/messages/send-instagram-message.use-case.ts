@@ -95,7 +95,11 @@ export class SendInstagramMessageUseCase {
       deviceId,
       idempotencyKey,
     );
-    const chat = await this.conversations.findChatById(deviceId, input.chatId);
+    const chat = await this.conversations.findChatById(
+      accountId,
+      deviceId,
+      input.chatId,
+    );
     if (!chat) {
       throw new NotFoundError(
         "Chat not found",
@@ -183,11 +187,11 @@ export class SendInstagramMessageUseCase {
   }
 
   private async assertUnchanged(
-    { deviceId, lastMessageId }: SendInstagramMessageInput,
+    { accountId, deviceId, lastMessageId }: SendInstagramMessageInput,
     chat: Chat,
   ): Promise<void> {
     if (lastMessageId === undefined) return;
-    const recent = await this.conversations.listMessages(deviceId, {
+    const recent = await this.conversations.listMessages(accountId, deviceId, {
       chatId: chat.id,
       limit: 1,
     });
@@ -218,11 +222,12 @@ export class SendInstagramMessageUseCase {
   /** Meta's id of the message, which has to be of this chat. A file of a
    *  message is answered as the message. */
   private async findReply(
-    { deviceId, replyToMessageId }: SendInstagramMessageInput,
+    { accountId, deviceId, replyToMessageId }: SendInstagramMessageInput,
     chat: Chat,
   ): Promise<{ id: string; mid: string } | null> {
     if (replyToMessageId === undefined) return null;
     const message = await this.conversations.findMessage(
+      accountId,
       deviceId,
       replyToMessageId,
     );

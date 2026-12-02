@@ -12,6 +12,7 @@ import {
 } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
+import { Prisma } from "@generated/prisma/client";
 import type {
   chat as PrismaChat,
   media_status as PrismaMediaStatus,
@@ -28,9 +29,12 @@ import {
 } from "@modules/conversations/domain/entity/chat-preview.entity";
 import type {
   IConversationsRepository,
+  InboxFilter,
   ListChatsFilter,
   ListMessagesFilter,
+  SearchMessagesFilter,
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
+import { containsPattern } from "@modules/conversations/domain/value-object/search-terms";
 import { parseJson } from "@shared/util/parse-json";
 
 /** The original message, which only who received it reads. It can be large. */
@@ -68,17 +72,38 @@ const deletedScopeOf = (
 ): MessageDeletedScope | null =>
   scope === "EVERYONE" ? "everyone" : scope === "ME" ? "me" : null;
 
+/** Each tab is a literal predicate, so the planner can use its partial index
+ *  (`chat_unread_idx`, `chat_waiting_idx`); a parameter would hide it. */
+const TAB_FILTER: Record<InboxFilter["tab"], Prisma.Sql> = {
+  all: Prisma.empty,
+  unread: Prisma.sql`AND c.unread_count > 0`,
+  waiting: Prisma.sql`AND c.waiting_since IS NOT NULL`,
+  posts: Prisma.sql`AND c.has_post_messages`,
+  groups: Prisma.sql`AND c.is_group`,
+};
+
+/** Rows read by id come back in no order: this puts them in the given one. */
+const inOrderOf = <T extends { id: string }>(ids: string[], rows: T[]): T[] => {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+};
+
 /** Little enough to change in a moment: a long update holds back who writes. */
 const RAW_BATCH = 2000;
 
 const reactionKey = (chatId: string, waMessageId: string): string =>
   `${chatId}\u0000${waMessageId}`;
 
-function chatsOf(deviceIds: string[], filter: ListChatsFilter) {
+function chatsOf(
+  accountId: string,
+  deviceIds: string[],
+  filter: ListChatsFilter,
+) {
   const search = filter.search?.trim();
   const digits = search?.replace(/\D/g, "");
   return {
     where: {
+      account_id: accountId,
       device_id: { in: deviceIds },
       ...(search
         ? {
@@ -228,11 +253,15 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     return rows.map((row) => this.toMessage(row, reactions));
   }
 
-  async findChat(deviceId: string, jid: string): Promise<Chat | null> {
+  async findChat(
+    accountId: string,
+    deviceId: string,
+    jid: string,
+  ): Promise<Chat | null> {
     try {
-      const row = await prisma.chat.findUnique({
+      const row = await prisma.chat.findFirst({
         omit: WITHOUT_LAST,
-        where: { device_id_jid: { device_id: deviceId, jid } },
+        where: { account_id: accountId, device_id: deviceId, jid },
       });
       return row ? this.toChat(row) : null;
     } catch (error) {
@@ -240,16 +269,24 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     }
   }
 
-  async findChatById(deviceId: string, id: string): Promise<Chat | null> {
-    return (await this.findChatsById(deviceId, [id]))[0] ?? null;
+  async findChatById(
+    accountId: string,
+    deviceId: string,
+    id: string,
+  ): Promise<Chat | null> {
+    return (await this.findChatsById(accountId, deviceId, [id]))[0] ?? null;
   }
 
-  async findChatsById(deviceId: string, ids: string[]): Promise<Chat[]> {
+  async findChatsById(
+    accountId: string,
+    deviceId: string,
+    ids: string[],
+  ): Promise<Chat[]> {
     if (ids.length === 0) return [];
     try {
       const rows = await prisma.chat.findMany({
         omit: WITHOUT_LAST,
-        where: { device_id: deviceId, id: { in: ids } },
+        where: { account_id: accountId, device_id: deviceId, id: { in: ids } },
       });
       return rows.map((row) => this.toChat(row));
     } catch (error) {
@@ -257,11 +294,20 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     }
   }
 
-  async findChatByPhone(deviceId: string, phone: string): Promise<Chat | null> {
+  async findChatByPhone(
+    accountId: string,
+    deviceId: string,
+    phone: string,
+  ): Promise<Chat | null> {
     try {
       const row = await prisma.chat.findFirst({
         omit: WITHOUT_LAST,
-        where: { device_id: deviceId, phone, is_group: false },
+        where: {
+          account_id: accountId,
+          device_id: deviceId,
+          phone,
+          is_group: false,
+        },
         // Two rows for one phone are possible only until the connector merges
         // them. The one where the person wrote is the one that counts.
         orderBy: { last_inbound_at: { sort: "desc", nulls: "last" } },
@@ -272,10 +318,14 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     }
   }
 
-  async listChats(deviceId: string, filter: ListChatsFilter): Promise<Chat[]> {
+  async listChats(
+    accountId: string,
+    deviceId: string,
+    filter: ListChatsFilter,
+  ): Promise<Chat[]> {
     try {
       const rows = await prisma.chat.findMany({
-        ...chatsOf([deviceId], filter),
+        ...chatsOf(accountId, [deviceId], filter),
         omit: WITHOUT_LAST,
       });
       return rows.map((row) => this.toChat(row));
@@ -284,21 +334,68 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     }
   }
 
-  async listChatPreviews(
-    deviceIds: string[],
-    filter: ListChatsFilter,
+  async listInbox(
+    accountId: string,
+    { deviceIds, types, tab, search, after, limit }: InboxFilter,
   ): Promise<ChatPreview[]> {
     try {
+      const term = search?.trim();
+      const digits = term?.replace(/\D/g, "");
+      // The trigrams of `chat_search_idx`: the same expression, the same fold.
+      const matches = term
+        ? Prisma.sql`AND (chat_search_text(c.name, c.phone, c.username)
+              LIKE ${containsPattern(term.replace(/^@/, ""))}
+            ${
+              digits && digits !== term
+                ? Prisma.sql`OR chat_search_text(c.name, c.phone, c.username)
+                    LIKE ${containsPattern(digits)}`
+                : Prisma.empty
+            })`
+        : Prisma.empty;
+      const rows = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT c.id FROM chat c
+        WHERE c.account_id = ${accountId}
+          AND c.last_message_at IS NOT NULL
+          ${deviceIds ? Prisma.sql`AND c.device_id = ANY(${deviceIds}::text[])` : Prisma.empty}
+          ${types ? Prisma.sql`AND c.type::text = ANY(${types}::text[])` : Prisma.empty}
+          ${TAB_FILTER[tab]}
+          ${matches}
+          ${
+            after
+              ? Prisma.sql`AND (c.last_message_at, c.id) < (${after.at}, ${after.id})`
+              : Prisma.empty
+          }
+        ORDER BY c.last_message_at DESC, c.id DESC
+        LIMIT ${limit}`;
+      return await this.findChatPreviews(
+        accountId,
+        rows.map(({ id }) => id),
+      );
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async findChatPreviews(
+    accountId: string,
+    chatIds: string[],
+  ): Promise<ChatPreview[]> {
+    if (chatIds.length === 0) return [];
+    try {
       const rows = await prisma.chat.findMany({
-        ...chatsOf(deviceIds, filter),
+        where: { account_id: accountId, id: { in: chatIds } },
         include: { contact: { select: { avatar_key: true } } },
       });
-      return rows.map(
+      return inOrderOf(chatIds, rows).map(
         (row) =>
           new ChatPreview(
             this.toChat(row),
             this.toLastMessage(row),
             row.contact?.avatar_key ?? row.avatar_key,
+            {
+              waitingSince: row.waiting_since,
+              hasPostMessages: row.has_post_messages,
+            },
           ),
       );
     } catch (error) {
@@ -306,18 +403,37 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     }
   }
 
-  async findMessage(deviceId: string, id: string): Promise<ChatMessage | null> {
-    const [message] = await this.findMessages(deviceId, [id]);
+  async countUnreadChats(accountId: string): Promise<number> {
+    try {
+      const [row] = await prisma.$queryRaw<[{ count: number }]>`
+        SELECT count(*)::int AS count FROM chat
+        WHERE account_id = ${accountId} AND unread_count > 0`;
+      return row.count;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async findMessage(
+    accountId: string,
+    deviceId: string,
+    id: string,
+  ): Promise<ChatMessage | null> {
+    const [message] = await this.findMessages(accountId, deviceId, [id]);
     return message ?? null;
   }
 
-  async findMessages(deviceId: string, ids: string[]): Promise<ChatMessage[]> {
+  async findMessages(
+    accountId: string,
+    deviceId: string,
+    ids: string[],
+  ): Promise<ChatMessage[]> {
     if (ids.length === 0) return [];
     try {
       const rows = await prisma.message.findMany({
         omit: WITHOUT_RAW,
         include: WITH_JID,
-        where: { device_id: deviceId, id: { in: ids } },
+        where: { account_id: accountId, device_id: deviceId, id: { in: ids } },
       });
       return await this.toMessages(rows);
     } catch (error) {
@@ -326,14 +442,16 @@ export class PrismaConversationsRepository implements IConversationsRepository {
   }
 
   async listMessages(
+    accountId: string,
     deviceId: string,
-    { chatId, before, limit }: ListMessagesFilter,
+    { chatId, before, after, limit }: ListMessagesFilter,
   ): Promise<ChatMessage[]> {
     try {
       const rows = await prisma.message.findMany({
         omit: WITHOUT_RAW,
         include: WITH_JID,
         where: {
+          account_id: accountId,
           device_id: deviceId,
           ...(chatId === undefined ? {} : { chat_id: chatId }),
           ...(before
@@ -346,12 +464,58 @@ export class PrismaConversationsRepository implements IConversationsRepository {
                   { occurred_at: before.sentAt, id: { lt: before.id } },
                 ],
               }
-            : {}),
+            : after
+              ? {
+                  occurred_at: { gte: after.sentAt },
+                  OR: [
+                    { occurred_at: { gt: after.sentAt } },
+                    { occurred_at: after.sentAt, id: { gt: after.id } },
+                  ],
+                }
+              : {}),
         },
-        orderBy: [{ occurred_at: "desc" }, { id: "desc" }],
+        // After a position, the oldest of the newer ones come first.
+        orderBy: after
+          ? [{ occurred_at: "asc" }, { id: "asc" }]
+          : [{ occurred_at: "desc" }, { id: "desc" }],
         take: limit,
       });
+      if (after) rows.reverse();
       return await this.toMessages(rows);
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async searchMessages(
+    accountId: string,
+    { deviceIds, chatId, query, before, limit }: SearchMessagesFilter,
+  ): Promise<ChatMessage[]> {
+    try {
+      // The same expression as `message_search_idx`, so it is the one read.
+      const found = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT m.id FROM message m
+        WHERE m.account_id = ${accountId}
+          AND to_tsvector('simple', message_search_text(m.content))
+            @@ to_tsquery('simple', ${query})
+          AND m.deleted_at IS NULL
+          ${deviceIds ? Prisma.sql`AND m.device_id = ANY(${deviceIds}::text[])` : Prisma.empty}
+          ${chatId ? Prisma.sql`AND m.chat_id = ${chatId}` : Prisma.empty}
+          ${
+            before
+              ? Prisma.sql`AND (m.occurred_at, m.id) < (${before.sentAt}, ${before.id})`
+              : Prisma.empty
+          }
+        ORDER BY m.occurred_at DESC, m.id DESC
+        LIMIT ${limit}`;
+      const ids = found.map(({ id }) => id);
+      if (ids.length === 0) return [];
+      const rows = await prisma.message.findMany({
+        omit: WITHOUT_RAW,
+        include: WITH_JID,
+        where: { account_id: accountId, id: { in: ids } },
+      });
+      return await this.toMessages(inOrderOf(ids, rows));
     } catch (error) {
       throw mapPrismaError(error);
     }

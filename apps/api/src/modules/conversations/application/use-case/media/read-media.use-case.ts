@@ -92,6 +92,7 @@ export class ReadMediaUseCase {
   ): Promise<MediaRead> {
     if (media.status === "unavailable") throw unavailable();
     const message = await this.conversations.findMessage(
+      media.accountId,
       media.deviceId,
       media.messageId,
     );

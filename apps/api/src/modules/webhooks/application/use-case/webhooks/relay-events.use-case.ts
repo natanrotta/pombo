@@ -178,8 +178,12 @@ export class RelayEventsUseCase {
       }
     }
     const [chats, messages] = await Promise.all([
-      this.conversations.findChatsById(device.id, [...chatIds]),
-      this.conversations.findMessages(device.id, [...messageIds]),
+      this.conversations.findChatsById(device.accountId, device.id, [
+        ...chatIds,
+      ]),
+      this.conversations.findMessages(device.accountId, device.id, [
+        ...messageIds,
+      ]),
     ]);
     return {
       chats: new Map(chats.map((chat) => [chat.id, chat])),

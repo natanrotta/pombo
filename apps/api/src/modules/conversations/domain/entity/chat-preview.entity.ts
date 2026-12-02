@@ -37,6 +37,14 @@ function cut({
   };
 }
 
+/** What the tabs of the inbox read, kept by the trigger `message_track_chat`. */
+export interface InboxState {
+  waitingSince: Date | null;
+  hasPostMessages: boolean;
+}
+
+const NO_STATE: InboxState = { waitingSince: null, hasPostMessages: false };
+
 /** A conversation and its newest message, as the list shows them. */
 export class ChatPreview {
   constructor(
@@ -44,7 +52,17 @@ export class ChatPreview {
     private readonly lastMessage: LastMessageProps | null,
     /** Of the person, or of the group; null without a photo. */
     private readonly avatarKey: string | null = null,
+    private readonly inbox: InboxState = NO_STATE,
   ) {}
+
+  get id(): string {
+    return this.chat.id;
+  }
+
+  /** Where the list goes on from: the time it is ordered by, and its id. */
+  get lastMessageAt(): Date | null {
+    return this.chat.lastMessageAt;
+  }
 
   /** The path of the photo. It changes with the photo, whose key ends in a
    *  new id, so a browser never shows an old one from its cache. */
@@ -60,6 +78,8 @@ export class ChatPreview {
       ...this.chat.toJSON(),
       deviceId: this.chat.deviceId,
       avatarUrl: this.avatarUrl,
+      waitingSince: this.inbox.waitingSince?.toISOString() ?? null,
+      hasPostMessages: this.inbox.hasPostMessages,
       lastMessage: last && {
         ...last,
         content: last.content && cut(last.content),

@@ -58,6 +58,10 @@ export class Chat {
     return this.props.windowClosesAt;
   }
 
+  get lastMessageAt(): Date | null {
+    return this.props.lastMessageAt;
+  }
+
   public toJSON(): ChatDTO {
     return {
       id: this.id,

@@ -15,7 +15,7 @@ describe("SearchMessagesUseCase", () => {
 
   beforeEach(() => {
     devices = new InMemoryDevicesRepository();
-    conversations = new InMemoryConversationsRepository();
+    conversations = new InMemoryConversationsRepository("a");
     sut = new SearchMessagesUseCase(devices, conversations);
     deviceId = devices.seed({ accountId: "a" }).id;
   });
@@ -57,35 +57,35 @@ describe("SearchMessagesUseCase", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it("looks past the first batch, and stops at the limit", async () => {
+  it("finds in the whole history through the index, and stops at the limit", async () => {
     const oldest = add("agulha");
     for (let i = 0; i < 600; i++) add("palha");
-    const list = vi.spyOn(conversations, "listMessages");
+    const search = vi.spyOn(conversations, "searchMessages");
 
     const found = await sut.execute("a", deviceId, {
       query: "agulha",
       limit: 10,
     });
     expect(found.map((message) => message.id)).toEqual([oldest]);
-    expect(list).toHaveBeenCalledTimes(2);
-
-    list.mockClear();
+    expect(search).toHaveBeenCalledWith("a", {
+      deviceIds: [deviceId],
+      chatId: undefined,
+      query: "agulha:*",
+      limit: 10,
+    });
     expect(
       await sut.execute("a", deviceId, { query: "palha", limit: 5 }),
     ).toHaveLength(5);
-    expect(list).toHaveBeenCalledTimes(1);
   });
 
-  it("has a ceiling on how much one search reads", async () => {
-    const message = conversations.addMessage({ deviceId, chatJid: "1@lid" });
-    const list = vi
-      .spyOn(conversations, "listMessages")
-      .mockResolvedValue(Array.from({ length: 500 }, () => message));
-
+  it("finds a word by its start, and nothing without a word", async () => {
+    add("segue o orçamento");
     expect(
-      await sut.execute("a", deviceId, { query: "nada disso", limit: 5 }),
-    ).toEqual([]);
-    expect(list).toHaveBeenCalledTimes(10);
+      await sut.execute("a", deviceId, { query: "Orç", limit: 5 }),
+    ).toHaveLength(1);
+    expect(await sut.execute("a", deviceId, { query: "?!", limit: 5 })).toEqual(
+      [],
+    );
   });
 
   it("searches an official device only when asked to, by the chat's id", async () => {

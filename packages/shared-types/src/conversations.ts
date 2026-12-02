@@ -281,6 +281,61 @@ export interface ChatPreviewDTO extends ChatDTO {
   avatarUrl: string | null;
   /** `null` when no message of the chat is stored. */
   lastMessage: LastMessageDTO | null;
+  /** When the first message we did not answer was sent. `null`: nobody
+   *  waits. Count the wait from `serverTime`. */
+  waitingSince: string | null;
+  /** It has an Instagram comment or mention (the "Mídias" tab). */
+  hasPostMessages: boolean;
+}
+
+/** The tabs of the inbox. `posts`: chats with an Instagram comment or mention. */
+export const INBOX_TABS = [
+  "all",
+  "unread",
+  "waiting",
+  "posts",
+  "groups",
+] as const;
+export type InboxTab = (typeof INBOX_TABS)[number];
+
+/** `POST /chats/list` 200: every device of the account in one list, the most
+ *  recent first. */
+export interface InboxPageDTO {
+  chats: ChatPreviewDTO[];
+  /** Send it as `cursor` for the next page. `null`: this was the last. */
+  nextCursor: string | null;
+  serverTime: string;
+}
+
+/** `GET /chats/summary` 200: for the dot on the menu. */
+export interface InboxSummaryDTO {
+  /** Chats with a message not read, in every device of the account. */
+  unreadChats: number;
+  serverTime: string;
+}
+
+/** A message found by `POST /chats/messages/search`, with its chat. */
+export interface MessageSearchHitDTO {
+  message: ChatMessageDTO;
+  chat: Pick<
+    ChatPreviewDTO,
+    | "id"
+    | "deviceId"
+    | "type"
+    | "jid"
+    | "name"
+    | "phone"
+    | "username"
+    | "isGroup"
+    | "avatarUrl"
+  >;
+}
+
+/** `POST /chats/messages/search` 200, the newest first. */
+export interface MessageSearchPageDTO {
+  hits: MessageSearchHitDTO[];
+  nextCursor: string | null;
+  serverTime: string;
 }
 
 /** A message as an agent gets it, without what it does not need. */
@@ -321,9 +376,14 @@ export interface WaitingChatsDTO {
 
 /** A page of messages. Pass `nextBefore` as `before` for the older page;
  *  `null` means there is none. */
+/** Newest first, whichever way it was asked: before a position, after it, or
+ *  around a message. */
 export interface ChatMessagesPageDTO {
   messages: ChatMessageDTO[];
+  /** Send it as `before` for the older page. `null`: there is none. */
   nextBefore: string | null;
+  /** Send it as `after` for the newer page. `null`: these are the newest. */
+  nextAfter: string | null;
   /** Official only, as in `ChatDTO`: it is as new as the messages. */
   windowClosesAt: string | null;
   /** To count the time left without trusting the clock of the browser. */

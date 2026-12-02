@@ -68,6 +68,7 @@ export class ListWaitingChatsUseCase {
     const messages = new Map(
       (
         await this.conversations.findMessages(
+          accountId,
           device.id,
           chats.flatMap((chat) => chat.messageIds),
         )

@@ -364,10 +364,14 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_search_messages",
     title: "Search messages",
     description:
-      "Searches the text of recent messages, newest first, in every chat or in one.",
+      "Finds the messages with every word of the query (a word also matches the start of a longer one, accents ignored), in the whole history, newest first, in every chat or in one.",
     scope: "read",
     properties: {
-      query: { type: "string", minLength: 2, description: "Text to find." },
+      query: {
+        type: "string",
+        minLength: 2,
+        description: "Words to find.",
+      },
       chatJid: { ...CHAT_JID, description: "Search only this chat." },
       limit: LIMIT,
     },

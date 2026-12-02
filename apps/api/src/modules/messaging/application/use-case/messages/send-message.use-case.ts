@@ -133,8 +133,8 @@ export class SendMessageUseCase {
 
     const recipient = await this.resolve(device, input);
     this.assertAllowed(recipient, input.allowedRecipients);
-    await this.assertReferences(device.id, recipient.jid, input.message);
-    await this.assertUnchanged(device.id, recipient.chat, input.lastMessageId);
+    await this.assertReferences(device, recipient.jid, input.message);
+    await this.assertUnchanged(device, recipient.chat, input.lastMessageId);
 
     const now = Date.now();
     const isFirstContact =
@@ -211,6 +211,7 @@ export class SendMessageUseCase {
       );
     }
     const chat = await this.conversations.findChat(
+      input.accountId,
       message.deviceId,
       message.toJid,
     );
@@ -229,7 +230,11 @@ export class SendMessageUseCase {
   ): Promise<Recipient> {
     if (recipient.chatJid !== undefined) {
       const jid = recipient.chatJid;
-      const chat = await this.conversations.findChat(device.id, jid);
+      const chat = await this.conversations.findChat(
+        device.accountId,
+        device.id,
+        jid,
+      );
       // A group may not have spoken yet. A person's id, though, can only come
       // from a chat: an invented one would be an unchecked first contact.
       if (!chat && !isGroupJid(jid)) {
@@ -243,7 +248,11 @@ export class SendMessageUseCase {
     }
 
     const typed = toDigits(recipient.phone);
-    const known = await this.conversations.findChatByPhone(device.id, typed);
+    const known = await this.conversations.findChatByPhone(
+      device.accountId,
+      device.id,
+      typed,
+    );
     if (known?.jid) {
       return {
         jid: known.jid,
@@ -277,7 +286,11 @@ export class SendMessageUseCase {
     }
     // The number can exist under another form than the one typed, and that one
     // can already have a chat.
-    const chat = await this.conversations.findChat(device.id, found.jid);
+    const chat = await this.conversations.findChat(
+      device.accountId,
+      device.id,
+      found.jid,
+    );
     return { jid: found.jid, phone: found.phone, chat, typedPhone: typed };
   }
 
@@ -312,7 +325,7 @@ export class SendMessageUseCase {
    * chat. Otherwise quoting would carry what one person wrote to another.
    */
   private async assertReferences(
-    deviceId: string,
+    device: Device,
     chatJid: string,
     message: OutgoingMessage,
   ): Promise<void> {
@@ -321,7 +334,11 @@ export class SendMessageUseCase {
         ? message.targetMessageId
         : message.quotedMessageId;
     if (id === undefined) return;
-    const referenced = await this.conversations.findMessage(deviceId, id);
+    const referenced = await this.conversations.findMessage(
+      device.accountId,
+      device.id,
+      id,
+    );
     if (referenced?.chatJid !== chatJid) {
       throw new NotFoundError(
         "Message not found",
@@ -336,14 +353,14 @@ export class SendMessageUseCase {
    * and an answer typed on the phone meanwhile would be followed by another one.
    */
   private async assertUnchanged(
-    deviceId: string,
+    device: Device,
     chat: Chat | null,
     lastMessageId: string | undefined,
   ): Promise<void> {
     if (lastMessageId === undefined) return;
     // Without a chat, the message that the caller read is not in it.
     const recent = chat
-      ? await this.conversations.listMessages(deviceId, {
+      ? await this.conversations.listMessages(device.accountId, device.id, {
           chatId: chat.id,
           limit: 1,
         })

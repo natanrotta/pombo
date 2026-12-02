@@ -10,6 +10,7 @@ import {
   ListChatPreviewsDTOSchema,
   ListChatMessagesDTOSchema,
   MarkChatReadDTOSchema,
+  SearchInboxMessagesDTOSchema,
 } from "@modules/conversations/application/dto/conversation.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
 import { ConversationController } from "../controller/conversation.controller";
@@ -28,6 +29,19 @@ conversationRoutes.post(
   guard,
   validateRequest({ body: ListChatPreviewsDTOSchema }),
   asyncHandler(controller.listChats.bind(controller)),
+);
+
+conversationRoutes.get(
+  "/chats/summary",
+  guard,
+  asyncHandler(controller.summary.bind(controller)),
+);
+
+conversationRoutes.post(
+  "/chats/messages/search",
+  guard,
+  validateRequest({ body: SearchInboxMessagesDTOSchema }),
+  asyncHandler(controller.searchMessages.bind(controller)),
 );
 
 conversationRoutes.post(

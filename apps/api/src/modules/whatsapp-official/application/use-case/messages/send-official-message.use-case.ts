@@ -200,13 +200,18 @@ export class SendOfficialMessageUseCase {
 
   /** Null for a phone that has no chat yet. */
   private async findChat({
+    accountId,
     deviceId,
     to,
   }: SendOfficialMessageInput): Promise<Chat | null> {
     if (to.phone !== undefined) {
-      return this.conversations.findChatByPhone(deviceId, to.phone);
+      return this.conversations.findChatByPhone(accountId, deviceId, to.phone);
     }
-    const chat = await this.conversations.findChatById(deviceId, to.chatId);
+    const chat = await this.conversations.findChatById(
+      accountId,
+      deviceId,
+      to.chatId,
+    );
     if (chat) return chat;
     throw new NotFoundError(
       "Chat not found",
@@ -231,13 +236,13 @@ export class SendOfficialMessageUseCase {
   }
 
   private async assertUnchanged(
-    { deviceId, lastMessageId }: SendOfficialMessageInput,
+    { accountId, deviceId, lastMessageId }: SendOfficialMessageInput,
     chat: Chat | null,
   ): Promise<void> {
     if (lastMessageId === undefined) return;
     // Without a chat, the message that the caller read is not in it.
     const recent = chat
-      ? await this.conversations.listMessages(deviceId, {
+      ? await this.conversations.listMessages(accountId, deviceId, {
           chatId: chat.id,
           limit: 1,
         })
@@ -326,11 +331,12 @@ export class SendOfficialMessageUseCase {
   /** Meta's id of the message, which has to be of this chat: an answer copies
    *  what it answers. */
   private async findReply(
-    { deviceId, replyToMessageId }: SendOfficialMessageInput,
+    { accountId, deviceId, replyToMessageId }: SendOfficialMessageInput,
     chat: Chat | null,
   ): Promise<{ id: string; waMessageId: string } | null> {
     if (replyToMessageId === undefined) return null;
     const message = await this.conversations.findMessage(
+      accountId,
       deviceId,
       replyToMessageId,
     );

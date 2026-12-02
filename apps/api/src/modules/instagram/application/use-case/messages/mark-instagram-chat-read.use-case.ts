@@ -35,7 +35,11 @@ export class MarkInstagramChatReadUseCase {
     allowedRecipients: string[] = [],
   ): Promise<MarkChatReadResponseDTO> {
     const credentials = await this.instagram.credentials(accountId, deviceId);
-    const chat = await this.conversations.findChatById(deviceId, chatId);
+    const chat = await this.conversations.findChatById(
+      accountId,
+      deviceId,
+      chatId,
+    );
     if (!chat) {
       throw new NotFoundError(
         "Chat not found",

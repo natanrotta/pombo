@@ -38,7 +38,11 @@ export class DownloadOfficialMediaUseCase {
     messageId: string,
   ): Promise<OfficialMediaDownload> {
     const credentials = await this.official.credentials(accountId, deviceId);
-    const message = await this.conversations.findMessage(deviceId, messageId);
+    const message = await this.conversations.findMessage(
+      accountId,
+      deviceId,
+      messageId,
+    );
     if (!message) {
       throw new NotFoundError(
         "Message not found",

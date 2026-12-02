@@ -51,7 +51,7 @@ describe("RelayEventsUseCase", () => {
     vi.clearAllMocks();
     devices = new InMemoryDevicesRepository();
     events = new InMemoryDeviceEventsRepository();
-    conversations = new InMemoryConversationsRepository();
+    conversations = new InMemoryConversationsRepository("a");
     deliveries = mockWebhookDeliveriesRepository();
     sut = new RelayEventsUseCase(
       deliveries,
@@ -62,6 +62,7 @@ describe("RelayEventsUseCase", () => {
       mockAppConfig({ DISCONNECT_DEBOUNCE_MS: 5000 }),
     );
     deviceId = devices.seed({
+      accountId: "a",
       webhookSecret: "secret",
       webhooks: ALL_HOOKS,
     }).id;
@@ -187,7 +188,7 @@ describe("RelayEventsUseCase", () => {
     });
     const find = vi.spyOn(conversations, "findMessages");
     expect((await relay()).deliveries).toEqual([]);
-    expect(find).toHaveBeenCalledWith(deviceId, []);
+    expect(find).toHaveBeenCalledWith("a", deviceId, []);
   });
 
   it("converts sends, statuses and alerts", async () => {
@@ -343,6 +344,7 @@ describe("RelayEventsUseCase", () => {
 
   it("an official device has its own events, and no jid", async () => {
     const official = devices.seedOfficial({
+      accountId: "a",
       webhookSecret: "secret",
       webhooks: ALL_HOOKS,
     });
@@ -380,6 +382,7 @@ describe("RelayEventsUseCase", () => {
 
   it("an Instagram device sends comments and mentions to their own URLs, with ids only", async () => {
     deviceId = devices.seedInstagram({
+      accountId: "a",
       webhookSecret: "secret",
       webhooks: {
         ...ALL_HOOKS,
@@ -439,6 +442,7 @@ describe("RelayEventsUseCase", () => {
 
   it("without their URLs, comments and mentions go nowhere", async () => {
     deviceId = devices.seedInstagram({
+      accountId: "a",
       webhookSecret: "secret",
       webhooks: ALL_HOOKS,
     }).id;

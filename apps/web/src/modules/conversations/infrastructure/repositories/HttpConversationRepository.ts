@@ -1,3 +1,4 @@
+import type { InboxPageDTO } from "@pingo/shared-types";
 import { httpClient } from "@/core/http/httpClient";
 import type { ConversationRepository } from "@/modules/conversations/domain/repositories/ConversationRepository";
 import type {
@@ -17,16 +18,22 @@ const META_PREFIX = {
 
 // The reads are POSTs, so no number or searched text ends up in a URL.
 export class HttpConversationRepository implements ConversationRepository {
-  listChats(
+  // The first page of the inbox: paging and tabs arrive with the new list (E22).
+  async listChats(
     deviceId: string,
     search: string,
     signal?: AbortSignal,
   ): Promise<Chat[]> {
-    return httpClient.post<never, Chat[]>(
+    const page = await httpClient.post<never, InboxPageDTO>(
       "/chats/list",
-      { ...(deviceId ? { deviceId } : {}), ...(search ? { search } : {}) },
+      {
+        ...(deviceId ? { deviceIds: [deviceId] } : {}),
+        ...(search ? { search } : {}),
+        limit: 100,
+      },
       { signal },
     );
+    return page.chats;
   }
 
   listMessages(

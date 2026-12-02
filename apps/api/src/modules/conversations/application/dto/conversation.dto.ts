@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEVICE_TYPES, INBOX_TABS } from "@pingo/shared-types";
 
 /** A person (`@lid`, `@s.whatsapp.net`) or a group (`@g.us`). */
 export const chatJidField = z
@@ -25,14 +26,40 @@ export const ListChatsDTOSchema = z
   })
   .strict();
 
-/** The dashboard's list: every device, or only one. */
-export const ListChatPreviewsDTOSchema = ListChatsDTOSchema.extend({
-  deviceId: z.string().uuid().optional(),
-}).strict();
+/** As many devices as an account can have, and then some. */
+const MAX_FILTERED_DEVICES = 50;
+
+const cursorField = z.string().max(100);
+const devicesField = z
+  .array(z.string().uuid())
+  .min(1)
+  .max(MAX_FILTERED_DEVICES)
+  .optional();
+
+/** The dashboard's inbox: every device of the account, or the ones asked for. */
+export const ListChatPreviewsDTOSchema = z
+  .object({
+    tab: z.enum(INBOX_TABS).default("all"),
+    deviceIds: devicesField,
+    types: z
+      .array(z.enum(DEVICE_TYPES))
+      .min(1)
+      .max(DEVICE_TYPES.length)
+      .optional(),
+    search: z.string().trim().min(1).max(100).optional(),
+    /** `nextCursor` of the previous page. */
+    cursor: cursorField.optional(),
+    limit: limitField,
+  })
+  .strict();
 
 const pageFields = {
-  /** `nextBefore` of the previous page. */
-  before: z.string().max(100).optional(),
+  /** `nextBefore` of a page: the older messages. */
+  before: cursorField.optional(),
+  /** `nextAfter` of a page: the newer messages. */
+  after: cursorField.optional(),
+  /** A message: the page around it, with it. Only one of the three. */
+  around: z.string().uuid().optional(),
   limit: limitField,
 };
 
@@ -54,6 +81,17 @@ export const SearchMessagesDTOSchema = z
   })
   .strict();
 
+/** The dashboard's search in the words of the messages. */
+export const SearchInboxMessagesDTOSchema = z
+  .object({
+    query: z.string().trim().min(2).max(100),
+    deviceIds: devicesField,
+    chatId: z.string().uuid().optional(),
+    cursor: cursorField.optional(),
+    limit: limitField,
+  })
+  .strict();
+
 export const MarkChatReadDTOSchema = z
   .object({ chatJid: chatJidField })
   .strict();
@@ -64,6 +102,9 @@ export type ListMessagesDTO =
   | z.infer<typeof ListMessagesDTOSchema>
   | z.infer<typeof ListChatMessagesDTOSchema>;
 export type SearchMessagesDTO = z.infer<typeof SearchMessagesDTOSchema>;
+export type SearchInboxMessagesDTO = z.infer<
+  typeof SearchInboxMessagesDTOSchema
+>;
 /** The same, in an official device. */
 export type SearchOfficialMessagesDTO = Omit<SearchMessagesDTO, "chatJid"> & {
   chatId?: string | undefined;

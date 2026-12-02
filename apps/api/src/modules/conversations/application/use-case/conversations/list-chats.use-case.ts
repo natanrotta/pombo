@@ -36,7 +36,11 @@ export class ListChatsUseCase {
         ErrorCodes.DEVICE_NOT_FOUND,
       );
     }
-    const chats = await this.conversations.listChats(device.id, input);
+    const chats = await this.conversations.listChats(
+      accountId,
+      device.id,
+      input,
+    );
     return chats.map((chat) => chat.toJSON());
   }
 }
