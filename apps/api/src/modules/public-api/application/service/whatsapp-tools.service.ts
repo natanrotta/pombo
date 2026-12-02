@@ -6,6 +6,7 @@ import {
   CHANNEL_CAPABILITIES,
   type DeviceResponseDTO,
   type DeviceType,
+  INSTAGRAM_INTERACTIVE_LIMITS,
   INTERACTIVE_LIMITS as LIMITS,
   MAX_SHARED_CONTACTS,
 } from "@pingo/shared-types";
@@ -206,6 +207,8 @@ const toMessage = (args: SendArgs): SendRequestMessage => {
   switch (args.type) {
     case "text":
       return { type: "text", text: args.text ?? "" };
+    case "heart":
+      return { type: "heart" };
     case "reaction":
       return {
         type: "reaction",
@@ -287,7 +290,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_status",
     title: "WhatsApp status",
     description:
-      "Lists the WhatsApp numbers and Instagram accounts you can use, whether each one works, and what each can do (capabilities: the kinds of message it sends, and whether it reacts, quotes or marks as read). Start here. With type WHATSAPP, messages can be read while a number is disconnected, and sends wait for it to come back. With type WHATSAPP_OFFICIAL (Meta's API), ACTIVE is its normal status, its chats have an id and no jid, and it sends anything but a template (text, files, location, contacts, buttons, a list, a link button, a reaction) only within 24 hours of the person's last message (windowClosesAt). Type INSTAGRAM works the same way, sends text or an image by URL, and has comments and mentions: see instagram_interactions. They are also in the chat of who wrote them (type comment or mention); a chat that only has those cannot be sent to until the person writes in a direct message.",
+      "Lists the WhatsApp numbers and Instagram accounts you can use, whether each one works, and what each can do (capabilities: the kinds of message it sends, and whether it reacts, quotes or marks as read). Start here. With type WHATSAPP, messages can be read while a number is disconnected, and sends wait for it to come back. With type WHATSAPP_OFFICIAL (Meta's API), ACTIVE is its normal status, its chats have an id and no jid, and it sends anything but a template (text, files, location, contacts, buttons, a list, a link button, a reaction) only within 24 hours of the person's last message (windowClosesAt). Type INSTAGRAM works the same way (whatsapp_send lists what it sends), and has comments and mentions: see instagram_interactions. They are also in the chat of who wrote them (type comment or mention); a chat that only has those cannot be sent to until the person writes in a direct message.",
     scope: "read",
     properties: {},
     args: StatusArgsSchema,
@@ -576,7 +579,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       "Sends a WhatsApp message that a real person receives. It cannot be undone.",
       "The answer says who it really goes to (recipient): check it. Status PENDING means queued, not delivered: follow it with whatsapp_get_updates.",
       "A QR code number also sends a sticker (a WebP file), a gif (an MP4 that loops without sound), a location and contact cards.",
-      "An official number (type WHATSAPP_OFFICIAL) sends text, image, audio, video, document, sticker, gif (sent as a video), location, contact cards, reply buttons (buttons), a list of options (list), a button that opens a link (cta_url) and reactions, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED); it reacts only to a message the person sent in the last 30 days. Only an official number sends buttons, list and cta_url; with them, text is the body, and header and footer are optional. Instagram sends text or an image. Its answer has the chatId, and not the recipient. A kind of message the device cannot send is refused (CHANNEL_NOT_SUPPORTED): see capabilities in whatsapp_status.",
+      "An official number (type WHATSAPP_OFFICIAL) sends text, image, audio, video, document, sticker, gif (sent as a video), location, contact cards, reply buttons (buttons), a list of options (list), a button that opens a link (cta_url) and reactions, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED); it reacts only to a message the person sent in the last 30 days. Only an official number sends a list; with buttons, list and cta_url, text is the body, and header and footer are optional. An Instagram account (type INSTAGRAM) sends text, image, gif (sent as an image), audio, video, a PDF document, heart (the big heart, no other field), buttons (as quick replies: up to 13, no header or footer), cta_url (a button that opens a link, text up to 640 characters, no header or footer) and reactions, but only with emoji ❤ (an empty emoji removes it; any other is refused with CHANNEL_NOT_SUPPORTED), and only while the chat's 24-hour window is open; a comment is answered with instagram_reply instead. Its answer has the chatId, and not the recipient. A kind of message the device cannot send is refused (CHANNEL_NOT_SUPPORTED): see capabilities in whatsapp_status.",
       "A file is mediaId (a file uploaded with POST /api/v1/media, for 24 hours) or mediaUrl.",
       "Prefer answering people who already wrote. Writing first to someone is limited per day, because it can get the number banned.",
     ].join(" "),
@@ -614,7 +617,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       },
       emoji: {
         type: "string",
-        description: 'For a reaction. "" removes it.',
+        description: 'For a reaction. "" removes it. Instagram only takes "❤".',
       },
       reactToMessageId: {
         type: "string",
@@ -659,7 +662,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       },
       buttons: {
         type: "array",
-        description: `For buttons: 1 to ${LIMITS.buttonsMax}, with different titles. The person's choice comes back as a message whose reply has the button's id.`,
+        description: `For buttons: 1 to ${LIMITS.buttonsMax} on an official number, up to ${INSTAGRAM_INTERACTIVE_LIMITS.quickRepliesMax} on Instagram, with different titles. The person's choice comes back as a message whose reply has the button's id.`,
         items: {
           type: "object",
           properties: {

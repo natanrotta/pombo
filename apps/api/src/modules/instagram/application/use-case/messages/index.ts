@@ -1,4 +1,5 @@
 export { DownloadInstagramMediaUseCase } from "./download-instagram-media.use-case";
+export { FetchInstagramAvatarUseCase } from "./fetch-instagram-avatar.use-case";
 export { GetInstagramMessageUseCase } from "./get-instagram-message.use-case";
 export { MarkInstagramChatReadUseCase } from "./mark-instagram-chat-read.use-case";
 export { PreviewInstagramPostUseCase } from "./preview-instagram-post.use-case";

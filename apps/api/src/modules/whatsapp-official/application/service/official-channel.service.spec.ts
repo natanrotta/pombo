@@ -67,4 +67,18 @@ describe("OfficialChannel", () => {
     ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
     expect(execute).not.toHaveBeenCalled();
   });
+
+  it("the heart is Instagram's, and more than 3 buttons a validation error", async () => {
+    await expect(send({ type: "heart" })).rejects.toMatchObject({
+      code: ErrorCodes.CHANNEL_NOT_SUPPORTED,
+    });
+    await expect(
+      send({
+        type: "buttons",
+        text: "Qual?",
+        buttons: ["a", "b", "c", "d"].map((id) => ({ id, title: id })),
+      }),
+    ).rejects.toMatchObject({ statusCode: 422 });
+    expect(execute).not.toHaveBeenCalled();
+  });
 });

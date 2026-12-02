@@ -58,6 +58,25 @@ describe("MCP tool arguments", () => {
     ).toBe(true);
   });
 
+  it("the heart needs nothing, and up to 13 buttons pass: each channel has its own limit", () => {
+    expect(
+      SendArgsSchema.safeParse({ to: id, type: "heart", ...key }).success,
+    ).toBe(true);
+    const buttons = (count: number) =>
+      SendArgsSchema.safeParse({
+        to: id,
+        type: "buttons",
+        text: "Qual?",
+        buttons: Array.from({ length: count }, (_, index) => ({
+          id: `b${index}`,
+          title: `Opção ${index}`,
+        })),
+        ...key,
+      }).success;
+    expect(buttons(13)).toBe(true);
+    expect(buttons(14)).toBe(false);
+  });
+
   it.each([
     { to: "x@broadcast", text: "oi" },
     { to: "Ana", text: "oi" },

@@ -150,7 +150,9 @@ describe("readInstagramWebhook", () => {
         type: "share",
         content: {
           media: {},
-          instagram: { post: { mediaId: "18012345678901234" } },
+          instagram: {
+            post: { mediaId: "18012345678901234", productType: "FEED" },
+          },
         },
         mediaUrl: "https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1",
       }),
@@ -173,6 +175,206 @@ describe("readInstagramWebhook", () => {
       type: "share",
       content: { media: {}, instagram: { post: {} } },
     });
+  });
+
+  const partsOf = (raw: object) => {
+    const [item] = readInstagramWebhook(entry({ messaging: [raw] }))!;
+    return item?.kind === "message" ? item.message.parts : null;
+  };
+  const attachment = (type: string, payload: object = {}) =>
+    message({ attachments: [{ type, payload }] });
+
+  it.each([
+    ["image", "https://x.fbcdn.net/a.jpg", "image", {}],
+    ["animated_image", "https://x.fbcdn.net/a", "image", { gif: true }],
+    ["image", "https://x.fbcdn.net/a.gif?x=1", "image", { gif: true }],
+    ["video", "https://x.fbcdn.net/v", "video", {}],
+    ["audio", "https://x.fbcdn.net/a", "audio", {}],
+    ["file", "https://x.fbcdn.net/f", "document", {}],
+  ])("a %s attachment is a %s file", (type, url, stored, media) => {
+    expect(partsOf(attachment(type, { url }))).toEqual([
+      expect.objectContaining({
+        type: stored,
+        content: { media },
+        mediaUrl: url,
+      }),
+    ]);
+  });
+
+  it("the big heart reads as its emoji, with no file", () => {
+    expect(partsOf(attachment("like_heart"))).toEqual([
+      expect.objectContaining({
+        type: "text",
+        content: { text: "❤️" },
+        mediaUrl: null,
+      }),
+    ]);
+  });
+
+  it.each([
+    ["ig_reel", { reel_video_id: "1801", title: "Receita" }, "REELS"],
+    ["reel", { reel_video_id: "1801", title: "Receita" }, "REELS"],
+    ["ig_post", { ig_post_media_id: "1801", title: "Receita" }, "FEED"],
+  ])(
+    "a shared %s keeps its id, product and title",
+    (type, payload, product) => {
+      expect(
+        partsOf(attachment(type, { url: "https://x.fbcdn.net/r", ...payload })),
+      ).toEqual([
+        expect.objectContaining({
+          type: "share",
+          content: {
+            media: {},
+            instagram: {
+              post: { mediaId: "1801", productType: product, title: "Receita" },
+            },
+          },
+        }),
+      ]);
+    },
+  );
+
+  it("an answer to a story points to the story, when its id is Meta's", () => {
+    expect(
+      partsOf(message({ text: "lindo", reply_to: { story: { id: "1790" } } })),
+    ).toEqual([
+      expect.objectContaining({
+        content: {
+          text: "lindo",
+          instagram: {
+            context: "story_reply",
+            post: { mediaId: "1790", productType: "STORY" },
+          },
+        },
+      }),
+    ]);
+  });
+
+  it("a quick reply is the person's answer, with its payload", () => {
+    expect(
+      partsOf(message({ text: "Sim", quick_reply: { payload: "yes" } })),
+    ).toEqual([
+      expect.objectContaining({
+        type: "interactive",
+        content: {
+          text: "Sim",
+          reply: { kind: "quick_reply", id: "yes", title: "Sim" },
+        },
+      }),
+    ]);
+  });
+
+  it("a postback is a message of the person, in both formats, and is never the button's message", () => {
+    const tap = {
+      sender: { id: PERSON },
+      recipient: { id: ACCOUNT },
+      timestamp: 1796168963123,
+      postback: { mid: "m1", title: "Ver pedido", payload: "order" },
+    };
+    const viaMessaging = readInstagramWebhook(entry({ messaging: [tap] }));
+    const viaChanges = readInstagramWebhook(
+      entry({ changes: [{ field: "messaging_postbacks", value: tap }] }),
+    );
+    expect(viaMessaging).toEqual(viaChanges);
+    // Its id comes from Meta's own time: a redelivery, received later, is the
+    // same message.
+    expect(readInstagramWebhook(entry({ messaging: [tap] }))).toEqual(
+      viaMessaging,
+    );
+    expect(
+      readInstagramWebhook(
+        entry({ messaging: [{ ...tap, timestamp: undefined }] }),
+      ),
+    ).toEqual([{ kind: "invalid", field: "messaging" }]);
+    expect(viaMessaging).toEqual([
+      expect.objectContaining({
+        kind: "message",
+        message: expect.objectContaining({
+          mid: "postback:m1:1796168963123",
+          peer: PERSON,
+          isEcho: false,
+          parts: [
+            expect.objectContaining({
+              type: "interactive",
+              content: {
+                text: "Ver pedido",
+                reply: { kind: "postback", id: "order", title: "Ver pedido" },
+              },
+            }),
+          ],
+        }),
+      }),
+    ]);
+    expect(
+      readInstagramWebhook(
+        entry({
+          messaging: [
+            { ...tap, sender: { id: ACCOUNT }, recipient: { id: PERSON } },
+          ],
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("the echo of a button template has its buttons", () => {
+    expect(
+      partsOf(
+        message(
+          {
+            is_echo: true,
+            attachments: [
+              {
+                type: "template",
+                payload: {
+                  template_type: "button",
+                  text: "Seu pedido",
+                  buttons: [
+                    { type: "web_url", title: "Ver", url: "https://e.com/p" },
+                    { type: "postback", title: "Falar", payload: "talk" },
+                  ],
+                },
+              },
+            ],
+          },
+          ACCOUNT,
+        ),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        type: "interactive",
+        mediaUrl: null,
+        content: {
+          text: "Seu pedido",
+          interactive: {
+            kind: "button_template",
+            buttons: [
+              { title: "Ver", url: "https://e.com/p" },
+              { title: "Falar", id: "talk" },
+            ],
+          },
+        },
+      }),
+    ]);
+  });
+
+  it("a comment without its author or post is partial, to be asked of Meta", () => {
+    const [partial, whole] = readInstagramWebhook(
+      entry({
+        changes: [
+          { field: "comments", value: { id: "1786", text: "oi" } },
+          {
+            field: "comments",
+            value: { id: "1787", from: { id: "1" }, media: { id: "2" } },
+          },
+        ],
+      }),
+    )!;
+    expect(partial).toMatchObject({
+      kind: "comment",
+      commentId: "1786",
+      isPartial: true,
+    });
+    expect(whole).toMatchObject({ kind: "comment", isPartial: false });
   });
 
   it("marks answers to stories, and deleted messages have no parts", () => {

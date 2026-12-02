@@ -111,7 +111,8 @@ describe("ChannelRegistry", () => {
       },
     ],
     ["WHATSAPP", { type: "template", templateId: "t", variables: {} }],
-    ["INSTAGRAM", { type: "video", media: { url: "https://e.com/a.mp4" } }],
+    ["INSTAGRAM", { type: "sticker", media: { url: "https://e.com/a.webp" } }],
+    ["INSTAGRAM", { type: "template", templateId: "t", variables: {} }],
   ])(
     "refuses in %s a %j, without calling the channel",
     async (type, message) => {
@@ -221,6 +222,45 @@ describe("ChannelRegistry", () => {
       await expect(
         registry.send("WHATSAPP", file("sticker", "image/webp", 600 * 1024)),
       ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_TOO_LARGE });
+    });
+
+    it("Instagram checks a GIF as the image it sends it as, and a document as a PDF", async () => {
+      const instagram = channel("INSTAGRAM");
+      const withInstagram = new ChannelRegistry([instagram]);
+      await withInstagram.send("INSTAGRAM", file("gif", "image/gif", 1024));
+      expect(instagram.send).toHaveBeenCalledOnce();
+      await expect(
+        withInstagram.send("INSTAGRAM", file("gif", "video/mp4", 1024)),
+      ).rejects.toMatchObject({ code: ErrorCodes.FILE_INVALID_TYPE });
+      await expect(
+        withInstagram.send(
+          "INSTAGRAM",
+          file("gif", "image/gif", 9 * 1024 * 1024),
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_TOO_LARGE });
+      const document = (mimeType: string) =>
+        input({
+          type: "document",
+          media: {
+            upload: {
+              id: "u1",
+              link: "https://bucket.s3/u1",
+              mimeType,
+              sizeBytes: 1024,
+              fileName: "a",
+            },
+          },
+        });
+      await withInstagram.send("INSTAGRAM", document("application/pdf"));
+      await expect(
+        withInstagram.send(
+          "INSTAGRAM",
+          document(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          ),
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.FILE_INVALID_TYPE });
+      expect(instagram.send).toHaveBeenCalledTimes(2);
     });
 
     it("an official number takes them by Meta's limits", async () => {

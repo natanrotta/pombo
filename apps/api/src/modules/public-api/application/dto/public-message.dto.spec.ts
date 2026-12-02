@@ -72,6 +72,16 @@ describe("SendPublicMessageDTOSchema", () => {
       buttonText: "Acompanhar",
       url: "https://e.com/p",
     },
+    { type: "heart" },
+    {
+      type: "buttons",
+      text: "Qual?",
+      // Instagram's quick replies: each channel checks its own limit.
+      buttons: Array.from({ length: 13 }, (_, index) => ({
+        id: `b${index}`,
+        title: `Opção ${index}`,
+      })),
+    },
   ])("takes a $type", (message) => {
     expect(parse({ to: { chatId: CHAT }, message }).success).toBe(true);
   });
@@ -91,6 +101,15 @@ describe("SendPublicMessageDTOSchema", () => {
     { type: "template", templateId: CHAT, variables: { "body.1": "\ud83d" } },
     { type: "buttons", text: "Sim?", buttons: [] },
     { type: "buttons", buttons: [{ id: "y", title: "Sim" }] },
+    {
+      type: "buttons",
+      text: "Qual?",
+      buttons: Array.from({ length: 14 }, (_, index) => ({
+        id: `b${index}`,
+        title: `Opção ${index}`,
+      })),
+    },
+    { type: "heart", text: "oi" },
     { type: "list", text: "Qual?", buttonText: "Ver", sections: [] },
     {
       type: "cta_url",

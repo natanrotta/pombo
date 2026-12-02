@@ -19,7 +19,7 @@ import { DownloadOfficialMediaUseCase } from "@modules/whatsapp-official/applica
 import { MarkOfficialChatReadUseCase } from "@modules/whatsapp-official/application/use-case/messages/mark-official-chat-read.use-case";
 import { SendOfficialMessageUseCase } from "@modules/whatsapp-official/application/use-case/messages/send-official-message.use-case";
 import { GetOfficialMessageUseCase } from "@modules/whatsapp-official/application/use-case/messages/get-official-message.use-case";
-import { BadRequestError } from "@shared/error";
+import { BadRequestError, ValidationError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
 const toOfficial = (message: ChannelMessage): unknown => {
@@ -74,6 +74,13 @@ const toOfficial = (message: ChannelMessage): unknown => {
           headerMedia: { url: mediaLinkOf(message.headerMedia) },
         }),
       };
+    case "heart":
+      // Refused by the registry first: the heart is Instagram's.
+      throw new BadRequestError(
+        "An official number cannot send a heart",
+        undefined,
+        ErrorCodes.CHANNEL_NOT_SUPPORTED,
+      );
     default: {
       // A new type of `ChannelMessage` fails to compile here until it is
       // mapped; at run time, a stray one is refused.
@@ -107,8 +114,9 @@ export class OfficialChannel implements IChannel {
   ) {}
 
   async send(input: ChannelSendInput): Promise<ChannelSendResult> {
-    // The same limits as the REST API: https only, sizes, a chat's id.
-    const request = SendOfficialMessageDTOSchema.parse({
+    // The same limits as the REST API: https only, sizes, a chat's id, and
+    // its own number of buttons (the public schemas take any channel's).
+    const parsed = SendOfficialMessageDTOSchema.safeParse({
       // Only digits are a phone; anything else is a chat's id.
       to: /^\d+$/.test(input.to) ? { phone: input.to } : { chatId: input.to },
       message: toOfficial(input.message),
@@ -116,6 +124,13 @@ export class OfficialChannel implements IChannel {
         replyToMessageId: input.replyToMessageId,
       }),
     });
+    if (!parsed.success) {
+      throw new ValidationError(
+        "An official number does not take this message",
+        parsed.error.flatten(),
+      );
+    }
+    const request = parsed.data;
     return this.sendMessage.execute({
       ...request,
       accountId: input.accountId,

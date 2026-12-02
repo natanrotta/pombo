@@ -7,6 +7,8 @@ import { Prisma } from "@generated/prisma/client";
  * (`message_reaction`) once Meta takes it. The carrier is no message: every
  * read of `message` that shows, counts or tells one leaves it out with these
  * (the triggers of `20261205100000_official_reaction_rows` do the same).
+ * An Instagram reaction needs none: its queue row (`instagram_outbox`) holds
+ * the reaction itself, with no `message`.
  */
 export const REACTION_CARRIER_TYPE = "reaction" as const;
 

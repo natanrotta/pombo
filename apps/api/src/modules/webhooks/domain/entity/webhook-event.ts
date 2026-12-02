@@ -61,7 +61,8 @@ export interface WebhookData {
     reason: string | null;
     /** Official only, when it failed. */
     error?: MessageErrorDTO;
-    /** Official only: it was a reaction, which is no message of the chat. */
+    /** Official and Instagram: it was a reaction, which is no message of the
+     *  chat. */
     messageType?: "reaction";
   };
   /** Instagram only: the person edited or deleted a message. Read it again. */

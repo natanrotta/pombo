@@ -94,6 +94,7 @@ export const mockInstagramOutboxRepository = () => ({
     .fn<IInstagramOutboxRepository["findByIdempotencyKey"]>()
     .mockResolvedValue(null),
   enqueue: vi.fn<IInstagramOutboxRepository["enqueue"]>(),
+  enqueueReaction: vi.fn<IInstagramOutboxRepository["enqueueReaction"]>(),
   claimNext: vi.fn<IInstagramOutboxRepository["claimNext"]>(),
   nextAttemptAt: vi
     .fn<IInstagramOutboxRepository["nextAttemptAt"]>()
@@ -167,12 +168,13 @@ export const mockInstagramGraphApi = () => ({
     .fn<IInstagramGraphApi["refreshToken"]>()
     .mockResolvedValue({ token: "new-token", expiresAt: null }),
   send: vi.fn<IInstagramGraphApi["send"]>().mockResolvedValue("mid-1"),
+  react: vi.fn<IInstagramGraphApi["react"]>().mockResolvedValue(undefined),
   markSeen: vi
     .fn<IInstagramGraphApi["markSeen"]>()
     .mockResolvedValue(undefined),
   profile: vi
     .fn<IInstagramGraphApi["profile"]>()
-    .mockResolvedValue({ name: "Ana", username: "ana" }),
+    .mockResolvedValue({ name: "Ana", username: "ana", pictureUrl: null }),
   download: vi.fn<IInstagramGraphApi["download"]>(),
   privateReply: vi
     .fn<IInstagramGraphApi["privateReply"]>()
@@ -191,6 +193,14 @@ export const mockInstagramGraphApi = () => ({
     username: "joao",
     permalink: "https://www.instagram.com/p/xyz/",
     occurredAt: new Date("2026-12-01T10:00:00.000Z"),
+  }),
+  comment: vi.fn<IInstagramGraphApi["comment"]>().mockResolvedValue({
+    text: "Quanto custa?",
+    username: "ana",
+    authorId: "555",
+    mediaId: "post-1",
+    productType: "FEED",
+    parentId: null,
   }),
   permalink: vi
     .fn<IInstagramGraphApi["permalink"]>()

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_REPLY_BUTTONS } from "@pingo/shared-types";
 import {
   ListChatsDTOSchema,
   ListMessagesDTOSchema,
@@ -7,7 +8,7 @@ import {
 } from "@modules/conversations/application/dto/conversation.dto";
 import { GetUpdatesQuerySchema } from "@modules/events/application/dto/device-updates.dto";
 import {
-  buttonsShape,
+  buttonsShapeOf,
   linkButtonShape,
   listShape,
   sharedContactsField,
@@ -100,11 +101,13 @@ export const MCP_SEND_TYPES = [
   "list",
   "cta_url",
   "reaction",
+  "heart",
 ] as const;
 
-/** What each interactive type is checked against, as the REST API does. */
+/** What each interactive type is checked against, as the REST API does. Each
+ *  channel then checks its own limits (`REPLY_BUTTONS_MAX`). */
 const INTERACTIVE_SCHEMAS = {
-  buttons: z.object(buttonsShape).strict(),
+  buttons: z.object(buttonsShapeOf(MAX_REPLY_BUTTONS)).strict(),
   list: z.object(listShape).strict(),
   cta_url: z.object(linkButtonShape).strict(),
 };
@@ -183,6 +186,8 @@ export const SendArgsSchema = z
     };
     if (args.type === "text") {
       require("text");
+    } else if (args.type === "heart") {
+      // Nothing to carry.
     } else if (args.type === "reaction") {
       // An empty emoji removes the reaction, so it must be explicit.
       require("emoji");

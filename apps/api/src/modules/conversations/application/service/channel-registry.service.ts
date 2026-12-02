@@ -95,7 +95,7 @@ export class ChannelRegistry {
       const fileKind =
         message.type === "template"
           ? mediaKindOf(upload.mimeType)
-          : fileKindOfSend(message.type);
+          : fileKindOfSend(message.type, type);
       try {
         if (!fileKind) {
           throw notSupported(`send a ${upload.mimeType} file`, type);

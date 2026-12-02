@@ -72,7 +72,7 @@ export interface DeviceEventPayloads {
     reason?: string;
     /** Official only, when it failed. */
     error?: MessageErrorDTO;
-    /** Official only: what was sent was a reaction (`type: "reaction"`), so no
+    /** Official and Instagram: what was sent was a reaction (`type: "reaction"`), so no
      *  message of the chat has this id; read it with `GET /messages/:id`. When
      *  it went, it shows on the message it reacts to. Absent for a message. */
     messageType?: "reaction";

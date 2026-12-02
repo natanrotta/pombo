@@ -42,7 +42,7 @@ describe("requireDevice", () => {
   it.each([
     ["WHATSAPP", "templates"],
     ["WHATSAPP_OFFICIAL", "comments"],
-    ["INSTAGRAM", "react"],
+    ["INSTAGRAM", "templates"],
   ] as const)("refuses a %s device for %s", async (type, feature) => {
     devices.findAny.mockResolvedValue({ id: "d1", type });
     const { next } = await run(feature);

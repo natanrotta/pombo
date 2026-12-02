@@ -51,8 +51,10 @@ const toOutgoing = (
     case "buttons":
     case "list":
     case "cta_url":
+    case "heart":
       // Refused by the registry first (`CHANNEL_CAPABILITIES`): no templates,
-      // and no buttons on a QR code (they get a number banned).
+      // no buttons on a QR code (they get a number banned), and the heart is
+      // Instagram's.
       throw new BadRequestError(
         `A WhatsApp device of a QR code cannot send a ${message.type}`,
         undefined,

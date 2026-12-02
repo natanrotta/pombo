@@ -2,9 +2,11 @@ import { z } from "zod";
 import {
   INSTAGRAM_COMMENT_MAX,
   INSTAGRAM_INTERACTION_KINDS,
+  INSTAGRAM_INTERACTIVE_LIMITS as LIMITS,
   INSTAGRAM_TEXT_MAX_BYTES,
   type InstagramMediaSource,
 } from "@pingo/shared-types";
+import { replyButtonsField } from "@modules/conversations/application/dto/channel-content.dto";
 
 /** Meta's ids are numbers, too long for a number. */
 const metaId = z
@@ -37,6 +39,13 @@ const messageText = z
   )
   .refine((value) => !/\p{Surrogate}/u.test(value));
 
+/** Meta fetches it, and only over https. */
+const httpsUrl = z
+  .string()
+  .url()
+  .max(2048)
+  .regex(/^https:\/\//i);
+
 const media = z.union([
   // `<uuid>.<jpg|png>`, as the upload returns it.
   z
@@ -44,17 +53,13 @@ const media = z.union([
       mediaId: z.string().regex(/^[0-9a-f-]{36}\.(jpg|png)$/),
     })
     .strict(),
-  // Meta fetches it, and only over https.
-  z
-    .object({
-      url: z
-        .string()
-        .url()
-        .max(2048)
-        .regex(/^https:\/\//i),
-    })
-    .strict(),
+  z.object({ url: httpsUrl }).strict(),
 ]) as z.ZodType<InstagramMediaSource, z.ZodTypeDef, InstagramMediaSource>;
+
+/** Any other file: only from a URL (an upload of `POST /media` is one). */
+const fileUrl = z.object({ url: httpsUrl }).strict();
+
+const label = (max: number) => z.string().trim().min(1).max(max);
 
 export const SendInstagramMessageDTOSchema = z
   .object({
@@ -62,6 +67,45 @@ export const SendInstagramMessageDTOSchema = z
     message: z.discriminatedUnion("type", [
       z.object({ type: z.literal("text"), text: messageText }).strict(),
       z.object({ type: z.literal("image"), media }).strict(),
+      // Sent as an image: Instagram plays it.
+      z.object({ type: z.literal("gif"), media: fileUrl }).strict(),
+      z.object({ type: z.literal("video"), media: fileUrl }).strict(),
+      z.object({ type: z.literal("audio"), media: fileUrl }).strict(),
+      // A PDF. The name is only kept for the chat: Meta shows its own.
+      z
+        .object({
+          type: z.literal("document"),
+          media: fileUrl,
+          fileName: label(240).optional(),
+        })
+        .strict(),
+      z.object({ type: z.literal("heart") }).strict(),
+      // Quick replies: the person taps one, and its title comes back as a
+      // message whose reply has its id.
+      z
+        .object({
+          type: z.literal("buttons"),
+          text: messageText,
+          buttons: replyButtonsField(LIMITS.quickRepliesMax),
+        })
+        .strict(),
+      // A button template with one link.
+      z
+        .object({
+          type: z.literal("cta_url"),
+          text: label(LIMITS.buttonTemplateTextMax),
+          buttonText: label(LIMITS.buttonTemplateTitleMax),
+          url: httpsUrl,
+        })
+        .strict(),
+      // Only ❤, which the use case checks, so its refusal says why.
+      z
+        .object({
+          type: z.literal("reaction"),
+          messageId: z.string().uuid(),
+          emoji: z.string().max(16),
+        })
+        .strict(),
     ]),
     replyToMessageId: z.string().uuid().optional(),
   })

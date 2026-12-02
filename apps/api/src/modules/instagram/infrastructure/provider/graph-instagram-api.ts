@@ -10,9 +10,12 @@ import type {
   IInstagramGraphApi,
   InstagramAccess,
   InstagramAccount,
+  InstagramCommentDetails,
   InstagramDownload,
   InstagramMentionDetails,
   InstagramPostMedia,
+  InstagramProfile,
+  InstagramSendable,
 } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import {
   InstagramApiError,
@@ -161,7 +164,7 @@ export class GraphInstagramApi implements IInstagramGraphApi {
   async send(
     access: InstagramAccess,
     to: string,
-    message: { text: string } | { imageUrl: string },
+    message: InstagramSendable,
     replyToMid: string | null,
   ): Promise<string> {
     const sent = await this.call(sentSchema, access.api, access.token, {
@@ -169,19 +172,33 @@ export class GraphInstagramApi implements IInstagramGraphApi {
       path: `${access.instagramId}/messages`,
       json: {
         recipient: { id: to },
-        message:
-          "text" in message
-            ? { text: message.text }
-            : {
-                attachment: {
-                  type: "image",
-                  payload: { url: message.imageUrl },
-                },
-              },
+        message: toMetaMessage(message),
         ...(replyToMid === null ? {} : { reply_to: { mid: replyToMid } }),
       },
     });
     return sent.message_id;
+  }
+
+  async react(
+    access: InstagramAccess,
+    to: string,
+    mid: string,
+    react: boolean,
+  ): Promise<void> {
+    await this.call(z.unknown(), access.api, access.token, {
+      method: "POST",
+      path: `${access.instagramId}/messages`,
+      json: {
+        recipient: { id: to },
+        // Instagram has one reaction: ❤, which it calls `love`.
+        ...(react
+          ? {
+              sender_action: "react",
+              payload: { message_id: mid, reaction: "love" },
+            }
+          : { sender_action: "unreact", payload: { message_id: mid } }),
+      },
+    });
   }
 
   async markSeen(access: InstagramAccess, to: string): Promise<void> {
@@ -195,14 +212,58 @@ export class GraphInstagramApi implements IInstagramGraphApi {
   async profile(
     access: InstagramAccess,
     person: string,
-  ): Promise<{ name: string | null; username: string | null }> {
+  ): Promise<InstagramProfile> {
     const data = await this.call(
-      z.object({ name: z.string().nullish(), username: z.string().nullish() }),
+      z.object({
+        name: z.string().nullish(),
+        username: z.string().nullish(),
+        profile_pic: z.string().nullish(),
+      }),
       access.api,
       access.token,
-      { path: person, query: { fields: "name,username" } },
+      { path: person, query: { fields: "name,username,profile_pic" } },
     );
-    return { name: data.name ?? null, username: data.username ?? null };
+    return {
+      name: data.name ?? null,
+      username: data.username ?? null,
+      pictureUrl: data.profile_pic ?? null,
+    };
+  }
+
+  async comment(
+    access: InstagramAccess,
+    commentId: string,
+  ): Promise<InstagramCommentDetails> {
+    const data = await this.call(
+      z.object({
+        text: z.string().nullish(),
+        username: z.string().nullish(),
+        from: z
+          .object({ id: id.nullish(), username: z.string().nullish() })
+          .nullish(),
+        media: z
+          .object({ id, media_product_type: z.string().nullish() })
+          .nullish(),
+        parent_id: id.nullish(),
+      }),
+      access.api,
+      access.token,
+      {
+        path: commentId,
+        query: {
+          fields:
+            "text,username,from{id,username},media{id,media_product_type},parent_id",
+        },
+      },
+    );
+    return {
+      text: data.text ?? null,
+      username: data.from?.username ?? data.username ?? null,
+      authorId: data.from?.id ?? null,
+      mediaId: data.media?.id ?? null,
+      productType: data.media?.media_product_type ?? null,
+      parentId: data.parent_id ?? null,
+    };
   }
 
   async media(
@@ -585,6 +646,44 @@ const isRedirect = (status: number): boolean =>
   status === 303 ||
   status === 307 ||
   status === 308;
+
+/** The `message` of Meta's Send API for Instagram. */
+function toMetaMessage(message: InstagramSendable): unknown {
+  switch (message.kind) {
+    case "text":
+      return {
+        text: message.text,
+        ...(message.quickReplies && {
+          quick_replies: message.quickReplies.map(({ title, payload }) => ({
+            content_type: "text",
+            title,
+            payload,
+          })),
+        }),
+      };
+    case "file":
+      return {
+        attachment: { type: message.type, payload: { url: message.url } },
+      };
+    case "heart":
+      return { attachment: { type: "like_heart" } };
+    case "links":
+      return {
+        attachment: {
+          type: "template",
+          payload: {
+            template_type: "button",
+            text: message.text,
+            buttons: message.buttons.map(({ title, url }) => ({
+              type: "web_url",
+              url,
+              title,
+            })),
+          },
+        },
+      };
+  }
+}
 
 const toPostMedia = (
   data: z.output<typeof mediaSchema>,

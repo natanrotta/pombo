@@ -1277,15 +1277,25 @@ model instagram_webhook_event {
   @@map("instagram_webhook_event")
 }
 
-/// The send queue of the Instagram devices. As in `whatsapp_official_outbox`: the
-/// id is the message's, and a row with no result is UNCERTAIN.
+/// The send queue of the Instagram devices. As in `whatsapp_official_outbox`: a
+/// row that sends a message has the message's id (`message_id = id`), and a row
+/// with no result is UNCERTAIN. A reaction is no message: its row has none, and
+/// carries what it sends in `reaction` (the CHECK `instagram_outbox_sends_one`).
 model instagram_outbox {
   id              String         @id
+  /// The message it sends; null for a reaction.
+  message_id      String?        @unique
+  /// What a reaction sends (JSON); null for a message, whose `raw` has it.
+  reaction        String?
   device_id       String
   chat_id         String
   idempotency_key String
   request_hash    String
   status          message_status @default(PENDING)
+  /// Why it failed, as `message` has it for a message, for `GET /messages/:id`.
+  error_code      Int?
+  error_reason    String?
+  error_details   String?
   attempts        Int            @default(0)
   send_after      DateTime       @default(now())
   lease_until     DateTime?
@@ -1297,7 +1307,7 @@ model instagram_outbox {
   // Only an Instagram device has one.
   instagram device_instagram @relation(fields: [device_id], references: [device_id], onDelete: Cascade, map: "instagram_outbox_instagram_fkey")
   chat      chat             @relation(fields: [chat_id, device_id], references: [id, device_id], onDelete: Cascade)
-  message   message          @relation(fields: [id], references: [id], onDelete: Cascade)
+  message   message?         @relation(fields: [message_id], references: [id], onDelete: Cascade)
 
   @@unique([device_id, idempotency_key])
   // `instagram_outbox_open_idx` (partial, not modeled by Prisma) finds the ones

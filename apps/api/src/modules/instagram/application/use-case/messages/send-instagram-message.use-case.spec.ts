@@ -18,6 +18,7 @@ const saved = {
   id: "message-1",
   deviceId: DEVICE,
   chatId: CHAT,
+  isReaction: false,
   requestHash: "",
   status: "PENDING" as const,
   error: null,
@@ -32,6 +33,15 @@ function setup(chat: Record<string, unknown> = {}) {
   const outbox = mockInstagramOutboxRepository();
   outbox.enqueue.mockImplementation(async (data) => ({
     message: { ...saved, requestHash: data.requestHash },
+    isNew: true,
+  }));
+  outbox.enqueueReaction.mockImplementation(async (data) => ({
+    message: {
+      ...saved,
+      id: "reaction-1",
+      isReaction: true,
+      requestHash: data.requestHash,
+    },
     isNew: true,
   }));
   const queues = mockQueueProvider();
@@ -69,7 +79,8 @@ describe("SendInstagramMessageUseCase", () => {
     expect(outbox.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         chatId: CHAT,
-        outgoing: { text: "oi" },
+        outgoing: { kind: "text", text: "oi" },
+        contentType: "text",
         content: { text: "oi" },
         source: "api",
       }),
@@ -111,7 +122,12 @@ describe("SendInstagramMessageUseCase", () => {
     );
     expect(outbox.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
-        outgoing: { image: { storageKey: `instagram/${DEVICE}/abc.jpg` } },
+        outgoing: {
+          kind: "file",
+          type: "image",
+          source: { storageKey: `instagram/${DEVICE}/abc.jpg` },
+        },
+        contentType: "image",
         content: { media: {} },
       }),
     );
@@ -225,7 +241,7 @@ describe("SendInstagramMessageUseCase", () => {
     await sut.execute(input({ replyToMessageId: quoted.id }));
     expect(outbox.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
-        outgoing: { text: "oi", replyToMid: "mid-7" },
+        outgoing: { kind: "text", text: "oi", replyToMid: "mid-7" },
         replyToMessageId: quoted.id,
       }),
     );
@@ -238,9 +254,12 @@ describe("SendInstagramMessageUseCase", () => {
         input({ idempotencyKey: "key-3", replyToMessageId: elsewhere.id }),
       ),
     ).rejects.toMatchObject({ code: ErrorCodes.MESSAGE_NOT_FOUND });
-    // A deleted message cannot be quoted at Meta.
+    // A deleted message cannot be quoted at Meta, nor a comment, a mention
+    // or a tap on a button, whose ids are Pingo's.
     for (const [key, overrides] of [
       ["key-5", { deletedAt: new Date() }],
+      ["key-6", { type: "comment", waMessageId: "comment:178" }],
+      ["key-7", { type: "interactive", waMessageId: "postback:m:1" }],
     ] as const) {
       const unquotable = conversations.addMessage({
         deviceId: DEVICE,
@@ -274,5 +293,209 @@ describe("SendInstagramMessageUseCase", () => {
     await expect(
       sut.execute(input({ message: { type: "text", text: "outro" } })),
     ).rejects.toMatchObject({ code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT });
+  });
+
+  describe("every type", () => {
+    const url = "https://cdn.example.com/f";
+    it.each([
+      [
+        "a GIF, as an image that plays",
+        { type: "gif", media: { url } },
+        { kind: "file", type: "image", source: { url } },
+        "image",
+        { media: { gif: true } },
+      ],
+      [
+        "a video",
+        { type: "video", media: { url } },
+        { kind: "file", type: "video", source: { url } },
+        "video",
+        { media: {} },
+      ],
+      [
+        "an audio",
+        { type: "audio", media: { url } },
+        { kind: "file", type: "audio", source: { url } },
+        "audio",
+        { media: {} },
+      ],
+      [
+        "a PDF, with its name for the chat",
+        { type: "document", media: { url }, fileName: "menu.pdf" },
+        { kind: "file", type: "file", source: { url } },
+        "document",
+        { media: { fileName: "menu.pdf" } },
+      ],
+      [
+        "the heart, which reads as its emoji",
+        { type: "heart" },
+        { kind: "heart" },
+        "text",
+        { text: "❤️" },
+      ],
+      [
+        "quick replies, whose payload is the button's id",
+        {
+          type: "buttons",
+          text: "Qual horário?",
+          buttons: [
+            { id: "am", title: "Manhã" },
+            { id: "pm", title: "Tarde" },
+          ],
+        },
+        {
+          kind: "text",
+          text: "Qual horário?",
+          quickReplies: [
+            { title: "Manhã", payload: "am" },
+            { title: "Tarde", payload: "pm" },
+          ],
+        },
+        "interactive",
+        {
+          text: "Qual horário?",
+          interactive: {
+            kind: "quick_replies",
+            buttons: [
+              { id: "am", title: "Manhã" },
+              { id: "pm", title: "Tarde" },
+            ],
+          },
+        },
+      ],
+      [
+        "a button template with its link",
+        {
+          type: "cta_url",
+          text: "Veja o cardápio",
+          buttonText: "Abrir",
+          url: "https://example.com/menu",
+        },
+        {
+          kind: "links",
+          text: "Veja o cardápio",
+          buttons: [{ title: "Abrir", url: "https://example.com/menu" }],
+        },
+        "interactive",
+        {
+          text: "Veja o cardápio",
+          interactive: {
+            kind: "button_template",
+            buttons: [{ title: "Abrir", url: "https://example.com/menu" }],
+          },
+        },
+      ],
+    ] satisfies [
+      string,
+      SendInstagramMessageInput["message"],
+      unknown,
+      string,
+      unknown,
+    ][])("%s", async (_name, message, outgoing, contentType, content) => {
+      const { sut, outbox } = setup();
+      await sut.execute(input({ message, source: "dashboard" }));
+      expect(outbox.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({ outgoing, contentType, content }),
+      );
+    });
+
+    it("any file from a URL needs the token's permission", async () => {
+      await expect(
+        setup().sut.execute(
+          input({ message: { type: "video", media: { url } } }),
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_URL_NOT_ALLOWED });
+    });
+  });
+
+  describe("a reaction", () => {
+    const setupWithTarget = (overrides: Record<string, unknown> = {}) => {
+      const context = setup();
+      const target = context.conversations.addMessage({
+        deviceId: DEVICE,
+        chatJid: null,
+        chatId: CHAT,
+        waMessageId: "mid-9#1",
+        ...overrides,
+      });
+      return { ...context, target };
+    };
+    const react = (messageId: string, emoji = "❤") =>
+      input({ message: { type: "reaction", messageId, emoji } });
+
+    it("is queued with no message, to the person's message at Meta", async () => {
+      const { sut, outbox, queues, target } = setupWithTarget();
+      expect(await sut.execute(react(target.id))).toEqual({
+        messageId: "reaction-1",
+        chatId: CHAT,
+        status: "PENDING",
+      });
+      expect(outbox.enqueueReaction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          chatId: CHAT,
+          reaction: { kind: "reaction", mid: "mid-9", react: true },
+        }),
+      );
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(queues.announce).toHaveBeenCalledWith(INSTAGRAM_OUTBOX_QUEUE, {
+        chatId: CHAT,
+      });
+    });
+
+    it("takes ❤ in both forms, and an empty one takes it back", async () => {
+      const { sut, outbox, target } = setupWithTarget();
+      await sut.execute(react(target.id, "❤️"));
+      await sut.execute({ ...react(target.id, ""), idempotencyKey: "key-2" });
+      expect(
+        outbox.enqueueReaction.mock.calls.map(([data]) => data.reaction.react),
+      ).toEqual([true, false]);
+    });
+
+    it("refuses any other emoji before anything is queued", async () => {
+      const { sut, outbox, queues, target } = setupWithTarget();
+      await expect(sut.execute(react(target.id, "👍"))).rejects.toMatchObject({
+        code: ErrorCodes.CHANNEL_NOT_SUPPORTED,
+      });
+      expect(outbox.enqueueReaction).not.toHaveBeenCalled();
+      expect(queues.announce).not.toHaveBeenCalled();
+    });
+
+    it("only to a direct message the person sent, still there", async () => {
+      for (const overrides of [
+        { fromMe: true },
+        { deletedAt: new Date() },
+        { type: "comment", waMessageId: "comment:178" },
+        { waMessageId: null },
+      ]) {
+        const { sut, outbox, target } = setupWithTarget(overrides);
+        await expect(sut.execute(react(target.id))).rejects.toMatchObject({
+          code: ErrorCodes.MESSAGE_NOT_REACTABLE,
+        });
+        expect(outbox.enqueueReaction).not.toHaveBeenCalled();
+      }
+      const { sut, conversations } = setup();
+      const elsewhere = conversations.addMessage({
+        deviceId: DEVICE,
+        chatJid: "x@lid",
+      });
+      await expect(sut.execute(react(elsewhere.id))).rejects.toMatchObject({
+        code: ErrorCodes.MESSAGE_NOT_FOUND,
+      });
+    });
+
+    it("only within the 24 h window", async () => {
+      const { sut, outbox, conversations } = setup({
+        windowClosesAt: new Date(Date.now() - 1000),
+      });
+      const target = conversations.addMessage({
+        deviceId: DEVICE,
+        chatJid: null,
+        chatId: CHAT,
+      });
+      await expect(sut.execute(react(target.id))).rejects.toMatchObject({
+        code: ErrorCodes.WINDOW_CLOSED,
+      });
+      expect(outbox.enqueueReaction).not.toHaveBeenCalled();
+    });
   });
 });

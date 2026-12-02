@@ -40,7 +40,8 @@ export type SendRequestMessage =
           | "contacts"
           | "buttons"
           | "list"
-          | "cta_url";
+          | "cta_url"
+          | "heart";
       }
     >
   | {
@@ -139,6 +140,7 @@ export class SendChannelMessageUseCase {
       case "buttons":
       case "list":
       case "cta_url":
+      case "heart":
         return message;
       case "template": {
         const { headerMedia, ...template } = message;

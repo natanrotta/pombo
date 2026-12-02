@@ -1,11 +1,11 @@
 import { inject, injectable } from "tsyringe";
-import type { OfficialMessageStatusDTO } from "@pingo/shared-types";
+import type { InstagramMessageStatusDTO } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { IInstagramOutboxRepository } from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
 import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
-/** The state of a message that was sent through Pingo. */
+/** The state of a message, or a reaction, that was sent through Pingo. */
 @injectable()
 export class GetInstagramMessageUseCase {
   constructor(
@@ -18,7 +18,7 @@ export class GetInstagramMessageUseCase {
     accountId: string,
     id: string,
     canUse: (deviceId: string) => boolean = () => true,
-  ): Promise<OfficialMessageStatusDTO> {
+  ): Promise<InstagramMessageStatusDTO> {
     const message = await this.outbox.findById(accountId, id);
     if (!message || !canUse(message.deviceId)) {
       throw new NotFoundError(
@@ -30,6 +30,7 @@ export class GetInstagramMessageUseCase {
     return {
       messageId: message.id,
       chatId: message.chatId,
+      isReaction: message.isReaction,
       status: message.status,
       error: message.error,
       createdAt: message.createdAt.toISOString(),

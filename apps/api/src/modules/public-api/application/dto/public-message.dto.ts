@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_REPLY_BUTTONS } from "@pingo/shared-types";
 import {
   chatJidField,
   DeleteChatMessageQuerySchema,
@@ -8,7 +9,7 @@ import {
   SearchMessagesDTOSchema,
 } from "@modules/conversations/application/dto/conversation.dto";
 import {
-  buttonsShape,
+  buttonsShapeOf,
   linkButtonShape,
   listShape,
   sharedContactsField,
@@ -77,9 +78,17 @@ export const PublicMessageSchema = z.discriminatedUnion("type", [
   z
     .object({ type: z.literal("contacts"), contacts: sharedContactsField })
     .strict(),
-  z.object({ type: z.literal("buttons"), ...buttonsShape }).strict(),
+  // As many as the channel that takes the most; each one checks its own.
+  z
+    .object({
+      type: z.literal("buttons"),
+      ...buttonsShapeOf(MAX_REPLY_BUTTONS),
+    })
+    .strict(),
   z.object({ type: z.literal("list"), ...listShape }).strict(),
   z.object({ type: z.literal("cta_url"), ...linkButtonShape }).strict(),
+  /** Instagram's big ❤. */
+  z.object({ type: z.literal("heart") }).strict(),
   z
     .object({
       type: z.literal("document"),

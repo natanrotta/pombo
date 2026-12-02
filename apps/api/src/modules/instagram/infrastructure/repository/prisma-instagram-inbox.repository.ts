@@ -563,7 +563,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
       { id: string; status: string; content: string }[]
     >`
       SELECT m.id, o.status::text AS status, m.content
-      FROM instagram_outbox o JOIN message m ON m.id = o.id
+      FROM instagram_outbox o JOIN message m ON m.id = o.message_id
       WHERE o.chat_id = ${chatId}
         AND o.status IN ('SENDING', 'UNCERTAIN')
         AND m.wa_message_id IS NULL

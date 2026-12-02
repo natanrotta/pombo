@@ -2,7 +2,12 @@ import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { hasWindow } from "@modules/conversations/domain/value-object/service-window";
 import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
-import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
+import type {
+  IInstagramGraphApi,
+  InstagramAccess,
+  InstagramOutgoing,
+  InstagramSendable,
+} from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type { IInstagramAccountsRepository } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type {
   ClaimedInstagramMessage,
@@ -21,6 +26,11 @@ const LEASE_MS = 60_000;
 /** Then the chat goes to the end of the line. */
 const TIME_SLICE_MS = 10_000;
 const MAX_RETRY_MS = 10 * 60 * 1000;
+
+/** What leaves: a message as Meta takes it, or a reaction. */
+type Ready =
+  | { kind: "message"; message: InstagramSendable; replyToMid: string | null }
+  | Extract<InstagramOutgoing, { kind: "reaction" }>;
 
 const ours = (reason: InstagramSendError["reason"]): InstagramSendError => ({
   code: null,
@@ -90,12 +100,7 @@ export class SendInstagramOutboxUseCase {
     let mid;
     try {
       mid = await this.instagram.call(credentials, (access) =>
-        this.graph.send(
-          access,
-          message.to,
-          content,
-          message.outgoing?.replyToMid ?? null,
-        ),
+        this.deliver(access, message.to, content),
       );
     } catch (error) {
       await this.settle(message, error, now);
@@ -106,22 +111,42 @@ export class SendInstagramOutboxUseCase {
     await this.outbox.complete(message, mid);
   }
 
+  /** Meta's id of the message; null for a reaction, which has none. */
+  private async deliver(
+    access: InstagramAccess,
+    to: string,
+    content: Ready,
+  ): Promise<string | null> {
+    if (content.kind === "reaction") {
+      await this.graph.react(access, to, content.mid, content.react);
+      return null;
+    }
+    return this.graph.send(access, to, content.message, content.replyToMid);
+  }
+
   /** Null when what was stored cannot be sent. */
   private async contentOf({
     outgoing,
-  }: ClaimedInstagramMessage): Promise<
-    { text: string } | { imageUrl: string } | null
-  > {
-    if (outgoing?.text !== undefined) return { text: outgoing.text };
-    const image = outgoing?.image;
-    if (!image) return null;
-    if ("url" in image) return { imageUrl: image.url };
-    // A link that only lasts while Meta fetches it.
+  }: ClaimedInstagramMessage): Promise<Ready | null> {
+    if (!outgoing) return null;
+    if (outgoing.kind === "reaction") return outgoing;
+    const { replyToMid = null, ...rest } = outgoing;
+    if (rest.kind !== "file") {
+      return { kind: "message", message: rest, replyToMid };
+    }
+    const { source } = rest;
+    const url =
+      "url" in source
+        ? source.url
+        : // A link that only lasts while Meta fetches it.
+          await this.storage.getSignedUrl(
+            source.storageKey,
+            INSTAGRAM_MEDIA_URL_SECONDS,
+          );
     return {
-      imageUrl: await this.storage.getSignedUrl(
-        image.storageKey,
-        INSTAGRAM_MEDIA_URL_SECONDS,
-      ),
+      kind: "message",
+      message: { kind: "file", type: rest.type, url },
+      replyToMid,
     };
   }
 

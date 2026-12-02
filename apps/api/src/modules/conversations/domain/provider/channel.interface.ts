@@ -53,6 +53,8 @@ export type ChannelMessage =
   | ({ type: "list" } & SendList)
   | ({ type: "cta_url" } & SendLinkButton)
   | { type: "reaction"; emoji: string; targetMessageId: string }
+  /** Instagram's big ❤. */
+  | { type: "heart" }
   | {
       type: "template";
       templateId: string;

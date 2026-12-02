@@ -56,11 +56,11 @@ const frame = (textMax: number) => ({
 const distinct = (values: string[]): boolean =>
   new Set(values).size === values.length;
 
-/** Text with 1 to 3 reply buttons. Meta refuses two with the same title, and
- *  the answer names its button by the id. */
-export const buttonsShape = {
-  ...frame(LIMITS.textMax),
-  buttons: z
+/** Reply buttons, 1 to `max`: each channel has its own limit
+ *  (`REPLY_BUTTONS_MAX`). Meta refuses two with the same title, and the answer
+ *  names its button by the id. */
+export const replyButtonsField = (max: number) =>
+  z
     .array(
       z
         .object({
@@ -70,14 +70,23 @@ export const buttonsShape = {
         .strict(),
     )
     .min(1)
-    .max(LIMITS.buttonsMax)
+    .max(max)
     .refine((buttons) => distinct(buttons.map(({ title }) => title)), {
       message: "Two buttons cannot have the same title",
     })
     .refine((buttons) => distinct(buttons.map(({ id }) => id)), {
       message: "Two buttons cannot have the same id",
-    }),
-} satisfies Record<keyof SendButtons, z.ZodTypeAny>;
+    });
+
+/** Text with reply buttons, up to `max`. */
+export const buttonsShapeOf = (max: number) =>
+  ({
+    ...frame(LIMITS.textMax),
+    buttons: replyButtonsField(max),
+  }) satisfies Record<keyof SendButtons, z.ZodTypeAny>;
+
+/** Text with 1 to 3 reply buttons, as an official number sends them. */
+export const buttonsShape = buttonsShapeOf(LIMITS.buttonsMax);
 
 const sectionField = z
   .object({

@@ -14,6 +14,7 @@ import { ReadMediaUseCase } from "@modules/conversations/application/use-case/me
 import { InstagramChannel } from "@modules/instagram/application/service/instagram-channel.service";
 import {
   DownloadInstagramMediaUseCase,
+  FetchInstagramAvatarUseCase,
   GetInstagramMessageUseCase,
   MarkInstagramChatReadUseCase,
   SendInstagramMessageUseCase,
@@ -89,6 +90,7 @@ instances.set(
       fake(MarkInstagramChatReadUseCase),
       fake(DownloadInstagramMediaUseCase),
       fake(GetInstagramMessageUseCase),
+      fake(FetchInstagramAvatarUseCase),
     ),
   ]),
 );
@@ -754,8 +756,8 @@ describe("WHATSAPP_TOOLS", () => {
       await expect(
         call("whatsapp_send", {
           to: CHAT,
-          type: "audio",
-          mediaUrl: "https://e.com/a.ogg",
+          type: "location",
+          location: { latitude: 1, longitude: 2 },
           ...key,
         }),
       ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });

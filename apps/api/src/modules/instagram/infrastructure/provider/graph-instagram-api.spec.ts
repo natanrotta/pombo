@@ -7,6 +7,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
+import type { InstagramSendable } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import {
   InstagramApiError,
   InstagramUnreachableError,
@@ -149,9 +150,9 @@ describe("GraphInstagramApi", () => {
 
   it("sends a text, quoting what it answers", async () => {
     facebook.answer(200, { recipient_id: "998877", message_id: "mid-1" });
-    expect(await sut.send(ACCESS, "998877", { text: "oi" }, "mid-0")).toBe(
-      "mid-1",
-    );
+    expect(
+      await sut.send(ACCESS, "998877", { kind: "text", text: "oi" }, "mid-0"),
+    ).toBe("mid-1");
     expect(facebook.received[0]).toMatchObject({
       method: "POST",
       path: `/v27.0/${IG}/messages`,
@@ -161,6 +162,165 @@ describe("GraphInstagramApi", () => {
         reply_to: { mid: "mid-0" },
       },
     });
+  });
+
+  it.each([
+    [
+      "quick replies",
+      {
+        kind: "text",
+        text: "Qual?",
+        quickReplies: [{ title: "Manhã", payload: "am" }],
+      },
+      {
+        text: "Qual?",
+        quick_replies: [
+          { content_type: "text", title: "Manhã", payload: "am" },
+        ],
+      },
+    ],
+    [
+      "a video",
+      { kind: "file", type: "video", url: "https://x.com/v.mp4" },
+      {
+        attachment: {
+          type: "video",
+          payload: { url: "https://x.com/v.mp4" },
+        },
+      },
+    ],
+    [
+      "an audio",
+      { kind: "file", type: "audio", url: "https://x.com/a.m4a" },
+      {
+        attachment: {
+          type: "audio",
+          payload: { url: "https://x.com/a.m4a" },
+        },
+      },
+    ],
+    [
+      "a PDF",
+      { kind: "file", type: "file", url: "https://x.com/a.pdf" },
+      {
+        attachment: { type: "file", payload: { url: "https://x.com/a.pdf" } },
+      },
+    ],
+    [
+      "a GIF, as an image",
+      { kind: "file", type: "image", url: "https://x.com/a.gif" },
+      {
+        attachment: {
+          type: "image",
+          payload: { url: "https://x.com/a.gif" },
+        },
+      },
+    ],
+    ["the heart", { kind: "heart" }, { attachment: { type: "like_heart" } }],
+    [
+      "a button template",
+      {
+        kind: "links",
+        text: "Veja",
+        buttons: [{ title: "Abrir", url: "https://x.com/menu" }],
+      },
+      {
+        attachment: {
+          type: "template",
+          payload: {
+            template_type: "button",
+            text: "Veja",
+            buttons: [
+              { type: "web_url", url: "https://x.com/menu", title: "Abrir" },
+            ],
+          },
+        },
+      },
+    ],
+  ] satisfies [string, InstagramSendable, unknown][])(
+    "sends %s as Meta's Send API takes it",
+    async (_name, message, sent) => {
+      facebook.answer(200, { recipient_id: "998877", message_id: "mid-3" });
+      expect(await sut.send(ACCESS, "998877", message, null)).toBe("mid-3");
+      expect(facebook.received[0]).toMatchObject({
+        method: "POST",
+        path: `/v27.0/${IG}/messages`,
+      });
+      expect(facebook.received[0]!.body).toEqual({
+        recipient: { id: "998877" },
+        message: sent,
+      });
+    },
+  );
+
+  it("reacts with love, and takes it back", async () => {
+    facebook.answer(200, { recipient_id: "998877" });
+    facebook.answer(200, { recipient_id: "998877" });
+    await sut.react(ACCESS, "998877", "mid-9", true);
+    await sut.react(ACCESS, "998877", "mid-9", false);
+    expect(facebook.received.map(({ path, body }) => [path, body])).toEqual([
+      [
+        `/v27.0/${IG}/messages`,
+        {
+          recipient: { id: "998877" },
+          sender_action: "react",
+          payload: { message_id: "mid-9", reaction: "love" },
+        },
+      ],
+      [
+        `/v27.0/${IG}/messages`,
+        {
+          recipient: { id: "998877" },
+          sender_action: "unreact",
+          payload: { message_id: "mid-9" },
+        },
+      ],
+    ]);
+  });
+
+  it("reads the person's name, username and photo", async () => {
+    instagram.answer(200, {
+      name: "Ana",
+      username: "ana",
+      profile_pic: "https://scontent.cdninstagram.com/p.jpg",
+    });
+    expect(
+      await sut.profile({ ...ACCESS, api: "INSTAGRAM" }, "998877"),
+    ).toEqual({
+      name: "Ana",
+      username: "ana",
+      pictureUrl: "https://scontent.cdninstagram.com/p.jpg",
+    });
+    expect(instagram.received[0]!.path).toBe("/v27.0/998877");
+    expect(instagram.received[0]!.query.get("fields")).toBe(
+      "name,username,profile_pic",
+    );
+    instagram.answer(200, {});
+    expect(
+      await sut.profile({ ...ACCESS, api: "INSTAGRAM" }, "998877"),
+    ).toEqual({ name: null, username: null, pictureUrl: null });
+  });
+
+  it("asks Meta what an older comment webhook did not say", async () => {
+    facebook.answer(200, {
+      id: "178",
+      text: "Quanto custa?",
+      from: { id: "555", username: "ana" },
+      media: { id: "900", media_product_type: "REELS" },
+      parent_id: "177",
+    });
+    expect(await sut.comment(ACCESS, "178")).toEqual({
+      text: "Quanto custa?",
+      username: "ana",
+      authorId: "555",
+      mediaId: "900",
+      productType: "REELS",
+      parentId: "177",
+    });
+    expect(facebook.received[0]!.path).toBe("/v27.0/178");
+    expect(facebook.received[0]!.query.get("fields")).toBe(
+      "text,username,from{id,username},media{id,media_product_type},parent_id",
+    );
   });
 
   it("a private answer goes to the comment, and says who got it", async () => {
@@ -211,7 +371,7 @@ describe("GraphInstagramApi", () => {
       error: { code: 10, error_subcode: 2534022, message: "outside" },
     });
     await expect(
-      sut.send(ACCESS, "1", { text: "oi" }, null),
+      sut.send(ACCESS, "1", { kind: "text", text: "oi" }, null),
     ).rejects.toMatchObject({
       reason: "reply_window_closed",
       metaDetails: "outside",
@@ -221,20 +381,20 @@ describe("GraphInstagramApi", () => {
   it("an answer that is not Meta's, or a failure of theirs, may have arrived", async () => {
     facebook.answer(502, "<html>bad gateway</html>");
     await expect(
-      sut.send(ACCESS, "1", { text: "oi" }, null),
+      sut.send(ACCESS, "1", { kind: "text", text: "oi" }, null),
     ).rejects.toMatchObject({
       mayHaveArrived: true,
     });
     facebook.answer(500, { error: { code: 999999 } });
     await expect(
-      sut.send(ACCESS, "1", { text: "oi" }, null),
+      sut.send(ACCESS, "1", { kind: "text", text: "oi" }, null),
     ).rejects.toBeInstanceOf(InstagramUnreachableError);
   });
 
   it("nobody listening means it certainly did not leave", async () => {
     await facebook.stop();
     await expect(
-      sut.send(ACCESS, "1", { text: "oi" }, null),
+      sut.send(ACCESS, "1", { kind: "text", text: "oi" }, null),
     ).rejects.toMatchObject({
       mayHaveArrived: false,
     });

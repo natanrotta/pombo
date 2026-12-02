@@ -1,5 +1,5 @@
 import type { DeviceType } from "./devices.js";
-import { INSTAGRAM_IMAGE } from "./instagram.js";
+import { INSTAGRAM_INTERACTIVE_LIMITS, INSTAGRAM_MEDIA } from "./instagram.js";
 import type { MessageStatus } from "./messaging.js";
 import type { MessageErrorDTO } from "./meta-errors.js";
 import { OFFICIAL_MEDIA, OFFICIAL_VIDEO } from "./official.js";
@@ -19,12 +19,15 @@ export const CHANNEL_SEND_TYPES = [
   "gif",
   "location",
   "contacts",
-  /** Text with up to three reply buttons. */
+  /** Text with reply buttons: up to 3 on an official number, 13 quick replies
+   *  on Instagram (`REPLY_BUTTONS_MAX`). */
   "buttons",
   /** Text with a button that opens a menu of options. */
   "list",
   /** Text with a button that opens a link. */
   "cta_url",
+  /** Instagram's heart, which the person sees as a big ❤. No fields. */
+  "heart",
 ] as const;
 
 export type ChannelSendType = (typeof CHANNEL_SEND_TYPES)[number];
@@ -46,7 +49,8 @@ export interface SharedContact {
 /** How many contact cards one send shares at most. */
 export const MAX_SHARED_CONTACTS = 10;
 
-/** Meta's limits for buttons, lists and link buttons (WhatsApp Cloud API). */
+/** Meta's limits for buttons, lists and link buttons (WhatsApp Cloud API).
+ *  Instagram has its own (`INSTAGRAM_INTERACTIVE_LIMITS`). */
 export const INTERACTIVE_LIMITS = {
   /** The body of buttons and of a link button. */
   textMax: 1024,
@@ -84,7 +88,8 @@ export interface ReplyButton {
   title: string;
 }
 
-/** Text with 1 to 3 reply buttons, whose titles differ. */
+/** Text with reply buttons, whose titles differ: 1 to 3 on an official number,
+ *  up to 13 quick replies on Instagram (`REPLY_BUTTONS_MAX`). */
 export interface SendButtons extends InteractiveFrame {
   buttons: ReplyButton[];
 }
@@ -107,7 +112,8 @@ export interface SendList extends InteractiveFrame {
   sections: ListSection[];
 }
 
-/** Text with a button (`buttonText`) that opens an https link. */
+/** Text with a button (`buttonText`) that opens an https link. On Instagram,
+ *  a button template, without header or footer. */
 export interface SendLinkButton extends InteractiveFrame {
   buttonText: string;
   url: string;
@@ -198,9 +204,25 @@ export const CHANNEL_CAPABILITIES: Readonly<
     chatKey: "id",
   },
   INSTAGRAM: {
-    send: ["text", "image"],
+    send: [
+      "text",
+      "image",
+      "audio",
+      "video",
+      // Only a PDF.
+      "document",
+      // Sent as an image: Instagram has GIFs.
+      "gif",
+      // As quick replies.
+      "buttons",
+      // As a button template.
+      "cta_url",
+      // Only ❤.
+      "reaction",
+      "heart",
+    ],
     quote: true,
-    react: false,
+    react: true,
     deleteForEveryone: false,
     markRead: true,
     serviceWindowHours: 24,
@@ -211,6 +233,18 @@ export const CHANNEL_CAPABILITIES: Readonly<
     chatKey: "id",
   },
 };
+
+/** How many reply buttons (`buttons`) one send has at most, per channel that
+ *  sends them. */
+export const REPLY_BUTTONS_MAX: Readonly<Partial<Record<DeviceType, number>>> =
+  {
+    WHATSAPP_OFFICIAL: INTERACTIVE_LIMITS.buttonsMax,
+    INSTAGRAM: INSTAGRAM_INTERACTIVE_LIMITS.quickRepliesMax,
+  };
+
+/** The most any channel takes: what a send of any device may carry before
+ *  its channel checks its own limit. */
+export const MAX_REPLY_BUTTONS = Math.max(...Object.values(REPLY_BUTTONS_MAX));
 
 export const canChannelSend = (
   type: DeviceType,
@@ -232,9 +266,12 @@ export const MEDIA_KINDS = [
 
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
-/** The kind of file a send carries; null when it carries none. A GIF is a
- *  video file. */
-export const fileKindOfSend = (type: ChannelSendType): MediaKind | null => {
+/** The kind of file a send carries on a channel; null when it carries none. A
+ *  GIF is a video file, but on Instagram, where it is an image. */
+export const fileKindOfSend = (
+  type: ChannelSendType,
+  channel: DeviceType,
+): MediaKind | null => {
   switch (type) {
     case "image":
     case "audio":
@@ -243,7 +280,7 @@ export const fileKindOfSend = (type: ChannelSendType): MediaKind | null => {
     case "sticker":
       return type;
     case "gif":
-      return "video";
+      return channel === "INSTAGRAM" ? "image" : "video";
     default:
       return null;
   }
@@ -287,7 +324,7 @@ export const CHANNEL_MEDIA: Readonly<
     // What Meta takes for an animated sticker; a still one is 100 KB at most.
     sticker: { maxBytes: 500 * 1024, mimeTypes: ["image/webp"] },
   },
-  INSTAGRAM: { image: INSTAGRAM_IMAGE },
+  INSTAGRAM: INSTAGRAM_MEDIA,
 };
 
 /** Every type an upload may have: what at least one channel sends. Nothing

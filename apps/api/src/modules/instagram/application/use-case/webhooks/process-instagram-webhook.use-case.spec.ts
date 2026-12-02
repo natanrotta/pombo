@@ -39,6 +39,7 @@ function setup(payload: string, receivedAt = new Date()) {
     interactions,
     context.graph,
     context.logger,
+    context.instagram,
   );
   return { ...context, inbox, interactions, sut };
 }
@@ -76,7 +77,11 @@ describe("ProcessInstagramWebhookUseCase", () => {
     expect(inbox.saveProfile).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalled();
     expect(inbox.completeEvent).toHaveBeenCalled();
-    graph.profile.mockResolvedValue({ name: "Ana", username: "ana" });
+    graph.profile.mockResolvedValue({
+      name: "Ana",
+      username: "ana",
+      pictureUrl: "https://scontent.cdninstagram.com/p.jpg",
+    });
     inbox.completeEvent.mockClear();
     await sut.execute("event-1");
     expect(inbox.saveProfile).toHaveBeenCalledWith("device-1", "chat-1", {
@@ -242,6 +247,119 @@ describe("ProcessInstagramWebhookUseCase", () => {
     await expect(setup(payload).sut.execute("event-1")).rejects.toBeInstanceOf(
       PermanentError,
     );
+  });
+
+  it("a comment without its author or post asks Meta for them, and goes to its author", async () => {
+    const { sut, graph, interactions } = setup(
+      body([{ field: "comments", value: { id: "175", text: "quanto?" } }]),
+    );
+    graph.comment.mockResolvedValue({
+      text: "quanto?",
+      authorId: "998877",
+      username: "ana",
+      mediaId: "182",
+      parentId: null,
+      productType: "REELS",
+    });
+    await sut.execute("event-1");
+    expect(graph.comment).toHaveBeenCalledWith(
+      expect.objectContaining({ instagramId: expect.any(String) }),
+      "175",
+    );
+    expect(interactions.save).toHaveBeenCalledWith(
+      makeTarget(),
+      expect.objectContaining({
+        commentId: "175",
+        authorId: "998877",
+        username: "ana",
+        mediaId: "182",
+        productType: "REELS",
+        text: "quanto?",
+      }),
+    );
+  });
+
+  it("a comment Meta no longer has is saved as it came", async () => {
+    const { sut, graph, interactions, inbox } = setup(
+      body([{ field: "comments", value: { id: "176", text: "oi" } }]),
+    );
+    // A deleted comment: code 100, subcode 33.
+    graph.comment.mockRejectedValue(new InstagramApiError(100, 33, null));
+    await sut.execute("event-1");
+    expect(interactions.save).toHaveBeenCalledWith(
+      makeTarget(),
+      expect.objectContaining({
+        commentId: "176",
+        authorId: null,
+        mediaId: null,
+      }),
+    );
+    expect(inbox.completeEvent).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a limit", () => new InstagramApiError(4, null, null)],
+    ["Meta down", () => new InstagramApiError(2, null, null)],
+    ["no answer", () => new InstagramUnreachableError(false)],
+  ])(
+    "a comment that %s keeps from being completed is tried again, not saved half",
+    async (_, error) => {
+      const { sut, graph, interactions, inbox, accounts } = setup(
+        body([{ field: "comments", value: { id: "176", text: "oi" } }]),
+      );
+      graph.comment.mockRejectedValue(error());
+      await expect(sut.execute("event-1")).rejects.toBeDefined();
+      expect(interactions.save).not.toHaveBeenCalled();
+      expect(inbox.completeEvent).not.toHaveBeenCalled();
+      expect(accounts.setStatusInternal).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a bad token marks the device, and the comment waits for a new one", async () => {
+    const { sut, graph, interactions, inbox, accounts } = setup(
+      body([{ field: "comments", value: { id: "176", text: "oi" } }]),
+    );
+    graph.comment.mockRejectedValue(new InstagramApiError(190, null, null));
+    await expect(sut.execute("event-1")).rejects.toMatchObject({
+      reason: "auth_invalid",
+    });
+    expect(accounts.setStatusInternal).toHaveBeenCalledWith(
+      "device-1",
+      expect.any(String),
+      "auth_invalid",
+    );
+    expect(interactions.save).not.toHaveBeenCalled();
+    expect(inbox.completeEvent).not.toHaveBeenCalled();
+
+    const sealed = setup(
+      body([{ field: "comments", value: { id: "176", text: "oi" } }]),
+    );
+    sealed.accounts.findCredentialsInternal.mockResolvedValue(
+      makeCredentials({ token: null }),
+    );
+    await expect(sealed.sut.execute("event-1")).rejects.toMatchObject({
+      reason: "auth_invalid",
+    });
+    expect(sealed.graph.comment).not.toHaveBeenCalled();
+    expect(sealed.interactions.save).not.toHaveBeenCalled();
+  });
+
+  it("a whole comment is not asked of Meta", async () => {
+    const { sut, graph } = setup(
+      body([
+        {
+          field: "comments",
+          value: {
+            id: "177",
+            text: "x",
+            from: { id: "2" },
+            media: { id: "1" },
+          },
+        },
+      ]),
+    );
+    await sut.execute("event-1");
+    expect(graph.comment).not.toHaveBeenCalled();
   });
 
   it("an event already done is skipped", async () => {
