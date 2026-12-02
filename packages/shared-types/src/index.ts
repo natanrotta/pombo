@@ -5,6 +5,7 @@ export * from "./api.js";
 export * from "./error-codes.js";
 export * from "./auth.js";
 export * from "./devices.js";
+export * from "./channels.js";
 export * from "./messaging.js";
 export * from "./meta-errors.js";
 export * from "./official.js";

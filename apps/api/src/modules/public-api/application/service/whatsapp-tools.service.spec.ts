@@ -1,6 +1,18 @@
 import { Readable } from "node:stream";
 import type { ApiAccess } from "@modules/account/domain/entity/api-token.entity";
-import { DownloadMediaUseCase } from "@modules/conversations/application/use-case/conversations";
+import { ChannelRegistry } from "@modules/conversations/application/service/channel-registry.service";
+import {
+  DownloadMediaUseCase,
+  MarkChatReadUseCase,
+} from "@modules/conversations/application/use-case/conversations";
+import { InstagramChannel } from "@modules/instagram/application/service/instagram-channel.service";
+import {
+  DownloadInstagramMediaUseCase,
+  MarkInstagramChatReadUseCase,
+  SendInstagramMessageUseCase,
+} from "@modules/instagram/application/use-case/messages";
+import { WhatsAppChannel } from "@modules/messaging/application/service/whatsapp-channel.service";
+import { OfficialChannel } from "@modules/whatsapp-official/application/service/official-channel.service";
 import { ListDevicesUseCase } from "@modules/devices/application/use-case/devices";
 import {
   makeDevice,
@@ -16,18 +28,45 @@ import { ErrorCodes } from "@shared/error/error-codes";
 import { WHATSAPP_TOOLS, type ToolContent } from "./whatsapp-tools.service";
 
 const executes = vi.hoisted(() => new Map<unknown, ReturnType<typeof vi.fn>>());
+const instances = vi.hoisted(() => new Map<unknown, unknown>());
+
+/** A use case whose `execute` is the mock set for it, or the default one. */
+const useCase = (key: unknown) => ({
+  execute: (...args: unknown[]): unknown => {
+    const execute = executes.get(key) ?? executes.get("default")!;
+    return execute(...args) as unknown;
+  },
+});
 
 vi.mock("tsyringe", async (importOriginal) => ({
   ...((await importOriginal()) as object),
   container: {
-    resolve: (useCase: unknown) => ({
-      execute: (...args: unknown[]): unknown => {
-        const execute = executes.get(useCase) ?? executes.get("default")!;
-        return execute(...args) as unknown;
-      },
-    }),
+    resolve: (key: unknown) => instances.get(key) ?? useCase(key),
   },
 }));
+
+// The real channels, over fake use cases: what reaches each use case is checked.
+const fake = <T>(key: unknown): T => useCase(key) as T;
+instances.set(
+  ChannelRegistry,
+  new ChannelRegistry([
+    new WhatsAppChannel(
+      fake(SendMessageUseCase),
+      fake(MarkChatReadUseCase),
+      fake(DownloadMediaUseCase),
+    ),
+    new OfficialChannel(
+      fake(SendOfficialMessageUseCase),
+      fake(MarkOfficialChatReadUseCase),
+      fake(DownloadOfficialMediaUseCase),
+    ),
+    new InstagramChannel(
+      fake(SendInstagramMessageUseCase),
+      fake(MarkInstagramChatReadUseCase),
+      fake(DownloadInstagramMediaUseCase),
+    ),
+  ]),
+);
 
 const D1 = "3f1c2f0e-0000-4000-8000-000000000001";
 const D2 = "3f1c2f0e-0000-4000-8000-000000000002";
@@ -342,15 +381,40 @@ describe("WHATSAPP_TOOLS", () => {
       expect(unofficial).not.toHaveBeenCalled();
     });
 
-    it("refuses to send anything else", async () => {
-      await expect(
-        call("whatsapp_send", {
+    it("sends a file by URL, as the REST API does", async () => {
+      const send = vi.fn().mockResolvedValue({ messageId: "m" });
+      executes.set(SendOfficialMessageUseCase, send);
+      await call(
+        "whatsapp_send",
+        {
           to: CHAT,
-          type: "image",
-          mediaUrl: "https://e.com/a.png",
+          type: "document",
+          mediaUrl: "https://e.com/a.pdf",
+          fileName: "a.pdf",
           ...key,
+        },
+        { allowMediaUrls: true },
+      );
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: {
+            type: "document",
+            media: { url: "https://e.com/a.pdf" },
+            fileName: "a.pdf",
+          },
         }),
-      ).rejects.toMatchObject({ code: ErrorCodes.BAD_REQUEST });
+      );
+    });
+
+    it("refuses what the channel cannot send, before it is asked", async () => {
+      for (const args of [
+        { type: "video", mediaUrl: "https://e.com/a.mp4" },
+        { type: "reaction", emoji: "👍", reactToMessageId: MESSAGE },
+      ]) {
+        await expect(
+          call("whatsapp_send", { to: CHAT, ...args, ...key }),
+        ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+      }
       expect(execute).not.toHaveBeenCalled();
     });
 
@@ -390,6 +454,56 @@ describe("WHATSAPP_TOOLS", () => {
       expect(textOf(content)).toContain('"inline":false');
       expect(body.destroyed).toBe(true);
       expect(sent).toBeLessThan(10);
+    });
+  });
+
+  describe("in an Instagram device", () => {
+    const CHAT = "12345678-0000-4000-8000-000000000001";
+    const key = { idempotencyKey: "12345678" };
+
+    beforeEach(() =>
+      listDevices.mockResolvedValue([
+        { ...makeOfficialDevice({ id: D1 }).toJSON(), type: "INSTAGRAM" },
+      ]),
+    );
+
+    it("sends an image to a chat's id", async () => {
+      const send = vi.fn().mockResolvedValue({ messageId: "m" });
+      executes.set(SendInstagramMessageUseCase, send);
+      await call(
+        "whatsapp_send",
+        { to: CHAT, type: "image", mediaUrl: "https://e.com/a.png", ...key },
+        { allowMediaUrls: true },
+      );
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          chatId: CHAT,
+          message: { type: "image", media: { url: "https://e.com/a.png" } },
+          source: "mcp",
+        }),
+      );
+    });
+
+    it("never sends to a phone, nor a kind it cannot", async () => {
+      await expect(
+        call("whatsapp_send", { to: "5511999990000", text: "oi", ...key }),
+      ).rejects.toMatchObject({ code: ErrorCodes.BAD_REQUEST });
+      await expect(
+        call("whatsapp_send", {
+          to: CHAT,
+          type: "audio",
+          mediaUrl: "https://e.com/a.ogg",
+          ...key,
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("marks as read with Meta", async () => {
+      const markRead = vi.fn().mockResolvedValue({ read: 1 });
+      executes.set(MarkInstagramChatReadUseCase, markRead);
+      await call("whatsapp_mark_read", { chatJid: CHAT });
+      expect(markRead).toHaveBeenCalledWith("a", D1, CHAT, ["5511999990000"]);
     });
   });
 

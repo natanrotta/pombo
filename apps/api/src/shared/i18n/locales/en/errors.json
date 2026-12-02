@@ -75,6 +75,7 @@
   "INSTAGRAM_REPLY_UNAVAILABLE": "This can no longer be answered this way: a private reply can only be sent once, within 7 days.",
   "INSTAGRAM_PUBLIC_ONLY_CHAT": "This chat only has comments and mentions: the person has not written in a direct message yet, so nothing can be sent here.",
   "META_REQUEST_FAILED": "Meta refused the operation",
+  "CHANNEL_NOT_SUPPORTED": "This channel cannot do that",
   "WINDOW_CLOSED": "The 24-hour window is closed. Only a template can be sent",
   "TEMPLATE_NOT_FOUND": "Template not found",
   "TEMPLATE_NOT_SENDABLE": "This template cannot be sent",

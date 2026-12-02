@@ -75,6 +75,7 @@
   "INSTAGRAM_REPLY_UNAVAILABLE": "Não dá mais para responder assim: a resposta privada só pode ser enviada uma vez, em até 7 dias.",
   "INSTAGRAM_PUBLIC_ONLY_CHAT": "Esta conversa só tem comentários e menções: a pessoa ainda não escreveu no direct, então nada pode ser enviado aqui.",
   "META_REQUEST_FAILED": "A Meta recusou a operação",
+  "CHANNEL_NOT_SUPPORTED": "Este canal não permite essa ação",
   "WINDOW_CLOSED": "A janela de 24 horas fechou. Só é possível enviar um modelo",
   "TEMPLATE_NOT_FOUND": "Modelo não encontrado",
   "TEMPLATE_NOT_SENDABLE": "Este modelo não pode ser enviado",

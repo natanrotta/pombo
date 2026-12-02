@@ -1,4 +1,5 @@
 import { inject, injectable } from "tsyringe";
+import { CHANNEL_CAPABILITIES } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
@@ -36,7 +37,7 @@ export class DismissWaitingChatUseCase {
         ErrorCodes.DEVICE_NOT_FOUND,
       );
     }
-    const chat = await (device.type === "WHATSAPP"
+    const chat = await (CHANNEL_CAPABILITIES[device.type].chatKey === "jid"
       ? this.conversations.findChat(device.id, chatJid)
       : this.conversations.findChatById(device.id, chatJid));
     if (!chat) {

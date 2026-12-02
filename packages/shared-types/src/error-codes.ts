@@ -108,6 +108,8 @@ export const ErrorCodes = {
   INSTAGRAM_PUBLIC_ONLY_CHAT: "INSTAGRAM_PUBLIC_ONLY_CHAT",
   /** Meta refused the operation. */
   META_REQUEST_FAILED: "META_REQUEST_FAILED",
+  /** This type of device cannot send this kind of message, or do this. */
+  CHANNEL_NOT_SUPPORTED: "CHANNEL_NOT_SUPPORTED",
   /** Outside of the 24 h window, only a template can be sent. */
   WINDOW_CLOSED: "WINDOW_CLOSED",
   TEMPLATE_NOT_FOUND: "TEMPLATE_NOT_FOUND",

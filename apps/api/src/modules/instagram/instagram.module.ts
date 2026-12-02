@@ -1,4 +1,5 @@
 import type { DependencyContainer } from "tsyringe";
+import { InstagramChannel } from "@modules/instagram/application/service/instagram-channel.service";
 import { DI_TOKENS } from "@core/container/tokens";
 import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
 import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
@@ -42,4 +43,5 @@ export function registerInstagramModule(container: DependencyContainer): void {
     DI_TOKENS.InstagramPostPictures,
     new MemoCache<string | null>(POST_PICTURES),
   );
+  container.register(DI_TOKENS.Channel, { useClass: InstagramChannel });
 }

@@ -75,6 +75,7 @@
   "INSTAGRAM_REPLY_UNAVAILABLE": "Ya no se puede responder así: la respuesta privada solo se puede enviar una vez, en un plazo de 7 días.",
   "INSTAGRAM_PUBLIC_ONLY_CHAT": "Esta conversación solo tiene comentarios y menciones: la persona aún no escribió por mensaje directo, así que no se puede enviar nada aquí.",
   "META_REQUEST_FAILED": "Meta rechazó la operación",
+  "CHANNEL_NOT_SUPPORTED": "Este canal no permite esa acción",
   "WINDOW_CLOSED": "La ventana de 24 horas se cerró. Solo se puede enviar una plantilla",
   "TEMPLATE_NOT_FOUND": "Plantilla no encontrada",
   "TEMPLATE_NOT_SENDABLE": "Esta plantilla no se puede enviar",

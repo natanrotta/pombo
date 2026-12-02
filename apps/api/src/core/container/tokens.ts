@@ -23,6 +23,9 @@ export const DI_TOKENS = {
   // WhatsApp
   DevicesRepository: "DevicesRepository",
   ConversationsRepository: "ConversationsRepository",
+  /** One per type of device: how it sends, marks as read and opens a file.
+   *  Each channel module registers its own; `ChannelRegistry` picks one. */
+  Channel: "Channel",
   DeviceEventsRepository: "DeviceEventsRepository",
   OutboxRepository: "OutboxRepository",
   WebhookDeliveriesRepository: "WebhookDeliveriesRepository",
