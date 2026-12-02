@@ -75,6 +75,27 @@ describe.skipIf(noTestDatabase)("PrismaOfficialOutboxRepository", () => {
     });
   });
 
+  it("a file sent from an upload is linked to its message's media", async () => {
+    const image = {
+      outgoing: {
+        type: "image" as const,
+        image: { link: "https://s3.test/a" },
+      },
+      content: { media: {} },
+      hasMedia: true,
+    };
+    const { message } = await enqueue({ ...image, mediaUploadId: "upload-1" });
+    const plain = await enqueue(image);
+    const uploadOf = async (messageId: string) =>
+      (
+        await prisma.message_media.findUniqueOrThrow({
+          where: { message_id: messageId },
+        })
+      ).upload_id;
+    expect(await uploadOf(message.id)).toBe("upload-1");
+    expect(await uploadOf(plain.message.id)).toBeNull();
+  });
+
   it("one key is one message, even with requests at the same time", async () => {
     const idempotencyKey = randomUUID();
     const results = await Promise.all(

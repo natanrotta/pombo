@@ -78,7 +78,7 @@ describe("an official device", () => {
     const section = await webhooks();
     expect(section.queryByLabelText("Ao conectar")).not.toBeInTheDocument();
     await userEvent.type(
-      section.getByLabelText("Alertas"),
+      section.getByLabelText("Status da mensagem"),
       "https://example.com",
     );
     await userEvent.click(section.getByRole("button", { name: "Salvar" }));
@@ -86,8 +86,7 @@ describe("an official device", () => {
       expect(devices.updateWebhooks).toHaveBeenCalledWith("o1", {
         onReceive: null,
         onSend: null,
-        onMessageStatus: null,
-        onAlert: "https://example.com",
+        onMessageStatus: "https://example.com",
       }),
     );
   });

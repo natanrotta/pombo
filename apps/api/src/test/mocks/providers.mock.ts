@@ -57,6 +57,8 @@ export function mockStorageProvider(): MockOf<IStorageProvider> {
       .fn()
       .mockResolvedValue({ configured: true, reachable: true }),
     upload: vi.fn(),
+    uploadStream: vi.fn(),
+    copy: vi.fn(),
     delete: vi.fn(),
     getSignedUrl: vi.fn(),
     getBuffer: vi.fn(),

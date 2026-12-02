@@ -253,6 +253,48 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
     ).toMatchObject({ source: "message_media", deleted_at: null });
   });
 
+  it("deleting for me empties the message, keeps its place and lets its file go", async () => {
+    const conversations = new PrismaConversationsRepository();
+    const message = await addMessage({ content: { text: "segredo" } });
+    const { id } = await mediaOf(message.id);
+    const key = `media/${randomUUID()}`;
+    await sut.markStoredInternal(
+      id,
+      { storageKey: key, sizeBytes: 1, mimeType: "image/jpeg" },
+      new Date(),
+    );
+    const now = new Date("2026-12-02T12:00:00.000Z");
+    const deleteForMe = (
+      accountId = device.accountId,
+      deviceId = device.deviceId,
+    ) => conversations.deleteForMe(accountId, deviceId, message.id, now);
+
+    expect(await deleteForMe("another-account")).toBe("missing");
+    expect(await deleteForMe(device.accountId, "another-device")).toBe(
+      "missing",
+    );
+    expect(await deleteForMe()).toBe("deleted");
+    expect(await deleteForMe()).toBe("already");
+
+    expect(
+      await prisma.message.findUniqueOrThrow({ where: { id: message.id } }),
+    ).toMatchObject({
+      content: "{}",
+      content_type: "system",
+      has_media: false,
+      media_mime_type: null,
+      raw: null,
+      deleted_at: now,
+      deleted_scope: "ME",
+    });
+    expect(await sut.findInternal(id)).toMatchObject({ storageKey: null });
+    expect(
+      await prisma.stored_file_deletion.findUnique({
+        where: { storage_key: key },
+      }),
+    ).toMatchObject({ source: "message_media", deleted_at: null });
+  });
+
   it("a file stored after its message went is nobody's, and is let go", async () => {
     const message = await addMessage({});
     const { id } = await mediaOf(message.id);

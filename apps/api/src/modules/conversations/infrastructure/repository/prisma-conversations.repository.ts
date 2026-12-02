@@ -515,6 +515,30 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     }
   }
 
+  async deleteForMe(
+    accountId: string,
+    deviceId: string,
+    id: string,
+    now: Date,
+  ): Promise<"deleted" | "already" | "missing"> {
+    try {
+      const deleted = await prisma.$executeRaw`
+        UPDATE message SET
+          content = '{}', content_type = 'system', has_media = false,
+          media_mime_type = NULL, media_size = NULL, raw = NULL,
+          deleted_at = ${now}, deleted_scope = 'ME'
+        WHERE id = ${id} AND account_id = ${accountId}
+          AND device_id = ${deviceId} AND deleted_at IS NULL`;
+      if (deleted > 0) return "deleted";
+      const found = await prisma.message.count({
+        where: { id, account_id: accountId, device_id: deviceId },
+      });
+      return found > 0 ? "already" : "missing";
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async searchMessages(
     accountId: string,
     { deviceIds, chatId, query, before, limit }: SearchMessagesFilter,

@@ -28,6 +28,8 @@ export type MediaRead =
       fileName: string | null;
     };
 
+export type MediaFile = Extract<MediaRead, { kind: "file" }>;
+
 const notFound = (): NotFoundError =>
   new NotFoundError("Media not found", undefined, ErrorCodes.MEDIA_NOT_FOUND);
 
@@ -64,7 +66,7 @@ export class ReadMediaUseCase {
     accountId: string,
     deviceId: string,
     messageId: string,
-  ): Promise<MediaRead> {
+  ): Promise<MediaFile> {
     const media = await this.media.findByMessage(
       accountId,
       deviceId,
@@ -72,7 +74,9 @@ export class ReadMediaUseCase {
     );
     // Every message with media has a row (`message_media_create`).
     if (!media) throw notFound();
-    return this.read(media, "file");
+    const read = await this.read(media, "file");
+    if (read.kind !== "file") throw new Error("A file read returned a link");
+    return read;
   }
 
   async avatar(accountId: string, chatId: string): Promise<MediaRead> {

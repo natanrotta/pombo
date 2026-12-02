@@ -38,6 +38,7 @@ const toMedia = (row: MediaRow): MessageMedia => ({
   status: row.status.toLowerCase() as MediaStatus,
   storageKey: row.storage_key,
   mimeType: row.mime_type,
+  uploadId: row.upload_id,
 });
 
 const run = async <T>(work: () => Promise<T>): Promise<T> => {

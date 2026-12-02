@@ -1,6 +1,12 @@
 import { Readable } from "node:stream";
 import { inject, injectable } from "tsyringe";
-import type { MarkChatReadResponseDTO } from "@pingo/shared-types";
+import type {
+  MarkChatReadResponseDTO,
+  SentMessageDTO,
+} from "@pingo/shared-types";
+import { DI_TOKENS } from "@core/container/tokens";
+import { BadRequestError } from "@shared/error";
+import { ErrorCodes } from "@shared/error/error-codes";
 import {
   DownloadMediaUseCase,
   MarkChatReadUseCase,
@@ -12,7 +18,10 @@ import type {
   ChannelSendResult,
   IChannel,
 } from "@modules/conversations/domain/provider/channel.interface";
+import { mediaLinkOf } from "@modules/conversations/domain/provider/channel.interface";
+import { GetMessageStatusUseCase } from "@modules/messaging/application/use-case/messages/get-message-status.use-case";
 import { SendMessageUseCase } from "@modules/messaging/application/use-case/messages/send-message.use-case";
+import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
 
 const toOutgoing = (
@@ -28,12 +37,21 @@ const toOutgoing = (
         emoji: message.emoji,
         targetMessageId: message.targetMessageId,
       };
+    case "template":
+      // Refused by the registry first (`CHANNEL_CAPABILITIES`).
+      throw new BadRequestError(
+        "A WhatsApp device of a QR code has no templates",
+        undefined,
+        ErrorCodes.CHANNEL_NOT_SUPPORTED,
+      );
     default:
       return {
         type: message.type,
-        media: message.mediaUrl,
+        media: mediaLinkOf(message.media),
+        uploadId: message.media.upload?.id,
         caption: message.caption,
-        fileName: message.fileName,
+        fileName:
+          message.fileName ?? message.media.upload?.fileName ?? undefined,
         quotedMessageId,
       };
   }
@@ -51,6 +69,10 @@ export class WhatsAppChannel implements IChannel {
     private readonly markChatRead: MarkChatReadUseCase,
     @inject(DownloadMediaUseCase)
     private readonly downloadFile: DownloadMediaUseCase,
+    @inject(GetMessageStatusUseCase)
+    private readonly messageStatus: GetMessageStatusUseCase,
+    @inject(DI_TOKENS.OutboxRepository)
+    private readonly outbox: IOutboxRepository,
   ) {}
 
   send(input: ChannelSendInput): Promise<ChannelSendResult> {
@@ -82,6 +104,29 @@ export class WhatsAppChannel implements IChannel {
       chatKey,
       allowedRecipients,
     );
+  }
+
+  async findSent(
+    accountId: string,
+    deviceId: string,
+    messageId: string,
+  ): Promise<SentMessageDTO> {
+    const sent = await this.messageStatus.execute(accountId, messageId, [
+      deviceId,
+    ]);
+    // The connector writes the message, with an id of its own, once WhatsApp
+    // took it.
+    const stored = await this.outbox.findStored(accountId, messageId);
+    return {
+      messageId: sent.messageId,
+      storedMessageId: stored?.messageId ?? null,
+      chatId: stored?.chatId ?? null,
+      status: sent.status,
+      failureReason: sent.failureReason,
+      error: null,
+      createdAt: sent.createdAt,
+      updatedAt: sent.updatedAt,
+    };
   }
 
   async downloadMedia(

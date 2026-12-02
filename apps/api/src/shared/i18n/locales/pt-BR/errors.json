@@ -45,6 +45,8 @@
   "MEDIA_UNAVAILABLE": "Esta mídia não está mais disponível",
   "MEDIA_NOT_FOUND": "Mídia não encontrada",
   "MEDIA_TOO_LARGE": "Esta mídia é grande demais para baixar",
+  "UPLOAD_TOO_SLOW": "O arquivo parou de chegar ou chegou devagar demais. Envie de novo",
+  "UPLOAD_QUOTA_EXCEEDED": "A conta atingiu o limite de arquivos enviados de hoje",
   "OUTBOUND_URL_BLOCKED": "URL de destino não permitida",
   "WEBHOOK_DELIVERY_NOT_FOUND": "Entrega de webhook não encontrada",
   "API_TOKEN_MISSING": "Token de API ausente",

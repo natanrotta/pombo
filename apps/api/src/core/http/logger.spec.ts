@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import pino from "pino";
+import { DEVICE_WEBHOOK_HOOKS } from "@pingo/shared-types";
 
 vi.mock("../config", () => ({
   env: { LOG_LEVEL: "info", NODE_ENV: "test" },
@@ -40,10 +41,18 @@ describe("logger redact paths", () => {
       "request.body.onWaitingSecret",
       "request.body.onWaiting",
       "request.body.onReceive",
-      "request.body.onAlert",
+      "request.body.onComment",
+      "req.body.onComment",
+      "request.body.onMention",
+      "req.body.onMention",
     ]) {
       expect(redactPaths).toContain(path);
     }
+  });
+
+  it.each(DEVICE_WEBHOOK_HOOKS)("redacts the URL of %s", (hook) => {
+    expect(redactPaths).toContain(`req.body.${hook}`);
+    expect(redactPaths).toContain(`request.body.${hook}`);
   });
 
   it("functionally redacts credentials + PHI in a customProps-shaped record", () => {

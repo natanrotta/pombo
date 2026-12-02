@@ -93,7 +93,8 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
             content: JSON.stringify(data.content),
             // What its row in the queue sends.
             raw: JSON.stringify(data.outgoing),
-            has_media: false,
+            // Only an upload's file is kept: it is copied from the upload.
+            has_media: Boolean(data.mediaUploadId),
             source: data.source,
             sent_by_user_id: data.sentByUserId,
             reply_to_message_id: data.replyToMessageId,
@@ -101,6 +102,12 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
             occurred_at: now,
           },
         });
+        // The trigger made its file's row, in this same transaction.
+        if (data.mediaUploadId) {
+          await tx.$executeRaw`
+            UPDATE message_media SET upload_id = ${data.mediaUploadId}
+            WHERE message_id = ${id}`;
+        }
         const added = await tx.$executeRaw`
           INSERT INTO instagram_outbox
             (id, device_id, chat_id, idempotency_key, request_hash,

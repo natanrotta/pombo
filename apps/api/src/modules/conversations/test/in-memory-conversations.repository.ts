@@ -265,6 +265,32 @@ export class InMemoryConversationsRepository implements IConversationsRepository
     return (await this.findMessages(accountId, deviceId, [id]))[0] ?? null;
   }
 
+  async deleteForMe(
+    accountId: string,
+    deviceId: string,
+    id: string,
+    now: Date,
+  ): Promise<"deleted" | "already" | "missing"> {
+    const row = this.messages.find(
+      (message) =>
+        message.accountId === accountId &&
+        message.deviceId === deviceId &&
+        message.id === id,
+    );
+    if (!row) return "missing";
+    if (row.deletedAt) return "already";
+    // As the database does: the content and the file go, the place stays.
+    Object.assign(row, {
+      content: {},
+      type: "system",
+      hasMedia: false,
+      media: null,
+      deletedAt: now,
+      deletedScope: "ME",
+    });
+    return "deleted";
+  }
+
   async findMessages(
     accountId: string,
     deviceId: string,

@@ -100,8 +100,8 @@ app.use(
       "Authorization",
       "Accept-Language",
       "X-CSRF-Token",
-      // Public API send-text + internal message send accept this header; browser
-      // consumers need it whitelisted for the preflight to pass.
+      // The sends of the public API and of the dashboard accept this header;
+      // browser consumers need it whitelisted for the preflight to pass.
       "Idempotency-Key",
       // The name of an uploaded file, whose body is the file itself.
       "X-File-Name",

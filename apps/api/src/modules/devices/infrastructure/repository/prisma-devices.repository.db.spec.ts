@@ -246,7 +246,6 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
       onReceive: URL,
       onMessageStatus: null,
       onSend: null,
-      onAlert: null,
       onWaiting: null,
       onComment: null,
       onMention: null,

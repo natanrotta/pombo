@@ -34,7 +34,11 @@ describe("MCP tool arguments", () => {
 
   it.each<[object, string]>([
     [{ to: "99@lid" }, "text"],
-    [{ to: "99@lid", type: "image" }, "mediaUrl"],
+    [{ to: "99@lid", type: "image" }, "mediaId"],
+    [
+      { to: "99@lid", type: "image", mediaId: id, mediaUrl: "https://e.com/a" },
+      "mediaId",
+    ],
     [{ to: "99@lid", type: "reaction", emoji: "👍" }, "reactToMessageId"],
     [{ to: "99@lid", type: "reaction", reactToMessageId: id }, "emoji"],
   ])("%j needs %s", (args, field) => {
@@ -59,6 +63,7 @@ describe("MCP tool arguments", () => {
     { to: "Ana", text: "oi" },
     { to: "99@lid", text: "x".repeat(4097) },
     { to: "99@lid", type: "image", mediaUrl: "file:///etc/passwd" },
+    { to: "99@lid", type: "image", mediaId: "not-an-upload" },
     { to: "99@lid", text: "oi", idempotencyKey: "short" },
     { to: "99@lid", text: "oi", source: "dashboard" },
   ])("refuses %j", (args) => {

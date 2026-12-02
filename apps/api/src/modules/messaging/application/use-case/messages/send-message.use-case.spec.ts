@@ -126,6 +126,42 @@ describe("SendMessageUseCase", () => {
       await send({ source: "dashboard", message: image("https://e.com/a") });
       expect(outbox.all()).toHaveLength(1);
     });
+
+    const upload = (link: string, uploadId: string) =>
+      ({ type: "image", media: link, uploadId }) as const;
+
+    it("our link to an upload of the account needs no permission, and is linked", async () => {
+      const enqueue = vi.spyOn(outbox, "enqueue");
+      await send({
+        source: "api",
+        message: upload("https://s3.test/a?sig=1", "upload-1"),
+      });
+      expect(enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({ mediaUploadId: "upload-1" }),
+      );
+      await send({ source: "api" });
+      expect(enqueue).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mediaUploadId: null }),
+      );
+    });
+
+    it("an upload is the same request whatever link it was given", async () => {
+      const first = await send({
+        idempotencyKey: "k",
+        message: upload("https://s3.test/a?sig=1", "upload-1"),
+      });
+      const again = await send({
+        idempotencyKey: "k",
+        message: upload("https://s3.test/a?sig=2", "upload-1"),
+      });
+      expect(again.messageId).toBe(first.messageId);
+      await expect(
+        send({
+          idempotencyKey: "k",
+          message: upload("https://s3.test/a?sig=1", "upload-2"),
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT });
+    });
   });
 
   describe("idempotency", () => {

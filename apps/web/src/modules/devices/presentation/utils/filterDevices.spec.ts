@@ -46,6 +46,5 @@ it("an official device has no webhook about a session", () => {
     "onReceive",
     "onSend",
     "onMessageStatus",
-    "onAlert",
   ]);
 });

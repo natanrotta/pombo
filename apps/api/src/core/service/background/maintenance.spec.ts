@@ -111,6 +111,12 @@ describe("maintenanceTasks", () => {
     expect(repositories.get(PurgeStoredFilesUseCase)).toBeDefined();
   });
 
+  it("deletes the uploads three days old, once every send had its time", () => {
+    expect(called(DI_TOKENS.MediaUploadsRepository, "purgeInternal")).toEqual([
+      daysAgo(3),
+    ]);
+  });
+
   it("deletes the codes and links that expired a day ago", () => {
     expect(
       called(DI_TOKENS.EmailVerificationPinRepository, "purgeExpired"),

@@ -32,6 +32,8 @@ export interface EnqueueOfficialData extends OfficialTarget {
   outgoing: OfficialOutgoing;
   content: StoredContent;
   hasMedia: boolean;
+  /** The upload whose file it sends: its `message_media` copies it. */
+  mediaUploadId?: string | null | undefined;
   templateId: string | null;
   replyToMessageId: string | null;
   expiresAt: Date;

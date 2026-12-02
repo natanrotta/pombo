@@ -1,30 +1,49 @@
 import { Readable } from "node:stream";
 import type { ApiAccess } from "@modules/account/domain/entity/api-token.entity";
+import type { DeviceType } from "@pingo/shared-types";
 import { ChannelRegistry } from "@modules/conversations/application/service/channel-registry.service";
+import {
+  MarkChannelChatReadUseCase,
+  SendChannelMessageUseCase,
+} from "@modules/conversations/application/use-case/channel-messages";
 import {
   DownloadMediaUseCase,
   MarkChatReadUseCase,
 } from "@modules/conversations/application/use-case/conversations";
+import { ReadMediaUseCase } from "@modules/conversations/application/use-case/media";
 import { InstagramChannel } from "@modules/instagram/application/service/instagram-channel.service";
 import {
   DownloadInstagramMediaUseCase,
+  GetInstagramMessageUseCase,
   MarkInstagramChatReadUseCase,
   SendInstagramMessageUseCase,
 } from "@modules/instagram/application/use-case/messages";
 import { WhatsAppChannel } from "@modules/messaging/application/service/whatsapp-channel.service";
 import { OfficialChannel } from "@modules/whatsapp-official/application/service/official-channel.service";
+import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
+import {
+  makeMediaUpload,
+  mockMediaUploadsRepository,
+} from "@modules/conversations/test/mock-media-uploads.repository";
 import { ListDevicesUseCase } from "@modules/devices/application/use-case/devices";
+import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import {
   makeDevice,
   makeOfficialDevice,
 } from "@modules/devices/test/device.factory";
-import { SendMessageUseCase } from "@modules/messaging/application/use-case/messages";
+import {
+  GetMessageStatusUseCase,
+  SendMessageUseCase,
+} from "@modules/messaging/application/use-case/messages";
+import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import {
   DownloadOfficialMediaUseCase,
+  GetOfficialMessageUseCase,
   MarkOfficialChatReadUseCase,
   SendOfficialMessageUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import { ErrorCodes } from "@shared/error/error-codes";
+import { mockAppConfig, mockStorageProvider } from "@test/mocks";
 import { WHATSAPP_TOOLS, type ToolContent } from "./whatsapp-tools.service";
 
 const executes = vi.hoisted(() => new Map<unknown, ReturnType<typeof vi.fn>>());
@@ -54,16 +73,20 @@ instances.set(
       fake(SendMessageUseCase),
       fake(MarkChatReadUseCase),
       fake(DownloadMediaUseCase),
+      fake(GetMessageStatusUseCase),
+      {} as IOutboxRepository,
     ),
     new OfficialChannel(
       fake(SendOfficialMessageUseCase),
       fake(MarkOfficialChatReadUseCase),
       fake(DownloadOfficialMediaUseCase),
+      fake(GetOfficialMessageUseCase),
     ),
     new InstagramChannel(
       fake(SendInstagramMessageUseCase),
       fake(MarkInstagramChatReadUseCase),
       fake(DownloadInstagramMediaUseCase),
+      fake(GetInstagramMessageUseCase),
     ),
   ]),
 );
@@ -97,12 +120,43 @@ describe("WHATSAPP_TOOLS", () => {
   const textOf = (content: ToolContent[]): string =>
     content[0]!.type === "text" ? content[0]!.text : "";
 
+  const byMessage = vi.fn();
+  const uploads = mockMediaUploadsRepository();
+  const storage = mockStorageProvider();
+
   beforeEach(() => {
     vi.clearAllMocks();
     executes.clear();
     executes.set("default", execute).set(ListDevicesUseCase, listDevices);
     execute.mockResolvedValue([]);
     listDevices.mockResolvedValue([makeDevice({ id: D1 }).toJSON()]);
+
+    // The real unified use cases, over the devices the account lists.
+    const devices = {
+      findAny: async (accountId: string, id: string) =>
+        (
+          (await listDevices(accountId)) as { id: string; type: DeviceType }[]
+        ).find((device) => device.id === id) ?? null,
+    } as unknown as IDevicesRepository;
+    const conversations = new InMemoryConversationsRepository("a");
+    const registry = instances.get(ChannelRegistry) as ChannelRegistry;
+    instances
+      .set(
+        SendChannelMessageUseCase,
+        new SendChannelMessageUseCase(
+          devices,
+          conversations,
+          uploads,
+          storage,
+          registry,
+          mockAppConfig({ OUTBOX_TTL_HOURS: 24 }),
+        ),
+      )
+      .set(
+        MarkChannelChatReadUseCase,
+        new MarkChannelChatReadUseCase(devices, conversations, registry),
+      )
+      .set(ReadMediaUseCase, { byMessage });
   });
 
   it("has thirteen tools, whose scope matches whether they act", () => {
@@ -298,6 +352,49 @@ describe("WHATSAPP_TOOLS", () => {
     });
   });
 
+  it("sends an upload as its link, with no permission for URLs", async () => {
+    const upload = makeMediaUpload({ accountId: "a", createdAt: new Date() });
+    uploads.find.mockResolvedValue(upload);
+    storage.getSignedUrl.mockResolvedValue("https://s3.test/u?sig");
+    await call("whatsapp_send", {
+      to: "9@lid",
+      type: "image",
+      mediaId: upload.id,
+      idempotencyKey: "12345678",
+    });
+    expect(uploads.find).toHaveBeenCalledWith("a", upload.id);
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowMediaUrls: false,
+        message: expect.objectContaining({
+          type: "image",
+          media: "https://s3.test/u?sig",
+          uploadId: upload.id,
+        }),
+      }),
+    );
+  });
+
+  it.each([[{}], [{ mediaId: MESSAGE, mediaUrl: "https://e.com/a.png" }]])(
+    "a file needs exactly one of mediaId and mediaUrl: %j",
+    async (file) => {
+      await expect(
+        call("whatsapp_send", {
+          to: "9@lid",
+          type: "image",
+          idempotencyKey: "12345678",
+          ...file,
+        }),
+      ).rejects.toMatchObject({ issues: expect.any(Array) });
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it("status says what each device can do", async () => {
+    const text = textOf(await call("whatsapp_status", {}));
+    expect(text).toContain('"capabilities":{"send":["text"');
+  });
+
   it("a chat's id never becomes a phone in an unofficial device", async () => {
     await call("whatsapp_send", {
       to: MESSAGE,
@@ -418,11 +515,13 @@ describe("WHATSAPP_TOOLS", () => {
       expect(execute).not.toHaveBeenCalled();
     });
 
-    const open = (body: Readable, mimeType: string | null) => {
-      executes.set(
-        DownloadOfficialMediaUseCase,
-        vi.fn().mockResolvedValue({ body, mimeType, fileName: null }),
-      );
+    const open = (body: Readable, mimeType: string) => {
+      byMessage.mockResolvedValue({
+        kind: "file",
+        body,
+        mimeType,
+        fileName: null,
+      });
       return call("whatsapp_download_media", { messageId: MESSAGE });
     };
 
@@ -436,7 +535,10 @@ describe("WHATSAPP_TOOLS", () => {
     });
 
     it("only describes a file of an unknown type", async () => {
-      const content = await open(Readable.from([Buffer.from("a")]), null);
+      const content = await open(
+        Readable.from([Buffer.from("a")]),
+        "application/octet-stream",
+      );
       expect(content).toHaveLength(1);
       expect(textOf(content)).toContain('"inline":false');
     });
@@ -535,16 +637,19 @@ describe("WHATSAPP_TOOLS", () => {
 
   describe("download", () => {
     const open = (mimeType: string, size: number) => {
-      executes.set(
-        DownloadMediaUseCase,
-        vi.fn().mockResolvedValue({
-          data: Buffer.alloc(size, "a"),
-          mimeType,
-          fileName: "x",
-        }),
-      );
+      byMessage.mockResolvedValue({
+        kind: "file",
+        body: Readable.from([Buffer.alloc(size, "a")]),
+        mimeType,
+        fileName: "x",
+      });
       return call("whatsapp_download_media", { messageId: MESSAGE });
     };
+
+    it("reads the file of the device's message, stored or not", async () => {
+      await open("image/png", 10);
+      expect(byMessage).toHaveBeenCalledWith("a", D1, MESSAGE);
+    });
 
     it.each([
       ["image/png", "image"],

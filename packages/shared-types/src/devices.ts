@@ -39,24 +39,31 @@ export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
 export const PHONE_SILENT_DAYS = 10;
 
 /**
+ * Every webhook of a device, one per kind of event. The API's queue, DTO and
+ * repository build on this list, so a hook added here exists everywhere.
+ * `onWaiting` is one call for many chats that wait for an answer
+ * (`WaitingSettings`); `onComment` (a comment, or a comment of a live) and
+ * `onMention` (somebody mentioned the account) are Instagram only.
+ */
+export const DEVICE_WEBHOOK_HOOKS = [
+  "onConnect",
+  "onDisconnect",
+  "onReceive",
+  "onMessageStatus",
+  "onSend",
+  "onWaiting",
+  "onComment",
+  "onMention",
+] as const;
+
+export type DeviceWebhookHook = (typeof DEVICE_WEBHOOK_HOOKS)[number];
+
+/**
  * Per-event webhook delivery URLs. One HMAC `webhookSecret` (per device) signs
  * every event; each URL is where that event type is POSTed. `null` means
  * "don't deliver this event".
  */
-export interface DeviceWebhooks {
-  onConnect: string | null;
-  onDisconnect: string | null;
-  onReceive: string | null;
-  onMessageStatus: string | null;
-  onSend: string | null;
-  onAlert: string | null;
-  /** One call for many chats that wait for an answer (`WaitingSettings`). */
-  onWaiting: string | null;
-  /** Instagram only: a comment, or a comment of a live. */
-  onComment: string | null;
-  /** Instagram only: somebody mentioned the account. */
-  onMention: string | null;
-}
+export type DeviceWebhooks = Record<DeviceWebhookHook, string | null>;
 
 /** When `onWaiting` is called, and what the agent then gets. The limit that is
  *  reached first decides. */

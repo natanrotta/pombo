@@ -21,6 +21,8 @@ export interface MessageMedia {
   /** Set once it is stored. */
   storageKey: string | null;
   mimeType: string | null;
+  /** The upload it was sent with: the file is copied from there. */
+  uploadId: string | null;
 }
 
 export interface StoredAvatar {

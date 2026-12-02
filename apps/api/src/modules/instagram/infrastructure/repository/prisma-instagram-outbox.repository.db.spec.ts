@@ -63,6 +63,22 @@ describe.skipIf(noTestDatabase)("PrismaInstagramOutboxRepository", () => {
     expect(await sut.findById("another-account", first.message.id)).toBeNull();
   });
 
+  it("an image sent from an upload has a file, linked to the upload", async () => {
+    const { message } = await enqueue({
+      outgoing: { image: { url: "https://s3.test/a" } },
+      content: { media: {} },
+      mediaUploadId: "upload-1",
+    });
+    expect(
+      await prisma.message.findUniqueOrThrow({ where: { id: message.id } }),
+    ).toMatchObject({ has_media: true });
+    expect(
+      await prisma.message_media.findUniqueOrThrow({
+        where: { message_id: message.id },
+      }),
+    ).toMatchObject({ upload_id: "upload-1", status: "PENDING" });
+  });
+
   it("a chat sends one at a time, in order, to its person", async () => {
     const first = await enqueue();
     await enqueue({ idempotencyKey: "key-2" });

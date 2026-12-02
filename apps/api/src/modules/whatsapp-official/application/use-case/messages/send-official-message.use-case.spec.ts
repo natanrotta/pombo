@@ -172,6 +172,7 @@ describe("SendOfficialMessageUseCase", () => {
       content: { text: "oi" },
       hasMedia: false,
       replyToMessageId: null,
+      mediaUploadId: null,
       expiresAt: inHours(2),
       now: NOW,
     });
@@ -370,6 +371,37 @@ describe("SendOfficialMessageUseCase", () => {
       addChat(inHours(2));
       await execute({ message: messages[0]! });
       expect(outbox.enqueue).toHaveBeenCalledOnce();
+    });
+
+    it("a file the account uploaded needs no permission, and is linked", async () => {
+      const { execute, addChat, enqueued } = setup();
+      addChat(inHours(2));
+      await execute({
+        source: "api",
+        message: messages[0]!,
+        mediaUploadId: "upload-1",
+      });
+      expect(enqueued()).toMatchObject({
+        mediaUploadId: "upload-1",
+        hasMedia: true,
+      });
+    });
+
+    it("an upload is the same request whatever link it was given", async () => {
+      const { execute, addChat } = setup();
+      addChat(inHours(2));
+      const send = (link: string, mediaUploadId: string) =>
+        execute({
+          message: { type: "image", media: { url: link } },
+          mediaUploadId,
+        });
+      const first = await send("https://s3.test/a?sig=1", "upload-1");
+      await expect(
+        send("https://s3.test/a?sig=2", "upload-1"),
+      ).resolves.toEqual(first);
+      await expect(
+        send("https://s3.test/a?sig=1", "upload-2"),
+      ).rejects.toMatchObject({ code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT });
     });
 
     it("an uploaded file is not one", async () => {

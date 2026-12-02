@@ -5,6 +5,8 @@ describe("safeS3Delete", () => {
     isConfigured: vi.fn(),
     checkHealth: vi.fn(),
     upload: vi.fn(),
+    uploadStream: vi.fn(),
+    copy: vi.fn(),
     delete: vi.fn(),
     getSignedUrl: vi.fn(),
     getBuffer: vi.fn(),

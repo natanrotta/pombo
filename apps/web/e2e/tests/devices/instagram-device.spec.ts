@@ -183,7 +183,6 @@ test.describe("Instagram Device Detail", () => {
       onReceive: null,
       onSend: null,
       onMessageStatus: null,
-      onAlert: null,
       onComment: "https://example.com/comments",
       onMention: null,
     });

@@ -94,6 +94,7 @@ export const SendArgsSchema = z
     ]),
     type: z.enum(MESSAGE_TYPES).default("text"),
     text: textField.optional(),
+    mediaId: z.string().uuid().optional(),
     mediaUrl: z
       .string()
       .url()
@@ -123,8 +124,12 @@ export const SendArgsSchema = z
       // An empty emoji removes the reaction, so it must be explicit.
       require("emoji");
       require("reactToMessageId");
-    } else {
-      require("mediaUrl");
+    } else if ((args.mediaId === undefined) === (args.mediaUrl === undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["mediaId"],
+        message: `exactly one of mediaId and mediaUrl is required when type is "${args.type}"`,
+      });
     }
   });
 

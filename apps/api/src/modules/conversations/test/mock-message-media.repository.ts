@@ -40,5 +40,6 @@ export const makeMessageMedia = (
   status: "pending",
   storageKey: null,
   mimeType: "image/jpeg",
+  uploadId: null,
   ...overrides,
 });

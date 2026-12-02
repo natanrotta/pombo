@@ -179,13 +179,15 @@ test.describe("Official Device Detail", () => {
     await expect(detailPage.disconnectButton).toBeHidden();
     await expect(detailPage.webhookInput("onConnect")).toBeHidden();
 
-    await detailPage.fillWebhookUrl("onAlert", "https://example.com/alerts");
+    await detailPage.fillWebhookUrl(
+      "onMessageStatus",
+      "https://example.com/statuses",
+    );
     await expect(detailPage.webhooksSavedToast).toBeVisible({ timeout: 10000 });
     expect(body).toEqual({
       onReceive: null,
       onSend: null,
-      onMessageStatus: null,
-      onAlert: "https://example.com/alerts",
+      onMessageStatus: "https://example.com/statuses",
     });
   });
 

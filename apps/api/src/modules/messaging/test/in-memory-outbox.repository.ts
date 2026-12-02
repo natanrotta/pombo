@@ -47,6 +47,17 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
     return row?.accountId === accountId ? new OutboxMessage(row) : null;
   }
 
+  /** outbox id → the message the connector wrote for it */
+  readonly stored = new Map<string, { messageId: string; chatId: string }>();
+
+  async findStored(
+    accountId: string,
+    id: string,
+  ): Promise<{ messageId: string; chatId: string } | null> {
+    if (this.rows.get(id)?.accountId !== accountId) return null;
+    return this.stored.get(id) ?? null;
+  }
+
   async summarize(accountId: string): Promise<QueueSummaryResponseDTO> {
     const count = (statuses: MessageStatus[]): number =>
       this.all().filter(

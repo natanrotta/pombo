@@ -125,6 +125,17 @@ export interface IConversationsRepository {
     deviceId: string,
     filter: ListMessagesFilter,
   ): Promise<ChatMessage[]>;
+  /**
+   * "Delete for me" (D9): the message keeps its place in the chat without what
+   * it said, and its file goes (`message_media_revoke`). Only in Pingo: the
+   * other person still has it.
+   */
+  deleteForMe(
+    accountId: string,
+    deviceId: string,
+    id: string,
+    now: Date,
+  ): Promise<"deleted" | "already" | "missing">;
   /** Not the deleted ones, whose words are gone. */
   searchMessages(
     accountId: string,

@@ -12,6 +12,8 @@ export type OutgoingMessage =
       type: MediaMessageType;
       /** A URL or base64. */
       media: string;
+      /** Set when `media` is our own link to an upload (`POST /media`). */
+      uploadId?: string | undefined;
       caption?: string | undefined;
       fileName?: string | undefined;
     } & Quotable)
@@ -33,6 +35,14 @@ export interface OutgoingContent {
 /** The same test the connector uses to decide to download it (`fetch.go`). */
 export const isMediaUrl = (message: OutgoingMessage): boolean =>
   "media" in message && /^https?:\/\//i.test(message.media);
+
+/** A URL that a client chose, not our link to one of its uploads. */
+export const isClientMediaUrl = (message: OutgoingMessage): boolean =>
+  isMediaUrl(message) && !("uploadId" in message && message.uploadId);
+
+/** The upload the message sends; null when it sends none. */
+export const uploadIdOf = (message: OutgoingMessage): string | null =>
+  ("uploadId" in message && message.uploadId) || null;
 
 export const toContent = (message: OutgoingMessage): OutgoingContent => {
   switch (message.type) {

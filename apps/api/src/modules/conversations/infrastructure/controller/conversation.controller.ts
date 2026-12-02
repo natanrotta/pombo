@@ -56,7 +56,6 @@ export class ConversationController {
     const file = await container
       .resolve(ReadMediaUseCase)
       .byMessage(req.auth.accountId, id, messageId);
-    if (file.kind === "file") return streamMedia(res, file, false);
-    res.redirect(302, file.url);
+    return streamMedia(res, file, false);
   }
 }

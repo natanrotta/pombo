@@ -6,6 +6,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  CopyObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
@@ -93,6 +94,51 @@ export class S3StorageProvider implements IStorageProvider {
     } catch (error) {
       throw new InternalError(
         "Failed to upload file",
+        error,
+        ErrorCodes.FILE_UPLOAD_FAILED,
+      );
+    }
+  }
+
+  async uploadStream(
+    body: Readable,
+    key: string,
+    mimeType: string,
+    sizeBytes: number,
+  ): Promise<void> {
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: body,
+          ContentType: mimeType,
+          ContentLength: sizeBytes,
+        }),
+      );
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new InternalError(
+        "Failed to upload file",
+        error,
+        ErrorCodes.FILE_UPLOAD_FAILED,
+      );
+    }
+  }
+
+  async copy(fromKey: string, toKey: string): Promise<void> {
+    try {
+      await this.client.send(
+        new CopyObjectCommand({
+          Bucket: this.bucket,
+          // The source is `bucket/key`, each part of the key URL-encoded.
+          CopySource: `${this.bucket}/${fromKey.split("/").map(encodeURIComponent).join("/")}`,
+          Key: toKey,
+        }),
+      );
+    } catch (error) {
+      throw new InternalError(
+        "Failed to copy file",
         error,
         ErrorCodes.FILE_UPLOAD_FAILED,
       );

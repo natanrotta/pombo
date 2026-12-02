@@ -12,6 +12,8 @@ import type { IInstagramInboxRepository } from "@modules/instagram/domain/reposi
 import type { IInstagramOutboxRepository } from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
+import type { IMediaUploadsRepository } from "@modules/conversations/domain/repository/media-uploads-repository.interface";
+import { uploadsExpiredBefore } from "@modules/conversations/domain/value-object/media-upload";
 import type { IMaintenanceTasksRepository } from "@modules/queues/domain/repository/maintenance-tasks-repository.interface";
 import type { IRepliesRepository } from "@modules/replies/domain/repository/replies-repository.interface";
 import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
@@ -138,6 +140,11 @@ export function maintenanceTasks(
       resolve<IConversationsRepository>(
         DI_TOKENS.ConversationsRepository,
       ).clearRawInternal(daysAgo(RETENTION_DAYS.rawPayloads)),
+    // Uploads that every send had its time to copy.
+    mediaUploads: () =>
+      resolve<IMediaUploadsRepository>(
+        DI_TOKENS.MediaUploadsRepository,
+      ).purgeInternal(uploadsExpiredBefore(now)),
     // The files of what was deleted: a device, an account, a replaced photo.
     storedFiles: () => resolve(PurgeStoredFilesUseCase).execute(),
   };

@@ -3,6 +3,10 @@ import { ChannelRegistry } from "@modules/conversations/application/service/chan
 import type { IChannel } from "@modules/conversations/domain/provider/channel.interface";
 import { MAX_STORED_MEDIA_BYTES } from "@modules/conversations/domain/value-object/media-file";
 import {
+  makeMediaUpload,
+  mockMediaUploadsRepository,
+} from "@modules/conversations/test/mock-media-uploads.repository";
+import {
   makeMessageMedia,
   mockMessageMediaRepository,
 } from "@modules/conversations/test/mock-message-media.repository";
@@ -15,6 +19,7 @@ describe("StoreMessageMediaUseCase", () => {
   const now = new Date("2026-12-03T12:00:00Z");
   let media: ReturnType<typeof mockMessageMediaRepository>;
   let storage: ReturnType<typeof mockStorageProvider>;
+  let uploads: ReturnType<typeof mockMediaUploadsRepository>;
   let download: ReturnType<typeof vi.fn>;
   let sut: StoreMessageMediaUseCase;
 
@@ -22,6 +27,7 @@ describe("StoreMessageMediaUseCase", () => {
     vi.useFakeTimers({ now });
     media = mockMessageMediaRepository();
     storage = mockStorageProvider();
+    uploads = mockMediaUploadsRepository();
     download = vi.fn().mockResolvedValue({
       body: Readable.from([Buffer.from("jpeg")]),
       mimeType: "image/jpeg",
@@ -35,10 +41,81 @@ describe("StoreMessageMediaUseCase", () => {
       media,
       new ChannelRegistry([channel]),
       storage,
+      uploads,
     );
     media.findInternal.mockResolvedValue(makeMessageMedia());
   });
   afterEach(() => vi.useRealTimers());
+
+  describe("sent with an upload", () => {
+    beforeEach(() => {
+      media.findInternal.mockResolvedValue(
+        makeMessageMedia({ uploadId: "upload-1" }),
+      );
+    });
+
+    it("copies the upload inside the storage, never asking the channel", async () => {
+      uploads.findInternal.mockResolvedValue(
+        makeMediaUpload({
+          id: "upload-1",
+          accountId: "account-1",
+          storageKey: "uploads/account-1/upload-1",
+          mimeType: "application/pdf",
+          sizeBytes: 900,
+        }),
+      );
+
+      await sut.execute("media-1");
+
+      expect(storage.copy).toHaveBeenCalledWith(
+        "uploads/account-1/upload-1",
+        "media/account-1/device-1/media-1",
+      );
+      expect(download).not.toHaveBeenCalled();
+      expect(media.markStoredInternal).toHaveBeenCalledWith(
+        "media-1",
+        {
+          storageKey: "media/account-1/device-1/media-1",
+          sizeBytes: 900,
+          mimeType: "application/pdf",
+        },
+        now,
+      );
+    });
+
+    it("downloads from the channel when the upload is gone", async () => {
+      await sut.execute("media-1");
+
+      expect(storage.copy).not.toHaveBeenCalled();
+      expect(download).toHaveBeenCalled();
+    });
+
+    it("never copies the upload of another account", async () => {
+      uploads.findInternal.mockResolvedValue(
+        makeMediaUpload({ id: "upload-1", accountId: "account-2" }),
+      );
+
+      await sut.execute("media-1");
+
+      expect(storage.copy).not.toHaveBeenCalled();
+      expect(download).toHaveBeenCalled();
+    });
+
+    it("lets the copy go when the message was deleted meanwhile", async () => {
+      uploads.findInternal.mockResolvedValue(
+        makeMediaUpload({ id: "upload-1", accountId: "account-1" }),
+      );
+      media.markStoredInternal.mockResolvedValue(false);
+
+      await sut.execute("media-1");
+
+      expect(media.forgetInternal).toHaveBeenCalledWith({
+        storageKey: "media/account-1/device-1/media-1",
+        accountId: "account-1",
+        source: "message_media",
+      });
+    });
+  });
 
   it("copies the file to the storage, by account and device", async () => {
     await sut.execute("media-1");

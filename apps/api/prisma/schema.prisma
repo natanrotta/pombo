@@ -91,8 +91,6 @@ enum message_content_type {
   share
 }
 
-/// Who a deleted message was deleted for: by its author for everybody, or only
-/// in Pingo (`ME`), which also removes its content and its file.
 /// Where the file of a message is (see `message_media`).
 enum media_status {
   PENDING
@@ -102,6 +100,8 @@ enum media_status {
   NOT_STORED
 }
 
+/// Who a deleted message was deleted for: by its author for everybody, or only
+/// in Pingo (`ME`), which also removes its content and its file.
 enum message_deleted_scope {
   EVERYONE
   ME
@@ -207,6 +207,7 @@ model account {
   devices           device[]
   api_tokens        api_token[]
   official_accounts whatsapp_official_account[]
+  media_uploads     media_upload[]
 
   @@map("account")
 }
@@ -813,6 +814,9 @@ model outbox_message {
   type             outbox_message_type
   /// The JSON of `OutgoingContent`.
   content          String
+  /// The `media_upload` whose file it sends. The message the connector writes
+  /// for it takes it (`message_media_create`), and its file is copied from it.
+  media_upload_id  String?
   /// The recipient had never written to this number when this was accepted.
   is_first_contact Boolean             @default(false)
   status           message_status      @default(PENDING)
@@ -1122,9 +1126,6 @@ model queue_dead_letter {
   @@map("queue_dead_letter")
 }
 
-/// One nightly cleanup task (the `maintenance` queue). `ran_on` is the day, in
-/// São Paulo, of its last run: a worker claims the task once a day, after
-/// 03:00, by moving it forward. A task that the code no longer has is ignored.
 /// Where the file of a message is. The trigger `message_media_create` makes one
 /// row per message with media, PENDING (NOT_STORED for an Instagram story
 /// mention, which Meta asks not to keep), and the `media-store` queue copies
@@ -1143,6 +1144,10 @@ model message_media {
   /// As the channel described it; only `storage_key` is trusted to exist.
   mime_type   String?
   size_bytes  Int?
+  /// The `media_upload` it was sent with: its file is copied from there instead
+  /// of from the channel. No foreign key, so an upload that goes away never
+  /// takes the message with it.
+  upload_id   String?
   /// A worker was told about it then; null when none was.
   claimed_at  DateTime?
   stored_at   DateTime?
@@ -1154,6 +1159,29 @@ model message_media {
   @@index([status, claimed_at])
   @@index([account_id])
   @@map("message_media")
+}
+
+/// A file sent through `POST /media`, kept for the sends that use it. It can be
+/// sent for 24 h and is deleted by the nightly `mediaUploads` task after 72 h,
+/// when a queued send has had its time; each message sent with it gets its own
+/// copy (`message_media`). The key is ours, never the client's.
+model media_upload {
+  id          String   @id @default(uuid())
+  account_id  String
+  storage_key String   @unique
+  /// Checked against the first bytes of the file.
+  mime_type   String
+  size_bytes  Int
+  /// As the client named it; shown, never used in a path.
+  file_name   String?
+  created_at  DateTime @default(now())
+
+  account account @relation(fields: [account_id], references: [id], onDelete: Cascade)
+
+  /// The day's quota of each account.
+  @@index([account_id, created_at])
+  @@index([created_at])
+  @@map("media_upload")
 }
 
 /// A file of the storage whose row went away: a message, a contact or a chat
@@ -1175,6 +1203,9 @@ model stored_file_deletion {
   @@map("stored_file_deletion")
 }
 
+/// One nightly cleanup task (the `maintenance` queue). `ran_on` is the day, in
+/// São Paulo, of its last run: a worker claims the task once a day, after
+/// 03:00, by moving it forward. A task that the code no longer has is ignored.
 model maintenance_task {
   name        String    @id
   ran_on      DateTime? @db.Date

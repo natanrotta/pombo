@@ -13,6 +13,7 @@ const channel = (
   type,
   send: vi.fn().mockResolvedValue({ messageId: "m", status: "PENDING" }),
   markRead: vi.fn().mockResolvedValue({ read: 1 }),
+  findSent: vi.fn(),
   downloadMedia: vi.fn().mockResolvedValue({
     body: Readable.from([]),
     mimeType: "image/png",
@@ -71,7 +72,10 @@ describe("ChannelRegistry", () => {
       "WHATSAPP_OFFICIAL",
       { type: "reaction", emoji: "👍", targetMessageId: "x" },
     ],
-    ["WHATSAPP_OFFICIAL", { type: "video", mediaUrl: "https://e.com/a.mp4" }],
+    [
+      "WHATSAPP_OFFICIAL",
+      { type: "video", media: { url: "https://e.com/a.mp4" } },
+    ],
   ])(
     "refuses in %s a %j, without calling the channel",
     async (type, message) => {
@@ -81,6 +85,75 @@ describe("ChannelRegistry", () => {
       expect(official.send).not.toHaveBeenCalled();
     },
   );
+
+  describe("an upload", () => {
+    const upload = (mimeType: string, sizeBytes: number) =>
+      input({
+        type: "image",
+        media: {
+          upload: {
+            id: "u1",
+            link: "https://bucket.s3/u1",
+            mimeType,
+            sizeBytes,
+            fileName: null,
+          },
+        },
+      });
+
+    it("goes to the channel when it fits", async () => {
+      const sent = upload("image/png", 1024);
+      await registry.send("WHATSAPP_OFFICIAL", sent);
+      expect(official.send).toHaveBeenCalledWith(sent);
+    });
+
+    it("is refused when the channel does not take its type", async () => {
+      await expect(
+        registry.send("WHATSAPP_OFFICIAL", upload("application/pdf", 10)),
+      ).rejects.toMatchObject({ code: ErrorCodes.FILE_INVALID_TYPE });
+      expect(official.send).not.toHaveBeenCalled();
+    });
+
+    it("is refused when it is larger than the channel sends", async () => {
+      // An official image goes up to 5 MB; a QR code one up to 32 MB.
+      await expect(
+        registry.send(
+          "WHATSAPP_OFFICIAL",
+          upload("image/png", 6 * 1024 * 1024),
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_TOO_LARGE });
+      await registry.send("WHATSAPP", upload("image/png", 6 * 1024 * 1024));
+      expect(whatsapp.send).toHaveBeenCalled();
+    });
+
+    it("in a template's header is checked by the kind of its file", async () => {
+      const header = (mimeType: string, sizeBytes: number) =>
+        input({
+          type: "template",
+          templateId: "t",
+          variables: {},
+          headerMedia: {
+            upload: {
+              id: "u1",
+              link: "https://bucket.s3/u1",
+              mimeType,
+              sizeBytes,
+              fileName: null,
+            },
+          },
+        });
+      await expect(
+        registry.send(
+          "WHATSAPP_OFFICIAL",
+          header("image/png", 6 * 1024 * 1024),
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_TOO_LARGE });
+      await expect(
+        registry.send("WHATSAPP_OFFICIAL", header("text/plain", 10)),
+      ).resolves.toBeDefined();
+      expect(official.send).toHaveBeenCalledOnce();
+    });
+  });
 
   it("describes what each type can do", () => {
     expect(registry.capabilities("WHATSAPP")).toMatchObject({

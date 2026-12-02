@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { WAITING_LIMITS, type WaitingSettings } from "@pingo/shared-types";
+import {
+  DEVICE_WEBHOOK_HOOKS,
+  type DeviceWebhookHook,
+  WAITING_LIMITS,
+  type WaitingSettings,
+} from "@pingo/shared-types";
 
 export type { RegisterDeviceResponseDTO } from "@pingo/shared-types";
 
@@ -16,6 +21,10 @@ const webhookUrlField = z
   })
   .nullable()
   .optional();
+
+const webhookUrlFields = Object.fromEntries(
+  DEVICE_WEBHOOK_HOOKS.map((hook) => [hook, webhookUrlField]),
+) as Record<DeviceWebhookHook, typeof webhookUrlField>;
 
 // The Standard Webhooks format: the key is 24 to 64 bytes, in plain base64. A
 // secret in base64url would sign with another key, so it is refused here
@@ -44,15 +53,7 @@ const waitingField = (field: keyof WaitingSettings) => {
 
 export const UpdateDeviceWebhooksDTOSchema = z
   .object({
-    onConnect: webhookUrlField,
-    onDisconnect: webhookUrlField,
-    onReceive: webhookUrlField,
-    onMessageStatus: webhookUrlField,
-    onSend: webhookUrlField,
-    onAlert: webhookUrlField,
-    onWaiting: webhookUrlField,
-    onComment: webhookUrlField,
-    onMention: webhookUrlField,
+    ...webhookUrlFields,
     onReceiveSecret: receiverSecretField,
     onWaitingSecret: receiverSecretField,
     waiting: z

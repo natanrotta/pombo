@@ -24,6 +24,7 @@ export const DI_TOKENS = {
   DevicesRepository: "DevicesRepository",
   ConversationsRepository: "ConversationsRepository",
   MessageMediaRepository: "MessageMediaRepository",
+  MediaUploadsRepository: "MediaUploadsRepository",
   /** One per type of device: how it sends, marks as read and opens a file.
    *  Each channel module registers its own; `ChannelRegistry` picks one. */
   Channel: "Channel",

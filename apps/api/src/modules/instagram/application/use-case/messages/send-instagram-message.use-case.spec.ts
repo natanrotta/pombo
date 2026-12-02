@@ -135,6 +135,46 @@ describe("SendInstagramMessageUseCase", () => {
     ).resolves.toBeDefined();
   });
 
+  it("a file the account uploaded needs no permission, and is linked", async () => {
+    const { sut, outbox } = setup();
+    await sut.execute(
+      input({
+        message: { type: "image", media: { url: "https://s3.test/a?sig=1" } },
+        mediaUploadId: "upload-1",
+      }),
+    );
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ mediaUploadId: "upload-1" }),
+    );
+  });
+
+  it("an upload is the same request whatever link it was given", async () => {
+    const { sut, outbox } = setup();
+    const send = (link: string, mediaUploadId: string) =>
+      sut.execute(
+        input({
+          message: { type: "image", media: { url: link } },
+          mediaUploadId,
+        }),
+      );
+    await send("https://s3.test/a?sig=1", "upload-1");
+    await send("https://s3.test/a?sig=2", "upload-1");
+    await send("https://s3.test/a?sig=1", "upload-2");
+    const [first, again, other] = outbox.enqueue.mock.calls.map(
+      ([data]) => data.requestHash,
+    );
+    expect(again).toBe(first);
+    expect(other).not.toBe(first);
+  });
+
+  it("a text is never linked to an upload", async () => {
+    const { sut, outbox } = setup();
+    await sut.execute(input({ mediaUploadId: "upload-1" }));
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ mediaUploadId: null }),
+    );
+  });
+
   it("a token limited to other chats cannot send to this one", async () => {
     await expect(
       setup().sut.execute(input({ allowedRecipients: ["another-chat"] })),

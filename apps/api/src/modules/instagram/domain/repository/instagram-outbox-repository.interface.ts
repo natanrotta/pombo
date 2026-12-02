@@ -28,6 +28,8 @@ export interface EnqueueInstagramData {
   sentByUserId: string | null;
   outgoing: InstagramOutgoing;
   content: StoredContent;
+  /** The upload whose file it sends: its `message_media` copies it. */
+  mediaUploadId?: string | null | undefined;
   replyToMessageId: string | null;
   expiresAt: Date;
   now: Date;

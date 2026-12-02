@@ -103,7 +103,7 @@ HC_PING_URL=https://hc-ping.com/<uuid>
 
 ## Media in S3 (outside the pg_dump scope)
 
-Uploaded files live in `AWS_S3_BUCKET`, **not** in the database backup. Enable **versioning + lifecycle** on the bucket.
+Uploaded files live in `AWS_S3_BUCKET`, **not** in the database backup. Enable **versioning + lifecycle** on the bucket. The files of `POST /media` (`uploads/`) are deleted by the API after 72 h; add a lifecycle rule that deletes `uploads/` after **7 days**, as a net for what the API could not delete.
 
 ## Operator decisions / secrets
 

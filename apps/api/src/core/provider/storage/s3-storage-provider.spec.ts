@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { Readable } from "node:stream";
 
 const { mockSend, mockGetSignedUrl } = vi.hoisted(() => ({
   mockSend: vi.fn(),
@@ -21,6 +22,10 @@ vi.mock("@aws-sdk/client-s3", () => ({
   })),
   HeadBucketCommand: vi.fn((input: any) => ({
     __type: "HeadBucketCommand",
+    ...input,
+  })),
+  CopyObjectCommand: vi.fn((input: any) => ({
+    __type: "CopyObjectCommand",
     ...input,
   })),
 }));
@@ -93,6 +98,57 @@ describe("S3StorageProvider", () => {
       await expect(
         sut.upload(Buffer.from("data"), "key", "image/png"),
       ).rejects.toThrow(InternalError);
+    });
+  });
+
+  describe("uploadStream", () => {
+    it("sends the stream with its length, without buffering it", async () => {
+      mockSend.mockResolvedValueOnce({});
+      const body = Readable.from([Buffer.from("abc")]);
+
+      await sut.uploadStream(body, "uploads/a/b", "image/png", 3);
+
+      expect(mockSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          __type: "PutObjectCommand",
+          Bucket: "test-bucket",
+          Key: "uploads/a/b",
+          Body: body,
+          ContentType: "image/png",
+          ContentLength: 3,
+        }),
+      );
+    });
+
+    it("throws InternalError on S3 failure", async () => {
+      mockSend.mockRejectedValueOnce(new Error("S3 down"));
+
+      await expect(
+        sut.uploadStream(Readable.from([]), "k", "image/png", 1),
+      ).rejects.toThrow(InternalError);
+    });
+  });
+
+  describe("copy", () => {
+    it("copies inside the bucket, with the source key encoded", async () => {
+      mockSend.mockResolvedValueOnce({});
+
+      await sut.copy("uploads/acc/a b+c", "media/acc/dev/m1");
+
+      expect(mockSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          __type: "CopyObjectCommand",
+          Bucket: "test-bucket",
+          CopySource: "test-bucket/uploads/acc/a%20b%2Bc",
+          Key: "media/acc/dev/m1",
+        }),
+      );
+    });
+
+    it("throws InternalError on S3 failure", async () => {
+      mockSend.mockRejectedValueOnce(new Error("S3 down"));
+
+      await expect(sut.copy("a", "b")).rejects.toThrow(InternalError);
     });
   });
 

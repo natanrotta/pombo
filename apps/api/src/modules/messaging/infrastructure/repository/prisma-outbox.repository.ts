@@ -55,6 +55,26 @@ export class PrismaOutboxRepository implements IOutboxRepository {
     }
   }
 
+  async findStored(
+    accountId: string,
+    id: string,
+  ): Promise<{ messageId: string; chatId: string } | null> {
+    try {
+      const rows = await prisma.$queryRaw<{ id: string; chat_id: string }[]>`
+        SELECT m.id, m.chat_id
+        FROM outbox_message o
+        JOIN device d ON d.id = o.device_id AND d.account_id = ${accountId}
+        JOIN message m
+          ON m.device_id = o.device_id AND m.wa_message_id = o.wa_message_id
+        WHERE o.id = ${id} AND o.wa_message_id IS NOT NULL
+        LIMIT 1`;
+      const row = rows[0];
+      return row ? { messageId: row.id, chatId: row.chat_id } : null;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async summarize(accountId: string): Promise<QueueSummaryResponseDTO> {
     const count = (statuses: MessageStatus[]): Promise<number> =>
       prisma.outbox_message.count({
@@ -138,6 +158,7 @@ export class PrismaOutboxRepository implements IOutboxRepository {
             to_jid: data.toJid,
             type: data.type,
             content: JSON.stringify(data.content),
+            media_upload_id: data.mediaUploadId ?? null,
             is_first_contact: data.firstContact !== null,
             expires_at: data.expiresAt,
           },

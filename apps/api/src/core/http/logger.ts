@@ -1,6 +1,7 @@
 import pino from "pino";
 import pinoHttp from "pino-http";
 import crypto from "node:crypto";
+import { DEVICE_WEBHOOK_HOOKS } from "@pingo/shared-types";
 import { pathOnly as safePath } from "./path-only";
 import { env } from "../config";
 
@@ -37,14 +38,9 @@ const SENSITIVE_BODY_FIELDS = [
   "token",
   "onReceiveSecret",
   "onWaitingSecret",
-  // The customer's URLs: they identify them and can carry a token.
-  "onConnect",
-  "onDisconnect",
-  "onReceive",
-  "onMessageStatus",
-  "onSend",
-  "onAlert",
-  "onWaiting",
+  // The customer's URLs, every hook of a device: they identify them and can
+  // carry a token.
+  ...DEVICE_WEBHOOK_HOOKS,
   "refreshToken",
   "credential",
   "access_token",

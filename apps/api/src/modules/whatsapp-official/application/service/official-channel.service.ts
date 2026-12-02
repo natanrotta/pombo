@@ -1,5 +1,8 @@
 import { inject, injectable } from "tsyringe";
-import type { MarkChatReadResponseDTO } from "@pingo/shared-types";
+import type {
+  MarkChatReadResponseDTO,
+  SentMessageDTO,
+} from "@pingo/shared-types";
 import type {
   ChannelMedia,
   ChannelMessage,
@@ -7,10 +10,15 @@ import type {
   ChannelSendResult,
   IChannel,
 } from "@modules/conversations/domain/provider/channel.interface";
+import {
+  mediaLinkOf,
+  mediaOf,
+} from "@modules/conversations/domain/provider/channel.interface";
 import { SendOfficialMessageDTOSchema } from "@modules/whatsapp-official/application/dto/official-message.dto";
 import { DownloadOfficialMediaUseCase } from "@modules/whatsapp-official/application/use-case/messages/download-official-media.use-case";
 import { MarkOfficialChatReadUseCase } from "@modules/whatsapp-official/application/use-case/messages/mark-official-chat-read.use-case";
 import { SendOfficialMessageUseCase } from "@modules/whatsapp-official/application/use-case/messages/send-official-message.use-case";
+import { GetOfficialMessageUseCase } from "@modules/whatsapp-official/application/use-case/messages/get-official-message.use-case";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -21,17 +29,26 @@ const toOfficial = (message: ChannelMessage): unknown => {
     case "image":
       return {
         type: "image",
-        media: { url: message.mediaUrl },
+        media: { url: mediaLinkOf(message.media) },
         ...(message.caption && { caption: message.caption }),
       };
     case "audio":
-      return { type: "audio", media: { url: message.mediaUrl } };
+      return { type: "audio", media: { url: mediaLinkOf(message.media) } };
     case "document":
       return {
         type: "document",
-        media: { url: message.mediaUrl },
-        fileName: message.fileName ?? "file",
+        media: { url: mediaLinkOf(message.media) },
+        fileName: message.fileName ?? message.media.upload?.fileName ?? "file",
         ...(message.caption && { caption: message.caption }),
+      };
+    case "template":
+      return {
+        type: "template",
+        templateId: message.templateId,
+        variables: message.variables,
+        ...(message.headerMedia && {
+          headerMedia: { url: mediaLinkOf(message.headerMedia) },
+        }),
       };
     default:
       throw new BadRequestError(
@@ -41,6 +58,9 @@ const toOfficial = (message: ChannelMessage): unknown => {
       );
   }
 };
+
+const uploadOf = (message: ChannelMessage): string | undefined =>
+  mediaOf(message)?.upload?.id;
 
 /** Meta's Cloud API: its own queue, the 24 h window and templates. */
 @injectable()
@@ -54,6 +74,8 @@ export class OfficialChannel implements IChannel {
     private readonly markChatRead: MarkOfficialChatReadUseCase,
     @inject(DownloadOfficialMediaUseCase)
     private readonly downloadFile: DownloadOfficialMediaUseCase,
+    @inject(GetOfficialMessageUseCase)
+    private readonly getMessage: GetOfficialMessageUseCase,
   ) {}
 
   async send(input: ChannelSendInput): Promise<ChannelSendResult> {
@@ -75,6 +97,7 @@ export class OfficialChannel implements IChannel {
       allowedRecipients: input.allowedRecipients,
       allowMediaUrls: input.allowMediaUrls,
       lastMessageId: input.lastMessageId,
+      mediaUploadId: uploadOf(input.message),
     });
   }
 
@@ -90,6 +113,29 @@ export class OfficialChannel implements IChannel {
       chatKey,
       allowedRecipients,
     );
+  }
+
+  async findSent(
+    accountId: string,
+    deviceId: string,
+    messageId: string,
+  ): Promise<SentMessageDTO> {
+    // The message is in the chat from the send on, with the same id.
+    const sent = await this.getMessage.execute(
+      accountId,
+      messageId,
+      (owner) => owner === deviceId,
+    );
+    return {
+      messageId: sent.messageId,
+      storedMessageId: sent.messageId,
+      chatId: sent.chatId,
+      status: sent.status,
+      failureReason: null,
+      error: sent.error,
+      createdAt: sent.createdAt,
+      updatedAt: sent.updatedAt,
+    };
   }
 
   async downloadMedia(

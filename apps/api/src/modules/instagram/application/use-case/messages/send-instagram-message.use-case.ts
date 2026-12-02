@@ -49,6 +49,9 @@ export interface SendInstagramMessageInput extends SendInstagramMessageDTO {
   /** The newest message of the chat that the caller read. A newer one refuses
    *  the send, because the answer did not take it into account. */
   lastMessageId?: string | undefined;
+  /** Set when the image `url` is our own link to this upload (`POST /media`):
+   *  no client chose it, and the message's file is copied from the upload. */
+  mediaUploadId?: string | undefined;
 }
 
 /**
@@ -151,6 +154,8 @@ export class SendInstagramMessageUseCase {
         ...(replyTo && { replyToMid: replyTo.mid }),
       },
       content: toContent(message),
+      mediaUploadId:
+        message.type === "image" ? (input.mediaUploadId ?? null) : null,
       replyToMessageId: replyTo?.id ?? null,
       // Never after the window: Meta would refuse it.
       expiresAt:
@@ -168,9 +173,19 @@ export class SendInstagramMessageUseCase {
     chatId,
     message,
     replyToMessageId,
+    mediaUploadId,
   }: SendInstagramMessageInput) {
     return this.cipher.fingerprint(
-      JSON.stringify([chatId, message, replyToMessageId ?? null]),
+      JSON.stringify(
+        mediaUploadId && message.type === "image"
+          ? // The same file whatever link it was given this time.
+            [
+              chatId,
+              { type: "image", upload: mediaUploadId },
+              replyToMessageId ?? null,
+            ]
+          : [chatId, message, replyToMessageId ?? null],
+      ),
     );
   }
 
@@ -209,8 +224,9 @@ export class SendInstagramMessageUseCase {
     source,
     allowMediaUrls,
     message,
+    mediaUploadId,
   }: SendInstagramMessageInput): void {
-    if (source === "dashboard" || allowMediaUrls) return;
+    if (source === "dashboard" || allowMediaUrls || mediaUploadId) return;
     if (message.type !== "image" || message.media.url === undefined) return;
     throw new ForbiddenError(
       "This token may not send files from a URL",

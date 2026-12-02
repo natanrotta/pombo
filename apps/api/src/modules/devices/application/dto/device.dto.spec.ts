@@ -1,5 +1,9 @@
 import type { z } from "zod";
-import { WAITING_LIMITS, type WaitingSettings } from "@pingo/shared-types";
+import {
+  DEVICE_WEBHOOK_HOOKS,
+  WAITING_LIMITS,
+  type WaitingSettings,
+} from "@pingo/shared-types";
 import type {
   RegisterDeviceRequestDTO,
   RequestPairingCodeRequestDTO,
@@ -37,9 +41,9 @@ describe("device DTOs", () => {
       const parsed = UpdateDeviceWebhooksDTOSchema.parse({
         onConnect: "https://hook/connect",
         onSend: "http://hook/send",
-        onAlert: "https://hook/alert",
+        onMention: "https://hook/mention",
       });
-      expect(parsed.onAlert).toBe("https://hook/alert");
+      expect(parsed.onMention).toBe("https://hook/mention");
       expect(parsed.onConnect).toBe("https://hook/connect");
       expect(parsed.onSend).toBe("http://hook/send");
     });
@@ -62,10 +66,23 @@ describe("device DTOs", () => {
       ).toThrow();
     });
 
+    it.each(DEVICE_WEBHOOK_HOOKS)("accepts a URL for %s", (hook) => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.parse({ [hook]: "https://hook/x" }),
+      ).toEqual({ [hook]: "https://hook/x" });
+    });
+
     it("rejects unknown keys (strict)", () => {
       expect(() =>
         UpdateDeviceWebhooksDTOSchema.parse({ onWhatever: "https://x" }),
       ).toThrow();
+    });
+
+    it("rejects the removed onAlert", () => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.safeParse({ onAlert: "https://x" })
+          .success,
+      ).toBe(false);
     });
   });
 });

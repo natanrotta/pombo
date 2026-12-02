@@ -26,6 +26,16 @@ export interface IStorageProvider {
    */
   checkHealth(): Promise<ExternalDependencyHealth>;
   upload(file: Buffer, key: string, mimeType: string): Promise<UploadResult>;
+  /** Without holding the file in memory. The body must have exactly
+   *  `sizeBytes`, or the upload fails. */
+  uploadStream(
+    body: Readable,
+    key: string,
+    mimeType: string,
+    sizeBytes: number,
+  ): Promise<void>;
+  /** Inside the storage, without the bytes passing through here. */
+  copy(fromKey: string, toKey: string): Promise<void>;
   delete(key: string): Promise<void>;
   getSignedUrl(
     key: string,

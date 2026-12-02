@@ -255,14 +255,12 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
           phoneId: PHONE,
         }));
       await prisma.device_webhook.createMany({
-        data: ["onReceive", "onMessageStatus", "onSend", "onAlert"].map(
-          (hook) => ({
-            device_id: deviceId,
-            hook,
-            url: `https://customer.example/${hook}`,
-            enabled_at: new Date(),
-          }),
-        ),
+        data: ["onReceive", "onMessageStatus", "onSend"].map((hook) => ({
+          device_id: deviceId,
+          hook,
+          url: `https://customer.example/${hook}`,
+          enabled_at: new Date(),
+        })),
       });
     }, 20_000);
 
@@ -466,14 +464,17 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
       const chat = await chatOf("BR.6");
       answerSend = () => ({ status: 401, body: { error: { code: 190 } } });
       await hasStatus((await send(chat.id)).messageId, "FAILED");
+      // In the event log, read with `get_updates`: there is no webhook for it.
       await vi.waitFor(
-        () =>
-          expect(customer.sent.map(({ event }) => event)).toContainEqual(
-            expect.objectContaining({
-              type: "device.official_status",
-              data: { status: "CREDENTIALS_INVALID", reason: "auth_invalid" },
+        async () =>
+          expect(
+            await prisma.device_event.findMany({
+              where: { device_id: deviceId, type: "official.status" },
+              select: { payload: true },
             }),
-          ),
+          ).toContainEqual({
+            payload: { status: "CREDENTIALS_INVALID", reason: "auth_invalid" },
+          }),
         { timeout: 8000 },
       );
       const device = await container

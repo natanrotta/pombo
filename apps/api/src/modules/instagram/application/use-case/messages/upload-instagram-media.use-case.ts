@@ -8,12 +8,9 @@ import {
 import { DI_TOKENS } from "@core/container/tokens";
 import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
 import { instagramMediaKey } from "@modules/instagram/domain/value-object/instagram-media";
-import {
-  BadRequestError,
-  ServiceUnavailableError,
-  TooManyRequestsError,
-} from "@shared/error";
+import { BadRequestError, ServiceUnavailableError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
+import { LimitPerKey } from "@shared/util/limit-per-key";
 import type { IStorageProvider } from "@shared/provider/storage-provider.interface";
 
 export interface UploadInstagramMediaInput {
@@ -25,7 +22,7 @@ export interface UploadInstagramMediaInput {
 /** At once, in each process, per account. Each one holds up to 8 MB in memory
  *  until it is stored, and one account must not take it all. */
 const MAX_UPLOADS = 3;
-const uploading = new Map<string, number>();
+const uploads = new LimitPerKey(MAX_UPLOADS, "Too many uploads at once");
 
 const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -84,7 +81,7 @@ export class UploadInstagramMediaUseCase {
       );
     }
     const mediaId = `${randomUUID()}.${extension}`;
-    await limited(accountId, async () => {
+    await uploads.run(accountId, async () => {
       const file = await readAll(body, sizeBytes);
       await this.storage.upload(
         file,
@@ -93,24 +90,6 @@ export class UploadInstagramMediaUseCase {
       );
     });
     return { mediaId, mimeType, sizeBytes };
-  }
-}
-
-async function limited(
-  accountId: string,
-  upload: () => Promise<void>,
-): Promise<void> {
-  const running = uploading.get(accountId) ?? 0;
-  if (running >= MAX_UPLOADS) {
-    throw new TooManyRequestsError("Too many uploads at once");
-  }
-  uploading.set(accountId, running + 1);
-  try {
-    await upload();
-  } finally {
-    const left = uploading.get(accountId)! - 1;
-    if (left > 0) uploading.set(accountId, left);
-    else uploading.delete(accountId);
   }
 }
 

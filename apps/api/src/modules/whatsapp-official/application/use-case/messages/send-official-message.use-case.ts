@@ -64,6 +64,9 @@ export interface SendOfficialMessageInput extends SendOfficialMessageDTO {
   /** The newest message of the chat that the caller read. A newer one refuses
    *  the send, because the answer did not take it into account. */
   lastMessageId?: string | undefined;
+  /** Set when the media `url` is our own link to this upload (`POST /media`):
+   *  no client chose it, and the message's file is copied from the upload. */
+  mediaUploadId?: string | undefined;
 }
 
 interface Prepared {
@@ -167,6 +170,7 @@ export class SendOfficialMessageUseCase {
         ...(replyTo && { quotedWaMessageId: replyTo.waMessageId }),
       },
       hasMedia: prepared.content.media !== undefined,
+      mediaUploadId: input.mediaUploadId ?? null,
       replyToMessageId: replyTo?.id ?? null,
       expiresAt:
         !isTemplate && windowClosesAt && windowClosesAt < deadline
@@ -180,9 +184,22 @@ export class SendOfficialMessageUseCase {
   }
 
   /** Everything that makes two requests the same one, in a fixed order. */
-  private hash({ to, message, replyToMessageId }: SendOfficialMessageInput) {
+  private hash({
+    to,
+    message,
+    replyToMessageId,
+    mediaUploadId,
+  }: SendOfficialMessageInput) {
     return this.cipher.fingerprint(
-      JSON.stringify(sorted({ to, message, replyToMessageId })),
+      JSON.stringify(
+        sorted({
+          to,
+          // An upload is the same file whatever link it was given this time.
+          message: mediaUploadId ? withoutMediaUrl(message) : message,
+          replyToMessageId,
+          mediaUploadId,
+        }),
+      ),
     );
   }
 
@@ -261,8 +278,9 @@ export class SendOfficialMessageUseCase {
     source,
     allowMediaUrls,
     message,
+    mediaUploadId,
   }: SendOfficialMessageInput): void {
-    if (source === "dashboard" || allowMediaUrls) return;
+    if (source === "dashboard" || allowMediaUrls || mediaUploadId) return;
     if (mediaOf(message)?.url === undefined) return;
     throw new ForbiddenError(
       "This token may not send files from a URL",
@@ -372,6 +390,21 @@ function mediaOf(
       return message.headerMedia;
     default:
       return message.media;
+  }
+}
+
+function withoutMediaUrl(
+  message: SendOfficialMessageDTO["message"],
+): SendOfficialMessageDTO["message"] {
+  switch (message.type) {
+    case "text":
+      return message;
+    case "template":
+      return message.headerMedia
+        ? { ...message, headerMedia: { mediaId: "upload" } }
+        : message;
+    default:
+      return { ...message, media: { mediaId: "upload" } };
   }
 }
 

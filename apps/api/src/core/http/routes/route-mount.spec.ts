@@ -19,11 +19,13 @@ const FACTORIES = [
   "requireScope",
   "bearerFromQueryToken",
   "apiTokenAuthMiddleware",
+  "requireDevice",
 ] as const;
 
 const FACTORY_SOURCES = [
   "core/http/middlewares/auth.middleware.ts",
   "modules/public-api/infrastructure/middleware/api-token-auth.middleware.ts",
+  "modules/public-api/infrastructure/middleware/require-device.middleware.ts",
 ];
 
 function walk(dir: string, out: string[] = []): string[] {

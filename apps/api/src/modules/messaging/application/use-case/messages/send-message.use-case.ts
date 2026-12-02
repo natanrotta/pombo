@@ -15,8 +15,9 @@ import type { IDevicesRepository } from "@modules/devices/domain/repository/devi
 import type { OutboxMessage } from "@modules/messaging/domain/entity/outbox-message.entity";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import {
-  isMediaUrl,
+  isClientMediaUrl,
   toContent,
+  uploadIdOf,
   type OutgoingMessage,
 } from "@modules/messaging/domain/value-object/outgoing-content";
 import {
@@ -156,6 +157,7 @@ export class SendMessageUseCase {
       toJid: recipient.jid,
       type: input.message.type,
       content: toContent(input.message),
+      mediaUploadId: uploadIdOf(input.message),
       expiresAt: new Date(now + this.config.OUTBOX_TTL_HOURS * HOUR_MS),
       firstContact: isFirstContact
         ? {
@@ -192,7 +194,12 @@ export class SendMessageUseCase {
       recipient.phone === undefined
         ? recipient.chatJid
         : toDigits(recipient.phone);
-    const content = Object.entries(toContent(message))
+    // An upload is the same file whatever link it was given this time.
+    const upload = uploadIdOf(message);
+    const content = Object.entries({
+      ...toContent(message),
+      ...(upload && { media: `upload:${upload}` }),
+    })
       .filter(([, value]) => value !== undefined)
       .sort(([a], [b]) => a.localeCompare(b));
     return this.cipher.fingerprint(JSON.stringify([to, message.type, content]));
@@ -300,7 +307,7 @@ export class SendMessageUseCase {
    */
   private assertMedia(input: SendMessageInput): void {
     if (input.source === "dashboard" || input.allowMediaUrls) return;
-    if (!isMediaUrl(input.message)) return;
+    if (!isClientMediaUrl(input.message)) return;
     throw new ForbiddenError(
       "This token may not send files from a URL",
       undefined,

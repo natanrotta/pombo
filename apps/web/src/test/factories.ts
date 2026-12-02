@@ -19,7 +19,6 @@ const NO_WEBHOOKS: DeviceWebhooks = {
   onReceive: null,
   onMessageStatus: null,
   onSend: null,
-  onAlert: null,
   onWaiting: null,
   onComment: null,
   onMention: null,

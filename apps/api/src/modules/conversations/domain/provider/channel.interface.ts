@@ -5,19 +5,56 @@ import type {
   MessageRecipientDTO,
   MessageSource,
   MessageStatus,
+  SentMessageDTO,
 } from "@pingo/shared-types";
 
+/** A file of `POST /media`, with a link the channel fetches it by. The link
+ *  is ours: no client chose it, so it needs no permission for URLs. */
+export interface SentUpload {
+  id: string;
+  link: string;
+  mimeType: string;
+  sizeBytes: number;
+  fileName: string | null;
+}
+
+/** Where the file of a send is: a URL that the client chose (it needs the
+ *  token's permission), or one of its uploads. */
+export type ChannelMediaSource =
+  { url: string; upload?: undefined } | { upload: SentUpload; url?: undefined };
+
+/** The URL a channel fetches the file from. */
+export const mediaLinkOf = (media: ChannelMediaSource): string =>
+  media.upload ? media.upload.link : media.url;
+
 /** A message any channel may be asked to send. Whether it may is in
- *  `CHANNEL_CAPABILITIES`, checked before the channel sees it. */
+ *  `CHANNEL_CAPABILITIES` and `CHANNEL_MEDIA`, checked before the channel sees
+ *  it. */
 export type ChannelMessage =
   | { type: "text"; text: string }
   | {
       type: "image" | "audio" | "video" | "document";
-      mediaUrl: string;
+      media: ChannelMediaSource;
       caption?: string;
       fileName?: string;
     }
-  | { type: "reaction"; emoji: string; targetMessageId: string };
+  | { type: "reaction"; emoji: string; targetMessageId: string }
+  | {
+      type: "template";
+      templateId: string;
+      /** By the template's placeholder, e.g. `body.1`. */
+      variables: Record<string, string>;
+      headerMedia?: ChannelMediaSource;
+    };
+
+/** The file a message sends, if any: its media, or a template's header. */
+export const mediaOf = (
+  message: ChannelMessage,
+): ChannelMediaSource | undefined => {
+  if ("media" in message) return message.media;
+  if (message.type === "template") return message.headerMedia;
+  return undefined;
+};
 
 export interface ChannelSendInput {
   accountId: string;
@@ -66,6 +103,13 @@ export interface IChannel {
     chatKey: string,
     allowedRecipients: string[],
   ): Promise<MarkChatReadResponseDTO>;
+  /** Where a send of this device is; `MESSAGE_NOT_FOUND` when it has none
+   *  with this id. */
+  findSent(
+    accountId: string,
+    deviceId: string,
+    messageId: string,
+  ): Promise<SentMessageDTO>;
   /** Raises `MEDIA_UNAVAILABLE` (a `GoneError`) when the channel no longer
    *  has the file. */
   downloadMedia(

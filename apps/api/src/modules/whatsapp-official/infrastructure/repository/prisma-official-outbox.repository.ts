@@ -93,6 +93,12 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
             occurred_at: now,
           },
         });
+        // The trigger made its file's row, in this same transaction.
+        if (data.mediaUploadId) {
+          await tx.$executeRaw`
+            UPDATE message_media SET upload_id = ${data.mediaUploadId}
+            WHERE message_id = ${id}`;
+        }
         const added = await tx.$executeRaw`
           INSERT INTO whatsapp_official_outbox
             (id, device_id, chat_id, idempotency_key, request_hash,

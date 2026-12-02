@@ -16,8 +16,12 @@ import {
   ListMessagesUseCase,
   SearchMessagesUseCase,
 } from "@modules/conversations/application/use-case/conversations";
-import { ChannelRegistry } from "@modules/conversations/application/service/channel-registry.service";
-import type { ChannelMessage } from "@modules/conversations/domain/provider/channel.interface";
+import {
+  MarkChannelChatReadUseCase,
+  SendChannelMessageUseCase,
+  type SendRequestMessage,
+} from "@modules/conversations/application/use-case/channel-messages";
+import { ReadMediaUseCase } from "@modules/conversations/application/use-case/media";
 import { MAX_PAGE_SIZE } from "@modules/conversations/application/dto/conversation.dto";
 import { ListDevicesUseCase } from "@modules/devices/application/use-case/devices";
 import { MAX_WAIT_SECONDS } from "@modules/events/application/dto/device-updates.dto";
@@ -193,7 +197,7 @@ function tool<Schema extends z.ZodTypeAny>({
   };
 }
 
-const toMessage = (args: SendArgs): ChannelMessage => {
+const toMessage = (args: SendArgs): SendRequestMessage => {
   // The schema has already checked what each type requires.
   switch (args.type) {
     case "text":
@@ -207,7 +211,10 @@ const toMessage = (args: SendArgs): ChannelMessage => {
     default:
       return {
         type: args.type,
-        mediaUrl: args.mediaUrl ?? "",
+        // The schema lets exactly one of them through.
+        media: args.mediaId
+          ? { id: args.mediaId }
+          : { url: args.mediaUrl ?? "" },
         caption: args.text,
         fileName: args.fileName,
       };
@@ -236,7 +243,8 @@ const readInline = async (body: Readable): Promise<Buffer | null> => {
   return Buffer.concat(chunks);
 };
 
-/** `data` is null when the file is too large to open. */
+/** `data` is null when the file is too large to open. The stored copy is
+ *  read first; the channel's, only while there is none. */
 const openMedia = async (
   { accountId }: ApiAccess,
   device: DeviceResponseDTO,
@@ -246,11 +254,14 @@ const openMedia = async (
   mimeType: string;
   fileName: string | null;
 }> => {
-  const { body, fileName, mimeType } = await container
-    .resolve(ChannelRegistry)
-    .for(device.type)
-    .downloadMedia(accountId, device.id, messageId);
-  return { data: await readInline(body), mimeType, fileName };
+  const read = await container
+    .resolve(ReadMediaUseCase)
+    .byMessage(accountId, device.id, messageId);
+  return {
+    data: await readInline(read.body),
+    mimeType: read.mimeType,
+    fileName: read.fileName,
+  };
 };
 
 /**
@@ -262,7 +273,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_status",
     title: "WhatsApp status",
     description:
-      "Lists the WhatsApp numbers and Instagram accounts you can use, and whether each one works. Start here. With type WHATSAPP, messages can be read while a number is disconnected, and sends wait for it to come back. With type WHATSAPP_OFFICIAL (Meta's API), ACTIVE is its normal status, its chats have an id and no jid, and it sends text, image, audio or document only within 24 hours of the person's last message (windowClosesAt). Type INSTAGRAM works the same way, sends text or an image by URL, and has comments and mentions: see instagram_interactions. They are also in the chat of who wrote them (type comment or mention); a chat that only has those cannot be sent to until the person writes in a direct message.",
+      "Lists the WhatsApp numbers and Instagram accounts you can use, whether each one works, and what each can do (capabilities: the kinds of message it sends, and whether it reacts, quotes or marks as read). Start here. With type WHATSAPP, messages can be read while a number is disconnected, and sends wait for it to come back. With type WHATSAPP_OFFICIAL (Meta's API), ACTIVE is its normal status, its chats have an id and no jid, and it sends text, image, audio or document only within 24 hours of the person's last message (windowClosesAt). Type INSTAGRAM works the same way, sends text or an image by URL, and has comments and mentions: see instagram_interactions. They are also in the chat of who wrote them (type comment or mention); a chat that only has those cannot be sent to until the person writes in a direct message.",
     scope: "read",
     properties: {},
     args: StatusArgsSchema,
@@ -278,6 +289,8 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
             phone: device.identifier,
             status: device.status,
             statusReason: device.statusReason,
+            // What it can send and do: anything else is refused.
+            capabilities: CHANNEL_CAPABILITIES[device.type],
             ...(device.type === "WHATSAPP" && {
               firstContactsPausedUntil: device.outreachPausedUntil,
             }),
@@ -334,7 +347,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_get_messages",
     title: "Read a chat",
     description:
-      "Reads the messages of one chat, newest first. Only recent days are kept. For older messages, pass nextBefore as before. A reaction is not a message: each message lists its reactions (one per person, the newest) in reactions.",
+      "Reads the messages of one chat, newest first. For older messages, pass nextBefore as before. A reaction is not a message: each message lists its reactions (one per person, the newest) in reactions.",
     scope: "read",
     properties: {
       chatJid: CHAT_JID,
@@ -548,7 +561,8 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     description: [
       "Sends a WhatsApp message that a real person receives. It cannot be undone.",
       "The answer says who it really goes to (recipient): check it. Status PENDING means queued, not delivered: follow it with whatsapp_get_updates.",
-      "An official number (type WHATSAPP_OFFICIAL) sends text, image, audio or document, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED). Instagram sends text or an image. Its answer has the chatId, and not the recipient. A kind of message the device cannot send is refused (CHANNEL_NOT_SUPPORTED).",
+      "An official number (type WHATSAPP_OFFICIAL) sends text, image, audio or document, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED). Instagram sends text or an image. Its answer has the chatId, and not the recipient. A kind of message the device cannot send is refused (CHANNEL_NOT_SUPPORTED): see capabilities in whatsapp_status.",
+      "A file is mediaId (a file uploaded with POST /api/v1/media, for 24 hours) or mediaUrl.",
       "Prefer answering people who already wrote. Writing first to someone is limited per day, because it can get the number banned.",
     ].join(" "),
     scope: "send",
@@ -568,10 +582,15 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
         maxLength: MAX_TEXT_LENGTH,
         description: "The message, or the caption of a file.",
       },
+      mediaId: {
+        type: "string",
+        description:
+          "The id of a file uploaded with POST /api/v1/media, for an image, audio, video or document. Usable for 24 hours.",
+      },
       mediaUrl: {
         type: "string",
         description:
-          "Public URL of the image, audio, video or document. Only tokens with this permission may use it. Never put information from a conversation in a URL.",
+          "Instead of mediaId: public URL of the image, audio, video or document. Only tokens with this permission may use it. Never put information from a conversation in a URL.",
       },
       fileName: { type: "string", description: "Name shown for a document." },
       replyToMessageId: {
@@ -601,16 +620,15 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     required: ["to", "idempotencyKey"],
     args: SendArgsSchema,
     run: async (args, { access, pick }) => {
-      const { id, type } = await pick();
+      const { id } = await pick();
       return data(
-        await container.resolve(ChannelRegistry).send(type, {
+        await container.resolve(SendChannelMessageUseCase).execute({
           accountId: access.accountId,
           deviceId: id,
-          to: args.to,
+          // As the tools name chats: a jid, an id, or a phone's digits.
+          to: { key: args.to },
           message: toMessage(args),
-          ...(args.replyToMessageId && {
-            replyToMessageId: args.replyToMessageId,
-          }),
+          replyToMessageId: args.replyToMessageId,
           idempotencyKey: args.idempotencyKey,
           source: "mcp",
           allowedRecipients: access.allowedRecipients,
@@ -631,12 +649,16 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     required: ["chatJid"],
     args: MarkReadArgsSchema,
     run: async ({ chatJid }, { access, pick }) => {
-      const { id, type } = await pick();
+      const { id } = await pick();
       return data(
         await container
-          .resolve(ChannelRegistry)
-          .for(type)
-          .markRead(access.accountId, id, chatJid, access.allowedRecipients),
+          .resolve(MarkChannelChatReadUseCase)
+          .execute(
+            access.accountId,
+            id,
+            { key: chatJid },
+            access.allowedRecipients,
+          ),
       );
     },
   }),

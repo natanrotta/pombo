@@ -15,7 +15,6 @@ const ALL_HOOKS: DeviceWebhooks = {
   onReceive: url,
   onMessageStatus: url,
   onSend: url,
-  onAlert: url,
   onWaiting: url,
   onComment: null,
   onMention: null,
@@ -191,7 +190,7 @@ describe("RelayEventsUseCase", () => {
     expect(find).toHaveBeenCalledWith("a", deviceId, []);
   });
 
-  it("converts sends, statuses and alerts", async () => {
+  it("converts sends and statuses", async () => {
     events.append(deviceId, "message.sent", {
       messageId: "stored",
       chatId: "chat-x@lid",
@@ -212,21 +211,28 @@ describe("RelayEventsUseCase", () => {
       status: "FAILED",
       reason: "expired",
     });
-    events.append(deviceId, "device.alert", { kind: "phone_inactive" });
 
     const { deliveries: created } = await relay();
     expect(created.map(({ hook }) => hook)).toEqual([
       "onSend",
       "onSend",
       "onMessageStatus",
-      "onAlert",
     ]);
     expect(created.map(({ event }) => event.data)).toMatchObject([
       { messageId: "o1", storedMessageId: "stored", origin: "pingo" },
       { messageId: null, storedMessageId: "typed", origin: "phone" },
       { messageId: "o1", status: "FAILED", reason: "expired" },
-      { kind: "phone_inactive", reason: null, until: null },
     ]);
+  });
+
+  it("has no webhook for alerts, and moves past them", async () => {
+    events.append(deviceId, "device.alert", { kind: "phone_inactive" });
+    events.append(deviceId, "official.status", {
+      status: "CREDENTIALS_INVALID",
+      reason: "auth_invalid",
+    });
+    expect(await relay()).toMatchObject({ toSeq: 2, deliveries: [] });
+    expect(queues.announce).not.toHaveBeenCalled();
   });
 
   it("sends a reaction where the messages of its side go, never as a message", async () => {
@@ -312,12 +318,18 @@ describe("RelayEventsUseCase", () => {
     vi.useFakeTimers({ now: 0 });
     try {
       session("CONNECTING", "connection_lost");
-      events.append(deviceId, "device.alert", { kind: "phone_inactive" });
-      events.append(deviceId, "device.alert", { kind: "reconnect_storm" });
+      events.append(deviceId, "message.status", {
+        outboxId: "o1",
+        status: "SERVER_ACK",
+      });
+      events.append(deviceId, "message.status", {
+        outboxId: "o1",
+        status: "DELIVERY_ACK",
+      });
       await relay();
       expect(queues.announce.mock.calls).toEqual([
         [WEBHOOK_DELIVERY_QUEUE, { deviceId, hook: "onDisconnect" }, 5000],
-        [WEBHOOK_DELIVERY_QUEUE, { deviceId, hook: "onAlert" }, 0],
+        [WEBHOOK_DELIVERY_QUEUE, { deviceId, hook: "onMessageStatus" }, 0],
       ]);
     } finally {
       vi.useRealTimers();
@@ -355,10 +367,6 @@ describe("RelayEventsUseCase", () => {
       details: null,
       action: "choose_template",
     } as const;
-    events.append(deviceId, "official.status", {
-      status: "CREDENTIALS_INVALID",
-      reason: "auth_invalid",
-    });
     events.append(deviceId, "message.received", {
       messageId: "m",
       chatId: "c",
@@ -374,7 +382,6 @@ describe("RelayEventsUseCase", () => {
 
     const { deliveries: created } = await relay();
     expect(created.map(({ hook, event }) => [hook, event.data])).toMatchObject([
-      ["onAlert", { status: "CREDENTIALS_INVALID", reason: "auth_invalid" }],
       ["onReceive", { chatId: "c", chatJid: null }],
       ["onMessageStatus", { messageId: "o", error }],
     ]);
@@ -438,6 +445,28 @@ describe("RelayEventsUseCase", () => {
         { interactionId: "i-2", mediaId: "p2", chatId: null, messageId: null },
       ],
     ]);
+  });
+
+  it("announces a comment to a job the delivery queue accepts", async () => {
+    deviceId = devices.seedInstagram({
+      accountId: "a",
+      webhookSecret: "secret",
+      webhooks: { ...ALL_HOOKS, onComment: "https://customer.example/c" },
+    }).id;
+    events.append(deviceId, "interaction.received", {
+      interactionId: "i-1",
+      kind: "COMMENT",
+      mediaId: "p1",
+      chatId: "c-1",
+      messageId: "m-1",
+    });
+
+    await relay();
+    expect(queues.announce.mock.calls).toEqual([
+      [WEBHOOK_DELIVERY_QUEUE, { deviceId, hook: "onComment" }, 0],
+    ]);
+    const [, job] = queues.announce.mock.calls[0]!;
+    expect(WEBHOOK_DELIVERY_QUEUE.schema.safeParse(job).success).toBe(true);
   });
 
   it("without their URLs, comments and mentions go nowhere", async () => {

@@ -1,10 +1,8 @@
 import type {
-  DeviceAlertKind,
   DeviceEventPayloads,
   InstagramInteractionKind,
   MessageErrorDTO,
   MessageStatus,
-  OfficialDeviceStatus,
   StoredMessageType,
 } from "@pingo/shared-types";
 
@@ -16,16 +14,6 @@ export interface WebhookData {
   "device.logged_out": { reason: string | null };
   /** The session stopped for another reason and will not come back alone. */
   "device.stopped": { status: string; reason: string | null };
-  "device.alert": {
-    kind: DeviceAlertKind;
-    reason: string | null;
-    until: string | null;
-  };
-  /** An official device started or stopped working. */
-  "device.official_status": {
-    status: OfficialDeviceStatus;
-    reason: string | null;
-  };
   "message.received": {
     messageId: string;
     chatId: string;

@@ -1,12 +1,11 @@
 import { z } from "zod";
-import { chatJidField } from "@modules/conversations/application/dto/conversation.dto";
 import {
-  imageBody,
-  audioBody,
-  videoBody,
-  documentBody,
-  textField,
-} from "@modules/messaging/application/dto/message.dto";
+  chatJidField,
+  ListChatMessagesDTOSchema,
+  ListMessagesDTOSchema,
+  SearchMessagesDTOSchema,
+} from "@modules/conversations/application/dto/conversation.dto";
+import { textField } from "@modules/messaging/application/dto/message.dto";
 
 // E.164: an optional leading +, a non-zero first digit, 8–15 digits total.
 const E164 = /^\+?[1-9]\d{7,14}$/;
@@ -16,26 +15,115 @@ const phone = z
   .trim()
   .regex(E164, "phone must be in E.164 format (e.g. 5548999999999)");
 
-export const SendTextPublicDTOSchema = z.object({ phone, message: textField });
+const chatId = z.string().uuid();
 
-/** An answer in a conversation, addressed by its chat id. */
-export const SendChatPublicDTOSchema = z.object({
-  chatJid: chatJidField,
-  message: textField,
-  quotedMessageId: z.string().uuid().optional(),
+/** A chat of the device, by Pingo's id or, on WhatsApp, by its jid. */
+const chatTarget = z.union([
+  z.object({ chatId }).strict(),
+  z.object({ chatJid: chatJidField }).strict(),
+]);
+
+/** Who a send goes to: a chat, or a phone (a new conversation). */
+export const RecipientSchema = z.union([
+  z.object({ chatId }).strict(),
+  z.object({ chatJid: chatJidField }).strict(),
+  z.object({ phone }).strict(),
+]);
+
+/** A file of `POST /media` (no permission needed), or a URL the channel
+ *  fetches (the token needs `allowMediaUrls`). */
+const media = z.union([
+  z.object({ id: z.string().uuid() }).strict(),
+  z
+    .object({
+      url: z
+        .string()
+        .url()
+        .max(2048)
+        .regex(/^https?:\/\//i),
+    })
+    .strict(),
+]);
+
+const caption = textField.optional();
+
+/** Half of an emoji is not valid text, and cannot go in a URL. */
+const variable = z
+  .string()
+  .max(1024)
+  .refine((value) => !/\p{Surrogate}/u.test(value));
+
+/** One send for every channel; what a channel cannot send is refused with
+ *  `CHANNEL_NOT_SUPPORTED` (`GET /devices` lists what each one can). */
+export const PublicMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("text"), text: textField }).strict(),
+  z.object({ type: z.literal("image"), media, caption }).strict(),
+  z.object({ type: z.literal("audio"), media }).strict(),
+  z.object({ type: z.literal("video"), media, caption }).strict(),
+  z
+    .object({
+      type: z.literal("document"),
+      media,
+      fileName: z.string().trim().min(1).max(240).optional(),
+      caption,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("template"),
+      templateId: z.string().uuid(),
+      variables: z.record(z.string().max(100), variable).default({}),
+      headerMedia: media.optional(),
+    })
+    .strict(),
+]);
+
+export const SendPublicMessageDTOSchema = z
+  .object({
+    to: RecipientSchema,
+    message: PublicMessageSchema,
+    /** A message of the same chat, to quote. */
+    replyToMessageId: z.string().uuid().optional(),
+    /** The newest message the caller read: nothing is sent when the chat has
+     *  a newer one (`CHAT_CHANGED`). */
+    lastMessageId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export const ReactPublicDTOSchema = z
+  .object({
+    /** `""` takes the reaction back. */
+    emoji: z.string().max(16),
+  })
+  .strict();
+
+export const DeleteMessageQuerySchema = z
+  .object({ for: z.enum(["me", "everyone"]).default("me") })
+  .strict();
+
+export const MarkChatReadPublicDTOSchema = chatTarget;
+
+export const ListChatMessagesPublicDTOSchema = z.union([
+  ListMessagesDTOSchema,
+  ListChatMessagesDTOSchema,
+]);
+
+export const SearchMessagesPublicDTOSchema = SearchMessagesDTOSchema.extend({
+  chatId: chatId.optional(),
+}).refine((body) => !(body.chatId && body.chatJid), {
+  message: "Give chatId or chatJid, not both",
 });
-
-// Rich sends share the internal payload shapes — only the phone rule differs
-// (E.164 on the public surface).
-export const SendImagePublicDTOSchema = z.object({ phone, ...imageBody });
-export const SendAudioPublicDTOSchema = z.object({ phone, ...audioBody });
-export const SendVideoPublicDTOSchema = z.object({ phone, ...videoBody });
-export const SendDocumentPublicDTOSchema = z.object({ phone, ...documentBody });
 
 export const PublicDeviceIdParamSchema = z.object({
   deviceId: z.string().uuid(),
 });
 
-export const PublicMediaParamSchema = PublicDeviceIdParamSchema.extend({
+export const PublicMessageParamSchema = PublicDeviceIdParamSchema.extend({
   messageId: z.string().uuid(),
 });
+
+export const PublicInteractionParamSchema = PublicDeviceIdParamSchema.extend({
+  interactionId: z.string().uuid(),
+});
+
+export type SendPublicMessageDTO = z.infer<typeof SendPublicMessageDTOSchema>;

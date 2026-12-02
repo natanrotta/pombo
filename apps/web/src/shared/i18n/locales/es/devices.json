@@ -169,7 +169,6 @@
     "errors": {
       "invalid_url": "Usa una URL http(s) válida."
     },
-    "onAlert": "Alertas",
     "onWaiting": "Chats esperando respuesta",
     "onComment": "Al recibir un comentario",
     "onMention": "Al ser mencionado"

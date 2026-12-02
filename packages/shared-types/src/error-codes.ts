@@ -136,6 +136,10 @@ export const ErrorCodes = {
   MEDIA_UNAVAILABLE: "MEDIA_UNAVAILABLE",
   MEDIA_NOT_FOUND: "MEDIA_NOT_FOUND",
   MEDIA_TOO_LARGE: "MEDIA_TOO_LARGE",
+  /** The file of `POST /media` stopped arriving, or arrived too slowly. */
+  UPLOAD_TOO_SLOW: "UPLOAD_TOO_SLOW",
+  /** The account sent as many files to `POST /media` as a day allows. */
+  UPLOAD_QUOTA_EXCEEDED: "UPLOAD_QUOTA_EXCEEDED",
   /** The chat has a newer message than the one the caller read. */
   CHAT_CHANGED: "CHAT_CHANGED",
 

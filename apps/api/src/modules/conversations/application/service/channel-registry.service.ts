@@ -1,15 +1,18 @@
 import { injectAll, injectable } from "tsyringe";
 import {
   CHANNEL_CAPABILITIES,
+  CHANNEL_MEDIA,
   type ChannelCapabilities,
   type ChannelSendType,
   type DeviceType,
+  mediaKindOf,
 } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
-import type {
-  ChannelSendInput,
-  ChannelSendResult,
-  IChannel,
+import {
+  type ChannelSendInput,
+  type ChannelSendResult,
+  type IChannel,
+  mediaOf,
 } from "@modules/conversations/domain/provider/channel.interface";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
@@ -20,6 +23,30 @@ const notSupported = (what: string, type: DeviceType): BadRequestError =>
     undefined,
     ErrorCodes.CHANNEL_NOT_SUPPORTED,
   );
+
+/** A URL is checked by its channel when it is fetched; an upload, here. */
+function assertFits(
+  type: DeviceType,
+  kind: "image" | "audio" | "video" | "document",
+  upload: { mimeType: string; sizeBytes: number },
+): void {
+  const rule = CHANNEL_MEDIA[type][kind];
+  if (!rule) throw notSupported(`send a ${kind} file`, type);
+  if (!rule.mimeTypes.includes(upload.mimeType)) {
+    throw new BadRequestError(
+      `A ${type} device cannot send a ${upload.mimeType} as ${kind}`,
+      undefined,
+      ErrorCodes.FILE_INVALID_TYPE,
+    );
+  }
+  if (upload.sizeBytes > rule.maxBytes) {
+    throw new BadRequestError(
+      `A ${type} device sends a ${kind} of up to ${rule.maxBytes} bytes`,
+      undefined,
+      ErrorCodes.MEDIA_TOO_LARGE,
+    );
+  }
+}
 
 /** The one place that picks a channel by the type of the device, and refuses
  *  what the channel cannot do before it is asked. */
@@ -57,6 +84,23 @@ export class ChannelRegistry {
     }
     if (input.replyToMessageId && !capabilities.quote) {
       return Promise.reject(notSupported("quote a message", type));
+    }
+    const { message } = input;
+    const upload = mediaOf(message)?.upload;
+    if (upload) {
+      // A template's header is of the kind of its file.
+      const fileKind =
+        message.type === "template"
+          ? mediaKindOf(upload.mimeType)
+          : message.type;
+      try {
+        if (!fileKind || fileKind === "reaction" || fileKind === "text") {
+          throw notSupported(`send a ${upload.mimeType} file`, type);
+        }
+        assertFits(type, fileKind, upload);
+      } catch (error) {
+        return Promise.reject(error);
+      }
     }
     return this.for(type).send(input);
   }
