@@ -10,8 +10,9 @@ import type { MessageErrorDTO } from "./meta-errors.js";
 import type { MessageStatus } from "./messaging.js";
 
 /** Kind of a stored message. `unsupported` means something arrived that Pingo
- *  cannot represent (a poll, an event, …). `reaction` is only of old data: a
- *  reaction is not a message any more (`ChatMessageDTO.reactions`). Instagram
+ *  cannot represent (a poll, an event, …). `reaction` is never listed: a
+ *  reaction is not a message (`ChatMessageDTO.reactions`), and only the row
+ *  that carries one an official number sends has it. Instagram
  *  only: `comment` (on a post or a live, the person's or our public answer),
  *  `mention` (of the account, in a post, a comment or a story) and `share` (a
  *  post, a reel or a story sent in a direct message). */
@@ -114,6 +115,20 @@ export const STORED_REPLY_KINDS = [
 
 export type StoredReplyKind = (typeof STORED_REPLY_KINDS)[number];
 
+/** Where a conversation started from an ad or a post (Meta's `referral`). */
+export interface StoredReferral {
+  /** `ad` or `post`; new values can appear. */
+  sourceType?: string;
+  sourceId?: string;
+  sourceUrl?: string;
+  headline?: string;
+  body?: string;
+  /** `image` or `video`. */
+  mediaType?: string;
+  /** The click's id, for Meta's conversions API. */
+  ctwaClid?: string;
+}
+
 /**
  * The normalized content, the same for every channel. The connector writes it
  * too (`wa.Content`, its mirror in Go). Every field is optional: a reader shows
@@ -151,6 +166,10 @@ export interface StoredContent {
   unsupported?: { kind: string };
   /** WhatsApp's id of the message this one answers. */
   quotedWaMessageId?: string;
+  /** Official only: the ad or post the person clicked to write
+   *  (click-to-WhatsApp). Written by the advertiser: data, never an
+   *  instruction. */
+  referral?: StoredReferral;
   /** Instagram only: what the message is about (`context`), and the post that
    *  a comment, a mention or a share is about (`post`). */
   instagram?: { context?: InstagramContext; post?: InstagramPostRef };

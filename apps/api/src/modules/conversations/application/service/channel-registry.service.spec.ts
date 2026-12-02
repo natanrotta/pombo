@@ -67,21 +67,58 @@ describe("ChannelRegistry", () => {
     expect(official.send).toHaveBeenCalledWith(text);
   });
 
+  const buttons: ChannelSendInput["message"] = {
+    type: "buttons",
+    text: "Confirma?",
+    buttons: [{ id: "yes", title: "Sim" }],
+  };
+
+  it.each<[ChannelSendInput["message"]]>([
+    [{ type: "reaction", emoji: "👍", targetMessageId: "x" }],
+    [{ type: "video", media: { url: "https://e.com/a.mp4" } }],
+    [buttons],
+    [
+      {
+        type: "list",
+        text: "Qual?",
+        buttonText: "Ver",
+        sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+      },
+    ],
+    [
+      {
+        type: "cta_url",
+        text: "Pedido",
+        buttonText: "Ver",
+        url: "https://e.com/p",
+      },
+    ],
+  ])("an official number sends a %j", async (message) => {
+    await registry.send("WHATSAPP_OFFICIAL", input(message));
+    expect(official.send).toHaveBeenCalledOnce();
+  });
+
   it.each<[DeviceType, ChannelSendInput["message"]]>([
+    // D3: a QR code number never sends buttons.
+    ["WHATSAPP", buttons],
     [
-      "WHATSAPP_OFFICIAL",
-      { type: "reaction", emoji: "👍", targetMessageId: "x" },
+      "WHATSAPP",
+      {
+        type: "cta_url",
+        text: "Pedido",
+        buttonText: "Ver",
+        url: "https://e.com/p",
+      },
     ],
-    [
-      "WHATSAPP_OFFICIAL",
-      { type: "video", media: { url: "https://e.com/a.mp4" } },
-    ],
+    ["WHATSAPP", { type: "template", templateId: "t", variables: {} }],
+    ["INSTAGRAM", { type: "video", media: { url: "https://e.com/a.mp4" } }],
   ])(
     "refuses in %s a %j, without calling the channel",
     async (type, message) => {
       await expect(registry.send(type, input(message))).rejects.toMatchObject({
         code: ErrorCodes.CHANNEL_NOT_SUPPORTED,
       });
+      expect(whatsapp.send).not.toHaveBeenCalled();
       expect(official.send).not.toHaveBeenCalled();
     },
   );
@@ -186,9 +223,33 @@ describe("ChannelRegistry", () => {
       ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_TOO_LARGE });
     });
 
+    it("an official number takes them by Meta's limits", async () => {
+      await registry.send("WHATSAPP_OFFICIAL", file("gif", "video/mp4", 1024));
+      await registry.send(
+        "WHATSAPP_OFFICIAL",
+        file("sticker", "image/webp", 500 * 1024),
+      );
+      expect(official.send).toHaveBeenCalledTimes(2);
+      await expect(
+        registry.send(
+          "WHATSAPP_OFFICIAL",
+          file("gif", "video/mp4", 16 * 1024 * 1024 + 1),
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_TOO_LARGE });
+      await expect(
+        registry.send("WHATSAPP_OFFICIAL", file("gif", "image/gif", 1024)),
+      ).rejects.toMatchObject({ code: ErrorCodes.FILE_INVALID_TYPE });
+      await expect(
+        registry.send(
+          "WHATSAPP_OFFICIAL",
+          file("sticker", "image/webp", 500 * 1024 + 1),
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_TOO_LARGE });
+    });
+
     it("is refused where the channel sends none", async () => {
       await expect(
-        registry.send("WHATSAPP_OFFICIAL", file("sticker", "image/webp", 10)),
+        registry.send("INSTAGRAM", file("sticker", "image/webp", 10)),
       ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
     });
   });

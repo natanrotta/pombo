@@ -54,6 +54,24 @@ describe("SendPublicMessageDTOSchema", () => {
       variables: { "body.1": "Ana" },
       headerMedia: { id: UPLOAD },
     },
+    {
+      type: "buttons",
+      text: "Confirma?",
+      footer: "Pingo",
+      buttons: [{ id: "yes", title: "Sim" }],
+    },
+    {
+      type: "list",
+      text: "Qual?",
+      buttonText: "Ver",
+      sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+    },
+    {
+      type: "cta_url",
+      text: "Seu pedido",
+      buttonText: "Acompanhar",
+      url: "https://e.com/p",
+    },
   ])("takes a $type", (message) => {
     expect(parse({ to: { chatId: CHAT }, message }).success).toBe(true);
   });
@@ -71,6 +89,15 @@ describe("SendPublicMessageDTOSchema", () => {
     { type: "contacts", contacts: [] },
     { type: "contacts", contacts: [{ name: "Ana", phones: ["12"] }] },
     { type: "template", templateId: CHAT, variables: { "body.1": "\ud83d" } },
+    { type: "buttons", text: "Sim?", buttons: [] },
+    { type: "buttons", buttons: [{ id: "y", title: "Sim" }] },
+    { type: "list", text: "Qual?", buttonText: "Ver", sections: [] },
+    {
+      type: "cta_url",
+      text: "Pedido",
+      buttonText: "Ver",
+      url: "http://e.com/p",
+    },
   ])("refuses the message %j", (message) => {
     expect(parse({ to: { chatId: CHAT }, message }).success).toBe(false);
   });

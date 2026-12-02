@@ -113,6 +113,9 @@ export const ErrorCodes = {
   /** Only one of our own messages, recent enough and still there, is deleted
    *  for everyone. */
   MESSAGE_NOT_DELETABLE: "MESSAGE_NOT_DELETABLE",
+  /** An official number reacts only to a message the person sent in the last
+   *  30 days, still there. */
+  MESSAGE_NOT_REACTABLE: "MESSAGE_NOT_REACTABLE",
   /** Outside of the 24 h window, only a template can be sent. */
   WINDOW_CLOSED: "WINDOW_CLOSED",
   TEMPLATE_NOT_FOUND: "TEMPLATE_NOT_FOUND",

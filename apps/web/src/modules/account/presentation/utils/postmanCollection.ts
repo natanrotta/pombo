@@ -210,6 +210,34 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
             type: "contacts",
             contacts: [{ name: "Ana", phones: ["5511999999999"] }],
           }),
+          send("Send reply buttons (official)", {
+            type: "buttons",
+            text: "Can I confirm your booking for Saturday?",
+            buttons: [
+              { id: "yes", title: "Confirm" },
+              { id: "change", title: "Change the time" },
+            ],
+          }),
+          send("Send a list (official)", {
+            type: "list",
+            text: "Which service do you want?",
+            buttonText: "See services",
+            sections: [
+              {
+                title: "Hair",
+                rows: [
+                  { id: "cut", title: "Haircut", description: "40 min" },
+                  { id: "color", title: "Coloring", description: "2 h" },
+                ],
+              },
+            ],
+          }),
+          send("Send a link button (official)", {
+            type: "cta_url",
+            text: "Your order is on its way.",
+            buttonText: "Track it",
+            url: "https://example.com/order",
+          }),
           send("Send template", {
             type: "template",
             templateId: "{{templateId}}",

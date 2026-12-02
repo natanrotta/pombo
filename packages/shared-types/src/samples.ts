@@ -247,6 +247,23 @@ export const SAMPLE_MESSAGES: readonly SampleMessage[] = [
     content: { text: "Combinado!", quotedWaMessageId: "SAMPLE-text" },
   },
   {
+    key: "ad-referral",
+    channels: ["WHATSAPP_OFFICIAL"],
+    type: "text",
+    fromMe: false,
+    content: {
+      text: "Oi! Vi o anúncio do corte, ainda vale?",
+      referral: {
+        sourceType: "ad",
+        sourceId: "120000000000000000",
+        sourceUrl: "https://example.com/anuncio",
+        headline: "Corte com 20% de desconto",
+        body: "Só nesta semana",
+        mediaType: "image",
+      },
+    },
+  },
+  {
     key: "comment",
     channels: ["INSTAGRAM"],
     type: "comment",

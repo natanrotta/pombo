@@ -1,5 +1,12 @@
 import { z } from "zod";
 import {
+  buttonsShape,
+  linkButtonShape,
+  listShape,
+  sharedContactsField,
+  sharedLocationField,
+} from "@modules/conversations/application/dto/channel-content.dto";
+import {
   OFFICIAL_CAPTION_MAX,
   OFFICIAL_TEXT_MAX,
   type OfficialMediaSource,
@@ -48,6 +55,26 @@ const message = z.discriminatedUnion("type", [
     .strict(),
   z.object({ type: z.literal("image"), media, caption }).strict(),
   z.object({ type: z.literal("audio"), media }).strict(),
+  z.object({ type: z.literal("video"), media, caption }).strict(),
+  z.object({ type: z.literal("sticker"), media }).strict(),
+  z
+    .object({ type: z.literal("location"), location: sharedLocationField })
+    .strict(),
+  z
+    .object({ type: z.literal("contacts"), contacts: sharedContactsField })
+    .strict(),
+  z.object({ type: z.literal("buttons"), ...buttonsShape }).strict(),
+  z.object({ type: z.literal("list"), ...listShape }).strict(),
+  z.object({ type: z.literal("cta_url"), ...linkButtonShape }).strict(),
+  z
+    .object({
+      type: z.literal("reaction"),
+      /** A message the person sent, in the same chat. */
+      messageId: z.string().uuid(),
+      /** `""` takes the reaction back. */
+      emoji: z.string().max(16),
+    })
+    .strict(),
   z
     .object({
       type: z.literal("document"),

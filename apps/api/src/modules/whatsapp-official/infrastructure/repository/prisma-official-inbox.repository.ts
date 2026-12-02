@@ -4,6 +4,7 @@ import { metaErrorRule } from "@pingo/shared-types";
 import type { MessageErrorDTO } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
+import { carrierStatus } from "@core/database/reaction-carrier";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { recordDeadLetter } from "@core/database/record-dead-letter";
@@ -374,6 +375,7 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
           outboxId: row.id,
           status: to,
           ...(error && { reason: error.reason, error: toErrorDTO(error) }),
+          ...carrierStatus(row.content_type),
         });
         return true;
       });

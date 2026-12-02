@@ -589,6 +589,20 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
       },
     );
 
+    it("our reaction is no answer, and the agent does not get it", async () => {
+      const id = await add(20);
+      await add(10, {
+        type: "OUTBOUND",
+        status: "SERVER_ACK",
+        source: "mcp",
+        content_type: "reaction",
+        content: "{}",
+      });
+      expect(await newIds()).toEqual([id]);
+      const [found] = (await list(official)).chats;
+      expect(found!.messageIds).toEqual([id]);
+    });
+
     it("an answer whose status is not known counts", async () => {
       await add(20);
       await add(10, { type: "OUTBOUND", status: null });

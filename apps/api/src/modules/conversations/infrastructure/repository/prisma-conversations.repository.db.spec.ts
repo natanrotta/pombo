@@ -511,6 +511,128 @@ describe.skipIf(noTestDatabase)(
           },
         });
 
+      it("the row that carries one an official number sends is never shown", async () => {
+        const chat = await addChat(device, "a@lid");
+        const target = await add(chat, "oi", 1, { wa_message_id: "W1" });
+        const carrier = await add(chat, "", 2, {
+          type: "OUTBOUND",
+          status: "SERVER_ACK",
+          content_type: "reaction",
+          content: "{}",
+        });
+        await react(chat, "W1", "me", "👍", 2);
+        const read = (id: string) =>
+          sut.findMessage(device.accountId, device.deviceId, id);
+
+        const page = await sut.listMessages(device.accountId, device.deviceId, {
+          chatId: chat.id,
+          limit: 10,
+        });
+        expect(page.map(({ id }) => id)).toEqual([target.id]);
+        expect(page[0]?.toJSON().reactions).toMatchObject([
+          { emoji: "👍", fromMe: true },
+        ]);
+        expect(await read(carrier.id)).toBeNull();
+        expect(await read(target.id)).not.toBeNull();
+        // Nor in the chat's line, nor as an answer.
+        expect(await chatRow(chat)).toMatchObject({
+          last_message: { id: target.id },
+          waiting_since: at(1),
+        });
+      });
+
+      const addCarrier = (chat: PrismaChat, minute: number, text = "") =>
+        add(chat, text, minute, {
+          type: "OUTBOUND",
+          status: "SERVER_ACK",
+          content_type: "reaction",
+          ...(text === "" && { content: "{}" }),
+        });
+
+      it("a carrier changing its status leaves the chat's line as it was", async () => {
+        const chat = await addChat(device, "a@lid");
+        const target = await add(chat, "oi", 1);
+        const carrier = await addCarrier(chat, 2);
+        const before = (await chatRow(chat)).last_message;
+        expect(before).toMatchObject({ id: target.id });
+
+        for (const status of ["DELIVERY_ACK", "READ", "FAILED"] as const) {
+          await prisma.message.update({
+            where: { id: carrier.id },
+            data: { status, error_reason: status === "FAILED" ? "x" : null },
+          });
+        }
+
+        expect((await chatRow(chat)).last_message).toEqual(before);
+      });
+
+      it.each([
+        ["goes to another chat", "move"],
+        ["is deleted", "delete"],
+      ] as const)(
+        "when the newest %s, a carrier never takes its place",
+        async (_name, how) => {
+          const [chat, elsewhere] = [
+            await addChat(device, "a@lid", 1),
+            await addChat(device, "b@lid", 1),
+          ];
+          const older = await add(chat, "older", 1);
+          await addCarrier(chat, 2);
+          const newest = await add(chat, "newest", 3);
+          expect((await chatRow(chat)).last_message).toMatchObject({
+            id: newest.id,
+          });
+
+          if (how === "move") {
+            await prisma.message.update({
+              where: { id: newest.id },
+              data: { chat_id: elsewhere.id },
+            });
+          } else {
+            await prisma.message.delete({ where: { id: newest.id } });
+          }
+
+          expect((await chatRow(chat)).last_message).toMatchObject({
+            id: older.id,
+          });
+        },
+      );
+
+      it("a chat with only a carrier left has no line", async () => {
+        const chat = await addChat(device, "a@lid", 1);
+        await addCarrier(chat, 1);
+        const only = await add(chat, "only", 2);
+        await prisma.message.delete({ where: { id: only.id } });
+        expect((await chatRow(chat)).last_message).toBeNull();
+      });
+
+      it("a search never finds a carrier, whatever it holds", async () => {
+        const chat = await addChat(device, "a@lid", 1);
+        const shown = await add(chat, "orçamento", 1);
+        await addCarrier(chat, 2, "orçamento");
+        const found = await sut.searchMessages(device.accountId, {
+          query: "orcamento:*",
+          limit: 50,
+        });
+        expect(found.map(({ id }) => id)).toEqual([shown.id]);
+      });
+
+      it("a carrier cannot be deleted for me: it would show as a message", async () => {
+        const chat = await addChat(device, "a@lid", 1);
+        const carrier = await addCarrier(chat, 1);
+        expect(
+          await sut.deleteForMe(
+            device.accountId,
+            device.deviceId,
+            carrier.id,
+            at(5),
+          ),
+        ).toBe("missing");
+        expect(
+          await prisma.message.findUniqueOrThrow({ where: { id: carrier.id } }),
+        ).toMatchObject({ content_type: "reaction", deleted_at: null });
+      });
+
       it("come with the message they react to, oldest first, in one page", async () => {
         const chat = await addChat(device, "a@lid");
         const elsewhere = await addChat(device, "b@lid");

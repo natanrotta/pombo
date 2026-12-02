@@ -80,6 +80,7 @@
   "META_REQUEST_FAILED": "A Meta recusou a operação",
   "CHANNEL_NOT_SUPPORTED": "Este canal não permite essa ação",
   "MESSAGE_NOT_DELETABLE": "Só uma mensagem enviada por este número nas últimas 60 horas pode ser apagada para todos",
+  "MESSAGE_NOT_REACTABLE": "Um número oficial só reage a uma mensagem que a pessoa enviou nos últimos 30 dias",
   "WINDOW_CLOSED": "A janela de 24 horas fechou. Só é possível enviar um modelo",
   "TEMPLATE_NOT_FOUND": "Modelo não encontrado",
   "TEMPLATE_NOT_SENDABLE": "Este modelo não pode ser enviado",

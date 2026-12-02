@@ -177,6 +177,26 @@ describe("readWebhook", () => {
         "image/webp",
       ],
       [
+        "a sticker that moves",
+        {
+          type: "sticker",
+          sticker: { id: "1", mime_type: "image/webp", animated: true },
+        },
+        {},
+        { media: { mimeType: "image/webp", animated: true } },
+        "image/webp",
+      ],
+      [
+        "an audio file, which is no voice message",
+        {
+          type: "audio",
+          audio: { id: "1", mime_type: "audio/mpeg", voice: false },
+        },
+        {},
+        { media: { mimeType: "audio/mpeg" } },
+        "audio/mpeg",
+      ],
+      [
         "a file whose type Meta does not say",
         { type: "image", image: { id: "1" } },
         {},
@@ -374,6 +394,61 @@ describe("readWebhook", () => {
           readOne({ type: "text", text: { body: "x" }, context }),
         ).toMatchObject({ isForwarded: true, replyToWaMessageId: null });
       }
+    });
+  });
+
+  describe("an ad or a post that the person clicked (click-to-WhatsApp)", () => {
+    const referral = {
+      source_url: "https://fb.me/abc",
+      source_id: "120000000000000000",
+      source_type: "ad",
+      headline: "Corte com 20% off",
+      body: "Só nesta semana",
+      media_type: "image",
+      image_url: "https://scontent.test/expires.jpg",
+      ctwa_clid: "ARAkLkA",
+    };
+
+    it("is kept with the message, without the links that expire", () => {
+      const message = readOne({
+        type: "text",
+        text: { body: "Ainda vale?" },
+        referral,
+      });
+      expect(message.type).toBe("text");
+      expect(message.content).toEqual({
+        text: "Ainda vale?",
+        referral: {
+          sourceUrl: "https://fb.me/abc",
+          sourceId: "120000000000000000",
+          sourceType: "ad",
+          headline: "Corte com 20% off",
+          body: "Só nesta semana",
+          mediaType: "image",
+          ctwaClid: "ARAkLkA",
+        },
+      });
+    });
+
+    it("with any type of message, and only what Meta said", () => {
+      const message = readOne({
+        type: "image",
+        image: { id: "1", mime_type: "image/jpeg" },
+        referral: { source_type: "post", source_id: "9" },
+      });
+      expect(message.content).toEqual({
+        media: { mimeType: "image/jpeg" },
+        referral: { sourceType: "post", sourceId: "9" },
+      });
+    });
+
+    it("an empty one is nothing", () => {
+      const message = readOne({
+        type: "text",
+        text: { body: "oi" },
+        referral: {},
+      });
+      expect(message.content).toEqual({ text: "oi" });
     });
   });
 

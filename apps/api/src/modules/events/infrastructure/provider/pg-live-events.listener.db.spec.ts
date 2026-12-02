@@ -73,7 +73,7 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
   const addMessage = (
     chat: { id: string },
     data: {
-      content_type?: "text" | "image";
+      content_type?: "text" | "image" | "reaction";
       type?: "INBOUND" | "OUTBOUND";
     } = {},
   ) =>
@@ -170,6 +170,44 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
         chatId: chat.id,
         messageId: message.id,
       },
+    ]);
+  });
+
+  it("tells nothing of the row that carries a reaction we send: the reaction tells", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const chat = await addChat();
+    await settle(tab);
+    tab.events = [];
+
+    const carrier = await addMessage(chat, {
+      type: "OUTBOUND",
+      content_type: "reaction",
+    });
+    await prisma.message.update({
+      where: { id: carrier.id },
+      data: { status: "SERVER_ACK" },
+    });
+    await prisma.message.update({
+      where: { id: carrier.id },
+      data: { status: "FAILED", content: "{}" },
+    });
+    const message = await addMessage(chat, { type: "OUTBOUND" });
+    await prisma.message.update({
+      where: { id: message.id },
+      data: { status: "SERVER_ACK" },
+    });
+    await settle(tab);
+
+    const told = {
+      deviceId: device.deviceId,
+      chatId: chat.id,
+      messageId: message.id,
+    };
+    expect(tab.events).toEqual([
+      { type: "message.created", ...told },
+      { type: "message.updated", ...told },
     ]);
   });
 

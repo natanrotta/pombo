@@ -3,6 +3,13 @@
 // shared with the sends of the unofficial devices.
 // ------------------------------------------------------------------
 
+import type {
+  SendButtons,
+  SendLinkButton,
+  SendList,
+  SharedContact,
+  SharedLocation,
+} from "./channels.js";
 import type { MessageErrorDTO } from "./meta-errors.js";
 import type { MessageStatus } from "./messaging.js";
 
@@ -87,6 +94,13 @@ export const OFFICIAL_MEDIA = {
 
 export type OfficialMediaType = keyof typeof OFFICIAL_MEDIA;
 
+/** A video an official device sends (Meta: H.264 and AAC). A GIF is sent as
+ *  one. */
+export const OFFICIAL_VIDEO = {
+  maxBytes: 16 * MB,
+  mimeTypes: ["video/mp4", "video/3gpp"],
+} as const satisfies { maxBytes: number; mimeTypes: readonly string[] };
+
 /** `POST /official/devices/:id/media` 201. Meta keeps the file for 30 days. */
 export interface OfficialMediaUploadDTO {
   mediaId: string;
@@ -101,10 +115,37 @@ export interface OfficialMediaUploadDTO {
 export type OfficialMediaSource =
   { mediaId: string; url?: never } | { url: string; mediaId?: never };
 
+/** A card of a send. Without `phones`, it has none. */
+export interface OfficialContactCard extends Omit<SharedContact, "phones"> {
+  phones?: string[];
+}
+
+export interface OfficialButtons extends SendButtons {
+  type: "buttons";
+}
+
+export interface OfficialList extends SendList {
+  type: "list";
+}
+
+export interface OfficialLinkButton extends SendLinkButton {
+  type: "cta_url";
+}
+
 export type OfficialMessageContent =
   | { type: "text"; text: string }
   | { type: "image"; media: OfficialMediaSource; caption?: string }
   | { type: "audio"; media: OfficialMediaSource }
+  | { type: "video"; media: OfficialMediaSource; caption?: string }
+  /** A WebP of up to 500 KB (100 KB when it does not move). */
+  | { type: "sticker"; media: OfficialMediaSource }
+  | { type: "location"; location: SharedLocation }
+  | { type: "contacts"; contacts: OfficialContactCard[] }
+  | OfficialButtons
+  | OfficialList
+  | OfficialLinkButton
+  /** To a message the person sent in the last 30 days; `""` takes it back. */
+  | { type: "reaction"; messageId: string; emoji: string }
   | {
       type: "document";
       media: OfficialMediaSource;

@@ -80,6 +80,7 @@
   "META_REQUEST_FAILED": "Meta refused the operation",
   "CHANNEL_NOT_SUPPORTED": "This channel cannot do that",
   "MESSAGE_NOT_DELETABLE": "Only a message sent by this number in the last 60 hours can be deleted for everyone",
+  "MESSAGE_NOT_REACTABLE": "An official number reacts only to a message the person sent in the last 30 days",
   "WINDOW_CLOSED": "The 24-hour window is closed. Only a template can be sent",
   "TEMPLATE_NOT_FOUND": "Template not found",
   "TEMPLATE_NOT_SENDABLE": "This template cannot be sent",

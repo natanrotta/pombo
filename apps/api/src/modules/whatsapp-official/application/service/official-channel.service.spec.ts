@@ -1,0 +1,70 @@
+import type {
+  ChannelMessage,
+  ChannelSendInput,
+} from "@modules/conversations/domain/provider/channel.interface";
+import type {
+  DownloadOfficialMediaUseCase,
+  GetOfficialMessageUseCase,
+  MarkOfficialChatReadUseCase,
+  SendOfficialMessageUseCase,
+} from "@modules/whatsapp-official/application/use-case/messages";
+import { ErrorCodes } from "@shared/error/error-codes";
+import { OfficialChannel } from "./official-channel.service";
+
+const TARGET = "3f1c2f0e-0000-4000-8000-000000000009";
+
+describe("OfficialChannel", () => {
+  const execute = vi.fn();
+  const sut = new OfficialChannel(
+    { execute } as unknown as SendOfficialMessageUseCase,
+    {} as MarkOfficialChatReadUseCase,
+    {} as DownloadOfficialMediaUseCase,
+    {} as GetOfficialMessageUseCase,
+  );
+  const send = (message: ChannelMessage) =>
+    sut.send({
+      accountId: "a",
+      deviceId: "d",
+      to: "5511999990000",
+      message,
+      idempotencyKey: "k",
+      source: "api",
+      allowedRecipients: [],
+      allowMediaUrls: true,
+    } satisfies ChannelSendInput);
+  const sent = (): unknown =>
+    (execute.mock.calls[0]![0] as { message: unknown }).message;
+
+  beforeEach(() => {
+    execute.mockReset().mockResolvedValue({});
+  });
+
+  it("sends a GIF as the video it is", async () => {
+    await send({
+      type: "gif",
+      media: { url: "https://x.test/a.mp4" },
+      caption: "oi",
+    });
+    expect(sent()).toEqual({
+      type: "video",
+      media: { url: "https://x.test/a.mp4" },
+      caption: "oi",
+    });
+  });
+
+  it("sends a reaction to the message it names", async () => {
+    await send({ type: "reaction", targetMessageId: TARGET, emoji: "👍" });
+    expect(sent()).toEqual({
+      type: "reaction",
+      messageId: TARGET,
+      emoji: "👍",
+    });
+  });
+
+  it("refuses a type it does not know, before anything is sent", async () => {
+    await expect(
+      send({ type: "poll" } as unknown as ChannelMessage),
+    ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+    expect(execute).not.toHaveBeenCalled();
+  });
+});

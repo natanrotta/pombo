@@ -257,6 +257,144 @@ describe.skipIf(noTestDatabase)("PrismaOfficialOutboxRepository", () => {
     expect(await sut.nextAttemptAt(message.chatId)).toBeNull();
   });
 
+  it("stores each kind as the type of a received one", async () => {
+    const { message } = await enqueue({
+      outgoing: {
+        type: "contacts",
+        contacts: [{ name: { formatted_name: "Ana", first_name: "Ana" } }],
+      },
+      content: { contacts: [{ name: "Ana" }] },
+    });
+    const buttons = await enqueue({
+      outgoing: {
+        type: "interactive",
+        interactive: {
+          type: "button",
+          body: { text: "Sim?" },
+          action: {
+            buttons: [{ type: "reply", reply: { id: "y", title: "Sim" } }],
+          },
+        },
+      },
+      content: {
+        text: "Sim?",
+        interactive: { kind: "buttons", buttons: [{ id: "y", title: "Sim" }] },
+      },
+    });
+    expect((await stored(message.id)).content_type).toBe("contact");
+    expect((await stored(buttons.message.id)).content_type).toBe("interactive");
+  });
+
+  it("a reaction Meta accepted is on its target, as ours, and is no message", async () => {
+    const { message: first } = await enqueue();
+    const chatId = first.chatId;
+    await prisma.message.update({
+      where: { id: first.id },
+      data: { wa_message_id: "wamid.target" },
+    });
+    const later = at("13:00:00");
+    const { message } = await enqueue({
+      to: { chatId },
+      outgoing: {
+        type: "reaction",
+        reaction: { message_id: "wamid.target", emoji: "👍" },
+      },
+      content: {},
+      now: later,
+    });
+    expect(await stored(message.id)).toMatchObject({
+      content_type: "reaction",
+      content: "{}",
+    });
+    // It does not move the chat up, nor show in its line.
+    expect(
+      await prisma.chat.findUniqueOrThrow({ where: { id: chatId } }),
+    ).toMatchObject({ last_message_at: NOW, last_message: { id: first.id } });
+
+    await sut.complete((await sut.claimNext(chatId, NOW, LEASE))!, {
+      waMessageId: "wamid.1",
+      phone: "5511",
+      bsuid: null,
+    });
+    expect(
+      await prisma.message_reaction.findMany({ where: { chat_id: chatId } }),
+    ).toEqual([]);
+    await sut.complete((await sut.claimNext(chatId, later, LEASE))!, {
+      waMessageId: "wamid.2",
+      phone: "5511",
+      bsuid: null,
+    });
+    expect(await stored(message.id)).toMatchObject({ status: "SERVER_ACK" });
+    expect(
+      await prisma.message_reaction.findMany({ where: { chat_id: chatId } }),
+    ).toEqual([
+      expect.objectContaining({
+        target_wa_message_id: "wamid.target",
+        reactor: "me",
+        from_me: true,
+        emoji: "👍",
+      }),
+    ]);
+    expect(await eventTypes()).toEqual(["message.sent", "message.reaction"]);
+  });
+
+  const enqueueReaction = (now = NOW) =>
+    enqueue({
+      outgoing: {
+        type: "reaction",
+        reaction: { message_id: "wamid.target", emoji: "👍" },
+      },
+      content: {},
+      now,
+    });
+  const statusPayloads = async () =>
+    (
+      await prisma.device_event.findMany({
+        where: { device_id: device.deviceId, type: "message.status" },
+        orderBy: { seq: "asc" },
+      })
+    ).map(({ payload }) => payload);
+
+  it("the status of a reaction we sent says it was one: no message has its id", async () => {
+    // In this order: the oldest of the chat is the one a worker takes.
+    const { message: interrupted } = await enqueueReaction(at("11:59:58"));
+    const { message: reaction } = await enqueueReaction(at("11:59:59"));
+    const { message: text } = await enqueue({
+      to: { chatId: reaction.chatId },
+    });
+    const failed = { code: null, reason: "expired", details: null } as const;
+
+    const claimed = await sut.claimNext(reaction.chatId, NOW, LEASE);
+    expect(claimed?.id).toBe(interrupted.id);
+    await sut.markUncertain(claimed!.id, device.deviceId);
+    await sut.fail(
+      { id: reaction.id, deviceId: device.deviceId, chatId: reaction.chatId },
+      failed,
+      NOW,
+    );
+    await sut.fail(
+      { id: text.id, deviceId: device.deviceId, chatId: text.chatId },
+      failed,
+      NOW,
+    );
+
+    const payloads = await statusPayloads();
+    expect(payloads).toEqual([
+      {
+        outboxId: interrupted.id,
+        status: "UNCERTAIN",
+        messageType: "reaction",
+      },
+      expect.objectContaining({
+        outboxId: reaction.id,
+        status: "FAILED",
+        messageType: "reaction",
+      }),
+      expect.objectContaining({ outboxId: text.id, status: "FAILED" }),
+    ]);
+    expect(payloads[2]).not.toHaveProperty("messageType");
+  });
+
   it("a failure keeps its error, frees the chat and is final", async () => {
     const { message } = await enqueue();
     const claimed = await sut.claimNext(message.chatId, NOW, LEASE);
@@ -435,6 +573,44 @@ describe.skipIf(noTestDatabase)("PrismaOfficialOutboxRepository", () => {
     } finally {
       await other.remove();
     }
+  });
+
+  it("the purge takes the row of a reaction we sent once it is over, not before", async () => {
+    const { message: done } = await enqueueReaction();
+    await sut.complete((await sut.claimNext(done.chatId, NOW, LEASE))!, {
+      waMessageId: "wamid.r",
+      phone: "5511",
+      bsuid: null,
+    });
+    const { message: waiting } = await enqueueReaction();
+    const { message: text } = await enqueue({ to: { chatId: done.chatId } });
+    await prisma.whatsapp_official_outbox.update({
+      where: { id: text.id },
+      data: { status: "READ" },
+    });
+    await prisma.message.update({
+      where: { id: text.id },
+      data: { status: "READ" },
+    });
+    const kept = async (id: string) =>
+      (await prisma.message.count({ where: { id } })) > 0;
+
+    // Not yet old enough.
+    expect(await sut.purge(at("11:00:00"))).toBe(0);
+    expect(await kept(done.id)).toBe(true);
+
+    // The carrier (its queue row goes with it), and the message's queue row.
+    expect(await sut.purge(at("13:00:00"))).toBe(2);
+    expect(await kept(done.id)).toBe(false);
+    expect(await sut.findById(device.accountId, done.id)).toBeNull();
+    // What waits stays; a message stays for good.
+    expect(await kept(waiting.id)).toBe(true);
+    expect(await sut.findById(device.accountId, waiting.id)).not.toBeNull();
+    expect(await kept(text.id)).toBe(true);
+    // The reaction itself stays on its target.
+    expect(
+      await prisma.message_reaction.count({ where: { chat_id: done.chatId } }),
+    ).toBe(1);
   });
 
   it("the purge never takes what still waits", async () => {

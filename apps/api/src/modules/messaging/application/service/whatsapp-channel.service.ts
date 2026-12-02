@@ -48,9 +48,13 @@ const toOutgoing = (
     case "contacts":
       return { type: "contacts", contacts: message.contacts, quotedMessageId };
     case "template":
-      // Refused by the registry first (`CHANNEL_CAPABILITIES`).
+    case "buttons":
+    case "list":
+    case "cta_url":
+      // Refused by the registry first (`CHANNEL_CAPABILITIES`): no templates,
+      // and no buttons on a QR code (they get a number banned).
       throw new BadRequestError(
-        "A WhatsApp device of a QR code has no templates",
+        `A WhatsApp device of a QR code cannot send a ${message.type}`,
         undefined,
         ErrorCodes.CHANNEL_NOT_SUPPORTED,
       );

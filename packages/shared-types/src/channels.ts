@@ -2,7 +2,7 @@ import type { DeviceType } from "./devices.js";
 import { INSTAGRAM_IMAGE } from "./instagram.js";
 import type { MessageStatus } from "./messaging.js";
 import type { MessageErrorDTO } from "./meta-errors.js";
-import { OFFICIAL_MEDIA } from "./official.js";
+import { OFFICIAL_MEDIA, OFFICIAL_VIDEO } from "./official.js";
 
 /** Every kind of message a channel may send. Which ones each channel sends
  *  today is in `CHANNEL_CAPABILITIES`. */
@@ -19,6 +19,12 @@ export const CHANNEL_SEND_TYPES = [
   "gif",
   "location",
   "contacts",
+  /** Text with up to three reply buttons. */
+  "buttons",
+  /** Text with a button that opens a menu of options. */
+  "list",
+  /** Text with a button that opens a link. */
+  "cta_url",
 ] as const;
 
 export type ChannelSendType = (typeof CHANNEL_SEND_TYPES)[number];
@@ -39,6 +45,73 @@ export interface SharedContact {
 
 /** How many contact cards one send shares at most. */
 export const MAX_SHARED_CONTACTS = 10;
+
+/** Meta's limits for buttons, lists and link buttons (WhatsApp Cloud API). */
+export const INTERACTIVE_LIMITS = {
+  /** The body of buttons and of a link button. */
+  textMax: 1024,
+  /** The body of a list. */
+  listTextMax: 4096,
+  headerMax: 60,
+  footerMax: 60,
+  buttonsMax: 3,
+  buttonTitleMax: 20,
+  buttonIdMax: 256,
+  /** The label of the button that opens a list or a link. */
+  buttonTextMax: 20,
+  sectionsMax: 10,
+  sectionTitleMax: 24,
+  /** In every section together. */
+  rowsMax: 10,
+  rowIdMax: 200,
+  rowTitleMax: 24,
+  rowDescriptionMax: 72,
+} as const;
+
+/** What buttons, a list and a link button have around their button. */
+export interface InteractiveFrame {
+  /** The body. */
+  text: string;
+  /** Text above the body. */
+  header?: string | undefined;
+  /** Small text below the body. */
+  footer?: string | undefined;
+}
+
+/** A reply button: the person's choice comes back with its `id`. */
+export interface ReplyButton {
+  id: string;
+  title: string;
+}
+
+/** Text with 1 to 3 reply buttons, whose titles differ. */
+export interface SendButtons extends InteractiveFrame {
+  buttons: ReplyButton[];
+}
+
+export interface ListRow {
+  id: string;
+  title: string;
+  description?: string | undefined;
+}
+
+export interface ListSection {
+  title: string;
+  rows: ListRow[];
+}
+
+/** Text with a button (`buttonText`) that opens up to 10 options, in 1 to 10
+ *  sections. */
+export interface SendList extends InteractiveFrame {
+  buttonText: string;
+  sections: ListSection[];
+}
+
+/** Text with a button (`buttonText`) that opens an https link. */
+export interface SendLinkButton extends InteractiveFrame {
+  buttonText: string;
+  url: string;
+}
 
 /** What one type of device can do. The API refuses what is not here, the
  *  dashboard hides it, and the MCP describes it. */
@@ -96,9 +169,25 @@ export const CHANNEL_CAPABILITIES: Readonly<
     chatKey: "jid",
   },
   WHATSAPP_OFFICIAL: {
-    send: ["text", "image", "audio", "document", "template"],
+    send: [
+      "text",
+      "image",
+      "audio",
+      "video",
+      "document",
+      "sticker",
+      // Sent as a video: Meta has no GIF.
+      "gif",
+      "location",
+      "contacts",
+      "buttons",
+      "list",
+      "cta_url",
+      "reaction",
+      "template",
+    ],
     quote: true,
-    react: false,
+    react: true,
     deleteForEveryone: false,
     markRead: true,
     serviceWindowHours: 24,
@@ -184,7 +273,7 @@ export const CHANNEL_MEDIA: Readonly<
       maxBytes: QR_MAX_BYTES,
       mimeTypes: OFFICIAL_MEDIA.audio.mimeTypes,
     },
-    video: { maxBytes: QR_MAX_BYTES, mimeTypes: ["video/mp4", "video/3gpp"] },
+    video: { maxBytes: QR_MAX_BYTES, mimeTypes: OFFICIAL_VIDEO.mimeTypes },
     document: {
       maxBytes: QR_MAX_BYTES,
       mimeTypes: OFFICIAL_MEDIA.document.mimeTypes,
@@ -192,7 +281,12 @@ export const CHANNEL_MEDIA: Readonly<
     // What WhatsApp takes for an animated sticker; a still one is smaller.
     sticker: { maxBytes: 500 * 1024, mimeTypes: ["image/webp"] },
   },
-  WHATSAPP_OFFICIAL: OFFICIAL_MEDIA,
+  WHATSAPP_OFFICIAL: {
+    ...OFFICIAL_MEDIA,
+    video: OFFICIAL_VIDEO,
+    // What Meta takes for an animated sticker; a still one is 100 KB at most.
+    sticker: { maxBytes: 500 * 1024, mimeTypes: ["image/webp"] },
+  },
   INSTAGRAM: { image: INSTAGRAM_IMAGE },
 };
 

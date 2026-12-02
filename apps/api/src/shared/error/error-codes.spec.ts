@@ -98,7 +98,7 @@ describe("ErrorCodes", () => {
   });
 
   it("has exactly 85 error codes — bump this when adding one (and its 3 translations)", () => {
-    expect(Object.keys(ErrorCodes)).toHaveLength(85);
+    expect(Object.keys(ErrorCodes)).toHaveLength(86);
   });
 
   describe("locale parity", () => {

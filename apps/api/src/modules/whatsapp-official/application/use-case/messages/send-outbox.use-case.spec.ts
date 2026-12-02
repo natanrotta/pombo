@@ -90,6 +90,38 @@ describe("SendOutboxUseCase", () => {
     expect(endings(context)).toEqual({ ...NONE, complete: 2 });
   });
 
+  it("sends every kind to Meta as it was saved", async () => {
+    const kinds: OfficialOutgoing[] = [
+      { type: "video", video: { id: "900", caption: "Olha" } },
+      { type: "sticker", sticker: { id: "901" } },
+      { type: "location", location: { latitude: 1, longitude: 2 } },
+      {
+        type: "contacts",
+        contacts: [{ name: { formatted_name: "Ana", first_name: "Ana" } }],
+      },
+      {
+        type: "interactive",
+        interactive: {
+          type: "cta_url",
+          body: { text: "Pedido" },
+          action: {
+            name: "cta_url",
+            parameters: { display_text: "Ver", url: "https://x.test/p" },
+          },
+        },
+      },
+      { type: "reaction", reaction: { message_id: "wamid.in", emoji: "" } },
+    ];
+    const context = setup(
+      ...kinds.map((outgoing) => makeClaimed({ outgoing }, NOW)),
+    );
+    await context.execute();
+    expect(context.meta.callsTo("send").map(([, , , sent]) => sent)).toEqual(
+      kinds,
+    );
+    expect(endings(context)).toEqual({ ...NONE, complete: kinds.length });
+  });
+
   it("uses a BSUID only when there is no phone", async () => {
     const { execute, meta } = setup(
       makeClaimed({ to: { phone: null, bsuid: "BR.1" } }, NOW),
@@ -159,6 +191,49 @@ describe("SendOutboxUseCase", () => {
       );
       expect(endings(context)).toEqual({ ...NONE, fail: 1 });
     });
+
+    it.each<[string, OfficialOutgoing]>([
+      [
+        "a reaction",
+        {
+          type: "reaction",
+          reaction: { message_id: "wamid.in", emoji: "👍" },
+        },
+      ],
+      [
+        "buttons",
+        {
+          type: "interactive",
+          interactive: {
+            type: "button",
+            body: { text: "Sim?" },
+            action: {
+              buttons: [{ type: "reply", reply: { id: "y", title: "Sim" } }],
+            },
+          },
+        },
+      ],
+      [
+        "a sticker",
+        { type: "sticker", sticker: { link: "https://x.test/a.webp" } },
+      ],
+    ])(
+      "fails %s whose window closed while it waited, before Meta",
+      async (_name, outgoing) => {
+        const message = makeClaimed(
+          { outgoing, windowClosesAt: inMs(-1) },
+          NOW,
+        );
+        const context = setup(message);
+        await context.execute();
+        expect(context.meta.calls).toEqual([]);
+        expect(context.outbox.fail).toHaveBeenCalledWith(
+          message,
+          { code: null, reason: "window_closed", details: null },
+          NOW,
+        );
+      },
+    );
 
     it("but a template does not need the window", async () => {
       const context = setup(

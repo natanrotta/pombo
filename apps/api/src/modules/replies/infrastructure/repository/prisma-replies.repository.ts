@@ -3,6 +3,7 @@ import type { DeviceType } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { notACarrier } from "@core/database/reaction-carrier";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { Prisma, type chat as PrismaChat } from "@generated/prisma/client";
 import { Chat } from "@modules/conversations/domain/entity/chat.entity";
@@ -139,6 +140,8 @@ const queuedWaitingMessages =
       WHERE o.chat_id = c.id
         AND o.occurred_at >= ${since}::timestamp
         AND o.type = 'OUTBOUND'
+        -- The reaction we sent is no answer.
+        AND ${notACarrier("o")}
         AND o.status IS DISTINCT FROM 'FAILED'
         AND NOT ${isPostMessage("o")}
         AND NOT EXISTS (
@@ -295,6 +298,7 @@ export class PrismaRepliesRepository implements IRepliesRepository {
               SELECT id, occurred_at
               FROM message
               WHERE chat_id = chosen.id
+                AND ${notACarrier("message")}
               ORDER BY occurred_at DESC, id DESC
               LIMIT ${messagesPerChat}
             ) m

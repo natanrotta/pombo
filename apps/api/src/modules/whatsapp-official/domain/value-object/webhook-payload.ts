@@ -3,6 +3,7 @@ import {
   metaErrorReason,
   type StoredContent,
   type StoredMessageType,
+  type StoredReferral,
 } from "@pingo/shared-types";
 import type { TemplateChange } from "../repository/message-templates-repository.interface";
 import type {
@@ -145,6 +146,18 @@ const messageSchema = z.object({
         phones: z.array(z.object({ phone: text, wa_id: text })).nullish(),
       }),
     )
+    .nullish(),
+  /** The ad or post that the person clicked to write (click-to-WhatsApp). */
+  referral: z
+    .object({
+      source_type: text,
+      source_id: text,
+      source_url: text,
+      headline: text,
+      body: text,
+      media_type: text,
+      ctwa_clid: text,
+    })
     .nullish(),
   /** The quick-reply button of a template. */
   button: z.object({ text: text, payload: text }).nullish(),
@@ -369,6 +382,7 @@ function readMessage(
     ];
   }
   const { type, content, mimeType } = readContent(message);
+  const referral = readReferral(message.referral);
   return [
     {
       kind: "message",
@@ -377,7 +391,7 @@ function readMessage(
         from,
         waMessageId: message.id,
         type,
-        content,
+        content: referral ? { ...content, referral } : content,
         raw: value,
         media: mimeType === undefined ? null : { mimeType },
         replyToWaMessageId: message.context?.id ?? null,
@@ -390,6 +404,22 @@ function readMessage(
       },
     },
   ];
+}
+
+/** Only what Meta said; its links to the ad's picture expire, so they are
+ *  left in the raw item. */
+function readReferral(referral: Message["referral"]): StoredReferral | null {
+  if (!referral) return null;
+  const read: StoredReferral = {
+    ...(referral.source_type && { sourceType: referral.source_type }),
+    ...(referral.source_id && { sourceId: referral.source_id }),
+    ...(referral.source_url && { sourceUrl: referral.source_url }),
+    ...(referral.headline && { headline: referral.headline }),
+    ...(referral.body && { body: referral.body }),
+    ...(referral.media_type && { mediaType: referral.media_type }),
+    ...(referral.ctwa_clid && { ctwaClid: referral.ctwa_clid }),
+  };
+  return Object.keys(read).length === 0 ? null : read;
 }
 
 function readContent(message: Message): {

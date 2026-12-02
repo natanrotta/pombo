@@ -235,7 +235,13 @@ export class RelayEventsUseCase {
       }
 
       case "message.status": {
-        const { outboxId, status, reason = null, error } = event.payload;
+        const {
+          outboxId,
+          status,
+          reason = null,
+          error,
+          messageType,
+        } = event.payload;
         return {
           type: "message.status",
           data: {
@@ -243,6 +249,7 @@ export class RelayEventsUseCase {
             status,
             reason,
             ...(error && { error }),
+            ...(messageType && { messageType }),
           },
         };
       }

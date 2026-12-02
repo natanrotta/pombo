@@ -5,6 +5,9 @@ import type {
   MessageRecipientDTO,
   MessageSource,
   MessageStatus,
+  SendButtons,
+  SendLinkButton,
+  SendList,
   SentMessageDTO,
   SharedContact,
   SharedLocation,
@@ -46,6 +49,9 @@ export type ChannelMessage =
     }
   | { type: "location"; location: SharedLocation }
   | { type: "contacts"; contacts: SharedContact[] }
+  | ({ type: "buttons" } & SendButtons)
+  | ({ type: "list" } & SendList)
+  | ({ type: "cta_url" } & SendLinkButton)
   | { type: "reaction"; emoji: string; targetMessageId: string }
   | {
       type: "template";

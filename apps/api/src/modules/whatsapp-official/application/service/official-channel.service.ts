@@ -33,7 +33,31 @@ const toOfficial = (message: ChannelMessage): unknown => {
         ...(message.caption && { caption: message.caption }),
       };
     case "audio":
-      return { type: "audio", media: { url: mediaLinkOf(message.media) } };
+    case "sticker":
+      return {
+        type: message.type,
+        media: { url: mediaLinkOf(message.media) },
+      };
+    // Meta has no GIF: it goes as the video it is.
+    case "video":
+    case "gif":
+      return {
+        type: "video",
+        media: { url: mediaLinkOf(message.media) },
+        ...(message.caption && { caption: message.caption }),
+      };
+    case "location":
+    case "contacts":
+    case "buttons":
+    case "list":
+    case "cta_url":
+      return message;
+    case "reaction":
+      return {
+        type: "reaction",
+        messageId: message.targetMessageId,
+        emoji: message.emoji,
+      };
     case "document":
       return {
         type: "document",
@@ -50,12 +74,16 @@ const toOfficial = (message: ChannelMessage): unknown => {
           headerMedia: { url: mediaLinkOf(message.headerMedia) },
         }),
       };
-    default:
+    default: {
+      // A new type of `ChannelMessage` fails to compile here until it is
+      // mapped; at run time, a stray one is refused.
+      const unknown: never = message;
       throw new BadRequestError(
-        `An official number cannot send a ${message.type} here`,
+        `An official number cannot send a ${(unknown as { type: string }).type}`,
         undefined,
         ErrorCodes.CHANNEL_NOT_SUPPORTED,
       );
+    }
   }
 };
 

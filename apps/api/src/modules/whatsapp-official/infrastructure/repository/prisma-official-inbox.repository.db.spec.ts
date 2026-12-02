@@ -714,6 +714,51 @@ describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
       });
     });
 
+    it("of a reaction we sent say it was one: no message has its id", async () => {
+      const { chatId } = await sent();
+      const { message: reaction } = await outbox.enqueue({
+        ...device,
+        to: { chatId },
+        idempotencyKey: randomUUID(),
+        requestHash: "h",
+        source: "api",
+        sentByUserId: null,
+        outgoing: {
+          type: "reaction",
+          reaction: { message_id: "wamid.target", emoji: "👍" },
+        },
+        content: {},
+        hasMedia: false,
+        templateId: null,
+        replyToMessageId: null,
+        expiresAt: new Date(at("12:00").getTime() + DAY_MS),
+        now: at("12:00"),
+      });
+      const claimed = await outbox.claimNext(chatId, at("12:01"), at("12:02"));
+      expect(claimed?.id).toBe(reaction.id);
+      await outbox.complete(claimed!, {
+        waMessageId: "wamid.reaction",
+        phone: null,
+        bsuid: null,
+      });
+
+      await apply(
+        status("wamid.reaction", "FAILED", {
+          error: {
+            code: 131026,
+            reason: "recipient_unavailable",
+            details: null,
+          },
+        }),
+      );
+
+      expect((await events("message.status")).at(-1)!.payload).toMatchObject({
+        outboxId: reaction.id,
+        status: "FAILED",
+        messageType: "reaction",
+      });
+    });
+
     it("a delivery proves that a failure was wrong", async () => {
       const { id, waMessageId } = await sent();
       const error = {

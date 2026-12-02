@@ -8,10 +8,13 @@ import {
   SearchMessagesDTOSchema,
 } from "@modules/conversations/application/dto/conversation.dto";
 import {
+  buttonsShape,
+  linkButtonShape,
+  listShape,
   sharedContactsField,
   sharedLocationField,
-  textField,
-} from "@modules/messaging/application/dto/message.dto";
+} from "@modules/conversations/application/dto/channel-content.dto";
+import { textField } from "@modules/messaging/application/dto/message.dto";
 
 // E.164: an optional leading +, a non-zero first digit, 8–15 digits total.
 const E164 = /^\+?[1-9]\d{7,14}$/;
@@ -74,6 +77,9 @@ export const PublicMessageSchema = z.discriminatedUnion("type", [
   z
     .object({ type: z.literal("contacts"), contacts: sharedContactsField })
     .strict(),
+  z.object({ type: z.literal("buttons"), ...buttonsShape }).strict(),
+  z.object({ type: z.literal("list"), ...listShape }).strict(),
+  z.object({ type: z.literal("cta_url"), ...linkButtonShape }).strict(),
   z
     .object({
       type: z.literal("document"),

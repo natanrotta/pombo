@@ -223,6 +223,26 @@ describe("RelayEventsUseCase", () => {
       { messageId: null, storedMessageId: "typed", origin: "phone" },
       { messageId: "o1", status: "FAILED", reason: "expired" },
     ]);
+    expect(created[2]!.event.data).not.toHaveProperty("messageType");
+  });
+
+  it("tells that a status is of a reaction we sent, which is no message", async () => {
+    events.append(deviceId, "message.status", {
+      outboxId: "r1",
+      status: "FAILED",
+      reason: "expired",
+      messageType: "reaction",
+    });
+
+    const { deliveries: created } = await relay();
+    expect(created.map(({ event }) => event.data)).toEqual([
+      {
+        messageId: "r1",
+        status: "FAILED",
+        reason: "expired",
+        messageType: "reaction",
+      },
+    ]);
   });
 
   it("has no webhook for alerts, and moves past them", async () => {

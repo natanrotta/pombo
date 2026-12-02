@@ -32,7 +32,16 @@ export type RequestMedia = { url: string } | { id: string };
 export type SendRequestMessage =
   | Extract<
       ChannelMessage,
-      { type: "text" | "reaction" | "location" | "contacts" }
+      {
+        type:
+          | "text"
+          | "reaction"
+          | "location"
+          | "contacts"
+          | "buttons"
+          | "list"
+          | "cta_url";
+      }
     >
   | {
       type: ChannelFileType;
@@ -127,6 +136,9 @@ export class SendChannelMessageUseCase {
       case "reaction":
       case "location":
       case "contacts":
+      case "buttons":
+      case "list":
+      case "cta_url":
         return message;
       case "template": {
         const { headerMedia, ...template } = message;

@@ -392,6 +392,33 @@ describe("WHATSAPP_TOOLS", () => {
     },
   );
 
+  it("a QR code number never sends buttons, a list or a link button", async () => {
+    for (const args of [
+      { type: "buttons", text: "Sim?", buttons: [{ id: "y", title: "Sim" }] },
+      {
+        type: "list",
+        text: "Qual?",
+        buttonText: "Ver",
+        sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+      },
+      {
+        type: "cta_url",
+        text: "Pedido",
+        buttonText: "Ver",
+        url: "https://e.com/p",
+      },
+    ]) {
+      await expect(
+        call("whatsapp_send", {
+          to: "9@lid",
+          idempotencyKey: "12345678",
+          ...args,
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+    }
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("status says what each device can do", async () => {
     const text = textOf(await call("whatsapp_status", {}));
     expect(text).toContain('"capabilities":{"send":["text"');
@@ -505,16 +532,148 @@ describe("WHATSAPP_TOOLS", () => {
       );
     });
 
-    it("refuses what the channel cannot send, before it is asked", async () => {
-      for (const args of [
-        { type: "video", mediaUrl: "https://e.com/a.mp4" },
+    it.each<[string, object, object]>([
+      [
+        "a video",
+        { type: "video", mediaUrl: "https://e.com/a.mp4", text: "Olha" },
+        {
+          type: "video",
+          media: { url: "https://e.com/a.mp4" },
+          caption: "Olha",
+        },
+      ],
+      [
+        "a GIF, as a video",
+        { type: "gif", mediaUrl: "https://e.com/a.mp4" },
+        { type: "video", media: { url: "https://e.com/a.mp4" } },
+      ],
+      [
+        "a sticker",
+        { type: "sticker", mediaUrl: "https://e.com/a.webp" },
+        { type: "sticker", media: { url: "https://e.com/a.webp" } },
+      ],
+      [
+        "a location",
+        { type: "location", location: { latitude: 1, longitude: 2 } },
+        { type: "location", location: { latitude: 1, longitude: 2 } },
+      ],
+      [
+        "contact cards",
+        {
+          type: "contacts",
+          contacts: [{ name: "Ana", phones: ["+55 11 99999-0000"] }],
+        },
+        {
+          type: "contacts",
+          contacts: [{ name: "Ana", phones: ["5511999990000"] }],
+        },
+      ],
+      [
+        "buttons",
+        {
+          type: "buttons",
+          text: "Confirma?",
+          footer: "Pingo",
+          buttons: [{ id: "yes", title: "Sim" }],
+        },
+        {
+          type: "buttons",
+          text: "Confirma?",
+          footer: "Pingo",
+          buttons: [{ id: "yes", title: "Sim" }],
+        },
+      ],
+      [
+        "a list",
+        {
+          type: "list",
+          text: "Qual?",
+          buttonText: "Ver",
+          sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+        },
+        {
+          type: "list",
+          text: "Qual?",
+          buttonText: "Ver",
+          sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+        },
+      ],
+      [
+        "a link button",
+        {
+          type: "cta_url",
+          text: "Seu pedido",
+          buttonText: "Acompanhar",
+          url: "https://e.com/p",
+        },
+        {
+          type: "cta_url",
+          text: "Seu pedido",
+          buttonText: "Acompanhar",
+          url: "https://e.com/p",
+        },
+      ],
+      [
+        "a reaction",
         { type: "reaction", emoji: "👍", reactToMessageId: MESSAGE },
-      ]) {
-        await expect(
-          call("whatsapp_send", { to: CHAT, ...args, ...key }),
-        ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
-      }
-      expect(execute).not.toHaveBeenCalled();
+        { type: "reaction", messageId: MESSAGE, emoji: "👍" },
+      ],
+    ])(
+      "sends %s, as the official API takes it",
+      async (_name, args, message) => {
+        const send = vi.fn().mockResolvedValue({ messageId: "m" });
+        executes.set(SendOfficialMessageUseCase, send);
+        await call(
+          "whatsapp_send",
+          { to: CHAT, ...args, ...key },
+          { allowMediaUrls: true },
+        );
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ message }));
+      },
+    );
+
+    it.each<[string, object]>([
+      ["buttons without any", { type: "buttons", text: "Confirma?" }],
+      [
+        "four buttons",
+        {
+          type: "buttons",
+          text: "Qual?",
+          buttons: ["a", "b", "c", "d"].map((id) => ({ id, title: id })),
+        },
+      ],
+      [
+        "a button title longer than Meta takes",
+        {
+          type: "buttons",
+          text: "Qual?",
+          buttons: [{ id: "a", title: "x".repeat(21) }],
+        },
+      ],
+      [
+        "a list without its button",
+        {
+          type: "list",
+          text: "Qual?",
+          sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+        },
+      ],
+      [
+        "a link that is not https",
+        {
+          type: "cta_url",
+          text: "Pedido",
+          buttonText: "Ver",
+          url: "http://e.com/p",
+        },
+      ],
+    ])("refuses %s before anything is sent", async (_name, args) => {
+      const send = vi.fn();
+      executes.set(SendOfficialMessageUseCase, send);
+      await expect(
+        call("whatsapp_send", { to: CHAT, ...args, ...key }),
+      ).rejects.toThrow();
+      expect(send).not.toHaveBeenCalled();
     });
 
     const open = (body: Readable, mimeType: string) => {

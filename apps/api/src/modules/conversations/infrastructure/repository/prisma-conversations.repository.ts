@@ -11,6 +11,7 @@ import {
   type StoredMessageType,
 } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { NOT_A_CARRIER, notACarrier } from "@core/database/reaction-carrier";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { Prisma } from "@generated/prisma/client";
 import type {
@@ -461,7 +462,12 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       const rows = await prisma.message.findMany({
         omit: WITHOUT_RAW,
         include: WITH_JID,
-        where: { account_id: accountId, device_id: deviceId, id: { in: ids } },
+        where: {
+          account_id: accountId,
+          device_id: deviceId,
+          id: { in: ids },
+          ...NOT_A_CARRIER,
+        },
       });
       return await this.toMessages(rows);
     } catch (error) {
@@ -481,6 +487,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         where: {
           account_id: accountId,
           device_id: deviceId,
+          ...NOT_A_CARRIER,
           ...(chatId === undefined ? {} : { chat_id: chatId }),
           ...(before
             ? {
@@ -528,10 +535,17 @@ export class PrismaConversationsRepository implements IConversationsRepository {
           media_mime_type = NULL, media_size = NULL, raw = NULL,
           deleted_at = ${now}, deleted_scope = 'ME'
         WHERE id = ${id} AND account_id = ${accountId}
-          AND device_id = ${deviceId} AND deleted_at IS NULL`;
+          AND device_id = ${deviceId} AND deleted_at IS NULL
+          -- It would become a message of the chat.
+          AND ${notACarrier("message")}`;
       if (deleted > 0) return "deleted";
       const found = await prisma.message.count({
-        where: { id, account_id: accountId, device_id: deviceId },
+        where: {
+          id,
+          account_id: accountId,
+          device_id: deviceId,
+          ...NOT_A_CARRIER,
+        },
       });
       return found > 0 ? "already" : "missing";
     } catch (error) {
@@ -552,6 +566,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
           AND to_tsvector('simple', message_search_text(m.content))
             @@ to_tsquery('simple', ${query})
           AND m.deleted_at IS NULL
+          AND ${notACarrier("m")}
           ${deviceIds ? Prisma.sql`AND m.device_id = ANY(${deviceIds}::text[])` : Prisma.empty}
           ${chatId ? Prisma.sql`AND m.chat_id = ${chatId}` : Prisma.empty}
           ${
@@ -567,7 +582,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       const rows = await prisma.message.findMany({
         omit: WITHOUT_RAW,
         include: WITH_JID,
-        where: { account_id: accountId, id: { in: ids } },
+        where: { account_id: accountId, id: { in: ids }, ...NOT_A_CARRIER },
       });
       return await this.toMessages(inOrderOf(ids, rows));
     } catch (error) {

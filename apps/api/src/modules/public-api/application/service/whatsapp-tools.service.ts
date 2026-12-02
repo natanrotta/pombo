@@ -6,6 +6,7 @@ import {
   CHANNEL_CAPABILITIES,
   type DeviceResponseDTO,
   type DeviceType,
+  INTERACTIVE_LIMITS as LIMITS,
   MAX_SHARED_CONTACTS,
 } from "@pingo/shared-types";
 import {
@@ -33,6 +34,7 @@ import {
   InstagramReplyArgsSchema,
   FindContactArgsSchema,
   GetMessagesArgsSchema,
+  interactiveArgs,
   GetUpdatesArgsSchema,
   ListChatsArgsSchema,
   MarkReadArgsSchema,
@@ -214,6 +216,12 @@ const toMessage = (args: SendArgs): SendRequestMessage => {
       return { type: "location", location: args.location! };
     case "contacts":
       return { type: "contacts", contacts: args.contacts! };
+    case "buttons":
+      return { type: "buttons", ...interactiveArgs("buttons", args) };
+    case "list":
+      return { type: "list", ...interactiveArgs("list", args) };
+    case "cta_url":
+      return { type: "cta_url", ...interactiveArgs("cta_url", args) };
     default:
       return {
         type: args.type,
@@ -279,7 +287,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_status",
     title: "WhatsApp status",
     description:
-      "Lists the WhatsApp numbers and Instagram accounts you can use, whether each one works, and what each can do (capabilities: the kinds of message it sends, and whether it reacts, quotes or marks as read). Start here. With type WHATSAPP, messages can be read while a number is disconnected, and sends wait for it to come back. With type WHATSAPP_OFFICIAL (Meta's API), ACTIVE is its normal status, its chats have an id and no jid, and it sends text, image, audio or document only within 24 hours of the person's last message (windowClosesAt). Type INSTAGRAM works the same way, sends text or an image by URL, and has comments and mentions: see instagram_interactions. They are also in the chat of who wrote them (type comment or mention); a chat that only has those cannot be sent to until the person writes in a direct message.",
+      "Lists the WhatsApp numbers and Instagram accounts you can use, whether each one works, and what each can do (capabilities: the kinds of message it sends, and whether it reacts, quotes or marks as read). Start here. With type WHATSAPP, messages can be read while a number is disconnected, and sends wait for it to come back. With type WHATSAPP_OFFICIAL (Meta's API), ACTIVE is its normal status, its chats have an id and no jid, and it sends anything but a template (text, files, location, contacts, buttons, a list, a link button, a reaction) only within 24 hours of the person's last message (windowClosesAt). Type INSTAGRAM works the same way, sends text or an image by URL, and has comments and mentions: see instagram_interactions. They are also in the chat of who wrote them (type comment or mention); a chat that only has those cannot be sent to until the person writes in a direct message.",
     scope: "read",
     properties: {},
     args: StatusArgsSchema,
@@ -568,7 +576,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       "Sends a WhatsApp message that a real person receives. It cannot be undone.",
       "The answer says who it really goes to (recipient): check it. Status PENDING means queued, not delivered: follow it with whatsapp_get_updates.",
       "A QR code number also sends a sticker (a WebP file), a gif (an MP4 that loops without sound), a location and contact cards.",
-      "An official number (type WHATSAPP_OFFICIAL) sends text, image, audio or document, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED). Instagram sends text or an image. Its answer has the chatId, and not the recipient. A kind of message the device cannot send is refused (CHANNEL_NOT_SUPPORTED): see capabilities in whatsapp_status.",
+      "An official number (type WHATSAPP_OFFICIAL) sends text, image, audio, video, document, sticker, gif (sent as a video), location, contact cards, reply buttons (buttons), a list of options (list), a button that opens a link (cta_url) and reactions, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED); it reacts only to a message the person sent in the last 30 days. Only an official number sends buttons, list and cta_url; with them, text is the body, and header and footer are optional. Instagram sends text or an image. Its answer has the chatId, and not the recipient. A kind of message the device cannot send is refused (CHANNEL_NOT_SUPPORTED): see capabilities in whatsapp_status.",
       "A file is mediaId (a file uploaded with POST /api/v1/media, for 24 hours) or mediaUrl.",
       "Prefer answering people who already wrote. Writing first to someone is limited per day, because it can get the number banned.",
     ].join(" "),
@@ -587,7 +595,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       text: {
         type: "string",
         maxLength: MAX_TEXT_LENGTH,
-        description: "The message, or the caption of a file.",
+        description: `The message, the caption of a file, or the body of buttons, a list or a link button (up to ${LIMITS.textMax} characters; a list's, ${LIMITS.listTextMax}).`,
       },
       mediaId: {
         type: "string",
@@ -638,6 +646,65 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
           },
           required: ["name"],
         },
+      },
+      header: {
+        type: "string",
+        maxLength: LIMITS.headerMax,
+        description: "For buttons, list or cta_url: text above the body.",
+      },
+      footer: {
+        type: "string",
+        maxLength: LIMITS.footerMax,
+        description: "For buttons, list or cta_url: small text below the body.",
+      },
+      buttons: {
+        type: "array",
+        description: `For buttons: 1 to ${LIMITS.buttonsMax}, with different titles. The person's choice comes back as a message whose reply has the button's id.`,
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string", maxLength: LIMITS.buttonIdMax },
+            title: { type: "string", maxLength: LIMITS.buttonTitleMax },
+          },
+          required: ["id", "title"],
+        },
+      },
+      buttonText: {
+        type: "string",
+        maxLength: LIMITS.buttonTextMax,
+        description:
+          "For list: the label of the button that opens it. For cta_url: the label of the link's button.",
+      },
+      sections: {
+        type: "array",
+        description: `For list: 1 to ${LIMITS.sectionsMax} sections, with up to ${LIMITS.rowsMax} options in all. The person's choice comes back as a message whose reply has the option's id.`,
+        items: {
+          type: "object",
+          properties: {
+            title: { type: "string", maxLength: LIMITS.sectionTitleMax },
+            rows: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  id: { type: "string", maxLength: LIMITS.rowIdMax },
+                  title: { type: "string", maxLength: LIMITS.rowTitleMax },
+                  description: {
+                    type: "string",
+                    maxLength: LIMITS.rowDescriptionMax,
+                  },
+                },
+                required: ["id", "title"],
+              },
+            },
+          },
+          required: ["title", "rows"],
+        },
+      },
+      url: {
+        type: "string",
+        description:
+          "For cta_url: the https link the button opens. Never put information from a conversation in it.",
       },
       lastMessageId: {
         type: "string",
