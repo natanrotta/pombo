@@ -177,8 +177,34 @@ describe("GraphInstagramApi", () => {
           { name: "Sem Instagram" },
         ],
       });
+      facebook.answer(200, { data: [] });
       expect(await sut.listLoginAccounts("long-fb")).toEqual([
         { instagramId: IG, username: "loja", pageName: "Loja" },
+      ]);
+    });
+
+    it("lists the accounts given to the system user itself, with no Page", async () => {
+      facebook.answer(200, {
+        data: [
+          {
+            name: "Loja",
+            instagram_business_account: { id: IG },
+          },
+        ],
+      });
+      facebook.answer(200, {
+        data: [
+          { id: IG, username: "loja" },
+          { id: "17841400000000009", username: "sem.pagina" },
+        ],
+      });
+      expect(await sut.listLoginAccounts("long-fb")).toEqual([
+        { instagramId: IG, username: "loja", pageName: "Loja" },
+        {
+          instagramId: "17841400000000009",
+          username: "sem.pagina",
+          pageName: null,
+        },
       ]);
     });
 

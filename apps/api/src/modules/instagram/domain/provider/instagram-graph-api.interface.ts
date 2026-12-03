@@ -16,8 +16,8 @@ export interface InstagramAccount {
   expiresAt: Date | null;
 }
 
-/** A professional account that a login with Facebook reaches, through the Page
- *  it is linked to. */
+/** A professional account that a login with Facebook reaches: given itself
+ *  (no `pageName`), or through the Page it is linked to. */
 export interface InstagramLoginAccount {
   instagramId: string;
   username: string | null;
@@ -146,7 +146,8 @@ export interface IInstagramGraphApi {
   /** The permissions of a token of the login with Facebook, as Meta lists
    *  them. Empty when Meta lists none: then nothing is known. */
   loginScopes(token: string): Promise<string[]>;
-  /** The professional accounts linked to the Pages that the token reaches. */
+  /** The professional accounts that a login's token reaches: the ones given
+   *  to its system user, and the ones linked to the Pages given to it. */
   listLoginAccounts(token: string): Promise<InstagramLoginAccount[]>;
   /** From then on, Meta calls our webhook about this account. */
   subscribe(access: InstagramAccess, fields: string[]): Promise<void>;

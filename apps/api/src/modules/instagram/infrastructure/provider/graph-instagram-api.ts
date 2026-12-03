@@ -263,6 +263,7 @@ export class GraphInstagramApi implements IInstagramGraphApi {
   }
 
   async listLoginAccounts(token: string): Promise<InstagramLoginAccount[]> {
+    // A system user is given the accounts themselves, their Pages, or both.
     const pages = await this.call(loginPagesSchema, "FACEBOOK", token, {
       path: "me/accounts",
       query: {
@@ -270,17 +271,24 @@ export class GraphInstagramApi implements IInstagramGraphApi {
         limit: "100",
       },
     });
-    return pages.data.flatMap(({ name, instagram_business_account: ig }) =>
-      ig
-        ? [
-            {
-              instagramId: ig.id,
-              username: ig.username ?? null,
-              pageName: name ?? null,
-            },
-          ]
-        : [],
-    );
+    const assigned = await this.call(assignedSchema, "FACEBOOK", token, {
+      path: "me/assigned_instagram_accounts",
+      query: { fields: "id,username", limit: "100" },
+    });
+    const accounts = new Map<string, InstagramLoginAccount>();
+    for (const { id: instagramId, username } of assigned.data) {
+      accounts.set(instagramId, { instagramId, username, pageName: null });
+    }
+    // The Page's name says which account it is: it wins.
+    for (const { name, instagram_business_account: ig } of pages.data) {
+      if (!ig) continue;
+      accounts.set(ig.id, {
+        instagramId: ig.id,
+        username: ig.username ?? accounts.get(ig.id)?.username ?? null,
+        pageName: name ?? null,
+      });
+    }
+    return [...accounts.values()];
   }
 
   async subscribe(access: InstagramAccess, fields: string[]): Promise<void> {

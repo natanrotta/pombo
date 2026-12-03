@@ -10,21 +10,16 @@ import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { SealedSession } from "@shared/util/sealed-session";
 
-/** Without them the login finds no account, or cannot answer a message.
- *  `pages_show_list`: the accounts are found through their Pages. */
-const REQUIRED_SCOPES = [
-  "instagram_basic",
-  "instagram_manage_messages",
-  "pages_show_list",
-];
+/** Without them the login reads no account, or cannot answer a message. */
+const REQUIRED_SCOPES = ["instagram_basic", "instagram_manage_messages"];
 
 /** Where the login waits for the account the person picks. */
 export const INSTAGRAM_SIGNUP_SESSION = "instagram-signup";
 
 /**
  * The professional accounts that a login with Facebook reaches, for the person
- * to pick one: each through the Page it is linked to, among the Pages that the
- * person gave in Meta's window. The code becomes a system user's token, which
+ * to pick one: the accounts (or the Pages they are linked to) that the person
+ * gave in Meta's window. The code becomes a system user's token, which
  * does not expire, and it stays here, sealed, under `signupId`: the browser
  * never holds it.
  */
