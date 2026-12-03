@@ -69,6 +69,21 @@ export class PrismaDeviceProfilesRepository implements IDeviceProfilesRepository
     });
   }
 
+  saveUploadedAvatar(
+    accountId: string,
+    deviceId: string,
+    avatarKey: string,
+    now: Date,
+  ): Promise<boolean> {
+    return run(async () => {
+      const { count } = await prisma.device.updateMany({
+        where: { id: deviceId, account_id: accountId },
+        data: { avatar_key: avatarKey, avatar_uploaded_at: now },
+      });
+      return count > 0;
+    });
+  }
+
   claimPendingInternal(
     overdueBefore: Date,
     now: Date,
@@ -116,14 +131,21 @@ export class PrismaDeviceProfilesRepository implements IDeviceProfilesRepository
             ...(profile && {
               profile_name: profile.name,
               profile_about: profile.about,
-              ...(profile.avatarKey !== undefined && {
-                avatar_key: profile.avatarKey,
-              }),
             }),
           },
         });
+        // Its own statement, guarded by the row: a photo the user uploaded,
+        // even while this refresh ran, is never replaced.
+        let photoKept = true;
+        if (profile && profile.avatarKey !== undefined) {
+          const { count } = await tx.device.updateMany({
+            where: { id: deviceId, avatar_uploaded_at: null },
+            data: { avatar_key: profile.avatarKey },
+          });
+          photoKept = count > 0 || profile.avatarKey === null;
+        }
         const handle = profile?.handle;
-        if (!handle) return true;
+        if (!handle) return photoKept;
         switch (device.type) {
           case "WHATSAPP":
             await tx.device.update({
@@ -147,7 +169,7 @@ export class PrismaDeviceProfilesRepository implements IDeviceProfilesRepository
             });
             break;
         }
-        return true;
+        return photoKept;
       }),
     );
   }

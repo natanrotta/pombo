@@ -11,6 +11,7 @@ import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { AppError } from "@/core/errors/AppError";
 import { FiFlask, FiLink, FiSmartphone } from "@/shared/components/icons";
 import { DetailPageGuard } from "@/shared/components/ui/DetailPageGuard";
+import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { PageTabs, type PageTabItem } from "@/shared/components/ui/PageTabs";
 import {
@@ -19,10 +20,8 @@ import {
   PAGE_GUTTER_X,
   PAGE_GUTTER_X_BLEED,
 } from "@/shared/constants/layout";
-import { DeviceAvatar } from "@/modules/devices/presentation/components/DeviceAvatar";
 import { DeviceOverview } from "@/modules/devices/presentation/components/DeviceOverview";
-import { DeviceProfileRefreshButton } from "@/modules/devices/presentation/components/DeviceProfileRefreshButton";
-import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
+import { DeviceStatusLabel } from "@/modules/devices/presentation/components/DeviceStatusBadge";
 import { DeviceWebhooksTab } from "@/modules/devices/presentation/components/DeviceWebhooksTab";
 import {
   useDeviceDetail,
@@ -130,18 +129,14 @@ function DeviceDetail({
   return (
     <>
       <PageHeader
-        icon={FiSmartphone}
         parent={{ label: t("list.title"), to: ROUTE_PATHS.devices }}
+        leading={<DeviceTypeIcon type={device.type} boxSize={5} />}
         title={device.name}
+        titleAfter={<DeviceStatusLabel status={device.status} />}
         actions={
-          <>
-            <DeviceAvatar device={device} />
-            <DeviceStatusBadge status={device.status} />
-            <DeviceProfileRefreshButton device={device} />
-            <Button asChild size="sm">
-              <RouterLink to={inboxPath}>{t("detail.viewChats")}</RouterLink>
-            </Button>
-          </>
+          <Button asChild size="sm">
+            <RouterLink to={inboxPath}>{t("detail.viewChats")}</RouterLink>
+          </Button>
         }
       />
       <Box mx={PAGE_GUTTER_X_BLEED} mt={PAGE_GUTTER_TOP_BLEED} pb="10">
@@ -152,17 +147,23 @@ function DeviceDetail({
           ariaLabel={t("detail.tabs.label")}
           px={PAGE_GUTTER_X}
         >
-          <Box px={PAGE_GUTTER_X} pt={PAGE_GUTTER_TOP}>
-            {tab === "overview" ? (
-              <DeviceOverview device={device} />
-            ) : tab === "webhooks" ? (
-              <DeviceWebhooksTab device={device} />
-            ) : (
-              <Suspense fallback={<Skeleton h="560px" borderRadius="2xl" />}>
+          {tab === "sandbox" ? (
+            // The sandbox runs edge to edge: the form and the phone side by
+            // side, with no card around them.
+            <Box mb="-10">
+              <Suspense fallback={<Skeleton h="560px" />}>
                 {renderSandbox?.(device)}
               </Suspense>
-            )}
-          </Box>
+            </Box>
+          ) : (
+            <Box px={PAGE_GUTTER_X} pt={PAGE_GUTTER_TOP}>
+              {tab === "overview" ? (
+                <DeviceOverview device={device} />
+              ) : (
+                <DeviceWebhooksTab device={device} />
+              )}
+            </Box>
+          )}
         </PageTabs>
       </Box>
     </>

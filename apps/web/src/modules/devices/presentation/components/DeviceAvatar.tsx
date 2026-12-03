@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Box } from "@chakra-ui/react";
 import { Avatar } from "@/components/ui/avatar";
 import { apiUrl } from "@/core/http/apiUrl";
@@ -21,11 +21,16 @@ const SIZES = {
   md: { box: "9", fontSize: "xs", dot: "11px" },
   /** The header of the device's page. */
   lg: { box: "10", fontSize: "sm", dot: "12px" },
+  /** The photo of the Identificação card, where it is changed. */
+  xl: { box: "16", fontSize: "xl", dot: "14px" },
 } as const;
 
 interface DeviceAvatarProps {
   device: Pick<Device, "name" | "type" | "status" | "avatarUrl">;
   size?: keyof typeof SIZES;
+  /** Instead of the dot of its state, at the same corner (the edit badge of
+   *  the Identificação card). */
+  badge?: ReactNode;
 }
 
 /** The device's own profile photo (`avatarUrl`), or its initials on a gray
@@ -34,6 +39,7 @@ interface DeviceAvatarProps {
 export const DeviceAvatar = memo(function DeviceAvatar({
   device,
   size = "md",
+  badge,
 }: DeviceAvatarProps) {
   const look = SIZES[size];
   const phase = devicePhase(device);
@@ -50,16 +56,22 @@ export const DeviceAvatar = memo(function DeviceAvatar({
         loading="lazy"
         fallback={deviceInitials(device.name)}
       />
-      <Box
-        data-phase={phase}
-        position="absolute"
-        right="-1px"
-        bottom="-1px"
-        boxSize={look.dot}
-        borderRadius="full"
-        bg={DOT[phase]}
-        boxShadow="0 0 0 2px {colors.bg.surface}"
-      />
+      {badge ? (
+        <Box position="absolute" right="-2px" bottom="-2px">
+          {badge}
+        </Box>
+      ) : (
+        <Box
+          data-phase={phase}
+          position="absolute"
+          right="-1px"
+          bottom="-1px"
+          boxSize={look.dot}
+          borderRadius="full"
+          bg={DOT[phase]}
+          boxShadow="0 0 0 2px {colors.bg.surface}"
+        />
+      )}
     </Box>
   );
 });

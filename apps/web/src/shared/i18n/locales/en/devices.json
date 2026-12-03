@@ -217,6 +217,22 @@
         "blocked_url": "Test failed · {{hook}} · address not allowed",
         "http_error": "Test failed · {{hook}} · HTTP {{status}}"
       }
+    },
+    "events": "Events",
+    "eventsDescription": "Pingo notifies these URLs. If the destination fails, it retries up to 8 times.",
+    "addUrl": "Add URL",
+    "editUrl": "Edit URL",
+    "removeUrl": "Remove URL",
+    "urlSaved": "URL saved.",
+    "urlRemoved": "URL removed.",
+    "urlActions": "{{hook}} actions",
+    "signature": {
+      "title": "Signature",
+      "optional": "(optional)",
+      "off": "Not configured",
+      "on": "Configured",
+      "configure": "Configure",
+      "remove": "Remove"
     }
   },
   "detail": {
@@ -281,7 +297,7 @@
     },
     "deleteRow": {
       "title": "Delete device",
-      "description": "Removes the channel and the conversations kept in Pingo."
+      "description": "Removes the channel and the conversations stored in Pingo. This can't be undone."
     },
     "deleteConfirm": {
       "keeps": {
@@ -308,7 +324,29 @@
       "refreshStarted": "Refreshing the device's data. It shows up here as soon as it arrives.",
       "name": "Profile name",
       "about": "About"
-    }
+    },
+    "identity": "Identification",
+    "image": {
+      "title": "Device image",
+      "hint": "Shown in the list and in conversations. PNG, JPG or WEBP, square, up to 2 MB.",
+      "upload": "Upload image",
+      "saved": "Image saved.",
+      "invalid": "Upload a PNG, JPG or WEBP image up to 2 MB."
+    },
+    "account": {
+      "WHATSAPP": "WhatsApp session",
+      "WHATSAPP_OFFICIAL": "WhatsApp Business account",
+      "INSTAGRAM": "Instagram account"
+    },
+    "session": {
+      "subtitle": "Connection status",
+      "since": {
+        "WHATSAPP": "Connected since",
+        "META": "Active since"
+      },
+      "disconnectHint": "Disconnecting pauses the session and keeps the pairing. To come back, just connect again."
+    },
+    "danger": "Danger zone"
   },
   "reason": {
     "connecting": "Connecting",
@@ -429,7 +467,8 @@
     "error": {
       "title": "The history could not be loaded",
       "description": "We will try again in a moment."
-    }
+    },
+    "viewAll": "View all"
   },
   "receiveSecret": {
     "title": "Secret of who receives the messages",
@@ -467,7 +506,28 @@
       "on": "On",
       "off": "Off"
     },
-    "rulesLabel": "Notification rules"
+    "rulesLabel": "Notification rules",
+    "programmable": "Scheduled webhook",
+    "tag": "Chats waiting for a reply",
+    "short": "Calls your URL by the rules below, not on every message: wakes the bot once for many chats.",
+    "urlLabel": "Webhook URL",
+    "when": "Call the bot when",
+    "toggle": "Turn on the scheduled webhook",
+    "howItWorks": "How it works",
+    "sentence": {
+      "maxChats": {
+        "before": "After",
+        "after": "chats have new messages"
+      },
+      "maxWaitMinutes": {
+        "before": "or after",
+        "after": "minutes of waiting"
+      },
+      "messagesPerChat": {
+        "before": "sending up to",
+        "after": "messages per chat"
+      }
+    }
   },
   "setup": {
     "title": "The webhook still has to be set up at Meta",
@@ -538,7 +598,11 @@
       "INSTAGRAM": "Instagram Login (graph.instagram.com)"
     },
     "instagramId": "Account ID",
-    "copyInstagramId": "Copy the account ID"
+    "copyInstagramId": "Copy the account ID",
+    "apiNames": {
+      "FACEBOOK": "Facebook Login",
+      "INSTAGRAM": "Instagram Login"
+    }
   },
   "historySync": {
     "region": "History sync",

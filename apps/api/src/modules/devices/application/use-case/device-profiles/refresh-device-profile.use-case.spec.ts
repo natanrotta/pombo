@@ -99,6 +99,30 @@ describe("RefreshDeviceProfileUseCase", () => {
     });
   });
 
+  it("keeps a photo the user uploaded, and saves the rest", async () => {
+    const { devices, profiles, storage, sut } = setup();
+    const device = devices.seed({
+      accountId: "a",
+      profile: {
+        avatarKey: "avatars/a/d/device/mine",
+        avatarUploadedAt: new Date("2026-12-01T10:00:00Z"),
+        name: null,
+        about: null,
+        requestedAt: new Date(),
+        checkedAt: null,
+      },
+    });
+    await sut.execute({ deviceId: device.id });
+    expect(storage.upload).not.toHaveBeenCalled();
+    expect(profiles.saveInternal.mock.calls[0]![1]).toEqual({
+      name: "Loja",
+      about: "Doces",
+      handle: "5511988887777",
+      avatarKey: undefined,
+    });
+    expect(storage.delete).not.toHaveBeenCalled();
+  });
+
   it("only ends the refresh when the provider has nothing to say now", async () => {
     const { devices, profiles, storage, sut } = setup(null);
     const device = devices.seed({ accountId: "a" });

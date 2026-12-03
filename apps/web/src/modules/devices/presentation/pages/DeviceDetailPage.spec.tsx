@@ -12,6 +12,7 @@ import { renderWithProviders } from "@/test/render";
 import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import { queryKeys } from "@/core/query/queryKeys";
+import { formatDateTime } from "@/shared/utils/date";
 import type { Device } from "@/modules/devices/domain/entities/Device";
 
 const devices = vi.hoisted(() => ({
@@ -34,6 +35,7 @@ const devices = vi.hoisted(() => ({
   listHistorySyncs: vi.fn(),
   startHistorySync: vi.fn(),
   refreshProfile: vi.fn(),
+  uploadAvatar: vi.fn(),
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
 // It needs a data router, which the test one is not.
@@ -153,19 +155,64 @@ describe("a device that cannot be shown", () => {
 });
 
 describe("the header", () => {
+  const header = () =>
+    within(document.querySelector<HTMLElement>('[data-cy="page-header"]')!);
+
   it("goes back to the devices, and opens the device's conversations", async () => {
     render(makeWhatsAppDevice());
     expect(
       await screen.findByRole("heading", { name: "Vendas" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Dispositivos" })).toHaveAttribute(
+    expect(header().getByRole("link", { name: "Voltar" })).toHaveAttribute(
       "href",
       "/devices",
     );
-    expect(screen.getByRole("link", { name: "Ver conversas" })).toHaveAttribute(
-      "href",
-      "/inbox?device=d1",
-    );
+    expect(
+      header().getByRole("link", { name: "Dispositivos" }),
+    ).toHaveAttribute("href", "/devices");
+    expect(
+      header().getByRole("link", { name: "Ver conversas" }),
+    ).toHaveAttribute("href", "/inbox?device=d1");
+  });
+
+  it("goes back to the list from the back button", async () => {
+    render(makeWhatsAppDevice());
+    await screen.findByRole("heading", { name: "Vendas" });
+    await userEvent.click(header().getByRole("link", { name: "Voltar" }));
+    expect(await screen.findByText("Lista")).toBeInTheDocument();
+    expect(location()).toBe("/devices");
+  });
+
+  it.each([
+    [makeWhatsAppDevice(), "Conectado"],
+    [makeWhatsAppDevice({ status: "DISCONNECTED" }), "Desconectado"],
+    [
+      makeOfficialDevice({ status: "PENDING_WEBHOOK" }),
+      "Aguardando o primeiro webhook",
+    ],
+    [makeInstagramDevice({ status: "CREDENTIALS_INVALID" }), "Token inválido"],
+  ])(
+    "says the state of a $type as a plain label ($status)",
+    async (device, label) => {
+      render(device);
+      await screen.findByRole("heading", { name: device.name });
+      const status = document.querySelector('[data-cy="device-status-label"]');
+      expect(status).toHaveTextContent(label);
+      expect(header().getByText(label)).toBeInTheDocument();
+    },
+  );
+
+  it("has only Ver conversas on the right: no refresh in the header", async () => {
+    render(makeWhatsAppDevice());
+    await screen.findByRole("heading", { name: "Vendas" });
+    // The back button and the breadcrumb are links; no button at all.
+    expect(header().queryAllByRole("button")).toHaveLength(0);
+    expect(
+      header()
+        .getAllByRole("link")
+        .map((item) => item.getAttribute("aria-label") ?? item.textContent),
+    ).toEqual(["Voltar", "Dispositivos", "Ver conversas"]);
+    expect(header().queryByText("Atualizar dados do dispositivo")).toBeNull();
   });
 });
 
@@ -182,8 +229,9 @@ describe("the device's own profile", () => {
         profile: { ...device.profile, refreshing: true },
       });
       render(device);
+      const connection = await panel("device-connection");
       await userEvent.click(
-        await screen.findByRole("button", {
+        await connection.findByRole("button", {
           name: "Atualizar dados do dispositivo",
         }),
       );
@@ -193,12 +241,12 @@ describe("the device's own profile", () => {
       );
       // Busy until the new profile arrives.
       expect(
-        await screen.findByRole("button", { name: /Atualizando os dados/ }),
+        await connection.findByRole("button", { name: /Atualizando os dados/ }),
       ).toBeDisabled();
     },
   );
 
-  it("shows the device's photo in the header, and its profile in the data", async () => {
+  it("shows the device's photo in Identificação, and its profile in the account", async () => {
     render(
       makeWhatsAppDevice({
         avatarUrl: "/devices/d1/avatar?v=1",
@@ -210,9 +258,91 @@ describe("the device's own profile", () => {
         },
       }),
     );
-    expect(await screen.findByText("Ana Vendas")).toBeInTheDocument();
-    expect(screen.getByText("Atendemos das 9h às 18h")).toBeInTheDocument();
-    expect(document.querySelector('[data-cy="device-avatar"]')).not.toBeNull();
+    const account = await panel("device-account");
+    expect(account.getByText("Ana Vendas")).toBeInTheDocument();
+    expect(account.getByText("Atendemos das 9h às 18h")).toBeInTheDocument();
+    const identity = await panel("device-identity");
+    expect(identity.getByText("Imagem do dispositivo")).toBeInTheDocument();
+    expect(
+      document.querySelector(
+        '[data-cy="device-identity"] [data-cy="device-avatar"]',
+      ),
+    ).not.toBeNull();
+  });
+});
+
+describe("the device's image", () => {
+  const input = () =>
+    document.querySelector<HTMLInputElement>('[data-cy="device-image-input"]')!;
+  const file = (name: string, type: string, size = 1024) => {
+    const picked = new File(["x"], name, { type });
+    Object.defineProperty(picked, "size", { value: size });
+    return picked;
+  };
+  // `upload` honors `accept`; these specs check the component's own guard.
+  const user = () => userEvent.setup({ applyAccept: false });
+
+  it("Enviar imagem opens the file picker, for PNG, JPG or WEBP", async () => {
+    render(makeWhatsAppDevice());
+    const identity = await panel("device-identity");
+    expect(input()).toHaveAttribute(
+      "accept",
+      "image/png,image/jpeg,image/webp",
+    );
+    const click = vi.spyOn(input(), "click");
+    await userEvent.click(
+      identity.getByRole("button", { name: "Enviar imagem" }),
+    );
+    expect(click).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["image/png", "foto.png"],
+    ["image/jpeg", "foto.jpg"],
+    ["image/webp", "foto.webp"],
+  ])("uploads a valid %s and says it was saved", async (type, name) => {
+    devices.uploadAvatar.mockResolvedValue(
+      makeWhatsAppDevice({ avatarUrl: "/devices/d1/avatar?v=2" }),
+    );
+    render(makeWhatsAppDevice());
+    await panel("device-identity");
+    const picked = file(name, type, 2 * 1024 * 1024);
+    await user().upload(input(), picked);
+
+    await waitFor(() =>
+      expect(devices.uploadAvatar).toHaveBeenCalledWith("d1", picked),
+    );
+    await waitFor(() =>
+      expect(showSuccess).toHaveBeenCalledWith("Imagem salva."),
+    );
+    expect(showError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a GIF", file("foto.gif", "image/gif")],
+    ["an image over 2 MB", file("foto.png", "image/png", 2 * 1024 * 1024 + 1)],
+  ])("refuses %s without calling the API", async (_, picked) => {
+    render(makeWhatsAppDevice());
+    await panel("device-identity");
+    await user().upload(input(), picked);
+
+    expect(showError).toHaveBeenCalledWith(
+      null,
+      "Envie uma imagem PNG, JPG ou WEBP de até 2 MB.",
+    );
+    expect(devices.uploadAvatar).not.toHaveBeenCalled();
+    expect(showSuccess).not.toHaveBeenCalled();
+  });
+
+  it("says nothing was saved when the API refuses it", async () => {
+    devices.uploadAvatar.mockRejectedValue(new Error("offline"));
+    render(makeWhatsAppDevice());
+    await panel("device-identity");
+    await user().upload(input(), file("foto.png", "image/png"));
+
+    await waitFor(() => expect(devices.uploadAvatar).toHaveBeenCalled());
+    await waitFor(() => expect(showError).toHaveBeenCalled());
+    expect(showSuccess).not.toHaveBeenCalled();
   });
 });
 
@@ -230,12 +360,16 @@ describe("the tabs", () => {
     expect(
       within(tabs).getByRole("tab", { name: "Visão geral" }),
     ).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("Informações")).toBeInTheDocument();
+    expect(screen.getByText("Identificação")).toBeInTheDocument();
 
     await userEvent.click(within(tabs).getByRole("tab", { name: "Webhooks" }));
     expect(location()).toBe("/devices/d1?tab=webhooks");
-    expect(await screen.findByLabelText("Ao conectar")).toBeInTheDocument();
-    expect(screen.queryByText("Informações")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", {
+        name: "Adicionar URL · Ao conectar",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Identificação")).not.toBeInTheDocument();
 
     await userEvent.click(within(tabs).getByRole("tab", { name: "Sandbox" }));
     expect(location()).toBe("/devices/d1?tab=sandbox");
@@ -250,16 +384,25 @@ describe("the tabs", () => {
   it("open on the tab in the URL", async () => {
     render(makeOfficialDevice(), "?tab=webhooks");
     expect(
-      await screen.findByLabelText("Status da mensagem"),
+      await screen.findByRole("button", {
+        name: "Adicionar URL · Status da mensagem",
+      }),
     ).toBeInTheDocument();
   });
 
   it("Webhooks: an official device shows and saves only its own", async () => {
     devices.updateWebhooks.mockResolvedValue(makeOfficialDevice());
     render(makeOfficialDevice(), "?tab=webhooks");
-    await screen.findByLabelText("Status da mensagem");
     const section = await panel("device-webhooks");
-    expect(section.queryByLabelText("Ao conectar")).not.toBeInTheDocument();
+    expect(section.getByText("Eventos")).toBeInTheDocument();
+    expect(
+      section.queryByRole("button", { name: "Adicionar URL · Ao conectar" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      await section.findByRole("button", {
+        name: "Adicionar URL · Status da mensagem",
+      }),
+    );
     await userEvent.type(
       section.getByLabelText("Status da mensagem"),
       "https://example.com",
@@ -267,12 +410,12 @@ describe("the tabs", () => {
     await userEvent.click(section.getByRole("button", { name: "Salvar" }));
     await waitFor(() =>
       expect(devices.updateWebhooks).toHaveBeenCalledWith("o1", {
-        onReceive: null,
-        onSend: null,
         onMessageStatus: "https://example.com",
       }),
     );
-    expect(screen.getByText("Conversas esperando resposta")).toBeVisible();
+    expect(
+      (await panel("waiting-chats")).getByText("Webhook programável"),
+    ).toBeVisible();
   });
 
   it("Webhooks: a WhatsApp number keeps every webhook of its session", async () => {
@@ -280,10 +423,19 @@ describe("the tabs", () => {
       makeWhatsAppDevice({ identifier: "5511999990000" }),
       "?tab=webhooks",
     );
-    await screen.findByLabelText("Ao conectar");
     const section = await panel("device-webhooks");
-    for (const label of ["Ao conectar", "Status da mensagem"]) {
-      expect(section.getByLabelText(label)).toBeInTheDocument();
+    for (const label of [
+      "Ao conectar",
+      "Ao desconectar",
+      "Ao receber mensagem",
+      "Ao enviar mensagem",
+      "Status da mensagem",
+    ]) {
+      expect(
+        await section.findByRole("button", {
+          name: `Adicionar URL · ${label}`,
+        }),
+      ).toBeInTheDocument();
     }
   });
 
@@ -333,6 +485,7 @@ describe("the tabs", () => {
     expect(
       await screen.findByText(`Sandbox de ${device.name}`),
     ).toBeInTheDocument();
+    expect(screen.queryByText("Identificação")).not.toBeInTheDocument();
   });
 
   it("have no Sandbox when the router composes none, even in the URL", async () => {
@@ -347,12 +500,15 @@ describe("the tabs", () => {
     expect(
       within(tabs).queryByRole("tab", { name: "Sandbox" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Informações")).toBeInTheDocument();
+    expect(screen.getByText("Identificação")).toBeInTheDocument();
   });
 });
 
 describe("the name", () => {
-  const save = () => screen.getByRole("button", { name: "Salvar" });
+  const save = () =>
+    within(
+      document.querySelector<HTMLElement>('[data-cy="device-identity"]')!,
+    ).getByRole("button", { name: "Salvar" });
 
   it("is saved only when it changed, is not empty and fits", async () => {
     render(makeWhatsAppDevice());
@@ -448,6 +604,24 @@ describe("the name", () => {
 });
 
 describe("the read-only data", () => {
+  it.each([
+    [makeWhatsAppDevice(), "Sessão do WhatsApp"],
+    [makeOfficialDevice(), "Conta do WhatsApp Business"],
+    [makeInstagramDevice(), "Conta do Instagram"],
+  ])(
+    "splits who a $type is from the account behind it",
+    async (device, title) => {
+      render(device);
+      const identity = await panel("device-identity");
+      expect(identity.getByText("Identificação")).toBeInTheDocument();
+      expect(identity.getByLabelText("Nome do dispositivo")).toHaveValue(
+        device.name,
+      );
+      const account = await panel("device-account");
+      expect(account.getByText(title)).toBeInTheDocument();
+    },
+  );
+
   it("copies the IDs of an official number", async () => {
     const user = userEvent.setup();
     const writeText = vi
@@ -455,11 +629,17 @@ describe("the read-only data", () => {
       .mockResolvedValue();
     render(makeOfficialDevice());
 
-    for (const text of ["+55 11 99999-0000", "Loja da Ana", "Alta", "1001"]) {
-      expect(await screen.findByText(text)).toBeInTheDocument();
+    const identity = await panel("device-identity");
+    expect(identity.getByText("+55 11 99999-0000")).toBeInTheDocument();
+    const account = await panel("device-account");
+    for (const text of ["Loja da Ana", "Alta", "1001", "2002"]) {
+      expect(account.getByText(text)).toBeInTheDocument();
     }
+    // Told by the credentials badge and the session card instead.
+    expect(account.queryByText("Validade do token")).toBeNull();
+    expect(account.queryByText("Primeiro webhook")).toBeNull();
     await user.click(
-      screen.getByRole("button", { name: "Copiar o ID da conta" }),
+      account.getByRole("button", { name: "Copiar o ID da conta" }),
     );
     expect(writeText).toHaveBeenLastCalledWith("1001");
     await user.click(
@@ -474,9 +654,14 @@ describe("the read-only data", () => {
     const writeText = vi
       .spyOn(navigator.clipboard, "writeText")
       .mockResolvedValue();
-    render(makeInstagramDevice());
+    render(makeInstagramDevice({ api: "FACEBOOK" }));
 
-    expect(await screen.findByText("@loja.da.ana")).toBeInTheDocument();
+    expect(
+      (await panel("device-identity")).getByText("@loja.da.ana"),
+    ).toBeInTheDocument();
+    const account = await panel("device-account");
+    expect(account.getByText("Login do Facebook")).toBeInTheDocument();
+    expect(account.getByText("graph.facebook.com")).toBeInTheDocument();
     const copy = screen.getAllByRole("button", { name: /^Copiar/ });
     expect(copy).toHaveLength(1);
     await user.click(copy[0]);
@@ -485,7 +670,12 @@ describe("the read-only data", () => {
 
   it("has nothing to copy on a WhatsApp number", async () => {
     render(makeWhatsAppDevice({ identifier: null }));
-    expect(await screen.findByText("Não pareado")).toBeInTheDocument();
+    expect(
+      (await panel("device-identity")).getByText("Não pareado"),
+    ).toBeInTheDocument();
+    const account = await panel("device-account");
+    expect(account.getByText("QR Code")).toBeInTheDocument();
+    expect(account.getByText("Nunca conectado")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /^Copiar/ }),
     ).not.toBeInTheDocument();
@@ -494,6 +684,31 @@ describe("the read-only data", () => {
 
 describe("the connection of a WhatsApp number", () => {
   const connected = makeWhatsAppDevice({ identifier: "5511999990000" });
+
+  it("says since when it is connected, with a full-width Desconectar", async () => {
+    const since = "2026-11-30T12:00:00.000Z";
+    render({ ...connected, lastConnectedAt: since });
+    const connection = await panel("device-connection");
+    expect(
+      await connection.findByText("Sessão ativa no celular"),
+    ).toBeVisible();
+    expect(connection.getByText("Conectado desde")).toBeInTheDocument();
+    expect(connection.getByText(formatDateTime(since))).toBeInTheDocument();
+    expect(
+      connection.getByText(/Desconectar pausa a sessão e mantém o pareamento/),
+    ).toBeInTheDocument();
+    expect(
+      connection.queryByRole("button", { name: "Conectar" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("has no since row while offline", async () => {
+    render({ ...connected, status: "DISCONNECTED" });
+    const connection = await panel("device-connection");
+    await connection.findByText("Sessão encerrada");
+    expect(connection.queryByText("Conectado desde")).toBeNull();
+    expect(connection.getByText(/O pareamento está salvo/)).toBeInTheDocument();
+  });
 
   it("shows it disconnected only once the server says so", async () => {
     const answer = deferred<{ id: string; status: "DISCONNECTED" }>();
@@ -536,17 +751,33 @@ describe("the connection of a WhatsApp number", () => {
     expect(showSuccess).not.toHaveBeenCalled();
   });
 
-  it("unlinks after a confirmation", async () => {
+  it("unlinks from the danger zone, after a confirmation", async () => {
     devices.unlink.mockResolvedValue({ id: "d1", status: "LOGGED_OUT" });
     render(connected);
     const connection = await panel("device-connection");
+    expect(
+      connection.queryByRole("button", { name: "Desvincular" }),
+    ).not.toBeInTheDocument();
+    const danger = await panel("device-danger");
+    expect(danger.getByText("Zona de perigo")).toBeInTheDocument();
     await userEvent.click(
-      await connection.findByRole("button", { name: "Desvincular" }),
+      await danger.findByRole("button", { name: "Desvincular" }),
     );
     const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText("Desvincular o número")).toBeVisible();
     expect(devices.unlink).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Desvincular" }));
     await waitFor(() => expect(devices.unlink).toHaveBeenCalledWith("d1"));
+    expect(showSuccess).toHaveBeenCalledWith("Dispositivo desvinculado.");
+  });
+
+  it("has nothing to unlink before it is paired", async () => {
+    render(makeWhatsAppDevice({ identifier: null, status: "DISCONNECTED" }));
+    const danger = await panel("device-danger");
+    expect(danger.getByRole("button", { name: "Excluir" })).toBeInTheDocument();
+    expect(
+      danger.queryByRole("button", { name: "Desvincular" }),
+    ).not.toBeInTheDocument();
   });
 
   it("syncs the history only after a confirmation", async () => {
@@ -693,7 +924,7 @@ describe("the connection of a WhatsApp number", () => {
     expect(watchedQr()).toHaveLength(1);
 
     await userEvent.click(screen.getByRole("tab", { name: "Webhooks" }));
-    await screen.findByLabelText("Ao conectar");
+    await screen.findByRole("button", { name: "Adicionar URL · Ao conectar" });
     expect(watchedQr()).toHaveLength(0);
   });
 });
@@ -703,6 +934,11 @@ describe("a device of Meta's APIs", () => {
     render(makeOfficialDevice());
     const connection = await panel("device-connection");
     expect(await connection.findByText("Conta conectada")).toBeVisible();
+    expect(connection.getByText("Ativo desde")).toBeInTheDocument();
+    expect(connection.getByText("Primeiro webhook")).toBeInTheDocument();
+    expect(
+      connection.getAllByText(formatDateTime("2026-01-01T00:00:00.000Z")),
+    ).toHaveLength(2);
     for (const name of ["Conectar", "Desconectar", "Desvincular"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
@@ -710,8 +946,43 @@ describe("a device of Meta's APIs", () => {
   });
 
   it("has the checklist until the first webhook", async () => {
-    render(makeOfficialDevice({ status: "PENDING_WEBHOOK" }));
+    render(
+      makeOfficialDevice({ status: "PENDING_WEBHOOK", firstWebhookAt: null }),
+    );
     expect(await screen.findByText("verify-me")).toBeInTheDocument();
+    const connection = await panel("device-connection");
+    expect(
+      connection.getByText("Aguardando o primeiro webhook"),
+    ).toBeInTheDocument();
+    expect(connection.getByText("Ainda não chegou")).toBeInTheDocument();
+    expect(connection.queryByText("Ativo desde")).toBeNull();
+  });
+
+  it("has no checklist once active", async () => {
+    render(makeOfficialDevice());
+    await panel("device-credentials");
+    expect(screen.queryByText("verify-me")).not.toBeInTheDocument();
+    expect(devices.getOfficialSetup).not.toHaveBeenCalled();
+  });
+
+  it("says what to do when the token was refused", async () => {
+    render(makeOfficialDevice({ status: "CREDENTIALS_INVALID" }));
+    const connection = await panel("device-connection");
+    expect(await connection.findByText("Conta desconectada")).toBeVisible();
+    expect(
+      connection.getByText(
+        "Troque o token em Credenciais para voltar a enviar.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("can only be deleted: nothing to unlink", async () => {
+    render(makeOfficialDevice());
+    const danger = await panel("device-danger");
+    expect(danger.getByRole("button", { name: "Excluir" })).toBeInTheDocument();
+    expect(
+      danger.queryByRole("button", { name: "Desvincular" }),
+    ).not.toBeInTheDocument();
   });
 
   it("an Instagram account has no session either", async () => {
@@ -724,10 +995,36 @@ describe("a device of Meta's APIs", () => {
 });
 
 describe("the credentials", () => {
-  it("a WhatsApp number has none", async () => {
+  const toggle = () =>
+    document.querySelector<HTMLElement>('[data-cy="credentials-toggle"]')!;
+
+  it("a WhatsApp number has none, and the connection history instead", async () => {
     render(makeWhatsAppDevice());
-    await screen.findByText("Informações");
+    await screen.findByText("Identificação");
     expect(screen.queryByText("Credenciais")).not.toBeInTheDocument();
+    expect(await screen.findByText("Histórico de conexão")).toBeInTheDocument();
+    expect(devices.listConnectionLog).toHaveBeenCalled();
+  });
+
+  it("hide the field until Trocar token, which then reads Cancelar", async () => {
+    render(makeOfficialDevice());
+    const credentials = await panel("device-credentials");
+    expect(credentials.queryByLabelText("Novo token de acesso")).toBeNull();
+    expect(toggle()).toHaveTextContent("Trocar token");
+
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveTextContent("Cancelar");
+    const field = credentials.getByLabelText("Novo token de acesso");
+    await userEvent.type(field, "something");
+
+    await userEvent.click(toggle());
+    expect(credentials.queryByLabelText("Novo token de acesso")).toBeNull();
+    expect(toggle()).toHaveTextContent("Trocar token");
+
+    // Open again: what was typed is gone.
+    await userEvent.click(toggle());
+    expect(credentials.getByLabelText("Novo token de acesso")).toHaveValue("");
+    expect(devices.updateOfficialToken).not.toHaveBeenCalled();
   });
 
   it("say how the token is and replace it, masked and not kept", async () => {
@@ -744,6 +1041,7 @@ describe("the credentials", () => {
       credentials.getByText(/todos os números da mesma conta/),
     ).toBeVisible();
 
+    await userEvent.click(toggle());
     const field = credentials.getByLabelText("Novo token de acesso");
     expect(field).toHaveAttribute("type", "password");
     const replace = credentials.getByRole("button", { name: "Trocar token" });
@@ -760,7 +1058,10 @@ describe("the credentials", () => {
     await userEvent.clear(field);
     await userEvent.type(field, ` ${token} `);
     await userEvent.click(replace);
-    await waitFor(() => expect(field).toHaveValue(""));
+    await waitFor(() =>
+      expect(credentials.queryByLabelText("Novo token de acesso")).toBeNull(),
+    );
+    expect(toggle()).toHaveTextContent("Trocar token");
     expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", token);
     expect(devices.updateInstagramToken).not.toHaveBeenCalled();
     expect(showSuccess).toHaveBeenCalledWith("Token trocado.");
@@ -777,6 +1078,7 @@ describe("the credentials", () => {
     expect(credentials.getByText(/só para esta conta/)).toBeVisible();
 
     const token = "fake-new-instagram-token-for-specs";
+    await userEvent.click(toggle());
     await userEvent.type(
       credentials.getByLabelText("Novo token de acesso"),
       token,
@@ -795,14 +1097,24 @@ describe("the credentials", () => {
     const credentials = await panel("device-credentials");
     expect(credentials.getByText("Token válido · não expira")).toBeVisible();
   });
+
+  it("say until when a token is valid", async () => {
+    const until = "2099-06-01T12:00:00.000Z";
+    render(makeOfficialDevice({ tokenExpiresAt: until }));
+    const credentials = await panel("device-credentials");
+    expect(
+      credentials.getByText(`Token válido até ${formatDateTime(until)}`),
+    ).toBeVisible();
+  });
 });
 
 describe("deleting", () => {
   it("asks first, then deletes through the device's route and goes back", async () => {
     devices.delete.mockResolvedValue(undefined);
     render(makeOfficialDevice());
+    const danger = await panel("device-danger");
     await userEvent.click(
-      await screen.findByRole("button", { name: "Excluir" }),
+      await danger.findByRole("button", { name: "Excluir" }),
     );
     const dialog = within(await screen.findByRole("alertdialog"));
     expect(dialog.getByText("Excluir Oficial?")).toBeVisible();

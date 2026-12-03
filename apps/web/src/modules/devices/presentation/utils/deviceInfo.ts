@@ -12,10 +12,22 @@ export interface DeviceInfoItem {
    *  are copied. */
   copyLabel?: string;
   isMono?: boolean;
+  /** A second, quieter line under the value (the host of an API). */
+  hint?: string;
+  /** The card it goes in: who the device is, or the account behind it. */
+  group: "identity" | "account";
 }
 
-/** The read-only data of a device, in the order of the overview (`.ro`).
- *  `t` is the `devices` namespace. */
+/** The host each Instagram API answers on: a name, not a phrase. */
+const INSTAGRAM_API_HOSTS: Record<string, string> = {
+  FACEBOOK: "graph.facebook.com",
+  INSTAGRAM: "graph.instagram.com",
+};
+
+/** The read-only data of a device, in the order of the overview: who it is
+ *  (Identificação), then the account behind it. The token and the first
+ *  webhook are told by the credentials and the session cards. `t` is the
+ *  `devices` namespace. */
 export function deviceInfo(device: Device, t: TFunction): DeviceInfoItem[] {
   return [...channelInfo(device, t), ...profileInfo(device, t)];
 }
@@ -25,7 +37,14 @@ function profileInfo(device: Device, t: TFunction): DeviceInfoItem[] {
   const { name, about } = device.profile;
   return [
     ...(name
-      ? [{ key: "profileName", label: t("detail.profile.name"), value: name }]
+      ? [
+          {
+            key: "profileName",
+            label: t("detail.profile.name"),
+            value: name,
+            group: "account" as const,
+          },
+        ]
       : []),
     ...(about
       ? [
@@ -33,6 +52,7 @@ function profileInfo(device: Device, t: TFunction): DeviceInfoItem[] {
             key: "profileAbout",
             label: t("detail.profile.about"),
             value: about,
+            group: "account" as const,
           },
         ]
       : []),
@@ -45,6 +65,7 @@ function channelInfo(device: Device, t: TFunction): DeviceInfoItem[] {
       return [
         {
           key: "number",
+          group: "identity",
           label: t("detail.identifier"),
           value: device.identifier
             ? formatPhoneDisplay(device.identifier)
@@ -53,11 +74,13 @@ function channelInfo(device: Device, t: TFunction): DeviceInfoItem[] {
         },
         {
           key: "connection",
+          group: "account",
           label: t("detail.connectionMethod"),
           value: t("detail.qrCode"),
         },
         {
           key: "lastConnected",
+          group: "account",
           label: t("detail.lastConnected"),
           value: device.lastConnectedAt
             ? formatDateTime(device.lastConnectedAt)
@@ -68,17 +91,20 @@ function channelInfo(device: Device, t: TFunction): DeviceInfoItem[] {
       return [
         {
           key: "number",
+          group: "identity",
           label: t("detail.identifier"),
           value: device.displayPhoneNumber,
           isMono: true,
         },
         {
           key: "verifiedName",
+          group: "account",
           label: t("official.verifiedName"),
           value: device.verifiedName ?? "—",
         },
         {
           key: "quality",
+          group: "account",
           label: t("official.quality"),
           value: device.qualityRating
             ? t(`official.qualityRating.${device.qualityRating}`, {
@@ -88,6 +114,7 @@ function channelInfo(device: Device, t: TFunction): DeviceInfoItem[] {
         },
         {
           key: "wabaId",
+          group: "account",
           label: t("official.wabaId"),
           value: device.wabaId,
           copyLabel: t("official.copyWabaId"),
@@ -95,23 +122,24 @@ function channelInfo(device: Device, t: TFunction): DeviceInfoItem[] {
         },
         {
           key: "phoneNumberId",
+          group: "account",
           label: t("official.phoneNumberId"),
           value: device.phoneNumberId,
           copyLabel: t("official.copyPhoneNumberId"),
           isMono: true,
         },
-        tokenExpiry(device.tokenExpiresAt, t),
-        firstWebhook(device.firstWebhookAt, t),
       ];
     case "INSTAGRAM":
       return [
         {
           key: "username",
+          group: "identity",
           label: t("instagram.username"),
           value: `@${device.username}`,
         },
         {
           key: "instagramId",
+          group: "account",
           label: t("instagram.instagramId"),
           value: device.instagramId,
           copyLabel: t("instagram.copyInstagramId"),
@@ -119,25 +147,13 @@ function channelInfo(device: Device, t: TFunction): DeviceInfoItem[] {
         },
         {
           key: "api",
+          group: "account",
           label: t("instagram.api"),
-          value: t(`instagram.apis.${device.api}`, {
+          value: t(`instagram.apiNames.${device.api}`, {
             defaultValue: device.api,
           }),
+          hint: INSTAGRAM_API_HOSTS[device.api],
         },
-        tokenExpiry(device.tokenExpiresAt, t),
-        firstWebhook(device.firstWebhookAt, t),
       ];
   }
 }
-
-const tokenExpiry = (at: string | null, t: TFunction): DeviceInfoItem => ({
-  key: "tokenExpiresAt",
-  label: t("official.tokenExpiresAt"),
-  value: at ? formatDateTime(at) : t("official.tokenNeverExpires"),
-});
-
-const firstWebhook = (at: string | null, t: TFunction): DeviceInfoItem => ({
-  key: "firstWebhookAt",
-  label: t("official.firstWebhookAt"),
-  value: at ? formatDateTime(at) : t("official.noWebhookYet"),
-});

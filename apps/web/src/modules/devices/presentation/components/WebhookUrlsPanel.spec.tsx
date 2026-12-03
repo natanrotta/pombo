@@ -39,15 +39,25 @@ const whatsapp = (webhooks: Partial<Device["webhooks"]> = {}) =>
 
 const render = (device: Device) =>
   renderWithProviders(<WebhookUrlsPanel device={device} />);
-/** The URL fields, in the order of the screen. */
-const fieldLabels = () =>
+/** The event names, in the order of the screen. */
+const eventLabels = () =>
   within(screen.getByRole("list"))
-    .getAllByRole("textbox")
-    .map((field) => field.closest("li")!.querySelector("label")!.textContent);
-const testButton = (event: string) =>
-  screen.getByRole("button", { name: `Testar ${event}` });
-const save = () =>
-  userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    .getAllByRole("listitem")
+    .map((row) => row.querySelector("label")!.textContent);
+const row = (hook: string) =>
+  within(
+    document.querySelector<HTMLElement>(`[data-cy="webhook-row-${hook}"]`)!,
+  );
+const addButton = (event: string) =>
+  screen.getByRole("button", { name: `Adicionar URL · ${event}` });
+const openMenu = (event: string) =>
+  userEvent.click(screen.getByRole("button", { name: `Ações de ${event}` }));
+const pick = async (item: string) =>
+  userEvent.click(await screen.findByRole("menuitem", { name: item }));
+const click = (name: string) =>
+  userEvent.click(screen.getByRole("button", { name }));
+const INVALID =
+  "Use uma URL https válida, na porta padrão ou em uma a partir de 1024.";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -80,71 +90,140 @@ describe("WebhookUrlsPanel", () => {
       ],
     ],
   ])(
-    "lists only the events of a $type, each with a Testar",
+    "lists only the events of a $type under Eventos, each to add a URL",
     (device, events) => {
       render(device);
-      expect(fieldLabels()).toEqual(events);
-      for (const event of events) expect(testButton(event)).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Eventos" }),
+      ).toBeInTheDocument();
+      expect(eventLabels()).toEqual(events);
+      for (const event of events) expect(addButton(event)).toBeInTheDocument();
+      expect(screen.queryByRole("textbox")).toBeNull();
     },
   );
 
-  it("saves every URL of the type at once, trimmed, an empty one as null", async () => {
-    const device = makeOfficialDevice({
-      webhooks: { ...NO_WEBHOOKS, onSend: URL },
-    });
-    devices.updateWebhooks.mockResolvedValue(device);
-    render(device);
-    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+  it("shows each event's hint", () => {
+    render(whatsapp());
+    expect(
+      row("onConnect").getByText("O número entrou no ar"),
+    ).toBeInTheDocument();
+    expect(
+      row("onMessageStatus").getByText("Entregue, lida, falhou"),
+    ).toBeInTheDocument();
+  });
 
-    await userEvent.type(
-      screen.getByLabelText("Ao receber mensagem"),
-      ` ${URL}/in `,
+  it("a saved URL shows without its scheme, with a menu instead of Adicionar URL", async () => {
+    render(whatsapp({ onSend: URL }));
+    expect(row("onSend").getByText("hooks.example.com/pingo")).toHaveAttribute(
+      "title",
+      URL,
     );
-    await userEvent.clear(screen.getByLabelText("Ao enviar mensagem"));
-    await save();
+    expect(
+      screen.queryByRole("button", {
+        name: "Adicionar URL · Ao enviar mensagem",
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Ações de Ao conectar" }),
+    ).toBeNull();
+
+    await openMenu("Ao enviar mensagem");
+    for (const item of ["Editar URL", "Testar", "Remover URL"]) {
+      expect(
+        await screen.findByRole("menuitem", { name: item }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("adds a URL on its own row: only that event, trimmed", async () => {
+    devices.updateWebhooks.mockResolvedValue(whatsapp());
+    render(whatsapp({ onSend: URL }));
+    await userEvent.click(addButton("Ao receber mensagem"));
+    const field = screen.getByLabelText("Ao receber mensagem");
+    expect(field).toHaveValue("");
+    expect(
+      row("onReceive").getByRole("button", { name: "Salvar" }),
+    ).toBeDisabled();
+
+    await userEvent.type(field, ` ${URL}/in `);
+    await userEvent.click(
+      row("onReceive").getByRole("button", { name: "Salvar" }),
+    );
 
     await waitFor(() =>
-      expect(devices.updateWebhooks).toHaveBeenCalledWith("o1", {
+      expect(devices.updateWebhooks).toHaveBeenCalledWith("d1", {
         onReceive: `${URL}/in`,
-        onSend: null,
-        onMessageStatus: null,
       }),
     );
     expect(devices.updateWebhooks).toHaveBeenCalledTimes(1);
-    expect(showSuccess).toHaveBeenCalledWith("Webhooks salvos.");
+    expect(showSuccess).toHaveBeenCalledWith("URL salva.");
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Ao receber mensagem")).toBeNull(),
+    );
+  });
+
+  it("edits a saved URL starting from it", async () => {
+    devices.updateWebhooks.mockResolvedValue(whatsapp());
+    render(whatsapp({ onConnect: URL }));
+    await openMenu("Ao conectar");
+    await pick("Editar URL");
+
+    const field = await screen.findByLabelText("Ao conectar");
+    expect(field).toHaveValue(URL);
+    await userEvent.clear(field);
+    await userEvent.type(field, `${URL}/v2`);
+    await click("Salvar");
+
+    await waitFor(() =>
+      expect(devices.updateWebhooks).toHaveBeenCalledWith("d1", {
+        onConnect: `${URL}/v2`,
+      }),
+    );
+  });
+
+  it("Cancelar closes the field and saves nothing", async () => {
+    render(whatsapp());
+    await userEvent.click(addButton("Ao conectar"));
+    await userEvent.type(screen.getByLabelText("Ao conectar"), URL);
+    await click("Cancelar");
+
+    expect(screen.queryByLabelText("Ao conectar")).toBeNull();
+    expect(addButton("Ao conectar")).toBeInTheDocument();
+    expect(devices.updateWebhooks).not.toHaveBeenCalled();
+  });
+
+  it("removes a saved URL by sending only that event as null", async () => {
+    devices.updateWebhooks.mockResolvedValue(whatsapp());
+    render(whatsapp({ onDisconnect: URL, onSend: URL }));
+    await openMenu("Ao desconectar");
+    await pick("Remover URL");
+
+    await waitFor(() =>
+      expect(devices.updateWebhooks).toHaveBeenCalledWith("d1", {
+        onDisconnect: null,
+      }),
+    );
+    expect(showSuccess).toHaveBeenCalledWith("URL removida.");
   });
 
   it.each(["http://hooks.example.com", "hooks.example.com", "https://"])(
     "refuses %j: only https",
     async (value) => {
       render(whatsapp());
+      await userEvent.click(addButton("Ao conectar"));
       await userEvent.type(screen.getByLabelText("Ao conectar"), value);
-      expect(
-        await screen.findByText(
-          "Use uma URL https válida, na porta padrão ou em uma a partir de 1024.",
-        ),
-      ).toBeInTheDocument();
-      await save();
+      await click("Salvar");
+      expect(await screen.findByText(INVALID)).toBeInTheDocument();
       expect(devices.updateWebhooks).not.toHaveBeenCalled();
+
+      // Typing again clears the error.
+      await userEvent.type(screen.getByLabelText("Ao conectar"), "x");
+      expect(screen.queryByText(INVALID)).toBeNull();
     },
   );
 
   describe("Testar", () => {
-    it("is off while the URL is empty, invalid or not saved", async () => {
-      render(whatsapp({ onSend: URL }));
-      expect(testButton("Ao conectar")).toBeDisabled();
-      expect(testButton("Ao enviar mensagem")).toBeEnabled();
-
-      await userEvent.type(screen.getByLabelText("Ao conectar"), URL);
-      expect(testButton("Ao conectar")).toBeDisabled();
-      await userEvent.type(screen.getByLabelText("Ao enviar mensagem"), "x");
-      expect(testButton("Ao enviar mensagem")).toBeDisabled();
-      await userEvent.clear(screen.getByLabelText("Ao enviar mensagem"));
-      await userEvent.type(screen.getByLabelText("Ao enviar mensagem"), "ftp:");
-      expect(testButton("Ao enviar mensagem")).toBeDisabled();
-    });
-
-    it("says it arrived, with the status and the time", async () => {
+    it("tests the saved URL of that event", async () => {
       devices.testWebhook.mockResolvedValue({
         delivered: true,
         statusCode: 200,
@@ -153,7 +232,8 @@ describe("WebhookUrlsPanel", () => {
       });
       render(whatsapp({ onConnect: URL }));
 
-      await userEvent.click(testButton("Ao conectar"));
+      await openMenu("Ao conectar");
+      await pick("Testar");
 
       expect(devices.testWebhook).toHaveBeenCalledWith("d1", "onConnect");
       await waitFor(() =>
@@ -176,6 +256,11 @@ describe("WebhookUrlsPanel", () => {
         "blocked_url",
         "Teste falhou · Status da mensagem · endereço não permitido",
       ],
+      [
+        null,
+        "network_error",
+        "Teste falhou · Status da mensagem · destino inacessível",
+      ],
     ] as const)(
       "says why it did not arrive (HTTP %s, %s)",
       async (statusCode, error, message) => {
@@ -187,7 +272,8 @@ describe("WebhookUrlsPanel", () => {
         });
         render(whatsapp({ onMessageStatus: URL }));
 
-        await userEvent.click(testButton("Status da mensagem"));
+        await openMenu("Status da mensagem");
+        await pick("Testar");
 
         await waitFor(() =>
           expect(showError).toHaveBeenCalledWith(null, message),
@@ -197,11 +283,11 @@ describe("WebhookUrlsPanel", () => {
     );
   });
 
-  it("keeps the secret of who receives the messages at the bottom", () => {
+  it("keeps the signature of who receives the messages at the bottom", () => {
     render(whatsapp());
     expect(
-      screen.getByLabelText("Segredo do destino das mensagens", {
-        selector: "input",
+      screen.getByRole("button", {
+        name: "Configurar · Segredo do destino das mensagens",
       }),
     ).toBeInTheDocument();
   });

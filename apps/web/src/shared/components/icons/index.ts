@@ -27,6 +27,7 @@ import {
   CheckCheck,
   CircleCheck,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleHelp,
   CirclePlay,
@@ -135,6 +136,7 @@ export const FiCheck = lucide(Check, "FiCheck");
 export const FiCheckCheck = lucide(CheckCheck, "FiCheckCheck");
 export const FiCheckCircle = lucide(CircleCheck, "FiCheckCircle");
 export const FiChevronDown = lucide(ChevronDown, "FiChevronDown");
+export const FiChevronLeft = lucide(ChevronLeft, "FiChevronLeft");
 export const FiChevronRight = lucide(ChevronRight, "FiChevronRight");
 export const FiClock = lucide(Clock, "FiClock");
 export const FiCode = lucide(Code, "FiCode");

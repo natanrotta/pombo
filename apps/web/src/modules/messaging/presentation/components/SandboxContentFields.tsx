@@ -74,6 +74,27 @@ export function SandboxContentFields({
     );
     return (
       <Stack gap="2">
+        {/* The label and the count over the ready texts, then the field. */}
+        <Flex align="baseline" w="full">
+          <Text
+            as="span"
+            flex="1"
+            fontSize="sm"
+            fontWeight="500"
+            color="text.primary"
+            aria-hidden
+          >
+            {t("fields.text")}
+          </Text>
+          <Text
+            as="span"
+            fontSize="xs"
+            color="text.muted"
+            fontVariantNumeric="tabular-nums"
+          >
+            {t("fields.textCount", { count: formData.text.length })}
+          </Text>
+        </Flex>
         <Flex gap="1" wrap="wrap" role="group" aria-label={t("presets.label")}>
           {PRESETS.map((id) => (
             <Button
@@ -88,23 +109,8 @@ export function SandboxContentFields({
           ))}
         </Flex>
         <TextAreaField
-          label={
-            <Flex as="span" align="baseline" w="full">
-              <Text as="span" flex="1">
-                {t("fields.text")}
-              </Text>
-              <Text
-                as="span"
-                fontSize="xs"
-                fontWeight="400"
-                color="text.muted"
-                fontVariantNumeric="tabular-nums"
-              >
-                {t("fields.textCount", { count: formData.text.length })}
-              </Text>
-            </Flex>
-          }
-          rows={4}
+          aria-label={t("fields.text")}
+          rows={8}
           {...text("text")}
         />
       </Stack>

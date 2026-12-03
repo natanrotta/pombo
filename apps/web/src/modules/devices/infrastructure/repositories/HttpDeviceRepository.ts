@@ -60,6 +60,12 @@ export class HttpDeviceRepository implements DeviceRepository {
     return httpClient.post<never, Device>(`/devices/${id}/profile-refresh`);
   }
 
+  uploadAvatar(id: string, file: File): Promise<Device> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return httpClient.post<never, Device>(`/devices/${id}/avatar`, formData);
+  }
+
   connect(id: string): Promise<DeviceConnectionResult> {
     return httpClient.post<never, DeviceConnectionResult>(
       `/devices/${id}/connect`,

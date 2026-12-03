@@ -73,6 +73,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       waitingSince: hooks.get("onWaiting")?.enabled_at ?? null,
       profile: {
         avatarKey: data.avatar_key,
+        avatarUploadedAt: data.avatar_uploaded_at,
         name: data.profile_name,
         about: data.profile_about,
         requestedAt: data.profile_requested_at,

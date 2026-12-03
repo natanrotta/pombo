@@ -1,4 +1,4 @@
-import { type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Box, Button, chakra, Flex } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { FiKey } from "@/shared/components/icons";
@@ -34,7 +34,10 @@ export function DeviceCredentialsPanel({
   const official = useUpdateOfficialToken(device.id);
   const instagram = useUpdateInstagramToken(device.id);
   const update = device.type === "INSTAGRAM" ? instagram : official;
+  const { t: tc } = useTranslation("common");
   const form = useFormState<{ token: string }>({ token: "" }, validators);
+  // The field shows only once "Trocar token" is pressed.
+  const [isReplacing, setIsReplacing] = useState(false);
   // The device is polled, so each render has a recent clock.
   const health = tokenHealth(device, Date.now());
 
@@ -44,6 +47,7 @@ export function DeviceCredentialsPanel({
     update.mutate(form.formData.token.trim(), {
       onSuccess: () => {
         form.reset({ token: "" });
+        setIsReplacing(false);
         showSuccess(t("credentials.saved"));
       },
       // It also holds the token. The field keeps it, to be corrected.
@@ -55,53 +59,70 @@ export function DeviceCredentialsPanel({
     <Panel
       data-cy="device-credentials"
       icon={<ToneTile icon={FiKey} tone="info" />}
-      title={t("credentials.title")}
+      title={
+        <Flex as="span" align="center" gap="2" wrap="wrap">
+          {t("credentials.title")}
+          <StatusBadge
+            status={health.tone}
+            label={t(`credentials.health.${health.key}`, {
+              date: device.tokenExpiresAt
+                ? formatDateTime(device.tokenExpiresAt)
+                : "",
+            })}
+          />
+        </Flex>
+      }
       description={t(`credentials.scope.${device.type}`)}
       actions={
-        <StatusBadge
-          status={health.tone}
-          label={t(`credentials.health.${health.key}`, {
-            date: device.tokenExpiresAt
-              ? formatDateTime(device.tokenExpiresAt)
-              : "",
-          })}
-        />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            if (isReplacing) form.reset({ token: "" });
+            setIsReplacing(!isReplacing);
+          }}
+          data-cy="credentials-toggle"
+        >
+          {isReplacing ? tc("actions.cancel") : t("credentials.save")}
+        </Button>
       }
     >
-      <chakra.form onSubmit={handleSubmit} noValidate px="4" py="3.5">
-        <Flex
-          direction={{ base: "column", md: "row" }}
-          align={{ base: "stretch", md: "flex-end" }}
-          gap="2"
-          maxW="640px"
-        >
-          <Box flex="1" minW={0}>
-            <SecretField
-              label={t("credentials.newToken")}
-              placeholder={t("credentials.placeholder")}
-              value={form.formData.token}
-              onChange={(value) => form.setField("token", value)}
-              error={
-                form.errors.token &&
-                t(
-                  form.errors.token === "required"
-                    ? "create.errors.fieldRequired"
-                    : "create.errors.notAToken",
-                )
-              }
-            />
-          </Box>
-          <Button
-            type="submit"
-            variant="outline"
-            flexShrink={0}
-            disabled={!form.formData.token.trim()}
-            loading={update.isPending}
+      {isReplacing ? (
+        <chakra.form onSubmit={handleSubmit} noValidate px="4" py="3.5">
+          <Flex
+            direction={{ base: "column", md: "row" }}
+            align={{ base: "stretch", md: "flex-end" }}
+            gap="2"
+            maxW="640px"
           >
-            {t("credentials.save")}
-          </Button>
-        </Flex>
-      </chakra.form>
+            <Box flex="1" minW={0}>
+              <SecretField
+                label={t("credentials.newToken")}
+                placeholder={t("credentials.placeholder")}
+                value={form.formData.token}
+                onChange={(value) => form.setField("token", value)}
+                error={
+                  form.errors.token &&
+                  t(
+                    form.errors.token === "required"
+                      ? "create.errors.fieldRequired"
+                      : "create.errors.notAToken",
+                  )
+                }
+              />
+            </Box>
+            <Button
+              type="submit"
+              variant="outline"
+              flexShrink={0}
+              disabled={!form.formData.token.trim()}
+              loading={update.isPending}
+            >
+              {t("credentials.save")}
+            </Button>
+          </Flex>
+        </chakra.form>
+      ) : null}
     </Panel>
   );
 }

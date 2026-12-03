@@ -159,6 +159,27 @@ describe("DeviceController", () => {
     });
   });
 
+  it("uploadAvatar → 200 with the device, passing the uploaded file", async () => {
+    mockExecute.mockResolvedValue({
+      id: "d1",
+      avatarUrl: "/devices/d1/avatar?v=x",
+    });
+    const file = { mimetype: "image/png", size: 3 } as Express.Multer.File;
+    const { req, res, status, json } = mockReqRes({
+      params: { id: "d1" },
+      file,
+    });
+
+    await controller.uploadAvatar(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", file);
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith({
+      ok: true,
+      data: { id: "d1", avatarUrl: "/devices/d1/avatar?v=x" },
+    });
+  });
+
   it("avatar redirects to a link that no cache keeps", async () => {
     mockExecute.mockResolvedValue("https://storage.test/photo?sig=1");
     const redirect = vi.fn();

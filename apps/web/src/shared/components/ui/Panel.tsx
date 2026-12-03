@@ -46,7 +46,8 @@ export const Panel = memo(function Panel({
           px="4"
           py="13px"
           minH="56px"
-          borderBottomWidth="1px"
+          // A panel that is only its header has no line under it.
+          borderBottomWidth={children ? "1px" : 0}
           borderColor="border.subtle"
           flexShrink={0}
         >

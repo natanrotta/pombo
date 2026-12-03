@@ -1,7 +1,17 @@
 import { memo, type ReactNode } from "react";
-import { Box, Button, Flex, Heading, Icon, Link, Text } from "@chakra-ui/react";
+import {
+  Box,
+  Button,
+  Flex,
+  Heading,
+  Icon,
+  IconButton,
+  Link,
+  Text,
+} from "@chakra-ui/react";
+import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router-dom";
-import { FiChevronRight, FiPlus } from "@/shared/components/icons";
+import { FiChevronLeft, FiPlus } from "@/shared/components/icons";
 import type { IconType } from "@/shared/components/icons";
 import {
   PAGE_GUTTER_TOP,
@@ -18,10 +28,18 @@ interface PageHeaderAction {
 
 interface PageHeaderProps {
   title: string;
-  /** The page's glyph, on a small tile before the title. */
-  icon: IconType;
-  /** The page above this one: a breadcrumb link before the title. */
+  /** The page's glyph, on a small tile before the title. A page with a
+   *  `parent` has the way back there instead. */
+  icon?: IconType;
+  /** The page above this one: a back button and a breadcrumb link before the
+   *  title ("‹  Dispositivos / …"). */
   parent?: { label: string; to: string };
+  /** Something of the page's own just before the title, like the logo of
+   *  what the page is about. */
+  leading?: ReactNode;
+  /** A word right after the title, on its line: the state of what the page
+   *  is about. */
+  titleAfter?: ReactNode;
   /** One line under the title. */
   description?: string;
   count?: number;
@@ -40,6 +58,8 @@ function PageHeaderComponent({
   title,
   icon: PageIcon,
   parent,
+  leading,
+  titleAfter,
   description,
   count,
   countLabel,
@@ -68,40 +88,30 @@ function PageHeaderComponent({
       data-cy="page-header"
     >
       <Flex align="center" gap="2.5" minW={0} flex="1">
-        <Flex
-          align="center"
-          justify="center"
-          boxSize={9}
-          flexShrink={0}
-          me="0.5"
-          borderRadius="lg"
-          bgGradient="to-b"
-          gradientFrom="bg.shell"
-          gradientTo="bg.hover"
-          boxShadow="0 0 0 1px {colors.border.default}"
-          color="text.primary"
-          aria-hidden
-        >
-          <Icon boxSize="17px" strokeWidth={1.8}>
-            <PageIcon />
-          </Icon>
-        </Flex>
-
-        {parent && (
-          <Flex align="center" gap={2} flexShrink={0} color="text.muted">
-            <Link
-              asChild
-              fontSize="sm"
-              color="text.muted"
-              _hover={{ color: "text.primary" }}
-            >
-              <RouterLink to={parent.to}>{parent.label}</RouterLink>
-            </Link>
-            <Icon boxSize={3.5} aria-hidden>
-              <FiChevronRight />
+        {parent ? (
+          <ParentCrumb parent={parent} />
+        ) : PageIcon ? (
+          <Flex
+            align="center"
+            justify="center"
+            boxSize={9}
+            flexShrink={0}
+            me="0.5"
+            borderRadius="lg"
+            bgGradient="to-b"
+            gradientFrom="bg.shell"
+            gradientTo="bg.hover"
+            boxShadow="0 0 0 1px {colors.border.default}"
+            color="text.primary"
+            aria-hidden
+          >
+            <Icon boxSize="17px" strokeWidth={1.8}>
+              <PageIcon />
             </Icon>
           </Flex>
-        )}
+        ) : null}
+
+        {leading}
 
         <Flex direction="column" minW={0} lineHeight="1.3">
           <Flex align="baseline" gap={2} minW={0}>
@@ -114,6 +124,7 @@ function PageHeaderComponent({
             >
               {title}
             </Heading>
+            {titleAfter}
             {count !== undefined && (
               <Text fontSize="sm" color="text.muted" whiteSpace="nowrap">
                 {count} {countLabel}
@@ -140,6 +151,38 @@ function PageHeaderComponent({
           {primaryAction && <PrimaryAction action={primaryAction} />}
         </Flex>
       )}
+    </Flex>
+  );
+}
+
+/** The way back: a chevron button and the parent's name, then a slash. */
+function ParentCrumb({ parent }: { parent: { label: string; to: string } }) {
+  const { t } = useTranslation("common");
+  return (
+    <Flex align="center" gap="2" flexShrink={0} color="text.muted">
+      <IconButton
+        asChild
+        variant="ghost"
+        size="sm"
+        aria-label={t("actions.back")}
+        color="text.secondary"
+        data-cy="page-header-back"
+      >
+        <RouterLink to={parent.to}>
+          <FiChevronLeft />
+        </RouterLink>
+      </IconButton>
+      <Link
+        asChild
+        fontSize="sm"
+        color="text.muted"
+        _hover={{ color: "text.primary" }}
+      >
+        <RouterLink to={parent.to}>{parent.label}</RouterLink>
+      </Link>
+      <Text as="span" aria-hidden color="border.strong" fontSize="sm">
+        /
+      </Text>
     </Flex>
   );
 }

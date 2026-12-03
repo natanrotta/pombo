@@ -6,6 +6,7 @@ import {
   asyncHandler,
   authMiddleware,
 } from "@core/http/middlewares";
+import { uploadImage } from "@core/http/middlewares/upload.middleware";
 import {
   RegisterDeviceDTOSchema,
   RenameDeviceDTOSchema,
@@ -96,6 +97,15 @@ deviceRoutes.get(
   "/:id/avatar",
   validateRequest({ params: UuidParamSchema }),
   asyncHandler(deviceController.avatar.bind(deviceController)),
+);
+
+// The user's own photo for the device (multipart, field `file`). The global
+// `userRateLimit` already caps it: this router mounts after it.
+deviceRoutes.post(
+  "/:id/avatar",
+  validateRequest({ params: UuidParamSchema }),
+  uploadImage,
+  asyncHandler(deviceController.uploadAvatar.bind(deviceController)),
 );
 
 deviceRoutes.post(

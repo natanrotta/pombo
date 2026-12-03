@@ -175,13 +175,11 @@ export function DeviceSandbox({ device }: DeviceSandboxProps) {
         lg: "minmax(360px, 440px) minmax(0, 1fr)",
         "2xl": "minmax(420px, 520px) minmax(0, 1fr)",
       }}
-      minH={{ lg: "600px" }}
+      // Edge to edge under the tabs, down to the bottom of the page.
+      minH={{ lg: "calc(100dvh - 190px)" }}
       bg="bg.surface"
-      borderWidth="1px"
+      borderTopWidth="1px"
       borderColor="border.subtle"
-      borderRadius="2xl"
-      boxShadow="shadow.card"
-      overflow="hidden"
     >
       <chakra.form
         display="flex"

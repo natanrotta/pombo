@@ -91,6 +91,7 @@ describe("Device entity", () => {
   it("toJSON shows its own profile and a photo whose address changes with it", () => {
     const profile = {
       avatarKey: "avatars/a/d-1/device/v-2",
+      avatarUploadedAt: null,
       name: "Loja",
       about: "Doces",
       requestedAt: new Date("2026-12-03T10:00:00Z"),

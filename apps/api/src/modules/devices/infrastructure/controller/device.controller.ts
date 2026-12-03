@@ -18,6 +18,7 @@ import {
 import {
   ReadDeviceAvatarUseCase,
   RequestDeviceProfileRefreshUseCase,
+  UploadDeviceAvatarUseCase,
 } from "@modules/devices/application/use-case/device-profiles";
 
 /**
@@ -125,6 +126,14 @@ export class DeviceController {
       .resolve(ReadDeviceAvatarUseCase)
       .execute(req.auth.accountId, id);
     res.set("Cache-Control", "private, no-store").redirect(302, url);
+  }
+
+  /** The user's own photo for the device; a profile refresh keeps it. */
+  async uploadAvatar(req: Request, res: Response): Promise<Response> {
+    const { id } = req.params as { id: string };
+    const useCase = container.resolve(UploadDeviceAvatarUseCase);
+    const result = await useCase.execute(req.auth.accountId, id, req.file);
+    return res.status(200).json({ ok: true, data: result });
   }
 
   async disconnect(req: Request, res: Response): Promise<Response> {

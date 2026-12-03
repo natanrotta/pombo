@@ -8,6 +8,9 @@ export const mockDeviceProfilesRepository = () => ({
   findAvatarKey: vi
     .fn<IDeviceProfilesRepository["findAvatarKey"]>()
     .mockResolvedValue(null),
+  saveUploadedAvatar: vi
+    .fn<IDeviceProfilesRepository["saveUploadedAvatar"]>()
+    .mockResolvedValue(true),
   claimPendingInternal: vi
     .fn<IDeviceProfilesRepository["claimPendingInternal"]>()
     .mockResolvedValue([]),

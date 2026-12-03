@@ -398,6 +398,9 @@ model device {
   /// queue). `name` above is the label the user chose and is never replaced.
   /// The photo, copied to the storage. Null: none, or not fetched yet.
   avatar_key           String?
+  /// When the user uploaded the photo in `avatar_key` (`POST /devices/:id/avatar`).
+  /// Set: a refresh never replaces it. Null: the photo is the provider's.
+  avatar_uploaded_at   DateTime?
   profile_name         String?
   profile_about        String?
   /// A refresh was asked for and has not ended yet.

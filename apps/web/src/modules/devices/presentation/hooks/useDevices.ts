@@ -126,6 +126,23 @@ export function useRefreshDeviceProfile(id: string) {
   });
 }
 
+/** "Enviar imagem": the device comes back with its new `avatarUrl` and is
+ *  put in the cache, on the page and in the list. */
+export function useUploadDeviceAvatar(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (file: File) => repositories.devices.uploadAvatar(id, file),
+    onSuccess: (device) => {
+      queryClient.setQueryData(queryKeys.devices.detail(id), device);
+      queryClient.setQueryData<Device[]>(queryKeys.devices.list(), (list) =>
+        list?.map((item) => (item.id === device.id ? device : item)),
+      );
+    },
+    onError: (error) => handleError(error),
+  });
+}
+
 export function useCreateDevice() {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();

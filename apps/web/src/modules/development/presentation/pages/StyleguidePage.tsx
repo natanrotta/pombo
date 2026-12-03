@@ -36,6 +36,7 @@ import { LanguageSelector } from "@/shared/components/ui/LanguageSelector";
 import { AppModal } from "@/shared/components/ui/AppModal";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { CheckboxField } from "@/shared/components/forms/CheckboxField";
+import { Switch } from "@/components/ui/switch";
 import { FormField } from "@/shared/components/forms/FormField";
 import { PasswordField } from "@/shared/components/forms/PasswordField";
 import { PasswordStrengthIndicator } from "@/shared/components/forms/PasswordStrengthIndicator";
@@ -316,6 +317,13 @@ function FieldSection() {
           checked={isChecked}
           onChange={setIsChecked}
         />
+        <Switch
+          colorPalette="gray"
+          checked={isChecked}
+          onCheckedChange={({ checked }) => setIsChecked(checked)}
+        >
+          Interruptor
+        </Switch>
       </SimpleGrid>
     </StyleguideSection>
   );

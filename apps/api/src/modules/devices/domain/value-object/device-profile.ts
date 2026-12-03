@@ -5,6 +5,9 @@ import type { QueueDefinition } from "@shared/provider/queue-provider.interface"
 export interface DeviceProfileState {
   /** The photo in the storage. Null: none, or not fetched yet. */
   avatarKey: string | null;
+  /** When the user uploaded that photo: a refresh then never replaces it.
+   *  Null: the photo, if any, is the provider's. */
+  avatarUploadedAt: Date | null;
   name: string | null;
   about: string | null;
   /** A refresh was asked for and has not ended. */
@@ -15,6 +18,7 @@ export interface DeviceProfileState {
 
 export const NO_PROFILE: DeviceProfileState = {
   avatarKey: null,
+  avatarUploadedAt: null,
   name: null,
   about: null,
   requestedAt: null,

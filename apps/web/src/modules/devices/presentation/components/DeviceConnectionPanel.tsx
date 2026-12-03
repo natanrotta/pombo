@@ -1,21 +1,17 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { Box, Button, Flex, Text } from "@chakra-ui/react";
+import { Box, Button, Flex, Stack, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { HISTORY_SYNC_DAYS } from "@pingo/shared-types";
-import {
-  FiDownload,
-  FiLogOut,
-  FiPower,
-  FiTrash2,
-} from "@/shared/components/icons";
+import { FiPower } from "@/shared/components/icons";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { Panel } from "@/shared/components/ui/Panel";
+import { ToneTile, type Tone } from "@/shared/components/ui/ToneTile";
 import { useConfirm } from "@/shared/hooks/useConfirm";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { formatDateTime } from "@/shared/utils/date";
 import { DeleteDeviceButton } from "@/modules/devices/presentation/components/DeleteDeviceButton";
-import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
-import { ToneTile, type Tone } from "@/shared/components/ui/ToneTile";
+import { DeviceDetailRows } from "@/modules/devices/presentation/components/DeviceDetailRows";
+import { DeviceProfileRefreshButton } from "@/modules/devices/presentation/components/DeviceProfileRefreshButton";
 import { WhatsAppPairingPanel } from "@/modules/devices/presentation/components/WhatsAppPairingPanel";
 import {
   useDisconnectDevice,
@@ -51,38 +47,39 @@ interface DeviceConnectionPanelProps {
 }
 
 /**
- * Conexão: the state of the device and what can be done about it. A WhatsApp
- * number connects (with the QR Code, inline), disconnects (the new state shows
- * once the API confirms it) and unlinks; Meta's devices have no session, so
- * they only say their state. Every device can be deleted here.
+ * The session card, on the right of the overview: the state of the device,
+ * since when, and what can be done about it. A WhatsApp number connects (with
+ * the QR Code, inline) and disconnects (the new state shows once the API
+ * confirms it); Meta's devices have no session, so they only say their state.
+ * The profile read and, on a connected number, the history import close it.
  */
 export function DeviceConnectionPanel({ device }: DeviceConnectionPanelProps) {
   const { t } = useTranslation("devices");
+  const phase = devicePhase(device);
+  const kind = device.type === "WHATSAPP" ? "whatsapp" : "meta";
   return (
-    <Panel title={t("detail.connection.title")} data-cy="device-connection">
-      <Box>
-        {device.type === "WHATSAPP" ? (
-          <WhatsAppConnection device={device} />
-        ) : (
-          <MetaConnection device={device} />
-        )}
-        <PanelRow
-          tile={<ToneTile icon={FiTrash2} tone="error" />}
-          title={t("detail.deleteRow.title")}
-          description={t("detail.deleteRow.description")}
-          action={<DeleteDeviceButton device={device} />}
-        />
-      </Box>
+    <Panel
+      icon={<ToneTile icon={FiPower} tone={PHASE_TONE[phase]} />}
+      title={t(`detail.connection.${kind}.title.${phase}`)}
+      description={t("detail.session.subtitle")}
+      data-cy="device-connection"
+    >
+      {device.type === "WHATSAPP" ? (
+        <WhatsAppSession device={device} />
+      ) : (
+        <MetaSession device={device} />
+      )}
+      <Stack p="4" borderTopWidth="1px" borderColor="border.subtle">
+        <DeviceProfileRefreshButton device={device} />
+      </Stack>
     </Panel>
   );
 }
 
-function WhatsAppConnection({ device }: { device: WhatsAppDevice }) {
+function WhatsAppSession({ device }: { device: WhatsAppDevice }) {
   const { t } = useTranslation("devices");
   const { showSuccess } = useNotify();
   const disconnectDevice = useDisconnectDevice();
-  const unlinkDevice = useUnlinkDevice();
-  const unlinkConfirm = useConfirm();
   const [isPairing, setIsPairing] = useState(false);
   const closePairing = useCallback(() => setIsPairing(false), []);
 
@@ -104,47 +101,36 @@ function WhatsAppConnection({ device }: { device: WhatsAppDevice }) {
         showSuccess(t("list.disconnected", { name: device.name })),
     });
 
-  const handleConfirmUnlink = () =>
-    unlinkConfirm.confirm(async (id) => {
-      try {
-        await unlinkDevice.mutateAsync(id);
-        showSuccess(t("detail.unlinked"));
-      } catch {
-        // Error surfaced by the mutation's onError toast.
-      }
-    });
-
-  const description =
-    phase === "online"
-      ? [
-          since &&
-            t("detail.connection.whatsapp.since", {
-              date: formatDateTime(since),
-            }),
-          t("detail.connection.whatsapp.disconnectHint"),
-        ]
-          .filter(Boolean)
-          .join(" ")
-      : phase === "pending"
-        ? t("detail.connection.whatsapp.pending")
-        : t(
-            hasPairing
-              ? "detail.connection.whatsapp.offlinePaired"
-              : "detail.connection.whatsapp.offline",
-          );
+  const hint = canDisconnect
+    ? t("detail.session.disconnectHint")
+    : phase === "pending"
+      ? t("detail.connection.whatsapp.pending")
+      : t(
+          hasPairing
+            ? "detail.connection.whatsapp.offlinePaired"
+            : "detail.connection.whatsapp.offline",
+        );
 
   return (
     <>
-      <PanelRow
-        tile={<ToneTile icon={FiPower} tone={PHASE_TONE[phase]} />}
-        title={t(`detail.connection.whatsapp.title.${phase}`)}
-        badge={<DeviceStatusBadge status={device.status} />}
-        description={description}
+      {since ? (
+        <DeviceDetailRows
+          rows={[
+            {
+              key: "since",
+              label: t("detail.session.since.WHATSAPP"),
+              value: formatDateTime(since),
+            },
+          ]}
+        />
+      ) : null}
+      <SessionAction
+        hint={hint}
         action={
           canDisconnect ? (
             <Button
               variant="outline"
-              size="sm"
+              w="full"
               loading={disconnectDevice.isPending}
               onClick={handleDisconnect}
             >
@@ -152,7 +138,7 @@ function WhatsAppConnection({ device }: { device: WhatsAppDevice }) {
             </Button>
           ) : isPairing ? null : (
             <Button
-              size="sm"
+              w="full"
               // The device is polled, so each render has a recent clock.
               disabled={mustWaitToConnect(device, Date.now())}
               onClick={() => setIsPairing(true)}
@@ -163,47 +149,82 @@ function WhatsAppConnection({ device }: { device: WhatsAppDevice }) {
         }
       />
       {isPairing ? (
-        <WhatsAppPairingPanel
-          deviceId={device.id}
-          isPaired={hasPairing}
-          onClose={closePairing}
-        />
+        <Box borderTopWidth="1px" borderColor="border.subtle">
+          <WhatsAppPairingPanel
+            deviceId={device.id}
+            isPaired={hasPairing}
+            onClose={closePairing}
+          />
+        </Box>
       ) : null}
       {device.status === "CONNECTED" ? (
-        <HistorySyncRow deviceId={device.id} />
+        <HistorySync deviceId={device.id} />
       ) : null}
-      {hasPairing ? (
-        <PanelRow
-          tile={<ToneTile icon={FiLogOut} tone="neutral" />}
-          title={t("detail.unlink")}
-          description={t("detail.unlinkRow.description")}
-          action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => unlinkConfirm.requestConfirm(device.id)}
-            >
-              {t("detail.unlink")}
-            </Button>
-          }
-        />
-      ) : null}
-      <ConfirmDialog
-        isOpen={unlinkConfirm.isOpen}
-        onClose={unlinkConfirm.cancel}
-        onConfirm={handleConfirmUnlink}
-        title={t("detail.unlinkConfirm.title")}
-        description={t("detail.unlinkConfirm.description")}
-        confirmLabel={t("detail.unlink")}
-        isLoading={unlinkDevice.isPending}
-      />
     </>
+  );
+}
+
+function MetaSession({ device }: { device: MetaDevice }) {
+  const { t } = useTranslation("devices");
+  const phase = devicePhase(device);
+  const since = connectedSince(device);
+  const hint =
+    phase === "pending"
+      ? t("detail.connection.meta.pending")
+      : phase === "offline"
+        ? t(`detail.connection.meta.offline.${device.status}`, {
+            defaultValue: "",
+          })
+        : "";
+
+  return (
+    <>
+      <DeviceDetailRows
+        rows={[
+          ...(since
+            ? [
+                {
+                  key: "since",
+                  label: t("detail.session.since.META"),
+                  value: formatDateTime(since),
+                },
+              ]
+            : []),
+          {
+            key: "firstWebhook",
+            label: t("official.firstWebhookAt"),
+            value: device.firstWebhookAt
+              ? formatDateTime(device.firstWebhookAt)
+              : t("official.noWebhookYet"),
+          },
+        ]}
+      />
+      {hint ? <SessionAction hint={hint} /> : null}
+    </>
+  );
+}
+
+/** The card's main button, full width, over a line on what it does. */
+function SessionAction({ action, hint }: { action?: ReactNode; hint: string }) {
+  return (
+    <Stack
+      gap="2.5"
+      px="4"
+      py="4"
+      borderTopWidth="1px"
+      borderColor="border.subtle"
+    >
+      {action}
+      <Text fontSize="xs" color="text.muted" lineHeight="1.5">
+        {hint}
+      </Text>
+    </Stack>
   );
 }
 
 /** "Sincronizar agora": imports the last 90 days of the connected number,
  *  after a confirm. Its progress shows in the widget of the app shell. */
-function HistorySyncRow({ deviceId }: { deviceId: string }) {
+function HistorySync({ deviceId }: { deviceId: string }) {
   const { t } = useTranslation("devices");
   const { showSuccess } = useNotify();
   const active = useDeviceHistorySync(deviceId);
@@ -222,8 +243,7 @@ function HistorySyncRow({ deviceId }: { deviceId: string }) {
 
   return (
     <>
-      <PanelRow
-        tile={<ToneTile icon={FiDownload} tone="info" />}
+      <DangerRow
         title={t("detail.historySync.title")}
         description={
           active
@@ -259,65 +279,112 @@ function HistorySyncRow({ deviceId }: { deviceId: string }) {
   );
 }
 
-function MetaConnection({ device }: { device: MetaDevice }) {
+/**
+ * Zona de perigo: what cannot be undone from here. A paired WhatsApp number
+ * unlinks (after a confirm); every device can be deleted.
+ */
+export function DeviceDangerZone({ device }: DeviceConnectionPanelProps) {
   const { t } = useTranslation("devices");
-  const phase = devicePhase(device);
-  const since = connectedSince(device);
-
-  const description =
-    phase === "online"
-      ? since
-        ? t("detail.connection.meta.since", { date: formatDateTime(since) })
-        : ""
-      : phase === "pending"
-        ? t("detail.connection.meta.pending")
-        : t(`detail.connection.meta.offline.${device.status}`, {
-            defaultValue: "",
-          });
-
   return (
-    <PanelRow
-      tile={<ToneTile icon={FiPower} tone={PHASE_TONE[phase]} />}
-      title={t(`detail.connection.meta.title.${phase}`)}
-      badge={<DeviceStatusBadge status={device.status} />}
-      description={description}
-    />
+    <Panel
+      borderColor="status.error.border"
+      data-cy="device-danger"
+      aria-labelledby="device-danger-title"
+    >
+      <Text
+        id="device-danger-title"
+        as="h2"
+        textStyle="sectionTitle"
+        color="status.error.fg"
+        px="4"
+        py="3"
+        borderBottomWidth="1px"
+        borderColor="border.subtle"
+      >
+        {t("detail.danger")}
+      </Text>
+      {device.type === "WHATSAPP" && isPaired(device) ? (
+        <UnlinkRow device={device} />
+      ) : null}
+      <DangerRow
+        title={t("detail.deleteRow.title")}
+        description={t("detail.deleteRow.description")}
+        action={<DeleteDeviceButton device={device} />}
+      />
+    </Panel>
   );
 }
 
-interface PanelRowProps {
-  tile: ReactNode;
-  title: string;
-  badge?: ReactNode;
-  description: string;
-  action?: ReactNode;
+function UnlinkRow({ device }: { device: WhatsAppDevice }) {
+  const { t } = useTranslation("devices");
+  const { showSuccess } = useNotify();
+  const unlinkDevice = useUnlinkDevice();
+  const unlinkConfirm = useConfirm();
+
+  const handleConfirmUnlink = () =>
+    unlinkConfirm.confirm(async (id) => {
+      try {
+        await unlinkDevice.mutateAsync(id);
+        showSuccess(t("detail.unlinked"));
+      } catch {
+        // Error surfaced by the mutation's onError toast.
+      }
+    });
+
+  return (
+    <>
+      <DangerRow
+        title={t("detail.unlink")}
+        description={t("detail.unlinkRow.description")}
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => unlinkConfirm.requestConfirm(device.id)}
+          >
+            {t("detail.unlink")}
+          </Button>
+        }
+      />
+      <ConfirmDialog
+        isOpen={unlinkConfirm.isOpen}
+        onClose={unlinkConfirm.cancel}
+        onConfirm={handleConfirmUnlink}
+        title={t("detail.unlinkConfirm.title")}
+        description={t("detail.unlinkConfirm.description")}
+        confirmLabel={t("detail.unlink")}
+        isLoading={unlinkDevice.isPending}
+      />
+    </>
+  );
 }
 
-/** A row of the panel: tile, title (and pill) over a line, action at the end.
- *  Rows after the first are split by a hairline. */
-function PanelRow({ tile, title, badge, description, action }: PanelRowProps) {
+interface DangerRowProps {
+  title: string;
+  description: string;
+  action: ReactNode;
+}
+
+/** A titled line with its action at the end, split from the one above by a
+ *  hairline. */
+function DangerRow({ title, description, action }: DangerRowProps) {
   return (
     <Flex
       align="center"
-      gap="3.5"
+      gap="3"
       px="4"
-      py="3.5"
-      wrap={{ base: "wrap", sm: "nowrap" }}
-      _notFirst={{ borderTopWidth: "1px", borderColor: "border.subtle" }}
+      py="3"
+      borderTopWidth="1px"
+      borderColor="border.subtle"
+      _first={{ borderTopWidth: 0 }}
     >
-      {tile}
-      <Box flex="1" minW="180px" lineHeight="1.4">
-        <Flex align="center" gap="2" wrap="wrap">
-          <Text fontSize="sm" fontWeight="600" color="text.primary">
-            {title}
-          </Text>
-          {badge}
-        </Flex>
-        {description ? (
-          <Text fontSize="xs" color="text.muted">
-            {description}
-          </Text>
-        ) : null}
+      <Box flex="1" minW={0} lineHeight="1.4">
+        <Text fontSize="sm" fontWeight="600" color="text.primary">
+          {title}
+        </Text>
+        <Text fontSize="xs" color="text.muted">
+          {description}
+        </Text>
       </Box>
       {action}
     </Flex>

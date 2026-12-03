@@ -217,6 +217,22 @@
         "blocked_url": "Teste falhou · {{hook}} · endereço não permitido",
         "http_error": "Teste falhou · {{hook}} · HTTP {{status}}"
       }
+    },
+    "events": "Eventos",
+    "eventsDescription": "O Pingo avisa estas URLs. Se o destino falhar, tenta de novo até 8 vezes.",
+    "addUrl": "Adicionar URL",
+    "editUrl": "Editar URL",
+    "removeUrl": "Remover URL",
+    "urlSaved": "URL salva.",
+    "urlRemoved": "URL removida.",
+    "urlActions": "Ações de {{hook}}",
+    "signature": {
+      "title": "Assinatura",
+      "optional": "(opcional)",
+      "off": "Não configurada",
+      "on": "Configurada",
+      "configure": "Configurar",
+      "remove": "Remover"
     }
   },
   "detail": {
@@ -281,7 +297,7 @@
     },
     "deleteRow": {
       "title": "Excluir dispositivo",
-      "description": "Remove o canal e as conversas guardadas no Pingo."
+      "description": "Remove o canal e as conversas guardadas no Pingo. Não dá para desfazer."
     },
     "deleteConfirm": {
       "keeps": {
@@ -308,7 +324,29 @@
       "refreshStarted": "Atualizando os dados do dispositivo. Eles aparecem aqui assim que chegarem.",
       "name": "Nome no perfil",
       "about": "Recado"
-    }
+    },
+    "identity": "Identificação",
+    "image": {
+      "title": "Imagem do dispositivo",
+      "hint": "Aparece na lista e nas conversas. PNG, JPG ou WEBP, quadrada, até 2 MB.",
+      "upload": "Enviar imagem",
+      "saved": "Imagem salva.",
+      "invalid": "Envie uma imagem PNG, JPG ou WEBP de até 2 MB."
+    },
+    "account": {
+      "WHATSAPP": "Sessão do WhatsApp",
+      "WHATSAPP_OFFICIAL": "Conta do WhatsApp Business",
+      "INSTAGRAM": "Conta do Instagram"
+    },
+    "session": {
+      "subtitle": "Status da conexão",
+      "since": {
+        "WHATSAPP": "Conectado desde",
+        "META": "Ativo desde"
+      },
+      "disconnectHint": "Desconectar pausa a sessão e mantém o pareamento. Para voltar, é só conectar de novo."
+    },
+    "danger": "Zona de perigo"
   },
   "reason": {
     "connecting": "Conectando",
@@ -429,7 +467,8 @@
     "error": {
       "title": "Não foi possível carregar o histórico",
       "description": "Tentaremos de novo em instantes."
-    }
+    },
+    "viewAll": "Ver tudo"
   },
   "receiveSecret": {
     "title": "Segredo do destino das mensagens",
@@ -467,7 +506,28 @@
       "on": "Ativo",
       "off": "Desligado"
     },
-    "rulesLabel": "Regras do aviso"
+    "rulesLabel": "Regras do aviso",
+    "programmable": "Webhook programável",
+    "tag": "Conversas esperando resposta",
+    "short": "Chama a sua URL pelas regras abaixo, e não a cada mensagem: acorda o bot uma vez para várias conversas.",
+    "urlLabel": "URL do webhook",
+    "when": "Chamar o bot quando",
+    "toggle": "Ligar o webhook programável",
+    "howItWorks": "Como funciona",
+    "sentence": {
+      "maxChats": {
+        "before": "Ao juntar",
+        "after": "conversas com mensagens novas"
+      },
+      "maxWaitMinutes": {
+        "before": "ou depois de",
+        "after": "minutos de espera"
+      },
+      "messagesPerChat": {
+        "before": "enviando até",
+        "after": "mensagens por conversa"
+      }
+    }
   },
   "setup": {
     "title": "Falta configurar o webhook na Meta",
@@ -538,7 +598,11 @@
       "INSTAGRAM": "Login do Instagram (graph.instagram.com)"
     },
     "instagramId": "ID da conta",
-    "copyInstagramId": "Copiar o ID da conta"
+    "copyInstagramId": "Copiar o ID da conta",
+    "apiNames": {
+      "FACEBOOK": "Login do Facebook",
+      "INSTAGRAM": "Login do Instagram"
+    }
   },
   "historySync": {
     "region": "Sincronização do histórico",

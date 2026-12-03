@@ -179,6 +179,48 @@ describe.skipIf(noTestDatabase)(
       });
     });
 
+    it("stores an uploaded photo, scoped by account, that no refresh replaces", async () => {
+      const now = new Date();
+      expect(
+        await sut.saveUploadedAvatar(
+          official.accountId,
+          device.deviceId,
+          `avatars/${device.deviceId}/theirs`,
+          now,
+        ),
+      ).toBe(false);
+      expect(
+        await sut.saveUploadedAvatar(
+          device.accountId,
+          device.deviceId,
+          `avatars/${device.deviceId}/mine`,
+          now,
+        ),
+      ).toBe(true);
+      expect(await row(device.deviceId)).toMatchObject({
+        avatar_key: `avatars/${device.deviceId}/mine`,
+        avatar_uploaded_at: now,
+      });
+
+      // The refresh saves the rest, and tells its photo was not stored.
+      expect(
+        await sut.saveInternal(
+          device.deviceId,
+          {
+            name: "Loja",
+            about: null,
+            handle: null,
+            avatarKey: `avatars/${device.deviceId}/provider`,
+          },
+          new Date(),
+        ),
+      ).toBe(false);
+      expect(await row(device.deviceId)).toMatchObject({
+        profile_name: "Loja",
+        avatar_key: `avatars/${device.deviceId}/mine`,
+      });
+    });
+
     it("a failure ends the refresh and keeps the profile", async () => {
       await prisma.device.update({
         where: { id: device.deviceId },
