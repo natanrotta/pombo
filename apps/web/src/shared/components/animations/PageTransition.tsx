@@ -7,10 +7,11 @@ import { EASE_ORGANIC } from "@/shared/constants/animation";
 const MotionBox = motion.create(Box);
 
 /** The old page leaves fast and only then the new one comes in (`wait`): the
- *  new screen starts to show after 80 ms and is fully in at 200 ms, the budget
- *  of a screen switch. */
-const EXIT = { duration: 0.08, ease: EASE_ORGANIC };
-const ENTER = { duration: 0.12, ease: EASE_ORGANIC };
+ *  new screen starts to show after 60 ms and is fully in by 160 ms, inside the
+ *  200 ms budget of a screen switch (measured in dev: content shows at about
+ *  115 ms, fully in at 180–205 ms with frame overhead). */
+const EXIT = { duration: 0.06, ease: EASE_ORGANIC };
+const ENTER = { duration: 0.1, ease: EASE_ORGANIC };
 
 /**
  * Cross-fade between routes, keyed by pathname. No route in the app swaps its

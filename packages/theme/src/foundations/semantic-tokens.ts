@@ -230,8 +230,9 @@ export const semanticTokens = defineSemanticTokens({
       "out-border": { value: { _light: "#d6ecdd", _dark: "#174431" } },
       text: { value: { _light: "{colors.neutral.900}", _dark: "#ededed" } },
       // Time, ticks at rest, captions. One notch darker than the prototype in
-      // light and lighter in dark, so it keeps AA on the outgoing bubble.
-      meta: { value: { _light: "#666666", _dark: "#9a9a9a" } },
+      // light and lighter in dark, so it keeps AA on the outgoing bubble, also
+      // under its wash (a contact card's number).
+      meta: { value: { _light: "#666666", _dark: "#a3a3a3" } },
       // Read ticks, the buttons under a bubble, template variables. Darker than
       // the prototype's `#2E9FE6` in light mode: the button labels are text.
       tick: { value: { _light: "#1874b0", _dark: "#53bdeb" } },
@@ -258,9 +259,10 @@ export const semanticTokens = defineSemanticTokens({
       "story-to": { value: { _light: "#4f5bd5", _dark: "#6c77e0" } },
       heart: { value: { _light: "#e0245e", _dark: "#ff4d7d" } },
       // The dark veil over a picture (a video's play button, its length) and
-      // the white drawn on it. A picture is a picture in both modes.
+      // the white drawn on it. A picture is a picture in both modes. Dark
+      // enough that the white keeps AA even over a white picture.
       overlay: {
-        value: { _light: "rgba(0, 0, 0, 0.45)", _dark: "rgba(0, 0, 0, 0.45)" },
+        value: { _light: "rgba(0, 0, 0, 0.56)", _dark: "rgba(0, 0, 0, 0.56)" },
       },
       "on-overlay": { value: { _light: "#ffffff", _dark: "#ffffff" } },
       // What sits on the blue play button of a voice note.

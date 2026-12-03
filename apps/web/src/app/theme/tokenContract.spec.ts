@@ -367,6 +367,13 @@ const TEXT_PAIRS: [text: string, surfaces: string[]][] = [
   ]),
   // The extension of a document on its tile.
   ["chat.on-overlay", ["chat.bg", "status.error.solid"]],
+  // A contact card's number, on the wash inside either bubble.
+  ...["chat.in", "chat.out"].map((bubble): [string, string[]] => [
+    "chat.meta",
+    ["chat.bg", bubble, "chat.wash"],
+  ]),
+  // A video's length or "GIF" on the veil, over the brightest picture there is.
+  ["chat.on-overlay", ["chat.overlay"]],
 ];
 
 /** [mark, the surfaces under it]: what is not text but must be seen (3:1). */
