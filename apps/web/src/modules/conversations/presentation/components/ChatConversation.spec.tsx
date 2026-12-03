@@ -23,6 +23,7 @@ const repositories = vi.hoisted(() => ({
     findInboxChats: vi.fn(),
     react: vi.fn(),
     deleteMessage: vi.fn(),
+    deleteChat: vi.fn(),
   },
   messaging: { send: vi.fn(), getSent: vi.fn(), uploadMedia: vi.fn() },
   official: { send: vi.fn() },
@@ -287,8 +288,22 @@ describe("ChatConversation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("answers an Instagram comment from its card, in the Direct", async () => {
-    const interaction = makeInteraction({ id: "ix1", deviceId: "i1" });
+  it("answers an Instagram comment from the menu of its bubble, in the Direct", async () => {
+    const interaction = makeInteraction({
+      id: "ix1",
+      deviceId: "i1",
+      replies: [
+        {
+          id: "r1",
+          kind: "PUBLIC",
+          text: "Já respondemos",
+          source: "dashboard",
+          status: "SERVER_ACK",
+          errorReason: null,
+          createdAt: "2026-01-01T12:05:00Z",
+        },
+      ],
+    });
     instagram.getInteractions.mockResolvedValue([interaction]);
     instagram.previewPost.mockRejectedValue(new Error("gone"));
     instagram.reply.mockResolvedValue(interaction);
@@ -319,8 +334,24 @@ describe("ChatConversation", () => {
         {...props}
       />,
     );
+    // No block of buttons under the card: its answers are one quiet line.
+    expect(
+      await screen.findByRole("button", { name: /1 resposta/, hidden: true }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Responder no privado" }),
+    ).not.toBeInTheDocument();
     await userEvent.click(
-      await screen.findByRole("button", { name: "Responder no privado" }),
+      screen.getByRole("button", { name: "Mais ações", hidden: true }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Responder em público" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Ocultar" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Responder no privado" }),
     );
     expect(screen.getByRole("radio", { name: /No Direct/ })).toBeChecked();
     await userEvent.type(field(), "Te chamei{Enter}");
@@ -331,6 +362,140 @@ describe("ChatConversation", () => {
         expect.any(String),
       ),
     );
+  });
+
+  describe("an Instagram conversation", () => {
+    const renderInstagram = () =>
+      renderConversation(
+        <ChatConversation
+          device={makeInstagramDevice({ id: "i1" })}
+          chat={makeChat({
+            id: "c1",
+            deviceId: "i1",
+            type: "INSTAGRAM",
+            jid: null,
+            phone: null,
+            name: "Ana",
+            lastInboundAt: new Date().toISOString(),
+          })}
+          {...props}
+        />,
+      );
+    const inWindow = () => new Date(Date.now() + 12 * 3600_000).toISOString();
+
+    it("says who answered whom above the bubble", async () => {
+      conversations.listMessages.mockResolvedValue(
+        page(
+          [
+            makeMessage({
+              id: "m3",
+              waMessageId: "mid-3",
+              senderName: null,
+              content: { text: "Perfeito", quotedWaMessageId: "mid-2" },
+            }),
+            makeMessage({
+              id: "m2",
+              waMessageId: "mid-2",
+              fromMe: true,
+              senderName: null,
+              content: { text: "Temos sim", quotedWaMessageId: "mid-1" },
+            }),
+            makeMessage({
+              id: "m1",
+              waMessageId: "mid-1",
+              senderName: null,
+              content: { text: "Tem no azul?" },
+            }),
+          ],
+          inWindow(),
+        ),
+      );
+      renderInstagram();
+
+      expect(
+        await screen.findByText("Você respondeu a Ana"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Ana respondeu a você")).toBeInTheDocument();
+    });
+
+    it("answers a direct message with the chip, inside the window", async () => {
+      conversations.listMessages.mockResolvedValue(
+        page(
+          [
+            makeMessage({
+              id: "m1",
+              waMessageId: "mid-1",
+              senderName: null,
+              sentAt: new Date(Date.now() - 60_000).toISOString(),
+              content: { text: "Tem no azul?" },
+            }),
+          ],
+          inWindow(),
+        ),
+      );
+      renderInstagram();
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Responder", hidden: true }),
+      );
+      expect(await screen.findByText("Respondendo a Ana")).toBeInTheDocument();
+    });
+
+    it("says when the person saw our last message", async () => {
+      // Counted by the server's clock (`now`).
+      const readAt = new Date(props.now - 2 * 3600_000).toISOString();
+      conversations.listMessages.mockResolvedValue(
+        page(
+          [
+            makeMessage({
+              id: "m2",
+              waMessageId: "mid-2",
+              fromMe: true,
+              status: "READ",
+              readAt,
+              content: { text: "Temos sim" },
+            }),
+            makeMessage({
+              id: "m1",
+              waMessageId: "mid-1",
+              fromMe: true,
+              status: "READ",
+              readAt,
+              content: { text: "Oi!" },
+            }),
+          ],
+          inWindow(),
+        ),
+      );
+      renderInstagram();
+
+      const seen = await screen.findByText("Visto · há 2 h");
+      expect(seen.closest('[data-cy="chat-row"]')).toHaveTextContent(
+        "Temos sim",
+      );
+      expect(screen.getAllByText(/^Visto/)).toHaveLength(1);
+    });
+
+    it("shows only the ticks while it is not seen", async () => {
+      conversations.listMessages.mockResolvedValue(
+        page(
+          [
+            makeMessage({
+              id: "m1",
+              waMessageId: "mid-1",
+              fromMe: true,
+              status: "DELIVERY_ACK",
+              content: { text: "Oi!" },
+            }),
+          ],
+          inWindow(),
+        ),
+      );
+      renderInstagram();
+
+      expect(await screen.findByText("Oi!")).toBeInTheDocument();
+      expect(screen.queryByText(/^Visto/)).not.toBeInTheDocument();
+    });
   });
 
   it("goes from a quote to the message it answers, and marks it", async () => {
@@ -569,6 +734,74 @@ describe("ChatConversation", () => {
         expect(conversations.listMessages).toHaveBeenCalledTimes(2),
       );
       expect(screen.getByText("Você apagou esta mensagem")).toBeInTheDocument();
+    });
+  });
+
+  describe("deleting the conversation", () => {
+    const openDelete = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Detalhes" }));
+      const details = await screen.findByRole("dialog");
+      await userEvent.click(
+        within(details).getByRole("button", { name: "Apagar conversa" }),
+      );
+      return screen.findByRole("alertdialog");
+    };
+
+    it("asks first, then closes the conversation and says it is gone", async () => {
+      conversations.deleteChat.mockResolvedValue(undefined);
+      const onBack = vi.fn();
+      renderConversation(
+        <ChatConversation
+          device={makeWhatsAppDevice({ id: "d1" })}
+          chat={makeChat({ id: "c1", deviceId: "d1" })}
+          {...props}
+          onBack={onBack}
+        />,
+      );
+      await screen.findByText("Olá");
+
+      const ask = await openDelete();
+      expect(
+        within(ask).getByText(/a pessoa não é avisada/),
+      ).toBeInTheDocument();
+      expect(conversations.deleteChat).not.toHaveBeenCalled();
+
+      await userEvent.click(
+        within(ask).getByRole("button", { name: "Apagar conversa" }),
+      );
+      expect(onBack).toHaveBeenCalledTimes(1);
+      await waitFor(() =>
+        expect(conversations.deleteChat).toHaveBeenCalledWith("c1"),
+      );
+      await waitFor(() =>
+        expect(toaster.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: "success",
+            title: "Conversa apagada",
+          }),
+        ),
+      );
+    });
+
+    it("keeps the conversation when the ask is cancelled", async () => {
+      const onBack = vi.fn();
+      renderConversation(
+        <ChatConversation
+          device={makeWhatsAppDevice({ id: "d1" })}
+          chat={makeChat({ id: "c1", deviceId: "d1" })}
+          {...props}
+          onBack={onBack}
+        />,
+      );
+      await screen.findByText("Olá");
+
+      const ask = await openDelete();
+      await userEvent.click(
+        within(ask).getByRole("button", { name: "Cancelar" }),
+      );
+
+      expect(conversations.deleteChat).not.toHaveBeenCalled();
+      expect(onBack).not.toHaveBeenCalled();
     });
   });
 });

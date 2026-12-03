@@ -37,6 +37,43 @@ describe("MessageActionBar", () => {
     expect(react).toHaveFocus();
   });
 
+  it("puts the message's own actions first in its menu, disabled when they cannot be done", async () => {
+    const onPublic = vi.fn();
+    renderWithProviders(
+      <MessageActionBar
+        reactions={[]}
+        myReaction={null}
+        onCopy={vi.fn()}
+        fromMe={false}
+        menuItems={[
+          {
+            value: "reply-public",
+            label: "Responder em público",
+            icon: () => null,
+            onSelect: onPublic,
+          },
+          {
+            value: "reply-private",
+            label: "Responder no privado",
+            icon: () => null,
+            onSelect: vi.fn(),
+            disabled: true,
+          },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Mais ações" }));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Responder em público",
+      "Responder no privado",
+      "Copiar texto",
+    ]);
+    expect(items[1]).toHaveAttribute("data-disabled");
+    await userEvent.click(items[0]!);
+    expect(onPublic).toHaveBeenCalledOnce();
+  });
+
   it("picks a reaction, ours pressed, and gives the focus back on Esc", async () => {
     const onReact = vi.fn();
     renderWithProviders(

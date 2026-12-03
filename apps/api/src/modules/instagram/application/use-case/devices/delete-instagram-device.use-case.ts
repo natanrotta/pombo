@@ -3,7 +3,10 @@ import { DI_TOKENS } from "@core/container/tokens";
 import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
 import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type { IInstagramAccountsRepository } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
+import { deviceRefCacheKey } from "@modules/devices/application/service/device-ref-cache";
+import type { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+import { invalidateCache } from "@shared/util/with-cache";
 
 /** Deletes the device and everything it owns, then asks Meta to stop calling us
  *  about the account. */
@@ -18,6 +21,8 @@ export class DeleteInstagramDeviceUseCase {
     private readonly instagram: InstagramApiService,
     @inject(DI_TOKENS.LoggerProvider)
     private readonly logger: ILoggerProvider,
+    @inject(DI_TOKENS.CacheProvider)
+    private readonly cache: ICacheProvider,
   ) {}
 
   async execute(
@@ -30,6 +35,7 @@ export class DeleteInstagramDeviceUseCase {
       deviceId,
     );
     await this.accounts.delete(accountId, deviceId);
+    await invalidateCache(this.cache, deviceRefCacheKey(deviceId));
     this.logger.info(
       { accountId, userId, deviceId },
       "Instagram device deleted",

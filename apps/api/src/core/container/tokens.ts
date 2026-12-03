@@ -26,6 +26,11 @@ export const DI_TOKENS = {
 
   // WhatsApp
   DevicesRepository: "DevicesRepository",
+  HistorySyncsRepository: "HistorySyncsRepository",
+  DeviceProfilesRepository: "DeviceProfilesRepository",
+  /** One per type of device: where its own profile is read. Each channel
+   *  module registers its own; `RefreshDeviceProfileUseCase` picks one. */
+  DeviceProfileSource: "DeviceProfileSource",
   ConversationsRepository: "ConversationsRepository",
   MessageMediaRepository: "MessageMediaRepository",
   MediaUploadsRepository: "MediaUploadsRepository",

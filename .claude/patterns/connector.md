@@ -8,7 +8,7 @@
 | | Connector (Go, whatsmeow) | API (Node) |
 |---|---|---|
 | Owns | the sockets, the session keys, the sending and its pace | who may do what: REST, MCP, dashboard, webhooks |
-| Writes | device status and history, events, chats, messages, send results | accounts, tokens, device settings, new sends and reviews, webhook deliveries |
+| Writes | device status and history, events, chats, messages, send results | accounts, tokens, device settings, new sends and reviews, webhook deliveries; the row of a private chat it sends to or starts (`openWhatsAppChat`), and its soft delete |
 | Deploy | rare, and only when asked | any time: it touches no socket |
 
 **Postgres is the contract.** The API asks for a send by inserting an `outbox_message`; the
@@ -116,6 +116,11 @@ what official devices had stored encrypted.
    device that is gone gives no row there (`db.ErrNotFound`), which is ignored and is not the same
    as a message that is already stored. A message is unique by `(chat_id, wa_message_id)`, and
    `reply_to_message_id` is looked up with that key when it is saved: null if that one is not stored.
+   The API also creates a private chat, by the same key, when it queues a send to it or a person
+   starts it ("Nova conversa", `core/database/open-whatsapp-chat.ts`): the inbox shows it before the
+   connector sends; `upsertChat` completes the row. A chat deleted in the dashboard
+   (`chat.deleted_at`) keeps its row: every lookup here still finds it, and a new message brings it
+   back (trigger `message_revive_chat`, not for a history import). Lists leave it out.
 11. **A person has one chat.** When WhatsApp reveals the LID of a chat saved under the phone, the
     chat changes its JID and **keeps its id**. If the LID already has a chat, the messages move to
     it with their ids (one that both have is kept once), and only then the other chat is deleted:
@@ -141,7 +146,9 @@ what official devices had stored encrypted.
 15. **The photos are paced too.** `POST /v1/sessions/{id}/avatar` waits its turn, one every 3 s
     per number, and fetches the file only from WhatsApp's own servers. When WhatsApp says a photo
     changed (`events.Picture`), the chat's `avatar_checked_at` is cleared, and the API's queue
-    `avatar-fetch` takes it first.
+    `avatar-fetch` takes it first. The device's own profile (`GET /v1/sessions/{id}/me`: number, push
+    or business name, about) and photo (`GET /v1/sessions/{id}/me/avatar`, the same pace) are read
+    by the API's queue `device-profile-refresh`.
 16. **What the outbox sends:** a text, a file (image, video, audio, document; a sticker only as
     WebP, a GIF only as MP4, by the bytes), a location, 1–10 contacts (the vCards are written
     here), a reaction, and a delete for everyone. Only a text shows "typing…". A delete for
@@ -149,6 +156,15 @@ what official devices had stored encrypted.
     It goes through the outbox, paced like any send, and is recorded as when our phone deletes
     one (rule 13), with `message.updated`, in the transaction that completes the send. When it is
     uncertain nothing is deleted here, as with an uncertain reaction.
+
+17. **The history is stored only when asked for.** A device created with `sync_history` pairs
+    asking the phone for the full history of the last 90 days (`session.fullSyncPayload`, this
+    client's copy of the props only), and a "sync now" asks for the older messages of a chat
+    (`POST /v1/sessions/{id}/history`, an ON_DEMAND answer). Then `onHistory` stores the messages
+    with the parsing of live ones (`rowOf`), through `db.SaveHistory`: a received one is already
+    read, no event is appended (no webhook), and the dashboard hears once per chat
+    (`pingo.history_import`). Otherwise the history only seeds the chats. The pairing import
+    reports the phone's percent in its `history_sync` row; the API's queue drives the others.
 
 ## 4. Security
 

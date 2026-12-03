@@ -324,6 +324,49 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInteractionsRepository", () => {
       expect(await chatsOf()).toHaveLength(1);
     });
 
+    it("a live username chat merged into a deleted chat of direct messages leaves it live", async () => {
+      const { chatId } = await inbox.saveMessage(target, instagramMessage());
+      await prisma.chat.update({
+        where: { id: chatId },
+        data: { deleted_at: new Date() },
+      });
+      await sut.save(target, comment());
+      // The moved messages are an UPDATE, which brings no chat back.
+      await inbox.saveProfile(target.deviceId, chatId, {
+        name: "Ana",
+        username: "ana",
+      });
+      const chats = await chatsOf();
+      expect(chats.map(({ id }) => id)).toEqual([chatId]);
+      expect(chats[0]).toMatchObject({ deleted_at: null });
+    });
+
+    it("a chat of direct messages that already has a name takes over the username chat once it learns the username", async () => {
+      const { chatId } = await inbox.saveMessage(target, instagramMessage());
+      await inbox.saveProfile(target.deviceId, chatId, {
+        name: "Ana",
+        username: null,
+      });
+      await sut.save(target, comment());
+      expect(await chatsOf()).toHaveLength(2);
+      // Still no username: the next message asks Meta again, which answers.
+      const next = await inbox.saveMessage(
+        target,
+        instagramMessage({ mid: "m-2" }),
+      );
+      expect(next.needsProfile).toBe(true);
+      await inbox.saveProfile(target.deviceId, chatId, {
+        name: "Ana",
+        username: "ana",
+      });
+      const chats = await chatsOf();
+      expect(chats.map(({ id }) => id)).toEqual([chatId]);
+      expect(chats[0]).toMatchObject({ name: "Ana", username: "ana" });
+      expect(
+        (await messagesOf(chatId)).map(({ content_type }) => content_type),
+      ).toEqual(["text", "comment", "text"]);
+    });
+
     it("a public answer waiting for a chat that a merge takes away lands in the chat that stays", async () => {
       await sut.save(target, comment());
       const answered = await interactionOf("c1");

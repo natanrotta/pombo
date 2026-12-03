@@ -50,6 +50,28 @@ describe("ConversationController", () => {
     },
   );
 
+  it("startChat opens a chat on the session's account", async () => {
+    mockExecute.mockResolvedValue({ id: "c1" });
+    const body = { deviceId: "d1", phone: "5511988887777" };
+    const { req, res, json } = mockReqRes({ body });
+
+    await controller.startChat(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", body);
+    expect(json).toHaveBeenCalledWith({ ok: true, data: { id: "c1" } });
+  });
+
+  it("deleteChat deletes a chat of the session's account, with no body", async () => {
+    mockExecute.mockResolvedValue(undefined);
+    const { req, res, status, send } = mockReqRes({ params: { id: "c1" } });
+
+    await controller.deleteChat(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", "c1");
+    expect(status).toHaveBeenCalledWith(204);
+    expect(send).toHaveBeenCalled();
+  });
+
   it("summary reads only the session's account", async () => {
     mockExecute.mockResolvedValue({ unreadChats: 2 });
     const { req, res, json } = mockReqRes();

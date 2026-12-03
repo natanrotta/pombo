@@ -2,7 +2,11 @@ import { defineConfig } from "@chakra-ui/react";
 
 import { animationStyles, easings, keyframes } from "./foundations/animations";
 import { colors } from "./foundations/colors";
-import { motionGlobalCss, typographyGlobalCss } from "./foundations/global-css";
+import {
+  interactionGlobalCss,
+  motionGlobalCss,
+  typographyGlobalCss,
+} from "./foundations/global-css";
 import { radii } from "./foundations/radii";
 import {
   badgeRecipe,
@@ -39,7 +43,8 @@ import {
  *
  * This package owns WHAT the brand looks like — palettes, semantic aliases,
  * type scale, radii, elevation, motion and the component recipes. The only
- * `globalCss` it ships is the typography baseline and the reduced-motion rule.
+ * `globalCss` it ships is the typography baseline, the reduced-motion rule and
+ * the pointer cursor on every clickable control.
  * Anything about a specific surface (`body`, color-mode plumbing, app-only
  * overrides) stays in the app. A consumer composes its own system on top:
  *
@@ -88,12 +93,20 @@ export const pingoThemeConfig = defineConfig({
       tooltip: tooltipSlotRecipe,
     },
   },
-  globalCss: { ...typographyGlobalCss, ...motionGlobalCss },
+  globalCss: {
+    ...typographyGlobalCss,
+    ...motionGlobalCss,
+    ...interactionGlobalCss,
+  },
 });
 
 export { easings } from "./foundations/animations";
 export { colors } from "./foundations/colors";
-export { motionGlobalCss, typographyGlobalCss } from "./foundations/global-css";
+export {
+  interactionGlobalCss,
+  motionGlobalCss,
+  typographyGlobalCss,
+} from "./foundations/global-css";
 export { radii } from "./foundations/radii";
 export {
   badgeRecipe,

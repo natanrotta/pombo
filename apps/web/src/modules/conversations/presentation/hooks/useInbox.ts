@@ -41,6 +41,8 @@ const ANY_CHAT: InboxFilter = {
   deviceIds: [],
   channel: null,
   search: "",
+  from: null,
+  to: null,
 };
 
 /** Whether the event changes a chat's line: a message came or went, the chat

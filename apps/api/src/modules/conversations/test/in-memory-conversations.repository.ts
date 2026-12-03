@@ -1,3 +1,4 @@
+import type { DeviceType } from "@pingo/shared-types";
 import {
   Chat,
   type ChatProps,
@@ -18,11 +19,13 @@ import type {
   ListMessagesFilter,
   SearchMessagesFilter,
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
+import type { ReadReceiptTarget } from "@modules/conversations/domain/provider/channel.interface";
 import { searchFold } from "@modules/conversations/domain/value-object/search-terms";
 import { chatIdOf, makeChatMessageProps } from "./chat.factory";
 
 type Owned<T> = T & { accountId: string };
-type ChatRow = Owned<ChatProps> & Partial<InboxState>;
+type ChatRow = Owned<ChatProps> &
+  Partial<InboxState> & { deletedAt?: Date | null };
 
 /** Drops the account, which the entities do not carry. */
 const propsOf = <T>({ accountId: _accountId, ...props }: Owned<T>): T =>
@@ -31,6 +34,7 @@ const propsOf = <T>({ accountId: _accountId, ...props }: Owned<T>): T =>
 const chatPropsOf = ({
   waitingSince: _waitingSince,
   hasPostMessages: _hasPostMessages,
+  deletedAt: _deletedAt,
   ...row
 }: ChatRow): ChatProps => propsOf(row);
 
@@ -53,6 +57,7 @@ const isBefore = (
 export class InMemoryConversationsRepository implements IConversationsRepository {
   private readonly chats: ChatRow[] = [];
   private readonly messages: Owned<ChatMessageProps>[] = [];
+  private readonly senders = new Map<string, string>();
 
   constructor(private readonly defaultAccountId = "account-1") {}
 
@@ -60,7 +65,10 @@ export class InMemoryConversationsRepository implements IConversationsRepository
     accountId = this.defaultAccountId,
     ...overrides
   }: Partial<ChatProps & InboxState> &
-    Pick<ChatProps, "deviceId" | "jid"> & { accountId?: string }): void {
+    Pick<ChatProps, "deviceId" | "jid"> & {
+      accountId?: string;
+      deletedAt?: Date | null;
+    }): void {
     this.chats.push({
       accountId,
       id: chatIdOf(overrides.jid),
@@ -153,6 +161,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
         (chat) =>
           chat.accountId === accountId &&
           chat.deviceId === deviceId &&
+          !chat.deletedAt &&
           `${chat.name ?? ""} ${chat.phone ?? ""}`
             .toLowerCase()
             .includes(search),
@@ -163,30 +172,48 @@ export class InMemoryConversationsRepository implements IConversationsRepository
 
   async listInbox(
     accountId: string,
-    { deviceIds, types, tab, search, chatIds, after, limit }: InboxFilter,
+    {
+      deviceIds,
+      types,
+      tab,
+      search,
+      from,
+      to,
+      chatIds,
+      after,
+      limit,
+    }: InboxFilter,
   ): Promise<InboxPage> {
     const term = searchFold(search ?? "");
     const tabs: Record<InboxFilter["tab"], (chat: ChatRow) => boolean> = {
       all: () => true,
       unread: (chat) => chat.unreadCount > 0,
       waiting: (chat) => Boolean(chat.waitingSince),
-      posts: (chat) => Boolean(chat.hasPostMessages),
       groups: (chat) => chat.isGroup,
     };
     const found = this.chats
       .filter(
-        (chat): chat is ChatRow & { lastMessageAt: Date } =>
+        (chat) =>
           chat.accountId === accountId &&
-          chat.lastMessageAt !== null &&
+          // Read by its id, a chat with no message yet is found too.
+          (chat.lastMessageAt !== null || chatIds !== undefined) &&
+          !chat.deletedAt &&
           (!deviceIds || deviceIds.includes(chat.deviceId)) &&
           (!types || types.includes(chat.type)) &&
           (!chatIds || chatIds.includes(chat.id)) &&
           tabs[tab](chat) &&
+          (!from ||
+            (chat.lastMessageAt !== null && chat.lastMessageAt >= from)) &&
+          (!to || (chat.lastMessageAt !== null && chat.lastMessageAt <= to)) &&
           searchFold(
             `${chat.name ?? ""} ${chat.phone ?? ""} ${chat.username ?? ""}`,
           ).includes(term),
       )
-      .map((chat) => ({ sentAt: chat.lastMessageAt, id: chat.id }))
+      // As Postgres sorts them, DESC: one with no message comes first.
+      .map((chat) => ({
+        sentAt: chat.lastMessageAt ?? new Date(8.64e15),
+        id: chat.id,
+      }))
       .filter(
         (chat) => !after || isBefore(chat, { sentAt: after.at, id: after.id }),
       )
@@ -211,7 +238,8 @@ export class InMemoryConversationsRepository implements IConversationsRepository
     const rows = chatIds.flatMap(
       (id) =>
         this.chats.find(
-          (chat) => chat.accountId === accountId && chat.id === id,
+          (chat) =>
+            chat.accountId === accountId && chat.id === id && !chat.deletedAt,
         ) ?? [],
     );
     return Promise.all(
@@ -258,8 +286,33 @@ export class InMemoryConversationsRepository implements IConversationsRepository
 
   async countUnreadChats(accountId: string): Promise<number> {
     return this.chats.filter(
-      (chat) => chat.accountId === accountId && chat.unreadCount > 0,
+      (chat) =>
+        chat.accountId === accountId && chat.unreadCount > 0 && !chat.deletedAt,
     ).length;
+  }
+
+  async deleteChat(
+    accountId: string,
+    chatId: string,
+    now: Date,
+  ): Promise<boolean> {
+    const chat = this.chats.find(
+      (row) => row.accountId === accountId && row.id === chatId,
+    );
+    if (!chat) return false;
+    if (chat.lastMessageAt && chat.lastMessageAt > now) return true;
+    chat.deletedAt ??= now;
+    chat.waitingSince = null;
+    for (const message of this.messages) {
+      if (message.chatId === chat.id && !message.fromMe) message.readAt ??= now;
+    }
+    chat.unreadCount = 0;
+    return true;
+  }
+
+  /** Whether a chat is deleted, for specs. */
+  isDeleted(chatId: string): boolean {
+    return Boolean(this.chats.find((row) => row.id === chatId)?.deletedAt);
   }
 
   async findMessage(
@@ -364,6 +417,71 @@ export class InMemoryConversationsRepository implements IConversationsRepository
 
   async clearRawInternal(): Promise<number> {
     return 0;
+  }
+
+  async markChatRead(
+    accountId: string,
+    deviceId: string,
+    chatId: string,
+    now: Date,
+  ): Promise<number> {
+    const unread = this.messages.filter(
+      (message) =>
+        message.accountId === accountId &&
+        message.deviceId === deviceId &&
+        message.chatId === chatId &&
+        !message.fromMe &&
+        message.readAt === null,
+    );
+    for (const message of unread) message.readAt = now;
+    // As the trigger does.
+    const chat = this.chats.find(
+      (row) =>
+        row.accountId === accountId &&
+        row.deviceId === deviceId &&
+        row.id === chatId,
+    );
+    if (chat) chat.unreadCount = 0;
+    return unread.length;
+  }
+
+  async readReceiptTargetInternal(
+    chatId: string,
+    readAt: Date,
+    limit: number,
+  ): Promise<(ReadReceiptTarget & { deviceType: DeviceType }) | null> {
+    const chat = this.chats.find((row) => row.id === chatId);
+    if (!chat) return null;
+    const read = this.messages
+      .filter(
+        (message) =>
+          message.chatId === chatId &&
+          !message.fromMe &&
+          message.waMessageId !== null &&
+          message.deletedAt === null &&
+          message.readAt?.getTime() === readAt.getTime(),
+      )
+      .sort(newestFirst)
+      .slice(0, limit);
+    if (read.length === 0) return null;
+    return {
+      accountId: chat.accountId,
+      deviceId: chat.deviceId,
+      deviceType: chat.type,
+      chatId,
+      jid: chat.jid,
+      igsid: chat.igsid ?? null,
+      windowClosesAt: chat.windowClosesAt,
+      messages: read.map((message) => ({
+        waMessageId: message.waMessageId!,
+        senderJid: this.senders.get(message.id) ?? null,
+      })),
+    };
+  }
+
+  /** Plays `message.sender_jid`, which the entity does not carry. */
+  setSender(messageId: string, senderJid: string): void {
+    this.senders.set(messageId, senderJid);
   }
 
   private chat(matches: (chat: ChatRow) => boolean): Chat | null {

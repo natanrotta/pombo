@@ -9,6 +9,7 @@ import type {
   GetInstagramMessageUseCase,
   MarkInstagramChatReadUseCase,
   SendInstagramMessageUseCase,
+  SendInstagramReadReceiptUseCase,
 } from "@modules/instagram/application/use-case/messages";
 import { CHAT, DEVICE } from "@modules/instagram/test/instagram.factory";
 import { ErrorCodes } from "@shared/error/error-codes";
@@ -27,14 +28,16 @@ function setup() {
   const send = vi.fn().mockResolvedValue({ messageId: "m1" });
   const fetchPhoto = vi.fn();
   const getMessage = vi.fn();
+  const readReceipt = vi.fn().mockResolvedValue(undefined);
   const sut = new InstagramChannel(
     { execute: send } as unknown as SendInstagramMessageUseCase,
     {} as MarkInstagramChatReadUseCase,
     {} as DownloadInstagramMediaUseCase,
     { execute: getMessage } as unknown as GetInstagramMessageUseCase,
     { execute: fetchPhoto } as unknown as FetchInstagramAvatarUseCase,
+    { execute: readReceipt } as unknown as SendInstagramReadReceiptUseCase,
   );
-  return { sut, send, fetchPhoto, getMessage };
+  return { sut, send, fetchPhoto, getMessage, readReceipt };
 }
 
 const input = (message: ChannelMessage): ChannelSendInput => ({
@@ -249,5 +252,20 @@ describe("InstagramChannel", () => {
     expect(fetchPhoto).toHaveBeenCalledWith(DEVICE, "998877");
     fetchPhoto.mockResolvedValue(null);
     expect(await sut.fetchAvatar(target)).toBeNull();
+  });
+
+  it("sends a read receipt through its use case", async () => {
+    const { sut, readReceipt } = setup();
+    const target = {
+      accountId: "account-1",
+      deviceId: DEVICE,
+      chatId: CHAT,
+      jid: null,
+      igsid: "998877",
+      windowClosesAt: null,
+      messages: [{ waMessageId: "mid.1", senderJid: null }],
+    };
+    await sut.sendReadReceipt(target);
+    expect(readReceipt).toHaveBeenCalledWith(target);
   });
 });

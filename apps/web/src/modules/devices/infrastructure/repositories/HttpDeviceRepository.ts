@@ -22,6 +22,7 @@ import type {
   WebhookTestResult,
   DeviceWebhookHook,
   TestWebhookInput,
+  HistorySync,
 } from "@/modules/devices/domain/entities/Device";
 
 // The httpClient response interceptor unwraps `{ ok, data }` → each call
@@ -53,6 +54,10 @@ export class HttpDeviceRepository implements DeviceRepository {
       `/devices/${id}/webhooks`,
       input,
     );
+  }
+
+  refreshProfile(id: string): Promise<Device> {
+    return httpClient.post<never, Device>(`/devices/${id}/profile-refresh`);
   }
 
   connect(id: string): Promise<DeviceConnectionResult> {
@@ -125,6 +130,26 @@ export class HttpDeviceRepository implements DeviceRepository {
 
   delete({ id, type }: DeviceRef): Promise<void> {
     return httpClient.delete<never, void>(DELETE_ROUTES[type](id));
+  }
+
+  startHistorySync(id: string): Promise<HistorySync> {
+    return httpClient.post<never, HistorySync>(`/devices/${id}/history-sync`);
+  }
+
+  listHistorySyncs(
+    filter: { active: boolean },
+    signal?: AbortSignal,
+  ): Promise<HistorySync[]> {
+    return httpClient.get<never, HistorySync[]>("/history-syncs", {
+      params: filter.active ? { active: "true" } : {},
+      signal,
+    });
+  }
+
+  cancelHistorySync(syncId: string): Promise<HistorySync> {
+    return httpClient.post<never, HistorySync>(
+      `/history-syncs/${syncId}/cancel`,
+    );
   }
 
   getOfficialSetup(signal?: AbortSignal): Promise<OfficialSetup> {

@@ -95,8 +95,10 @@ describe("deviceAlerts of an Instagram account", () => {
       },
     ]);
     expect(
-      deviceAlerts(makeInstagramDevice({ status: "CREDENTIALS_INVALID" }), NOW)[0]
-        ?.key,
+      deviceAlerts(
+        makeInstagramDevice({ status: "CREDENTIALS_INVALID" }),
+        NOW,
+      )[0]?.key,
     ).toBe("instagramCredentials");
     expect(deviceAlerts(makeInstagramDevice(), NOW)).toEqual([]);
   });

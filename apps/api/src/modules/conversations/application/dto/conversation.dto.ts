@@ -30,6 +30,12 @@ export const ListChatsDTOSchema = z
 const MAX_FILTERED_DEVICES = 50;
 
 const cursorField = z.string().max(100);
+/** An ISO 8601 instant, with its offset (the browser's day starts at its own
+ *  midnight). */
+const instantField = z
+  .string()
+  .datetime({ offset: true })
+  .transform((value) => new Date(value));
 const devicesField = z
   .array(z.string().uuid())
   .min(1)
@@ -47,6 +53,9 @@ export const ListChatPreviewsDTOSchema = z
       .max(DEVICE_TYPES.length)
       .optional(),
     search: z.string().trim().min(1).max(100).optional(),
+    /** Only chats whose last message is in this range (inclusive). */
+    from: instantField.optional(),
+    to: instantField.optional(),
     /** Only these chats, and only if they still match the rest: how the
      *  dashboard reads again the chats that a live event names. */
     chatIds: z.array(z.string().uuid()).min(1).max(MAX_PAGE_SIZE).optional(),
@@ -54,7 +63,11 @@ export const ListChatPreviewsDTOSchema = z
     cursor: cursorField.optional(),
     limit: limitField,
   })
-  .strict();
+  .strict()
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    message: "`from` must not be after `to`",
+    path: ["from"],
+  });
 
 const pageFields = {
   /** `nextBefore` of a page: the older messages. */
@@ -111,6 +124,26 @@ export const DeleteChatMessageQuerySchema = z
   .object({ for: z.enum(["me", "everyone"]).default("me") })
   .strict();
 
+/** E.164 digits: a non-zero first digit, 8–15 in all. */
+const E164_DIGITS = /^[1-9]\d{7,14}$/;
+
+/** "Nova conversa": a number on a device. The punctuation a person types
+ *  (`+55 (11) 98888-7777`) is dropped before it is checked. */
+export const StartChatDTOSchema = z
+  .object({
+    deviceId: z.string().uuid(),
+    phone: z
+      .string()
+      .max(32)
+      .transform((value) => value.replace(/\D/g, ""))
+      .pipe(
+        z
+          .string()
+          .regex(E164_DIGITS, "phone must be a number with its country code"),
+      ),
+  })
+  .strict();
+
 export type ListChatsDTO = z.infer<typeof ListChatsDTOSchema>;
 export type ListChatPreviewsDTO = z.infer<typeof ListChatPreviewsDTOSchema>;
 export type ListMessagesDTO =
@@ -124,3 +157,4 @@ export type SearchInboxMessagesDTO = z.infer<
 export type SearchOfficialMessagesDTO = Omit<SearchMessagesDTO, "chatJid"> & {
   chatId?: string | undefined;
 };
+export type StartChatDTO = z.infer<typeof StartChatDTOSchema>;

@@ -5,8 +5,11 @@ import type {
 import type { ChannelSendInput } from "@modules/conversations/domain/provider/channel.interface";
 import type { GetMessageStatusUseCase } from "@modules/messaging/application/use-case/messages/get-message-status.use-case";
 import type { SendMessageUseCase } from "@modules/messaging/application/use-case/messages/send-message.use-case";
+import type { StartWhatsAppChatUseCase } from "@modules/messaging/application/use-case/messages/start-whatsapp-chat.use-case";
 import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
+import { ServiceUnavailableError } from "@shared/error";
+import { ErrorCodes } from "@shared/error/error-codes";
 import { WhatsAppChannel } from "./whatsapp-channel.service";
 
 describe("WhatsAppChannel", () => {
@@ -14,6 +17,7 @@ describe("WhatsAppChannel", () => {
   const messageStatus = { execute: vi.fn() };
   const outbox = { findStored: vi.fn() };
   const gateway = new FakeWhatsAppGateway();
+  const startChat = { execute: vi.fn() };
   const channel = new WhatsAppChannel(
     sendMessage as unknown as SendMessageUseCase,
     { execute: vi.fn() } as unknown as MarkChatReadUseCase,
@@ -21,6 +25,7 @@ describe("WhatsAppChannel", () => {
     messageStatus as unknown as GetMessageStatusUseCase,
     outbox as unknown as IOutboxRepository,
     gateway,
+    startChat as unknown as StartWhatsAppChatUseCase,
   );
 
   const input = (
@@ -38,6 +43,15 @@ describe("WhatsAppChannel", () => {
   });
 
   beforeEach(() => vi.clearAllMocks());
+
+  it("starts a chat by number through its use case", async () => {
+    startChat.execute.mockResolvedValue({ chatId: "c1" });
+    const request = { accountId: "a", deviceId: "d", phone: "5511988887777" };
+    await expect(channel.startChat(request)).resolves.toEqual({
+      chatId: "c1",
+    });
+    expect(startChat.execute).toHaveBeenCalledWith(request);
+  });
 
   it("takes only digits for a phone, anything else for a chat", async () => {
     await channel.send(input({ to: "5511999990000" }));
@@ -200,6 +214,53 @@ describe("WhatsAppChannel", () => {
         null,
       );
       expect(await channel.fetchAvatar({ ...target, jid: null })).toBe(null);
+    });
+  });
+
+  describe("the read receipts", () => {
+    const target = {
+      accountId: "a",
+      deviceId: "d",
+      chatId: "c",
+      jid: "1@g.us",
+      igsid: null,
+      windowClosesAt: null,
+      messages: [
+        { waMessageId: "A", senderJid: "9@lid" },
+        { waMessageId: "B", senderJid: "8@lid" },
+      ],
+    };
+
+    beforeEach(() => {
+      gateway.calls.length = 0;
+      gateway.failure = null;
+      gateway.enabled = true;
+    });
+
+    it("sends them through the connector", async () => {
+      await channel.sendReadReceipt(target);
+      expect(gateway.calls).toEqual(["sendReadReceipts:d:1@g.us:A,B"]);
+    });
+
+    it("skips them while the session is offline, or without a connector", async () => {
+      gateway.failure = new ServiceUnavailableError(
+        "offline",
+        undefined,
+        ErrorCodes.DEVICE_OFFLINE,
+      );
+      await expect(channel.sendReadReceipt(target)).resolves.toBeUndefined();
+      gateway.failure = null;
+      gateway.enabled = false;
+      gateway.calls.length = 0;
+      await channel.sendReadReceipt(target);
+      expect(gateway.calls).toEqual([]);
+    });
+
+    it("lets any other error reach the queue, which tries again", async () => {
+      const error = new Error("socket closed");
+      gateway.failure = error;
+      await expect(channel.sendReadReceipt(target)).rejects.toBe(error);
+      gateway.failure = null;
     });
   });
 });

@@ -9,6 +9,8 @@ import type {
   ChannelSendInput,
   ChannelSendResult,
   IChannel,
+  ReadReceiptTarget,
+  StartChatInput,
 } from "@modules/conversations/domain/provider/channel.interface";
 import {
   mediaLinkOf,
@@ -18,7 +20,9 @@ import { SendOfficialMessageDTOSchema } from "@modules/whatsapp-official/applica
 import { DownloadOfficialMediaUseCase } from "@modules/whatsapp-official/application/use-case/messages/download-official-media.use-case";
 import { MarkOfficialChatReadUseCase } from "@modules/whatsapp-official/application/use-case/messages/mark-official-chat-read.use-case";
 import { SendOfficialMessageUseCase } from "@modules/whatsapp-official/application/use-case/messages/send-official-message.use-case";
+import { SendOfficialReadReceiptUseCase } from "@modules/whatsapp-official/application/use-case/messages/send-official-read-receipt.use-case";
 import { GetOfficialMessageUseCase } from "@modules/whatsapp-official/application/use-case/messages/get-official-message.use-case";
+import { StartOfficialChatUseCase } from "@modules/whatsapp-official/application/use-case/messages/start-official-chat.use-case";
 import { BadRequestError, ValidationError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -111,7 +115,19 @@ export class OfficialChannel implements IChannel {
     private readonly downloadFile: DownloadOfficialMediaUseCase,
     @inject(GetOfficialMessageUseCase)
     private readonly getMessage: GetOfficialMessageUseCase,
+    @inject(SendOfficialReadReceiptUseCase)
+    private readonly readReceipt: SendOfficialReadReceiptUseCase,
+    @inject(StartOfficialChatUseCase)
+    private readonly startOfficialChat: StartOfficialChatUseCase,
   ) {}
+
+  startChat(input: StartChatInput): Promise<{ chatId: string }> {
+    return this.startOfficialChat.execute(input);
+  }
+
+  sendReadReceipt(target: ReadReceiptTarget): Promise<void> {
+    return this.readReceipt.execute(target);
+  }
 
   async send(input: ChannelSendInput): Promise<ChannelSendResult> {
     // The same limits as the REST API: https only, sizes, a chat's id, and

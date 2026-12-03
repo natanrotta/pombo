@@ -1,8 +1,13 @@
 import type {
+  DeviceProfileDTO,
   DeviceWebhooks,
   WaitingSettings,
   WhatsAppDeviceDTO,
 } from "@pingo/shared-types";
+import {
+  type DeviceProfileState,
+  NO_PROFILE,
+} from "../value-object/device-profile";
 import { type DeviceStatus } from "../value-object/device-status";
 
 /** Per-event webhook delivery URLs — declared in the shared wire contract. */
@@ -24,6 +29,8 @@ export interface BaseDeviceProps {
   waiting: WaitingSettings;
   /** When `onWaiting` was turned on; null while it is off. */
   waitingSince: Date | null;
+  /** Its own profile at the provider. Absent: never read. */
+  profile?: DeviceProfileState;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,6 +46,8 @@ export interface DeviceProps extends BaseDeviceProps {
   phoneLastSeenAt: Date | null;
   outreachPausedUntil: Date | null;
   lastConnectedAt: Date | null;
+  /** Chosen at creation: the pairing imports the last 90 days of messages. */
+  syncHistory: boolean;
 }
 
 /** What the receiver's secret is sealed for: it opens nowhere else, not even in
@@ -90,6 +99,29 @@ export abstract class BaseDevice<P extends BaseDeviceProps> {
 
   get createdAt(): Date {
     return this.props.createdAt;
+  }
+
+  get profile(): DeviceProfileState {
+    return this.props.profile ?? NO_PROFILE;
+  }
+
+  /** The path of its own photo, which changes with the photo (its key ends in
+   *  a new id), so a browser never shows an old one from its cache. */
+  get avatarUrl(): string | null {
+    const key = this.profile.avatarKey;
+    if (!key) return null;
+    const version = key.split("/").at(-1) ?? "";
+    return `/devices/${this.id}/avatar?v=${encodeURIComponent(version)}`;
+  }
+
+  protected profileJSON(): DeviceProfileDTO {
+    const { name, about, requestedAt, checkedAt } = this.profile;
+    return {
+      name,
+      about,
+      refreshing: requestedAt !== null,
+      checkedAt: checkedAt?.toISOString() ?? null,
+    };
   }
 }
 
@@ -145,6 +177,9 @@ export class Device extends BaseDevice<DeviceProps> {
       hasWaitingSecret: this.sealedWaitingSecret !== null,
       waiting: this.waiting,
       lastConnectedAt: iso(this.lastConnectedAt),
+      syncHistory: this.props.syncHistory,
+      avatarUrl: this.avatarUrl,
+      profile: this.profileJSON(),
       createdAt: this.createdAt.toISOString(),
       updatedAt: this.props.updatedAt.toISOString(),
     };

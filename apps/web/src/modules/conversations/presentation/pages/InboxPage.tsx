@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Box, Flex, Heading } from "@chakra-ui/react";
+import { Box, Flex, Heading, Icon, IconButton } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { INBOX_TABS } from "@pingo/shared-types";
-import { FiInbox } from "@/shared/components/icons";
+import { FiCalendar, FiInbox, FiPlus } from "@/shared/components/icons";
 import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { FilterBar } from "@/shared/components/ui/FilterBar";
@@ -20,6 +20,8 @@ import { ChatConversation } from "@/modules/conversations/presentation/component
 import { ChatSendsProvider } from "@/modules/conversations/presentation/context/ChatSendsProvider";
 import { ChatListView } from "@/modules/conversations/presentation/components/ChatListView";
 import { InboxFilterMenu } from "@/modules/conversations/presentation/components/InboxFilterMenu";
+import { NewChatModal } from "@/modules/conversations/presentation/components/NewChatModal";
+import { InboxPeriodFields } from "@/modules/conversations/presentation/components/InboxPeriodFields";
 import { usePrefetchChatMessages } from "@/modules/conversations/presentation/hooks/useChatMessages";
 import {
   useInboxChat,
@@ -27,6 +29,7 @@ import {
   usePrefetchTopChats,
 } from "@/modules/conversations/presentation/hooks/useInbox";
 import { useInboxFilters } from "@/modules/conversations/presentation/hooks/useInboxFilters";
+import { formatShortDate } from "@/shared/utils/date";
 import type {
   Chat,
   InboxTab,
@@ -88,6 +91,7 @@ export function InboxPage() {
   const now = clock + inbox.clockOffset;
 
   const handleOpen = useCallback((chat: Chat) => openChat(chat.id), [openChat]);
+  const [isNewChatOpen, setNewChatOpen] = useState(false);
 
   // The list a filter brings starts at its top, with the keyboard on nothing:
   // a new key once its own chats arrive (the old ones stay meanwhile, dimmed).
@@ -103,6 +107,18 @@ export function InboxPage() {
   const chosenDevices = devices.filter(({ id }) =>
     filter.deviceIds.includes(id),
   );
+  const { period, days } = filters;
+  const periodLabel = (() => {
+    if (period !== "custom") return period ? t(`period.${period}`) : null;
+    // The days as the attendant reads them, at their own midnight.
+    const day = (value: string) => formatShortDate(`${value}T00:00:00`);
+    if (days.from && days.to) {
+      return t("period.range", { from: day(days.from), to: day(days.to) });
+    }
+    if (days.from) return t("period.since", { from: day(days.from) });
+    if (days.to) return t("period.until", { to: day(days.to) });
+    return t("period.custom");
+  })();
 
   const renderList = () => {
     if (devicesQuery.isLoading || (hasDevices && inbox.isLoading)) {
@@ -182,6 +198,12 @@ export function InboxPage() {
 
   return (
     <ChatSendsProvider>
+      <NewChatModal
+        isOpen={isNewChatOpen}
+        onClose={() => setNewChatOpen(false)}
+        devices={devices}
+        onStarted={handleOpen}
+      />
       <Flex
         // The inbox bleeds to the panel's edges and fills what is left of it
         // (the shell's content is a growing flex column); a zero basis keeps the
@@ -202,6 +224,8 @@ export function InboxPage() {
           w={{ base: "full", lg: "340px" }}
           flexShrink={0}
           minH={0}
+          // The app's gray, as the conversation beside it (`chat.bg`).
+          bg="bg.canvas"
           borderRightWidth={{ lg: "1px" }}
           borderColor="border.subtle"
         >
@@ -215,9 +239,25 @@ export function InboxPage() {
             >
               {t("title")}
             </Heading>
+            <IconButton
+              variant="outline"
+              size="sm"
+              mr={2}
+              aria-label={t("newChat.open")}
+              title={t("newChat.open")}
+              onClick={() => setNewChatOpen(true)}
+              disabled={!hasDevices}
+              data-cy="inbox-new-chat"
+            >
+              <Icon boxSize={4}>
+                <FiPlus />
+              </Icon>
+            </IconButton>
             <InboxFilterMenu
               channel={filter.channel}
               onChannelChange={filters.setChannel}
+              period={period}
+              onPeriodChange={filters.setPeriod}
               devices={devices}
               deviceIds={filter.deviceIds}
               onToggleDevice={filters.toggleDevice}
@@ -240,8 +280,23 @@ export function InboxPage() {
             ariaLabel={t("tabs.label")}
             px={4}
           />
-          {filter.channel || chosenDevices.length > 0 ? (
+          {period === "custom" ? (
+            <InboxPeriodFields
+              from={days.from}
+              to={days.to}
+              onChange={filters.setDays}
+            />
+          ) : null}
+          {filter.channel || periodLabel || chosenDevices.length > 0 ? (
             <Flex gap="1.5" wrap="wrap" px={3} pt="2.5" data-cy="inbox-tags">
+              {periodLabel ? (
+                <Tag
+                  icon={<FiCalendar />}
+                  onRemove={() => filters.setPeriod(null)}
+                >
+                  {periodLabel}
+                </Tag>
+              ) : null}
               {filter.channel ? (
                 <Tag
                   icon={<DeviceTypeIcon type={filter.channel} boxSize={3} />}

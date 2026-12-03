@@ -15,7 +15,10 @@ const message = (overrides: Partial<LastMessage> = {}): LastMessage => ({
   errorReason: null,
   ...overrides,
 });
-const render = (overrides: Partial<Chat>, props: { now?: number } = {}) =>
+const render = (
+  overrides: Partial<Chat>,
+  props: { now?: number; isSelected?: boolean } = {},
+) =>
   renderWithProviders(
     <ChatListRow
       chat={makeChat({ lastMessageAt: "2026-01-01T12:00:00Z", ...overrides })}
@@ -23,7 +26,7 @@ const render = (overrides: Partial<Chat>, props: { now?: number } = {}) =>
       position={1}
       setSize={1}
       deviceName="Vendas"
-      isSelected={false}
+      isSelected={props.isSelected ?? false}
       isActive={false}
       now={props.now ?? NOW}
       onOpen={vi.fn()}
@@ -33,6 +36,24 @@ const render = (overrides: Partial<Chat>, props: { now?: number } = {}) =>
 const row = () => screen.getByRole("option");
 
 describe("ChatListRow", () => {
+  // Its fill is `bg.selected` (its text on it is checked by `tokenContract`);
+  // jsdom cannot read Chakra's styles.
+  it("marks the open chat, and shows it no count while it is read", () => {
+    const official = {
+      type: "WHATSAPP_OFFICIAL" as const,
+      jid: null,
+      unreadCount: 2,
+    };
+    const { unmount } = render(official);
+    expect(row()).toHaveTextContent("2 mensagens não lidas");
+    expect(row()).not.toHaveAttribute("data-selected");
+    unmount();
+    render(official, { isSelected: true });
+    expect(row()).toHaveAttribute("aria-selected", "true");
+    expect(row()).toHaveAttribute("data-selected");
+    expect(row()).not.toHaveTextContent(/não lidas?/i);
+  });
+
   it("shows the last message we sent, and how far it got", () => {
     render({ lastMessage: message({ fromMe: true, status: "READ" }) });
     expect(row()).toHaveTextContent("oi");

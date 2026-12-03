@@ -66,7 +66,7 @@ describe("StyleguidePage", () => {
     expect(screen.getAllByText("GIF").length).toBeGreaterThan(0);
   });
 
-  it("draws the actions of a message, the picker and the reply chip in both themes", () => {
+  it("draws the actions of a message (an Instagram comment's too), the picker and the reply chip in both themes", () => {
     renderWithProviders(<StyleguidePage />);
 
     for (const appearance of ["light", "dark"]) {
@@ -74,9 +74,10 @@ describe("StyleguidePage", () => {
         `[data-cy="actions-wall-${appearance}"]`,
       );
       expect(wall).not.toBeNull();
+      // Theirs, ours, and an Instagram comment's (with its own menu items).
       expect(
         within(wall!).getAllByRole("toolbar", { name: "Ações da mensagem" }),
-      ).toHaveLength(2);
+      ).toHaveLength(3);
       expect(
         within(wall!).getByRole("toolbar", { name: "Reações" }),
       ).toBeInTheDocument();

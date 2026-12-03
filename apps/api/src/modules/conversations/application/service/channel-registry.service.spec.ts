@@ -324,6 +324,28 @@ describe("ChannelRegistry", () => {
     });
   });
 
+  describe("a chat started by number", () => {
+    const request = { accountId: "a", deviceId: "d", phone: "5511988887777" };
+
+    it("goes to a channel that has it", async () => {
+      const startChat = vi.fn().mockResolvedValue({ chatId: "c1" });
+      const qr = { ...channel("WHATSAPP"), startChat };
+      await expect(
+        new ChannelRegistry([qr]).startChat("WHATSAPP", request),
+      ).resolves.toEqual({ chatId: "c1" });
+      expect(startChat).toHaveBeenCalledWith(request);
+    });
+
+    it("is refused where a number starts nothing (Instagram)", async () => {
+      await expect(
+        new ChannelRegistry([channel("INSTAGRAM")]).startChat(
+          "INSTAGRAM",
+          request,
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+    });
+  });
+
   it("describes what each type can do", () => {
     expect(registry.capabilities("WHATSAPP")).toMatchObject({
       chatKey: "jid",

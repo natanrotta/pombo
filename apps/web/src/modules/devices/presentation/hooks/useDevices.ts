@@ -9,6 +9,7 @@ import { repositories } from "@/core/di/repositories";
 import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
+import { useLiveEvents } from "@/shared/hooks/useLiveEvents";
 import type {
   CreateDeviceInput,
   Device,
@@ -57,6 +58,16 @@ export function useDevicesList() {
   // A poll during a delete would bring back the device that just left the list.
   const isDeleting =
     useIsMutating({ mutationKey: DELETE_DEVICE_MUTATION_KEY }) > 0;
+  const queryClient = useQueryClient();
+  // A new photo or profile name shows without waiting for the poll.
+  useLiveEvents({
+    onEvent: (event) => {
+      if (event.type !== "device.updated" || isDeleting) return;
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.devices.list(),
+      });
+    },
+  });
   return useQuery({
     queryKey: queryKeys.devices.list(),
     queryFn: ({ signal }) => repositories.devices.list(signal),
@@ -65,13 +76,53 @@ export function useDevicesList() {
   });
 }
 
-/** A single device's authoritative state (GET /devices/:id). */
+/** While its profile is read again, a device changes within seconds. */
+const REFRESHING_POLL_INTERVAL_MS = 3_000;
+
+/** A single device's authoritative state (GET /devices/:id). Read again when
+ *  the live stream says it changed (a new profile, a rename, a status); the
+ *  poll stays for a stream that is down, closer while a refresh runs. */
 export function useDeviceDetail(id: string) {
+  const queryClient = useQueryClient();
+  useLiveEvents(
+    {
+      onEvent: (event) => {
+        if (event.type !== "device.updated" || event.deviceId !== id) return;
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.devices.detail(id),
+        });
+      },
+    },
+    Boolean(id),
+  );
   return useQuery({
     queryKey: queryKeys.devices.detail(id),
     queryFn: ({ signal }) => repositories.devices.getById(id, signal),
     enabled: Boolean(id),
-    refetchInterval: DEVICE_POLL_INTERVAL_MS,
+    refetchInterval: (query) =>
+      query.state.data?.profile.refreshing
+        ? REFRESHING_POLL_INTERVAL_MS
+        : DEVICE_POLL_INTERVAL_MS,
+  });
+}
+
+/** "Refresh device data": the device comes back with `profile.refreshing`
+ *  and is put in the cache; the new profile arrives by `device.updated`. */
+export function useRefreshDeviceProfile(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: () => repositories.devices.refreshProfile(id),
+    onSuccess: async (device) => {
+      await queryClient.cancelQueries({
+        queryKey: queryKeys.devices.detail(id),
+      });
+      queryClient.setQueryData(queryKeys.devices.detail(id), device);
+      queryClient.setQueryData<Device[]>(queryKeys.devices.list(), (list) =>
+        list?.map((item) => (item.id === device.id ? device : item)),
+      );
+    },
+    onError: (error) => handleError(error),
   });
 }
 

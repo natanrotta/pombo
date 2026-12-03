@@ -20,13 +20,14 @@ export async function resolveChat(
   igsid: string,
 ): Promise<{ id: string; needsProfile: boolean }> {
   // The upsert locks the row, and two messages of a new person at once never
-  // create two chats. A chat with no name yet (new, or Meta did not answer
-  // before) needs the person's profile.
+  // create two chats. A chat with no username yet (new, or Meta did not answer
+  // before) needs the person's profile, even with a name: the username is what
+  // joins their comments and mentions to it.
   const [row] = await tx.$queryRaw<{ id: string; needs_profile: boolean }[]>`
     INSERT INTO chat (id, account_id, device_id, type, igsid)
     VALUES (${randomUUID()}, ${accountId}, ${deviceId}, 'INSTAGRAM', ${igsid})
     ON CONFLICT (device_id, igsid) DO UPDATE SET igsid = EXCLUDED.igsid
-    RETURNING id, (name IS NULL AND username IS NULL) AS needs_profile`;
+    RETURNING id, (username IS NULL) AS needs_profile`;
   return { id: row!.id, needsProfile: row!.needs_profile };
 }
 
@@ -193,7 +194,10 @@ async function mergeChat(tx: Tx, from: string, into: string): Promise<void> {
       username = COALESCE(c.username, old.username),
       last_message_at = GREATEST(c.last_message_at, old.last_message_at),
       last_inbound_at = GREATEST(c.last_inbound_at, old.last_inbound_at),
-      close_window_at = GREATEST(c.close_window_at, old.close_window_at)
+      close_window_at = GREATEST(c.close_window_at, old.close_window_at),
+      -- The moved messages do not fire message_revive_chat (an UPDATE): a
+      -- live chat that merges in keeps the one that stays live.
+      deleted_at = CASE WHEN old.deleted_at IS NULL THEN NULL ELSE c.deleted_at END
     FROM chat old
     WHERE c.id = ${into} AND old.id = ${from}`;
   // A comment that both have keeps its link, to the copy that stays.

@@ -7,6 +7,7 @@ import { DI_TOKENS } from "@core/container/tokens";
 import { env } from "@core/config";
 import type {
   IMetaCloudApi,
+  MetaBusinessProfile,
   MetaDownload,
   MetaHealth,
   MetaPhoneNumber,
@@ -331,6 +332,52 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
       },
     });
     return uploaded.id;
+  }
+
+  async getBusinessProfile(
+    token: string,
+    phoneNumberId: string,
+  ): Promise<MetaBusinessProfile> {
+    const { data } = await this.call(
+      z.object({
+        data: z
+          .array(
+            z.object({
+              about: z.string().nullish(),
+              profile_picture_url: z.string().nullish(),
+            }),
+          )
+          .default([]),
+      }),
+      token,
+      {
+        path: `${phoneNumberId}/whatsapp_business_profile`,
+        query: { fields: "about,profile_picture_url" },
+      },
+    );
+    const [profile] = data;
+    return {
+      about: profile?.about || null,
+      pictureUrl: profile?.profile_picture_url || null,
+    };
+  }
+
+  async downloadPicture(url: string): Promise<MetaDownload> {
+    this.assertMediaUrl(url);
+    const response = await this.fetch(url, {}, MEDIA_TIMEOUT_MS);
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      if (response.status >= 500 || response.status === 429) {
+        throw new MetaUnreachableError(true);
+      }
+      // Expired: the URL lasts only a while.
+      throw new MetaApiError(null, `HTTP ${response.status}`);
+    }
+    return {
+      body: Readable.fromWeb(response.body as ReadableStream),
+      mimeType:
+        response.headers.get("content-type") ?? "application/octet-stream",
+    };
   }
 
   async downloadMedia(

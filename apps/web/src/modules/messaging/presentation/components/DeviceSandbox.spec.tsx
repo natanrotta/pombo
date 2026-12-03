@@ -71,12 +71,18 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const typeGroup = () =>
-  screen.getByRole("radiogroup", { name: "Tipo de envio" });
+/** The kinds of message are a select: one option each. */
+const typeSelect = () =>
+  screen.getByRole("combobox", { name: "Tipo de envio" });
 const typeNames = () =>
-  within(typeGroup())
-    .getAllByRole("radio")
-    .map((radio) => radio.textContent);
+  within(typeSelect())
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+const chooseType = (label: string) =>
+  userEvent.selectOptions(
+    typeSelect(),
+    within(typeSelect()).getByRole("option", { name: label }),
+  );
 const sendButton = () => screen.getByRole("button", { name: "Enviar teste" });
 const typePhone = (value = "48999999999") =>
   userEvent.type(screen.getByLabelText("Destino"), value);
@@ -142,12 +148,9 @@ describe("the kinds of message", () => {
     renderWithProviders(<DeviceSandbox device={makeOfficialDevice()} />);
     expect(typeNames()).toContain("Modelo");
 
-    await userEvent.click(screen.getByRole("radio", { name: "Lista" }));
+    await chooseType("Lista");
 
-    expect(screen.getByRole("radio", { name: "Lista" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(typeSelect()).toHaveDisplayValue("Lista");
     expect(screen.getByLabelText("Texto do botão")).toBeInTheDocument();
     expect(screen.getByLabelText("Título da seção")).toBeInTheDocument();
   });
@@ -172,10 +175,7 @@ describe("the kinds of message", () => {
 
     it("opens on it, filled in with what was typed there", async () => {
       renderLinked();
-      expect(screen.getByRole("radio", { name: "Modelo" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
+      expect(typeSelect()).toHaveDisplayValue("Modelo");
       expect(
         await screen.findByRole("textbox", { name: "Texto: 1" }),
       ).toHaveValue("Bia");
@@ -195,10 +195,7 @@ describe("the kinds of message", () => {
       renderWithProviders(<DeviceSandbox device={makeWhatsAppDevice()} />, {
         initialEntries: [LINK],
       });
-      expect(screen.getByRole("radio", { name: "Texto" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
+      expect(typeSelect()).toHaveDisplayValue("Texto");
       expect(templates.list).not.toHaveBeenCalled();
     });
   });
@@ -583,7 +580,7 @@ describe("a file", () => {
 
   it("is checked against the channel before it goes up", async () => {
     renderWithProviders(<DeviceSandbox device={makeWhatsAppDevice()} />);
-    await userEvent.click(screen.getByRole("radio", { name: "Figurinha" }));
+    await chooseType("Figurinha");
     expect(screen.getByText("WEBP, até 500 KB")).toBeInTheDocument();
 
     await chooseFile(new File(["x"], "foto.png", { type: "image/png" }));
@@ -616,7 +613,7 @@ describe("a file", () => {
       recipient: null,
     });
     renderWithProviders(<DeviceSandbox device={makeWhatsAppDevice()} />);
-    await userEvent.click(screen.getByRole("radio", { name: "Figurinha" }));
+    await chooseType("Figurinha");
     await typePhone();
 
     await userEvent.click(sendButton());
@@ -696,7 +693,7 @@ describe("the recipient", () => {
     const chat = screen.getByLabelText("Conversa");
     await screen.findByRole("option", { name: "Ana · @ana.souza" });
     await userEvent.selectOptions(chat, "c1");
-    await userEvent.click(screen.getByRole("radio", { name: "Coração" }));
+    await chooseType("Coração");
     await userEvent.click(sendButton());
 
     await waitFor(() =>
@@ -707,7 +704,14 @@ describe("the recipient", () => {
       ),
     );
     expect(conversations.listInbox).toHaveBeenCalledWith(
-      { tab: "all", deviceIds: ["i1"], channel: null, search: "" },
+      {
+        tab: "all",
+        deviceIds: ["i1"],
+        channel: null,
+        search: "",
+        from: null,
+        to: null,
+      },
       null,
       expect.any(AbortSignal),
       100,

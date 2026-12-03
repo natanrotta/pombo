@@ -106,6 +106,7 @@ export const mockOfficialOutboxRepository = () => ({
     .fn<IOfficialOutboxRepository["findByIdempotencyKey"]>()
     .mockResolvedValue(null),
   enqueue: vi.fn<IOfficialOutboxRepository["enqueue"]>(),
+  openChat: vi.fn<IOfficialOutboxRepository["openChat"]>(),
   claimNext: vi
     .fn<IOfficialOutboxRepository["claimNext"]>()
     .mockResolvedValue(null),

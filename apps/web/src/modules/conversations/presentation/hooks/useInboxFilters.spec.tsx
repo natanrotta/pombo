@@ -31,6 +31,8 @@ describe("useInboxFilters", () => {
       channel: null,
       deviceIds: [],
       search: "",
+      from: null,
+      to: null,
     });
     expect(result.current.filters.isFiltered).toBe(false);
   });
@@ -93,5 +95,68 @@ describe("useInboxFilters", () => {
     act(() => result.current.filters.closeChat());
     expect(result.current.filters.selectedChatId).toBeNull();
     expect(result.current.location.search).toBe("?device=sales");
+  });
+
+  it("keeps the tab in the URL, and ignores one that is not a tab", () => {
+    const { result } = setup("/inbox?tab=waiting");
+    expect(result.current.filters.filter.tab).toBe("waiting");
+    act(() => result.current.filters.setTab("groups"));
+    expect(result.current.location.search).toBe("?tab=groups");
+    act(() => result.current.filters.setTab("all"));
+    expect(result.current.location.search).toBe("");
+
+    const { result: posts } = setup("/inbox?tab=posts");
+    expect(posts.current.filters.filter.tab).toBe("all");
+  });
+
+  it("filters a preset period from the attendant's midnight, with no end", () => {
+    vi.setSystemTime(new Date(2026, 11, 3, 15, 30));
+    const { result } = setup("/inbox?period=7d");
+    expect(result.current.filters.period).toBe("7d");
+    expect(result.current.filters.filter.from).toBe(
+      new Date(2026, 10, 27).toISOString(),
+    );
+    expect(result.current.filters.filter.to).toBeNull();
+    expect(result.current.filters.isFiltered).toBe(true);
+
+    act(() => result.current.filters.setPeriod("today"));
+    expect(result.current.location.search).toBe("?period=today");
+    expect(result.current.filters.filter.from).toBe(
+      new Date(2026, 11, 3).toISOString(),
+    );
+  });
+
+  it("takes whole days of a custom period from the URL", () => {
+    const { result } = setup("/inbox");
+    act(() => result.current.filters.setDays("2026-11-01", "2026-11-15"));
+    expect(result.current.location.search).toBe(
+      "?period=custom&from=2026-11-01&to=2026-11-15",
+    );
+    expect(result.current.filters.days).toEqual({
+      from: "2026-11-01",
+      to: "2026-11-15",
+    });
+    expect(result.current.filters.filter.from).toBe(
+      new Date(2026, 10, 1).toISOString(),
+    );
+    expect(result.current.filters.filter.to).toBe(
+      new Date(new Date(2026, 10, 16).getTime() - 1).toISOString(),
+    );
+  });
+
+  it("drops the days of a custom period when another is chosen, and clears it", () => {
+    const { result } = setup(
+      "/inbox?period=custom&from=2026-11-01&to=2026-11-15&tab=unread",
+    );
+    act(() => result.current.filters.setPeriod("30d"));
+    expect(result.current.location.search).toBe("?period=30d&tab=unread");
+    act(() => result.current.filters.clear());
+    expect(result.current.location.search).toBe("");
+    expect(result.current.filters.filter).toMatchObject({
+      tab: "all",
+      from: null,
+      to: null,
+    });
+    expect(result.current.filters.isFiltered).toBe(false);
   });
 });

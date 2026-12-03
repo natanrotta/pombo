@@ -41,8 +41,10 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
       accountId: device.accountId,
       name: "Loja",
       webhookSecret: "signing",
+      syncHistory: true,
     });
     expect(created.status).toBe("DISCONNECTED");
+    expect(created.toJSON().syncHistory).toBe(true);
     expect(created.webhookSecret).toBe("signing");
     expect(created.waitingSince).toBeNull();
     expect(created.waiting).toEqual({
@@ -60,6 +62,7 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
         accountId: device.accountId,
         name: "Loja",
         webhookSecret: "other",
+        syncHistory: false,
       }),
     ).rejects.toMatchObject({ code: "DEVICE_NAME_TAKEN" });
     expect(
@@ -152,6 +155,20 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
       await expect(
         sut.delete(device.accountId, official.deviceId),
       ).rejects.toMatchObject({ code: "DEVICE_NOT_FOUND" });
+    });
+
+    it("finds the ref of either type, only in its account", async () => {
+      expect(await sut.findRef(device.accountId, device.deviceId)).toEqual({
+        id: device.deviceId,
+        accountId: device.accountId,
+        type: "WHATSAPP",
+      });
+      expect(await sut.findRef(official.accountId, official.deviceId)).toEqual({
+        id: official.deviceId,
+        accountId: official.accountId,
+        type: "WHATSAPP_OFFICIAL",
+      });
+      expect(await sut.findRef(device.accountId, official.deviceId)).toBeNull();
     });
 
     it("the database refuses the details of the other type", async () => {
@@ -358,6 +375,7 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
       accountId: device.accountId,
       name: "Loja",
       webhookSecret: "signing",
+      syncHistory: false,
     });
 
     await expect(

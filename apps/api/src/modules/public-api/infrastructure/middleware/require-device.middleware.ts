@@ -40,7 +40,7 @@ export function requireDevice(feature?: ChannelFeature) {
       const { deviceId } = req.params as { deviceId: string };
       const device = await container
         .resolve<IDevicesRepository>(DI_TOKENS.DevicesRepository)
-        .findAny(accountId, deviceId);
+        .findRef(accountId, deviceId);
       if (!device) {
         throw new NotFoundError(
           "Device not found",

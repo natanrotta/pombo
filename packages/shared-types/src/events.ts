@@ -4,7 +4,7 @@
 // ------------------------------------------------------------------
 
 import type { ChatMessageDTO, StoredMessageType } from "./conversations.js";
-import type { DeviceStatus } from "./devices.js";
+import type { DeviceStatus, HistorySyncStatus } from "./devices.js";
 import type { MessageErrorDTO } from "./meta-errors.js";
 import type { MessageStatus } from "./messaging.js";
 import type { InstagramInteractionKind } from "./instagram.js";
@@ -174,9 +174,14 @@ export const LIVE_EVENT_TYPES = [
   "chat.updated",
   /** A device was added, renamed, removed, or its status changed. */
   "device.updated",
+  /** An import of the history started, moved or ended: `historySync` has it. */
+  "history_sync.progress",
 ] as const;
 
 export type LiveEventType = (typeof LIVE_EVENT_TYPES)[number];
+
+/** Which way a message of a live event went. */
+export type MessageDirection = "inbound" | "outbound";
 
 /** The `data` of an unnamed event of the live stream. */
 export interface LiveEventDTO {
@@ -184,6 +189,20 @@ export interface LiveEventDTO {
   deviceId: string;
   chatId: string | null;
   messageId: string | null;
+  /** Only in `message.created`: whether it came in or went out. */
+  direction?: MessageDirection;
+  /** Only in `history_sync.progress`: where the import is, so the widget
+   *  needs no read per step. */
+  historySync?: HistorySyncProgressDTO;
+}
+
+/** The numbers of an import, as `history_sync.progress` carries them. */
+export interface HistorySyncProgressDTO {
+  id: string;
+  status: HistorySyncStatus;
+  done: number;
+  total: number;
+  errorCode: string | null;
 }
 
 /**

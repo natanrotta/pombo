@@ -48,3 +48,39 @@ export const motionGlobalCss = defineGlobalStyles({
     },
   },
 });
+
+/**
+ * Every control a person can click shows the hand, the same everywhere: native
+ * buttons (the UA default is the arrow), links, and the ARIA roles Chakra and
+ * the app give to clickable surfaces (tabs, menu items, options, switches).
+ * A disabled one shows `not-allowed` instead.
+ *
+ * Wrapped in `:where()`, so the rule has zero specificity and sits in the base
+ * layer: a recipe or a call site's `cursor` (a drag handle's `grab`) still wins.
+ * A clickable surface without one of these roles sets `cursor="pointer"` itself.
+ */
+const CLICKABLE = [
+  "button",
+  "a[href]",
+  "summary",
+  "select",
+  "label[for]",
+  "label:has(> input:is([type='checkbox'], [type='radio']))",
+  "input:is([type='checkbox'], [type='radio'], [type='file'], [type='color'], [type='range'], [type='submit'], [type='button'], [type='reset'])",
+  "[role='button']",
+  "[role='link']",
+  "[role='tab']",
+  "[role='menuitem']",
+  "[role='menuitemcheckbox']",
+  "[role='menuitemradio']",
+  "[role='option']",
+  "[role='switch']",
+  "[role='checkbox']",
+  "[role='radio']",
+].join(", ");
+
+export const interactionGlobalCss = defineGlobalStyles({
+  [`:where(${CLICKABLE})`]: { cursor: "pointer" },
+  [`:where(${CLICKABLE}):where(:disabled, [aria-disabled='true'], [data-disabled])`]:
+    { cursor: "not-allowed" },
+});

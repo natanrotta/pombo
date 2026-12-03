@@ -64,4 +64,25 @@ describe("deviceInfo", () => {
     });
     expect(info.api.copyLabel).toBeUndefined();
   });
+
+  it("shows the profile the provider gave, once it was read", () => {
+    const device = makeWhatsAppDevice({
+      identifier: "5511999990000",
+      profile: {
+        name: "Ana Vendas",
+        about: "Atendemos das 9h às 18h",
+        refreshing: false,
+        checkedAt: "2026-12-01T10:00:00.000Z",
+      },
+    });
+    const info = byKey(deviceInfo(device, t));
+    expect(info.profileName).toMatchObject({
+      label: "Nome no perfil",
+      value: "Ana Vendas",
+    });
+    expect(info.profileAbout).toMatchObject({
+      label: "Recado",
+      value: "Atendemos das 9h às 18h",
+    });
+  });
 });

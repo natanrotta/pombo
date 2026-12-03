@@ -4,6 +4,7 @@ import type {
   WaitingSettings,
 } from "@pingo/shared-types";
 import type { InstagramDevice } from "../entity/instagram-device.entity";
+import type { DeviceRef } from "../value-object/device-ref";
 import { Device, type DeviceWebhooks } from "../entity/device.entity";
 import type {
   AnyDevice,
@@ -14,6 +15,8 @@ export interface CreateDeviceData {
   accountId: string;
   name: string;
   webhookSecret: string;
+  /** The pairing imports the last 90 days of messages. */
+  syncHistory: boolean;
 }
 
 /** Partial webhook update: only the provided keys are written (`null` clears,
@@ -34,8 +37,9 @@ export interface UpdateDeviceWebhooksData extends Partial<DeviceWebhooks> {
  *
  * The session columns (`status` and
  * what explains it) are written only by the connector: there is no method to
- * change them here, and no cache, because a cached status would be stale the
- * moment the connector wrote a new one.
+ * change them here, and no cache of a device, because a cached status would be
+ * stale the moment the connector wrote a new one. Only `findRef` (id, account,
+ * type: what never changes) is cached.
  *
  * Every request-driven method is scoped by `accountId` (R1): a device of
  * another account resolves to `null`, or raises `DEVICE_NOT_FOUND` on a write
@@ -57,6 +61,9 @@ export interface IDevicesRepository {
     type: DeviceType,
   ): Promise<AnyDevice | null>;
   findAny(accountId: string, id: string): Promise<AnyDevice | null>;
+  /** Any type, only what never changes on it: for the reads that only scope
+   *  their queries by the device. Cached. */
+  findRef(accountId: string, id: string): Promise<DeviceRef | null>;
   findByName(accountId: string, name: string): Promise<AnyDevice | null>;
   list(accountId: string): Promise<AnyDevice[]>;
   /** An unofficial one. `IOfficialAccountsRepository` creates the others. */

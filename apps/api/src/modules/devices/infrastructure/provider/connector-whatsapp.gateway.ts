@@ -4,7 +4,10 @@ import { DI_TOKENS } from "@core/container/tokens";
 import type {
   ConnectorHealth,
   DownloadedMedia,
+  HistoryRequest,
   IWhatsAppGateway,
+  OwnProfile,
+  ReadReceiptOf,
   ResolvedRecipient,
 } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
 import type { AppConfig } from "@shared/provider/app-config.interface";
@@ -178,11 +181,20 @@ export class ConnectorWhatsAppGateway implements IWhatsAppGateway {
       : null;
   }
 
-  async markRead(deviceId: string, chatJid: string): Promise<number> {
-    const { read } = await this.json<{ read: number }>(
-      this.call("POST", deviceId, "read", { chatJid }),
+  async sendReadReceipts(
+    deviceId: string,
+    chatJid: string,
+    messages: ReadReceiptOf[],
+  ): Promise<void> {
+    await this.json<{ sent: number }>(
+      this.call("POST", deviceId, "read", {
+        chatJid,
+        messages: messages.map(({ waMessageId, senderJid }) => ({
+          id: waMessageId,
+          sender: senderJid ?? "",
+        })),
+      }),
     );
-    return read;
   }
 
   async downloadMedia(
@@ -219,6 +231,38 @@ export class ConnectorWhatsAppGateway implements IWhatsAppGateway {
       { jid },
       MEDIA_TIMEOUT_MS,
     );
+    return this.photo(response, "avatar");
+  }
+
+  async fetchOwnProfile(deviceId: string): Promise<OwnProfile> {
+    const profile = await this.json<{
+      phone?: string;
+      name?: string;
+      about?: string;
+    }>(this.call("GET", deviceId, "me"));
+    return {
+      phone: profile.phone ?? "",
+      name: profile.name || null,
+      about: profile.about || null,
+    };
+  }
+
+  async fetchOwnAvatar(deviceId: string): Promise<DownloadedMedia | null> {
+    const response = await this.call(
+      "GET",
+      deviceId,
+      "me/avatar",
+      undefined,
+      MEDIA_TIMEOUT_MS,
+    );
+    return this.photo(response, "me/avatar");
+  }
+
+  /** A photo of the connector, or null for its 204. */
+  private async photo(
+    response: Response,
+    action: string,
+  ): Promise<DownloadedMedia | null> {
     if (response.status === 204) return null;
     try {
       return {
@@ -228,8 +272,23 @@ export class ConnectorWhatsAppGateway implements IWhatsAppGateway {
         fileName: null,
       };
     } catch (error) {
-      throw this.networkError(error, "avatar");
+      throw this.networkError(error, action);
     }
+  }
+
+  async requestHistory(
+    deviceId: string,
+    chatJid: string,
+    count: number,
+  ): Promise<HistoryRequest> {
+    const answer = await this.json<{
+      requested: boolean;
+      oldestAt?: string | null;
+    }>(this.call("POST", deviceId, "history", { chatJid, count }));
+    return {
+      requested: answer.requested,
+      oldestAt: answer.oldestAt ? new Date(answer.oldestAt) : null,
+    };
   }
 
   private fetch(path: string, init: RequestInit): Promise<Response> {

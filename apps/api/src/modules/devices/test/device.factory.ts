@@ -46,6 +46,7 @@ export function makeDevice(overrides: Partial<DeviceProps> = {}): Device {
     waitingSince: null,
     webhooks: NO_WEBHOOKS,
     lastConnectedAt: null,
+    syncHistory: false,
     createdAt: new Date("2025-01-01"),
     updatedAt: new Date("2025-01-01"),
     ...overrides,

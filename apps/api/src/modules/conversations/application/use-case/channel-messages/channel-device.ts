@@ -9,7 +9,7 @@ export async function channelDevice(
   accountId: string,
   deviceId: string,
 ): Promise<{ accountId: string; id: string; type: DeviceType }> {
-  const device = await devices.findAny(accountId, deviceId);
+  const device = await devices.findRef(accountId, deviceId);
   if (!device) {
     throw new NotFoundError(
       "Device not found",

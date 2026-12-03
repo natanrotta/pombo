@@ -4,6 +4,7 @@ import { authRoutes } from "@modules/auth/infrastructure/route/auth.routes";
 import { devRoutes } from "@modules/auth/infrastructure/route/dev.routes";
 import { accountRoutes } from "@modules/account/infrastructure/route/account.routes";
 import { deviceRoutes } from "@modules/devices/infrastructure/route/device.routes";
+import { historySyncRoutes } from "@modules/devices/infrastructure/route/history-sync.routes";
 import { conversationRoutes } from "@modules/conversations/infrastructure/route/conversation.routes";
 import { webhookDeliveryRoutes } from "@modules/webhooks/infrastructure/route/webhook-delivery.routes";
 import { officialRoutes } from "@modules/whatsapp-official/infrastructure/route/official.routes";
@@ -57,7 +58,7 @@ router.use(userRateLimit);
 // Account settings (API-token generation) — auth-guarded inside account.routes.
 router.use("/account", accountRoutes);
 
-// WhatsApp. Every router guards its own routes with the session. The last three
+// WhatsApp. Every router guards its own routes with the session. The last four
 // hold paths under both /devices/:id and elsewhere, so they mount at the root.
 router.use("/events", liveEventsRoutes);
 router.use("/devices", deviceRoutes);
@@ -65,6 +66,7 @@ router.use("/official", officialRoutes);
 router.use("/instagram", instagramRoutes);
 router.use(conversationRoutes);
 router.use(webhookDeliveryRoutes);
+router.use(historySyncRoutes);
 // Last: its guard applies to every path that reaches it.
 router.use(messageRoutes);
 

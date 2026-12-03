@@ -17,6 +17,29 @@ export interface DeviceInfoItem {
 /** The read-only data of a device, in the order of the overview (`.ro`).
  *  `t` is the `devices` namespace. */
 export function deviceInfo(device: Device, t: TFunction): DeviceInfoItem[] {
+  return [...channelInfo(device, t), ...profileInfo(device, t)];
+}
+
+/** What the provider shows of the device itself, once it was read. */
+function profileInfo(device: Device, t: TFunction): DeviceInfoItem[] {
+  const { name, about } = device.profile;
+  return [
+    ...(name
+      ? [{ key: "profileName", label: t("detail.profile.name"), value: name }]
+      : []),
+    ...(about
+      ? [
+          {
+            key: "profileAbout",
+            label: t("detail.profile.about"),
+            value: about,
+          },
+        ]
+      : []),
+  ];
+}
+
+function channelInfo(device: Device, t: TFunction): DeviceInfoItem[] {
   switch (device.type) {
     case "WHATSAPP":
       return [

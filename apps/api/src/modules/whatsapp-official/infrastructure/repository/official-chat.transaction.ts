@@ -206,7 +206,10 @@ async function mergeChat(tx: Tx, from: string, into: string): Promise<void> {
       username = COALESCE(c.username, old.username),
       last_message_at = GREATEST(c.last_message_at, old.last_message_at),
       last_inbound_at = GREATEST(c.last_inbound_at, old.last_inbound_at),
-      close_window_at = GREATEST(c.close_window_at, old.close_window_at)
+      close_window_at = GREATEST(c.close_window_at, old.close_window_at),
+      -- The moved messages do not fire message_revive_chat (an UPDATE): a
+      -- live chat that merges in keeps the one that stays live.
+      deleted_at = CASE WHEN old.deleted_at IS NULL THEN NULL ELSE c.deleted_at END
     FROM chat old
     WHERE c.id = ${into} AND old.id = ${from}`;
   await moveMessageReactions(tx, from, into);

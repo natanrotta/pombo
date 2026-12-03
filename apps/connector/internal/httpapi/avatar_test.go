@@ -3,8 +3,15 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"testing"
 	"time"
+
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/types"
+
+	"pingo/connector/internal/session"
 )
 
 func TestPaceSpacesTheTurnsOfEachNumber(t *testing.T) {
@@ -64,5 +71,34 @@ func TestOnlyWhatsAppServesThePhotos(t *testing.T) {
 		if got := isWhatsAppMedia(address); got != want {
 			t.Errorf("%s: %v", address, got)
 		}
+	}
+}
+
+func TestTheOwnNumberHasNoDevicePart(t *testing.T) {
+	paired := types.NewADJID("5511988887777", 0, 12)
+	got, err := ownJID(&whatsmeow.Client{Store: &store.Device{ID: &paired}})
+	if err != nil || got.String() != "5511988887777@s.whatsapp.net" {
+		t.Errorf("got %s, %v", got, err)
+	}
+	// Not paired yet: there is no own number to ask for.
+	for _, client := range []*whatsmeow.Client{{}, {Store: &store.Device{}}} {
+		if _, err := ownJID(client); !errors.Is(err, session.ErrNotConnected) {
+			t.Errorf("got %v", err)
+		}
+	}
+}
+
+func TestTheOwnProfileNeedsAnOnlineSession(t *testing.T) {
+	server := New(nil, nil, "token", nil)
+	offline := request{
+		Request: httptest.NewRequest("GET", "/", nil),
+		w:       httptest.NewRecorder(),
+		session: &session.Session{},
+	}
+	if _, err := server.me(t.Context(), offline); !errors.Is(err, session.ErrNotConnected) {
+		t.Errorf("me: %v", err)
+	}
+	if _, err := server.ownAvatar(t.Context(), offline); !errors.Is(err, session.ErrNotConnected) {
+		t.Errorf("avatar: %v", err)
 	}
 }

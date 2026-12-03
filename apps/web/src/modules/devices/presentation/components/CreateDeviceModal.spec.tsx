@@ -115,7 +115,11 @@ describe("CreateDeviceModal", () => {
       );
       await submit();
 
-      expect(devices.create).toHaveBeenCalledWith({ name: "Vendas" });
+      // The history import is off unless asked.
+      expect(devices.create).toHaveBeenCalledWith({
+        name: "Vendas",
+        syncHistory: false,
+      });
       expect(
         await screen.findByRole("img", { name: /QR Code para parear/ }),
       ).toBeInTheDocument();
@@ -217,6 +221,41 @@ describe("CreateDeviceModal", () => {
         await act(() => vi.advanceTimersByTimeAsync(15_000));
         expect(devices.getQr).toHaveBeenCalledTimes(calls);
       });
+    });
+
+    it("imports the last 90 days of history only when asked", async () => {
+      devices.create.mockResolvedValue(CREATED);
+      render();
+      await chooseWhatsApp();
+      await userEvent.type(
+        await screen.findByLabelText("Nome do dispositivo"),
+        "Vendas",
+      );
+      const sync = screen.getByRole("checkbox", {
+        name: /Sincronizar histórico \(últimos 90 dias\)/,
+      });
+      expect(sync).not.toBeChecked();
+      await userEvent.click(sync);
+      expect(sync).toBeChecked();
+      await submit();
+
+      expect(devices.create).toHaveBeenCalledWith({
+        name: "Vendas",
+        syncHistory: true,
+      });
+    });
+
+    it("forgets the history choice when the person goes back", async () => {
+      render();
+      await chooseWhatsApp();
+      await userEvent.click(
+        await screen.findByRole("checkbox", { name: /Sincronizar histórico/ }),
+      );
+      await userEvent.click(await button("Voltar"));
+      await chooseWhatsApp();
+      expect(
+        await screen.findByRole("checkbox", { name: /Sincronizar histórico/ }),
+      ).not.toBeChecked();
     });
 
     it("asks for a name before it creates anything", async () => {

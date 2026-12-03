@@ -126,6 +126,10 @@
       "WHATSAPP": "WhatsApp",
       "WHATSAPP_OFFICIAL": "API oficial",
       "INSTAGRAM": "Instagram"
+    },
+    "syncHistory": {
+      "label": "Sincronizar historial (últimos {{days}} días)",
+      "description": "Al vincular, importa los chats y mensajes de los últimos {{days}} días que están en el celular. Puede tardar unos minutos."
     }
   },
   "secret": {
@@ -285,7 +289,26 @@
         "INSTAGRAM": "La cuenta sigue en Instagram."
       }
     },
-    "notFound": "Dispositivo no encontrado."
+    "notFound": "Dispositivo no encontrado.",
+    "historySync": {
+      "title": "Historial de mensajes",
+      "description": "Importa los mensajes de los últimos {{days}} días que están en el celular, chat por chat.",
+      "running": "Hay una importación en curso.",
+      "action": "Sincronizar ahora",
+      "started": "Sincronización iniciada. Síguela en la esquina de la pantalla.",
+      "confirm": {
+        "title": "Sincronizar el historial",
+        "description": "Pingo pedirá al celular los mensajes de los últimos {{days}} días de cada chat. Puede tardar varios minutos y el celular debe seguir conectado. Lo que ya está guardado no se repite.",
+        "confirm": "Sincronizar"
+      }
+    },
+    "profile": {
+      "refresh": "Actualizar datos del dispositivo",
+      "refreshing": "Actualizando los datos…",
+      "refreshStarted": "Actualizando los datos del dispositivo. Aparecen aquí en cuanto lleguen.",
+      "name": "Nombre en el perfil",
+      "about": "Info"
+    }
   },
   "reason": {
     "connecting": "Conectando",
@@ -516,5 +539,35 @@
     },
     "instagramId": "ID de la cuenta",
     "copyInstagramId": "Copiar el ID de la cuenta"
+  },
+  "historySync": {
+    "region": "Sincronización del historial",
+    "title_one": "Sincronizando el historial",
+    "title_other": "Sincronizando {{count}} historiales",
+    "minimize": "Minimizar",
+    "restore": "Mostrar la sincronización",
+    "close": "Cerrar",
+    "cancel": "Cancelar",
+    "progressLabel": "Progreso de {{name}}",
+    "pill": "Historial {{percent}}%",
+    "status": {
+      "QUEUED": "En cola…",
+      "RUNNING": "{{percent}}%",
+      "DONE": "Completada",
+      "FAILED": "No se pudo completar",
+      "CANCELED": "Cancelada"
+    },
+    "chats": "{{done}} de {{total}} chats",
+    "error": {
+      "HISTORY_SYNC_UNAVAILABLE": "El celular se desconectó. Conecta el dispositivo e inténtalo de nuevo.",
+      "default": "Algo salió mal. Inténtalo más tarde."
+    },
+    "cancelConfirm": {
+      "title": "Cancelar la sincronización",
+      "description": "Lo que ya se importó queda guardado. Puedes sincronizar de nuevo después.",
+      "confirm": "Cancelar sincronización",
+      "keep": "Continuar"
+    },
+    "canceled": "Sincronización cancelada."
   }
 }

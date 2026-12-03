@@ -16,6 +16,7 @@ import {
   type ChannelSendResult,
   type IChannel,
   mediaOf,
+  type StartChatInput,
 } from "@modules/conversations/domain/provider/channel.interface";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
@@ -106,6 +107,18 @@ export class ChannelRegistry {
       }
     }
     return this.for(type).send(input);
+  }
+
+  /** Opens the chat of a number, where a number starts a conversation. */
+  startChat(
+    type: DeviceType,
+    input: StartChatInput,
+  ): Promise<{ chatId: string }> {
+    const channel = this.byType.get(type);
+    if (!channel?.startChat) {
+      return Promise.reject(notSupported("start a chat by number", type));
+    }
+    return channel.startChat(input);
   }
 
   /** Takes one of our messages back for everybody, if the channel can. */

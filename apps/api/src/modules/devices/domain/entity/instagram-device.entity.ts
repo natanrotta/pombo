@@ -52,6 +52,8 @@ export class InstagramDevice extends BaseDevice<InstagramDeviceProps> {
       hasReceiveSecret: this.sealedReceiveSecret !== null,
       hasWaitingSecret: this.sealedWaitingSecret !== null,
       waiting: this.waiting,
+      avatarUrl: this.avatarUrl,
+      profile: this.profileJSON(),
       createdAt: this.createdAt.toISOString(),
       updatedAt: this.props.updatedAt.toISOString(),
     };

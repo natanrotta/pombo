@@ -1,5 +1,9 @@
 import { DEVICE_STATUSES } from "@pingo/shared-types";
-import { makeDevice } from "@modules/devices/test/device.factory";
+import {
+  makeDevice,
+  makeInstagramDevice,
+  makeOfficialDevice,
+} from "@modules/devices/test/device.factory";
 
 describe("Device entity", () => {
   it("exposes props via getters", () => {
@@ -43,6 +47,8 @@ describe("Device entity", () => {
     expect(json.webhooks.onSend).toBe("https://hook/send");
     expect(json.createdAt).toBe("2025-01-01T00:00:00.000Z");
     expect(json.lastConnectedAt).toBe("2025-02-02T00:00:00.000Z");
+    expect(json.syncHistory).toBe(false);
+    expect(makeDevice({ syncHistory: true }).toJSON().syncHistory).toBe(true);
   });
 
   it("toJSON explains the status, with ISO dates or null", () => {
@@ -79,6 +85,36 @@ describe("Device entity", () => {
     expect(makeDevice().toJSON()).toMatchObject({
       hasReceiveSecret: false,
       hasWaitingSecret: false,
+    });
+  });
+
+  it("toJSON shows its own profile and a photo whose address changes with it", () => {
+    const profile = {
+      avatarKey: "avatars/a/d-1/device/v-2",
+      name: "Loja",
+      about: "Doces",
+      requestedAt: new Date("2026-12-03T10:00:00Z"),
+      checkedAt: new Date("2026-12-02T10:00:00Z"),
+    };
+    for (const device of [
+      makeDevice({ id: "d-1", profile }),
+      makeOfficialDevice({ id: "d-1", profile }),
+      makeInstagramDevice({ id: "d-1", profile }),
+    ]) {
+      expect(device.toJSON()).toMatchObject({
+        avatarUrl: "/devices/d-1/avatar?v=v-2",
+        profile: {
+          name: "Loja",
+          about: "Doces",
+          refreshing: true,
+          checkedAt: "2026-12-02T10:00:00.000Z",
+        },
+      });
+    }
+    // Never read: no photo, nothing running.
+    expect(makeDevice().toJSON()).toMatchObject({
+      avatarUrl: null,
+      profile: { name: null, about: null, refreshing: false, checkedAt: null },
     });
   });
 

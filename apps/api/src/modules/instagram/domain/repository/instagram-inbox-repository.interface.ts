@@ -42,7 +42,8 @@ export interface IInstagramInboxRepository {
    * `message.received`. An echo is ours: one that Pingo sent is already here,
    * and one typed elsewhere raises `message.sent`. A deleted one loses its
    * content. `needsProfile`: the chat has no
-   * name yet, new or not.
+   * username yet, new or not (a name alone does not join it to the person's
+   * comments and mentions).
    */
   saveMessage(
     target: InstagramTarget,
@@ -62,6 +63,22 @@ export interface IInstagramInboxRepository {
   saveReaction(
     target: InstagramTarget,
     reaction: { peer: string; mid: string; emoji: string; occurredAt: Date },
+  ): Promise<InboxOutcome>;
+  /**
+   * The person saw (READ) or got (DELIVERY_ACK) our messages: each OUTBOUND
+   * one of their chat sent up to `watermark`, or named in `mids` (and the ones
+   * before it), moves forward to `status`, never back, and keeps the first time
+   * it got there (`delivered_at`, `read_at`). `done` also when there is no
+   * chat: a receipt has nothing to wait for.
+   */
+  saveReceipt(
+    target: InstagramTarget,
+    receipt: {
+      peer: string;
+      status: "READ" | "DELIVERY_ACK";
+      mids: string[];
+      watermark: Date;
+    },
   ): Promise<InboxOutcome>;
   /** The private answer to a comment, which Meta has accepted: it starts the
    *  chat of the person (`person`, their id in direct messages), or continues
@@ -98,7 +115,7 @@ export interface IInstagramInboxRepository {
   ): Promise<void>;
   /** What Meta said about the person. A username joins to the chat the one
    *  that only had that username (their comments and mentions), which goes
-   *  away. */
+   *  away, whether the chat already had a name or not. */
   saveProfile(
     deviceId: string,
     chatId: string,

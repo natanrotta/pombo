@@ -127,17 +127,15 @@
     "replyChoice": "Chose",
     "openLink": "Open {{title}}",
     "instagram": {
-      "comment": "Comment on a post",
-      "mention": "Mentioned you",
-      "storyMention": "Story mention",
-      "storyMentionBody": "{{who}} mentioned you",
+      "comment": "Commented on your post",
+      "mention": "Mentioned you in a post",
+      "storyMention": "Mentioned you in their story",
       "storyReply": "Replied to your story",
       "share": "Shared a post",
       "shareReel": "Shared a reel",
       "shareStory": "Shared a story",
       "open": "Open on Instagram",
-      "viewStory": "View story",
-      "untitledPost": "Post without a caption"
+      "viewStory": "View story"
     },
     "mediaState": {
       "ready": "Media ready",

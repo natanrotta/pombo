@@ -13,6 +13,8 @@ export const INSTAGRAM_WEBHOOK_FIELDS = [
   "messaging_postbacks",
   "message_edit",
   "message_reactions",
+  // The person saw our messages: they become READ.
+  "messaging_seen",
   "comments",
   "live_comments",
   "mentions",
@@ -92,6 +94,16 @@ export type InstagramWebhookItem =
       /** Null when it is in the caption of the post. */
       commentId: string | null;
       occurredAt: Date;
+    }
+  | {
+      /** The person saw our messages (`messaging_seen`) or got them
+       *  (`delivery`): the ones we sent up to `watermark`, and `mids`. */
+      kind: "read" | "delivery";
+      accountId: string;
+      peer: string;
+      mids: string[];
+      /** Meta's `watermark` when it says one, else when it happened. */
+      watermark: Date;
     }
   /** It should be understood, and it is not. */
   | { kind: "invalid"; field: string };
@@ -183,6 +195,18 @@ const eventSchema = z.object({
     })
     .nullish(),
   message_edit: z.object({ mid: z.string(), text }).nullish(),
+  /** `messaging_seen`: Instagram names the newest message seen; Messenger's
+   *  shape has a watermark instead. */
+  read: z
+    .object({ mid: z.string().nullish(), watermark: time.nullish() })
+    .nullish(),
+  /** Messenger's `message_deliveries`, should Instagram send it. */
+  delivery: z
+    .object({
+      mids: z.array(z.string()).nullish(),
+      watermark: time.nullish(),
+    })
+    .nullish(),
   reaction: z
     .object({
       mid: z.string(),
@@ -278,6 +302,7 @@ function readChange(
     case "messaging_postbacks":
     case "message_edit":
     case "message_reactions":
+    case "messaging_seen":
       return readEvent(accountId, field, value);
     case "comments":
     case "live_comments": {
@@ -371,7 +396,26 @@ function readEvent(
       },
     ];
   }
-  if (!event.message) return []; // read receipts: not read here
+  const receipt = event.read ?? event.delivery;
+  if (receipt) {
+    // Only the person's receipts are about our messages.
+    if (fromAccount) return [];
+    const mids = event.read
+      ? event.read.mid
+        ? [event.read.mid]
+        : []
+      : (event.delivery?.mids ?? []);
+    return [
+      {
+        kind: event.read ? "read" : "delivery",
+        accountId,
+        peer,
+        mids,
+        watermark: receipt.watermark ?? occurredAt,
+      },
+    ];
+  }
+  if (!event.message) return [];
   const { message } = event;
   return [
     {
@@ -383,12 +427,28 @@ function readEvent(
         isEcho: fromAccount || message.is_echo === true,
         isDeleted: message.is_deleted === true,
         replyToMid: message.reply_to?.mid ?? null,
-        parts: message.is_deleted ? [] : readParts(message, occurredAt),
+        parts: message.is_deleted
+          ? []
+          : quoting(readParts(message, occurredAt), message.reply_to?.mid),
         occurredAt,
         raw: value,
       },
     },
   ];
+}
+
+/** A message that answers another one says which, as the other channels do
+ *  (`quotedWaMessageId`): the first of its rows, which the others follow. */
+function quoting(
+  parts: InstagramMessagePart[],
+  quotedMid: string | null | undefined,
+): InstagramMessagePart[] {
+  if (!quotedMid) return parts;
+  return parts.map((part, index) =>
+    index === 0
+      ? { ...part, content: { ...part.content, quotedWaMessageId: quotedMid } }
+      : part,
+  );
 }
 
 type EventMessage = NonNullable<z.infer<typeof eventSchema>["message"]>;

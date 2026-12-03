@@ -57,3 +57,25 @@ it("tests one hook of a device on its own route", async () => {
     hook: "onReceive",
   });
 });
+
+it("starts, lists and cancels history imports on their routes", async () => {
+  const repository = new HttpDeviceRepository();
+  const signal = new AbortController().signal;
+  await repository.startHistorySync("d1");
+  await repository.listHistorySyncs({ active: true }, signal);
+  await repository.listHistorySyncs({ active: false });
+  await repository.cancelHistorySync("s1");
+
+  expect(http.post.mock.calls.map(([url]) => url as unknown)).toEqual([
+    "/devices/d1/history-sync",
+    "/history-syncs/s1/cancel",
+  ]);
+  expect(http.get).toHaveBeenNthCalledWith(1, "/history-syncs", {
+    params: { active: "true" },
+    signal,
+  });
+  expect(http.get).toHaveBeenNthCalledWith(2, "/history-syncs", {
+    params: {},
+    signal: undefined,
+  });
+});

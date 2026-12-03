@@ -81,6 +81,10 @@ export const ErrorCodes = {
   CONNECTOR_UNAVAILABLE: "CONNECTOR_UNAVAILABLE",
   /** WhatsApp refused or failed the operation. */
   WHATSAPP_REQUEST_FAILED: "WHATSAPP_REQUEST_FAILED",
+  /** An import of the history needs a connected WhatsApp Web device. */
+  HISTORY_SYNC_UNAVAILABLE: "HISTORY_SYNC_UNAVAILABLE",
+  /** No import with this id in the account. */
+  HISTORY_SYNC_NOT_FOUND: "HISTORY_SYNC_NOT_FOUND",
 
   // WhatsApp Official (Meta)
   /** This Pingo has no Meta app configured. */

@@ -2,11 +2,15 @@ import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
 import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
-import type { IInstagramAccountsRepository } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
+import type {
+  IInstagramAccountsRepository,
+  InstagramCredentials,
+} from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import {
   InstagramApiError,
   InstagramUnreachableError,
 } from "@modules/instagram/domain/value-object/instagram-error";
+import { INSTAGRAM_WEBHOOK_FIELDS } from "@modules/instagram/domain/value-object/instagram-webhook";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A token of graph.instagram.com lasts 60 days, and can be refreshed after one.
@@ -43,6 +47,7 @@ export class CheckInstagramHealthUseCase {
       if (credentials.status === "CREDENTIALS_INVALID") {
         await this.accounts.recoverInternal(deviceId);
       }
+      await this.resubscribe(credentials);
       const isOld =
         now.getTime() - credentials.tokenChangedAt.getTime() > REFRESH_EVERY_MS;
       if (credentials.api === "INSTAGRAM" && isOld && credentials.token) {
@@ -55,6 +60,31 @@ export class CheckInstagramHealthUseCase {
     } catch (error) {
       // What Meta said is already saved. Without an answer, the next check will
       // have one: neither is a job to run again.
+      if (
+        error instanceof InstagramApiError ||
+        error instanceof InstagramUnreachableError
+      ) {
+        return;
+      }
+      throw error;
+    }
+  }
+
+  /** The fields Pingo reads grow (`messaging_seen`): a device set up before
+   *  gets them here. Meta takes the same list again as a no-op; a refusal
+   *  says nothing of the token, so it only waits for the next check. */
+  private async resubscribe({
+    instagramId,
+    api,
+    token,
+  }: InstagramCredentials): Promise<void> {
+    if (!token) return;
+    try {
+      await this.graph.subscribe(
+        { instagramId, api, token },
+        INSTAGRAM_WEBHOOK_FIELDS,
+      );
+    } catch (error) {
       if (
         error instanceof InstagramApiError ||
         error instanceof InstagramUnreachableError

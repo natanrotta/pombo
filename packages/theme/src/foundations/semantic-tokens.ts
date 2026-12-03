@@ -37,6 +37,10 @@ export const semanticTokens = defineSemanticTokens({
       // tag (`--bg-3`).
       hover: { value: { _light: "{colors.neutral.100}", _dark: "#1b1b1d" } },
       active: { value: { _light: "{colors.neutral.200}", _dark: "#212123" } },
+      // The open item of a list that sits on the canvas (the open chat): one
+      // step darker than the canvas in light, lighter in dark, so it shows on
+      // the page gray, where `hover` does not. Its quiet text is `secondary`.
+      selected: { value: { _light: "#e6e6e6", _dark: "#242426" } },
       // Tooltip chip and the notice at the bottom of the screen: ink in both
       // modes, with a rim of light in dark.
       ink: { value: { _light: "{colors.neutral.900}", _dark: "#09090a" } },
@@ -223,7 +227,9 @@ export const semanticTokens = defineSemanticTokens({
     // The conversation: its wall, the two bubbles and their ink. The prototype
     // draws it like the phone does, so it carries its own green and blue.
     chat: {
-      bg: { value: { _light: "#f7f7f5", _dark: "#0b0b0c" } },
+      // The app's own gray (`bg.canvas`), so the list and the conversation
+      // beside it are one surface.
+      bg: { value: { _light: "#f6f6f7", _dark: "#0a0a0b" } },
       in: { value: { _light: "#ffffff", _dark: "#18181a" } },
       "in-border": { value: { _light: "#ececea", _dark: "#232326" } },
       out: { value: { _light: "#e6f5eb", _dark: "#0f3324" } },

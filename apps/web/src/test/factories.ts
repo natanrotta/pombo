@@ -6,6 +6,7 @@ import type {
   InstagramInteractionDTO,
   AccountTemplateDTO,
   MessageTemplateDTO,
+  HistorySyncDTO,
   OfficialDeviceDTO,
   WhatsAppDeviceDTO,
 } from "@pingo/shared-types";
@@ -23,6 +24,14 @@ const NO_WEBHOOKS: DeviceWebhooks = {
   onWaiting: null,
   onComment: null,
   onMention: null,
+};
+
+/** A device whose own profile was never read. */
+const NO_DEVICE_PROFILE = {
+  name: null,
+  about: null,
+  refreshing: false,
+  checkedAt: null,
 };
 
 export const makeWhatsAppDevice = (
@@ -44,6 +53,9 @@ export const makeWhatsAppDevice = (
   waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
   webhooks: NO_WEBHOOKS,
   lastConnectedAt: null,
+  syncHistory: false,
+  avatarUrl: null,
+  profile: NO_DEVICE_PROFILE,
   createdAt: DATE,
   updatedAt: DATE,
   ...overrides,
@@ -70,6 +82,8 @@ export const makeOfficialDevice = (
   hasWaitingSecret: false,
   waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
   webhooks: NO_WEBHOOKS,
+  avatarUrl: null,
+  profile: NO_DEVICE_PROFILE,
   createdAt: DATE,
   updatedAt: DATE,
   ...overrides,
@@ -143,6 +157,8 @@ export const makeInstagramDevice = (
   hasWaitingSecret: false,
   waiting: { maxChats: 10, maxWaitMinutes: 15, messagesPerChat: 15 },
   webhooks: NO_WEBHOOKS,
+  avatarUrl: null,
+  profile: NO_DEVICE_PROFILE,
   createdAt: DATE,
   updatedAt: DATE,
   ...overrides,
@@ -200,5 +216,22 @@ export const makeAccountTemplate = (
   wabaId: "100",
   deviceIds: ["o1"],
   recentSends: 0,
+  ...overrides,
+});
+
+export const makeHistorySync = (
+  overrides: Partial<HistorySyncDTO> = {},
+): HistorySyncDTO => ({
+  id: "s1",
+  deviceId: "d1",
+  deviceName: "Vendas",
+  trigger: "MANUAL",
+  status: "RUNNING",
+  total: 10,
+  done: 4,
+  errorCode: null,
+  createdAt: DATE,
+  startedAt: DATE,
+  finishedAt: null,
   ...overrides,
 });

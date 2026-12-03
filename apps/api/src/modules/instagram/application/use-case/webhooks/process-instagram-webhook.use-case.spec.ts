@@ -63,6 +63,39 @@ describe("ProcessInstagramWebhookUseCase", () => {
     );
   });
 
+  it("marks our messages as seen or delivered by the person", async () => {
+    const receipt = {
+      sender: { id: "998877" },
+      recipient: { id: ACCOUNT },
+      timestamp: 1796168963123,
+    };
+    const { sut, inbox } = setup(
+      body(
+        [
+          {
+            field: "messaging_seen",
+            value: { ...receipt, read: { mid: "m5" } },
+          },
+        ],
+        [{ ...receipt, delivery: { mids: ["m4"] } }],
+      ),
+    );
+    await sut.execute("event-1");
+    expect(inbox.saveReceipt).toHaveBeenCalledWith(makeTarget(), {
+      peer: "998877",
+      status: "DELIVERY_ACK",
+      mids: ["m4"],
+      watermark: new Date(1796168963123),
+    });
+    expect(inbox.saveReceipt).toHaveBeenCalledWith(makeTarget(), {
+      peer: "998877",
+      status: "READ",
+      mids: ["m5"],
+      watermark: new Date(1796168963123),
+    });
+    expect(inbox.completeEvent).toHaveBeenCalled();
+  });
+
   it("reads the name of a person until it has one, and a failure loses nothing", async () => {
     const { sut, inbox, graph, logger } = setup(body([], [dm()]));
     inbox.saveMessage.mockResolvedValue({
@@ -88,6 +121,34 @@ describe("ProcessInstagramWebhookUseCase", () => {
       name: "Ana",
       username: "ana",
     });
+  });
+
+  it("asks the profile again while Meta cannot answer, then gives up on it", async () => {
+    const recent = setup(body([], [dm()]));
+    recent.inbox.saveMessage.mockResolvedValue({
+      outcome: "done",
+      chatId: "chat-1",
+      needsProfile: true,
+    });
+    recent.graph.profile.mockRejectedValue(new InstagramUnreachableError(true));
+    await recent.sut.execute("event-1");
+    // Pending: the sweep runs it again, and the message is saved once.
+    expect(recent.inbox.completeEvent).not.toHaveBeenCalled();
+    recent.graph.profile.mockRejectedValue(
+      new InstagramApiError(4, null, null),
+    );
+    await recent.sut.execute("event-1");
+    expect(recent.inbox.completeEvent).not.toHaveBeenCalled();
+
+    const old = setup(body([], [dm()]), new Date(Date.now() - 31 * 60_000));
+    old.inbox.saveMessage.mockResolvedValue({
+      outcome: "done",
+      chatId: "chat-1",
+      needsProfile: true,
+    });
+    old.graph.profile.mockRejectedValue(new InstagramUnreachableError(true));
+    await old.sut.execute("event-1");
+    expect(old.inbox.completeEvent).toHaveBeenCalled();
   });
 
   it("waits for what is not here yet, then gives up on it", async () => {

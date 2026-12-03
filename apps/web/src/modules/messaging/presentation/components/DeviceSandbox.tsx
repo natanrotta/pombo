@@ -18,6 +18,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { NumberField } from "@/shared/components/forms/NumberField";
+import { SelectField } from "@/shared/components/forms/SelectField";
 import {
   FiArrowUp,
   FiFile,
@@ -37,7 +38,6 @@ import {
   type IconType,
 } from "@/shared/components/icons";
 import { Notice } from "@/shared/components/ui/Notice";
-import { SegmentedControl } from "@/shared/components/ui/SegmentedControl";
 import { formatFullPhone } from "@/shared/utils/phone";
 import type { Device } from "@/modules/devices";
 import {
@@ -149,11 +149,7 @@ export function DeviceSandbox({ device }: DeviceSandboxProps) {
   );
 
   const typeOptions = useMemo(
-    () =>
-      types.map((type) => {
-        const TypeIcon = TYPE_ICONS[type];
-        return { value: type, label: t(`type.${type}`), icon: <TypeIcon /> };
-      }),
+    () => types.map((type) => ({ value: type, label: t(`type.${type}`) })),
     [types, t],
   );
 
@@ -172,8 +168,14 @@ export function DeviceSandbox({ device }: DeviceSandboxProps) {
   return (
     <Grid
       data-cy="device-sandbox"
-      templateColumns={{ base: "1fr", lg: "400px minmax(0, 1fr)" }}
-      minH={{ lg: "560px" }}
+      // The form beside the preview only where both have room; the form grows
+      // with the screen up to a comfortable line length.
+      templateColumns={{
+        base: "1fr",
+        lg: "minmax(360px, 440px) minmax(0, 1fr)",
+        "2xl": "minmax(420px, 520px) minmax(0, 1fr)",
+      }}
+      minH={{ lg: "600px" }}
       bg="bg.surface"
       borderWidth="1px"
       borderColor="border.subtle"
@@ -184,8 +186,8 @@ export function DeviceSandbox({ device }: DeviceSandboxProps) {
       <chakra.form
         display="flex"
         flexDirection="column"
-        gap="18px"
-        p="6"
+        gap={{ base: "5", md: "6" }}
+        p={{ base: "5", md: "7" }}
         borderRightWidth={{ lg: "1px" }}
         borderBottomWidth={{ base: "1px", lg: "0" }}
         borderColor="border.subtle"
@@ -204,18 +206,15 @@ export function DeviceSandbox({ device }: DeviceSandboxProps) {
           </Text>
         </Box>
 
-        <Box>
-          <Text textStyle="label" color="text.secondary" mb="1.5">
-            {t("typeLabel")}
-          </Text>
-          <SegmentedControl<SandboxSendType>
-            variant="grid"
-            ariaLabel={t("typeLabel")}
-            value={formData.type}
-            onChange={sandbox.changeType}
-            options={typeOptions}
-          />
-        </Box>
+        {/* A list, not a grid of buttons: a channel has up to a dozen types,
+            and the form stays short at any width. */}
+        <SelectField
+          label={t("typeLabel")}
+          value={formData.type}
+          onChange={(value) => sandbox.changeType(value as SandboxSendType)}
+          options={typeOptions}
+          data-cy="sandbox-type"
+        />
 
         <SandboxRecipientField
           sandbox={sandbox}

@@ -6,7 +6,7 @@ import type {
   StoredInteractive,
 } from "@pingo/shared-types";
 import { useTranslation } from "react-i18next";
-import { FiCornerUpLeft, FiFileText, FiHeart } from "@/shared/components/icons";
+import { FiFileText, FiHeart } from "@/shared/components/icons";
 import { formatTime } from "@/shared/utils/date";
 import { BubbleActions, type BubbleAction } from "./BubbleActions";
 import { BubbleBody } from "./BubbleBody";
@@ -73,7 +73,8 @@ const CARD_KINDS = new Set<BubbleKind>([
  * message cannot say by itself (its file, its quote, the wording of an error).
  *
  * A sticker and a heart are drawn without a bubble; an Instagram comment, a
- * mention, a share and a story get their card centered above the text; a
+ * mention, a share and a story get their card on the sender's side, above
+ * the text; on Instagram a quote goes above the bubble; a
  * deleted message keeps its place with a quiet, upright note.
  */
 export function ChatBubble({
@@ -234,6 +235,12 @@ export function ChatBubble({
     );
   }
 
+  // Instagram quotes above the bubble ("Você respondeu a Ana"), WhatsApp in it.
+  const hasQuote = quote !== undefined && kind !== "deleted";
+  const isQuoteAbove = hasQuote && channel === "INSTAGRAM";
+  const quoteAbove = isQuoteAbove ? (
+    <BubbleQuote {...quote} variant="instagram" />
+  ) : null;
   const isMedia = MEDIA_KINDS.has(kind);
   const actions = actionsOf(kind, content);
   const badge = badgeOf(kind);
@@ -290,7 +297,7 @@ export function ChatBubble({
           {authorName}
         </chakra.span>
       ) : null}
-      {quote && kind !== "deleted" ? <BubbleQuote {...quote} /> : null}
+      {hasQuote && !isQuoteAbove ? <BubbleQuote {...quote} /> : null}
       <BubbleBody
         kind={kind}
         message={message}
@@ -317,20 +324,28 @@ export function ChatBubble({
     bubble
   );
 
+  // A post, a reel or a story is a card on the sender's side, the text under
+  // it, and the actions beside both.
   if (CARD_KINDS.has(kind)) {
-    return (
-      <chakra.div display="flex" flexDirection="column" alignSelf="stretch">
+    return row(
+      <>
         <InstagramContextCard
           kind={kind as InstagramCardKind}
           post={content.instagram?.post}
           previewSrc={previewSrc}
         />
-        {content.text ? row(withActions) : null}
-      </chakra.div>
+        {quoteAbove}
+        {content.text ? withActions : null}
+      </>,
     );
   }
 
-  return row(withActions);
+  return row(
+    <>
+      {quoteAbove}
+      {withActions}
+    </>,
+  );
 }
 
 /** The small line above a bubble that says what it is. */
@@ -338,8 +353,6 @@ function badgeOf(
   kind: BubbleKind,
 ): { icon: typeof FiFileText; label: string } | null {
   if (kind === "template") return { icon: FiFileText, label: "chat.template" };
-  if (kind === "story_reply")
-    return { icon: FiCornerUpLeft, label: "chat.instagram.storyReply" };
   return null;
 }
 

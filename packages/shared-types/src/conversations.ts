@@ -303,18 +303,13 @@ export interface ChatPreviewDTO extends ChatDTO {
   /** When the first message we did not answer was sent. `null`: nobody
    *  waits. Count the wait from `serverTime`. */
   waitingSince: string | null;
-  /** It has an Instagram comment or mention (the "Mídias" tab). */
+  /** It has an Instagram comment or mention: the row marks it. */
   hasPostMessages: boolean;
 }
 
-/** The tabs of the inbox. `posts`: chats with an Instagram comment or mention. */
-export const INBOX_TABS = [
-  "all",
-  "unread",
-  "waiting",
-  "posts",
-  "groups",
-] as const;
+/** The tabs of the inbox. `waiting`: the last message came in and nobody
+ *  answered it yet (`waitingSince`). */
+export const INBOX_TABS = ["all", "unread", "waiting", "groups"] as const;
 export type InboxTab = (typeof INBOX_TABS)[number];
 
 /** `POST /chats/list` body. Every field is optional: the default is the "all"
@@ -325,6 +320,10 @@ export interface InboxQueryDTO {
   types?: DeviceType[];
   /** A piece of the name, the number or the username. */
   search?: string;
+  /** ISO 8601. Only chats whose last message is at or after it. */
+  from?: string;
+  /** ISO 8601. Only chats whose last message is at or before it. */
+  to?: string;
   /** Only these chats, and only if they still match the rest: how the
    *  dashboard reads again the chats that a live event names. */
   chatIds?: string[];
@@ -340,6 +339,18 @@ export interface InboxPageDTO {
   /** Send it as `cursor` for the next page. `null`: this was the last. */
   nextCursor: string | null;
   serverTime: string;
+}
+
+/** `POST /chats` body: opens the chat of a number on a WhatsApp device (QR
+ *  code or official), creating it (with its contact) when there is none, and
+ *  bringing back one that was deleted. 200: the chat (`ChatPreviewDTO`). An
+ *  official chat whose 24 h window is closed (`windowClosesAt`) only takes a
+ *  template first (`WINDOW_CLOSED`). Instagram is refused
+ *  (`CHANNEL_NOT_SUPPORTED`). */
+export interface StartChatDTO {
+  deviceId: string;
+  /** The number, with its country code; punctuation is ignored. */
+  phone: string;
 }
 
 /** `GET /chats/summary` 200: for the dot on the menu. */

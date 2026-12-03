@@ -16,6 +16,9 @@ export const queryKeys = {
     officialSetup: () => [...queryKeys.devices.all, "official-setup"] as const,
     instagramSetup: () =>
       [...queryKeys.devices.all, "instagram-setup"] as const,
+    /** The imports of the history that are queued or running, of the account. */
+    activeHistorySyncs: () =>
+      [...queryKeys.devices.all, "history-syncs", "active"] as const,
   },
   instagram: {
     all: ["instagram"] as const,
@@ -64,6 +67,9 @@ export const queryKeys = {
       channel: string | null;
       deviceIds: readonly string[];
       search: string;
+      /** The period, as instants; absent or null is open. */
+      from?: string | null;
+      to?: string | null;
     }) =>
       [
         ...queryKeys.conversations.allChats(),
@@ -72,6 +78,8 @@ export const queryKeys = {
         filter.channel ?? "all",
         filter.deviceIds.join(","),
         filter.search,
+        filter.from ?? "",
+        filter.to ?? "",
       ] as const,
     /** Every chat read by its id. */
     chatsById: () => [...queryKeys.conversations.allChats(), "by-id"] as const,

@@ -8,6 +8,7 @@ import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { recordDeadLetter } from "@core/database/record-dead-letter";
 import { saveMessageReaction } from "@core/database/save-message-reaction";
 import { Prisma } from "@generated/prisma/client";
+import { statusesBefore } from "@modules/conversations/domain/value-object/status-order";
 import type { InstagramTarget } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type {
   IInstagramInboxRepository,
@@ -257,6 +258,47 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
           emoji: reaction.emoji,
           occurredAt: reaction.occurredAt,
         });
+        return "done";
+      });
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async saveReceipt(
+    { deviceId }: InstagramTarget,
+    receipt: {
+      peer: string;
+      status: "READ" | "DELIVERY_ACK";
+      mids: string[];
+      watermark: Date;
+    },
+  ): Promise<InboxOutcome> {
+    const { status, mids, watermark } = receipt;
+    const from = statusesBefore(status).filter(
+      // Not sent yet: nobody can have it.
+      (before) => before !== "PENDING" && before !== "SENDING",
+    );
+    try {
+      return await prisma.$transaction(async (tx): Promise<InboxOutcome> => {
+        const chatId = await lockPersonChat(tx, deviceId, receipt.peer);
+        if (!chatId) return "done";
+        // The newest of what it names: everything sent before it is covered too.
+        const [named] = await tx.$queryRaw<{ until: Date | null }[]>`
+          SELECT max(occurred_at) AS until FROM message
+          WHERE chat_id = ${chatId} AND wa_message_id = ANY(${mids}::text[])`;
+        const until =
+          named?.until && named.until > watermark ? named.until : watermark;
+        // `message_live_updated` tells the dashboard of each status that moved.
+        await tx.$executeRaw`
+          UPDATE message SET
+            status = ${status}::message_status,
+            delivered_at = COALESCE(delivered_at, ${watermark}),
+            read_at = CASE WHEN ${status} = 'READ'
+              THEN COALESCE(read_at, ${watermark}) ELSE read_at END
+          WHERE chat_id = ${chatId} AND type = 'OUTBOUND' AND deleted_at IS NULL
+            AND occurred_at <= ${until}
+            AND (status IS NULL OR status::text = ANY(${from}::text[]))`;
         return "done";
       });
     } catch (error) {

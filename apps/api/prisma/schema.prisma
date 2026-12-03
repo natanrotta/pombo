@@ -97,6 +97,20 @@ enum media_status {
   NOT_STORED
 }
 
+/// What started an import of the WhatsApp Web history (see `history_sync`).
+enum history_sync_trigger {
+  PAIRING
+  MANUAL
+}
+
+enum history_sync_status {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+  CANCELED
+}
+
 /// Who a deleted message was deleted for: by its author for everybody, or only
 /// in Pingo (`ME`), which also removes its content and its file.
 enum message_deleted_scope {
@@ -380,6 +394,20 @@ model device {
   /// How many messages of each chat the agent gets, new and old together.
   waiting_messages_per_chat Int    @default(15)
 
+  /// The device's own profile, as its provider shows it (`device-profile-refresh`
+  /// queue). `name` above is the label the user chose and is never replaced.
+  /// The photo, copied to the storage. Null: none, or not fetched yet.
+  avatar_key           String?
+  profile_name         String?
+  profile_about        String?
+  /// A refresh was asked for and has not ended yet.
+  profile_requested_at DateTime?
+  /// When the sweep last told a worker about it.
+  profile_claimed_at   DateTime?
+  /// When the last refresh ended, with or without a profile. A device that
+  /// connected after it is refreshed again by itself.
+  profile_checked_at   DateTime?
+
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
@@ -401,6 +429,7 @@ model device {
   reply_notices      reply_notice[]
   instagram_outbox   instagram_outbox[]
   interactions       instagram_interaction[]
+  history_syncs      history_sync[]
 
   // Device names are unique per account, not globally (multi-tenancy).
   @@unique([account_id, name])
@@ -435,6 +464,9 @@ model device_whatsapp {
   phone_last_seen_at    DateTime?
   /// While in the future, messages to people who never wrote are not sent.
   outreach_paused_until DateTime?
+  /// Chosen when the device is created: the pairing asks the phone for the
+  /// last 90 days, and the connector stores those messages (not only the chats).
+  sync_history          Boolean       @default(false)
   updated_at            DateTime      @default(now()) @updatedAt
 
   outbox_messages outbox_message[]
@@ -589,6 +621,13 @@ model chat {
   answered_at       DateTime?
   has_post_messages Boolean   @default(false)
 
+  /// Deleted by a person in the dashboard ("Apagar conversa"): the chat leaves
+  /// every list, search and count, and keeps its messages and contact. Any new
+  /// message, in or out, brings it back with its history (the trigger
+  /// `message_revive_chat`). Lookups by identity (a send, the connector's saves)
+  /// still find it, so it is never created twice.
+  deleted_at DateTime?
+
   created_at DateTime @default(now())
   updated_at DateTime @default(now()) @updatedAt
 
@@ -609,9 +648,9 @@ model chat {
   @@unique([device_id, igsid])
   @@index([device_id, phone])
   @@index([device_id, last_message_at])
-  /// The inbox of the account. Also, not modeled: `chat_unread_idx` and
-  /// `chat_waiting_idx` (partial, for the tabs) and `chat_search_idx`
-  /// (trigrams of `chat_search_text`).
+  /// The inbox of the account. Also, not modeled: `chat_unread_idx`,
+  /// `chat_waiting_idx` and `chat_groups_idx` (partial, for the tabs, without
+  /// the deleted chats) and `chat_search_idx` (trigrams of `chat_search_text`).
   @@index([account_id, last_message_at(sort: Desc), id(sort: Desc)])
   @@index([device_id, last_inbound_at])
   @@index([contact_id])
@@ -1148,6 +1187,38 @@ model queue_dead_letter {
   @@unique([queue, job_id])
   @@index([status, queue, last_failed_at])
   @@map("queue_dead_letter")
+}
+
+/// An import of the WhatsApp Web history of a device. PAIRING: the connector
+/// writes it while the phone sends what the pairing asked for (`done` is the
+/// percent the phone reports, of `total` 100). MANUAL: "sync now", driven by the
+/// `history-sync` queue, one chat at a time (`done` of `total` chats). One active
+/// (QUEUED or RUNNING) per device: the partial unique index
+/// `history_sync_active_key` (not modeled by Prisma). The messages it imported
+/// stay whatever its end.
+model history_sync {
+  id          String               @id @default(uuid())
+  account_id  String
+  device_id   String
+  trigger     history_sync_trigger
+  status      history_sync_status  @default(QUEUED)
+  total       Int                  @default(0)
+  done        Int                  @default(0)
+  /// An `ErrorCode` when FAILED.
+  error_code  String?
+  /// A worker was told about it then; null when none was.
+  claimed_at  DateTime?
+  created_at  DateTime             @default(now())
+  updated_at  DateTime             @default(now()) @updatedAt
+  started_at  DateTime?
+  finished_at DateTime?
+  canceled_at DateTime?
+
+  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
+
+  @@index([account_id])
+  @@index([device_id])
+  @@map("history_sync")
 }
 
 /// Where the file of a message is. The trigger `message_media_create` makes one

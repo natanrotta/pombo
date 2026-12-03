@@ -1,5 +1,6 @@
 import { injectable } from "tsyringe";
 import {
+  type DeviceType,
   MESSAGE_ERROR_REASONS,
   type MediaStatus,
   type MessageDeletedScope,
@@ -36,6 +37,7 @@ import type {
   ListMessagesFilter,
   SearchMessagesFilter,
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
+import type { ReadReceiptTarget } from "@modules/conversations/domain/provider/channel.interface";
 import { containsPattern } from "@modules/conversations/domain/value-object/search-terms";
 import { parseJson } from "@shared/util/parse-json";
 
@@ -75,12 +77,12 @@ const deletedScopeOf = (
   scope === "EVERYONE" ? "everyone" : scope === "ME" ? "me" : null;
 
 /** Each tab is a literal predicate, so the planner can use its partial index
- *  (`chat_unread_idx`, `chat_waiting_idx`); a parameter would hide it. */
+ *  (`chat_unread_idx`, `chat_waiting_idx`, `chat_groups_idx`, each also
+ *  without the deleted chats); a parameter would hide it. */
 const TAB_FILTER: Record<InboxFilter["tab"], Prisma.Sql> = {
   all: Prisma.empty,
   unread: Prisma.sql`AND c.unread_count > 0`,
   waiting: Prisma.sql`AND c.waiting_since IS NOT NULL`,
-  posts: Prisma.sql`AND c.has_post_messages`,
   groups: Prisma.sql`AND c.is_group`,
 };
 
@@ -119,6 +121,7 @@ function chatsOf(
     where: {
       account_id: accountId,
       device_id: { in: deviceIds },
+      deleted_at: null,
       ...(search
         ? {
             OR: [
@@ -350,7 +353,17 @@ export class PrismaConversationsRepository implements IConversationsRepository {
 
   async listInbox(
     accountId: string,
-    { deviceIds, types, tab, search, chatIds, after, limit }: InboxFilter,
+    {
+      deviceIds,
+      types,
+      tab,
+      search,
+      from,
+      to,
+      chatIds,
+      after,
+      limit,
+    }: InboxFilter,
   ): Promise<InboxPage> {
     try {
       const term = search?.trim();
@@ -372,14 +385,23 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         : Prisma.empty;
       // One more row tells whether there is another page.
       const rows = await bounded(
-        (tx) => tx.$queryRaw<{ id: string; last_message_at: Date }[]>`
+        (tx) => tx.$queryRaw<{ id: string; last_message_at: Date | null }[]>`
         SELECT c.id, c.last_message_at FROM chat c
         WHERE c.account_id = ${accountId}
-          AND c.last_message_at IS NOT NULL
+          ${
+            // A chat with no message ("Nova conversa") is in no list until its
+            // first one; read by its id, the dashboard opens it.
+            chatIds
+              ? Prisma.empty
+              : Prisma.sql`AND c.last_message_at IS NOT NULL`
+          }
+          AND c.deleted_at IS NULL
           ${deviceIds ? Prisma.sql`AND c.device_id = ANY(${deviceIds}::text[])` : Prisma.empty}
           ${types ? Prisma.sql`AND c.type::text = ANY(${types}::text[])` : Prisma.empty}
           ${chatIds ? Prisma.sql`AND c.id = ANY(${chatIds}::text[])` : Prisma.empty}
           ${TAB_FILTER[tab]}
+          ${from ? Prisma.sql`AND c.last_message_at >= ${from}` : Prisma.empty}
+          ${to ? Prisma.sql`AND c.last_message_at <= ${to}` : Prisma.empty}
           ${matches}
           ${
             after
@@ -397,7 +419,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
           page.map(({ id }) => id),
         ),
         next:
-          rows.length > limit && last
+          rows.length > limit && last?.last_message_at
             ? { at: last.last_message_at, id: last.id }
             : null,
       };
@@ -413,7 +435,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     if (chatIds.length === 0) return [];
     try {
       const rows = await prisma.chat.findMany({
-        where: { account_id: accountId, id: { in: chatIds } },
+        where: { account_id: accountId, id: { in: chatIds }, deleted_at: null },
         include: { contact: { select: { avatar_key: true } } },
       });
       return inOrderOf(chatIds, rows).map(
@@ -437,8 +459,45 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     try {
       const [row] = await prisma.$queryRaw<[{ count: number }]>`
         SELECT count(*)::int AS count FROM chat
-        WHERE account_id = ${accountId} AND unread_count > 0`;
+        WHERE account_id = ${accountId} AND unread_count > 0
+          AND deleted_at IS NULL`;
       return row.count;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async deleteChat(
+    accountId: string,
+    chatId: string,
+    now: Date,
+  ): Promise<boolean> {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        // The chat first: a message's save takes it too (`message_sync_chat`),
+        // so one that lands meanwhile is either seen here or waits for us.
+        const [chat] = await tx.$queryRaw<{ has_newer: boolean }[]>`
+          SELECT COALESCE(last_message_at > ${now}::timestamp, false) AS has_newer
+          FROM chat WHERE id = ${chatId} AND account_id = ${accountId}
+          FOR UPDATE`;
+        if (!chat) return false;
+        // A message newer than the request wins: the chat stays.
+        if (chat.has_newer) return true;
+        // The trigger `chat_live` tells the dashboard, once it is deleted.
+        await tx.$executeRaw`
+          UPDATE chat SET
+            deleted_at = COALESCE(deleted_at, ${now}::timestamp),
+            waiting_since = NULL
+          WHERE id = ${chatId}`;
+        // Back with a new message, it has no old badge nor wait. Read only in
+        // Pingo: no receipt goes to the person (`readReceiptTargetInternal`
+        // reads the rows of one mark, by its time).
+        await tx.message.updateMany({
+          where: { chat_id: chatId, type: "INBOUND", read_at: null },
+          data: { read_at: now },
+        });
+        return true;
+      });
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -554,6 +613,37 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     }
   }
 
+  async markChatRead(
+    accountId: string,
+    deviceId: string,
+    chatId: string,
+    now: Date,
+  ): Promise<number> {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        // The trigger changes the chat for each message: first the chat, in
+        // the order the connector's saves take them.
+        await tx.$executeRaw`SELECT 1 FROM chat
+          WHERE id = ${chatId} AND account_id = ${accountId}
+            AND device_id = ${deviceId}
+          FOR UPDATE`;
+        const { count } = await tx.message.updateMany({
+          where: {
+            account_id: accountId,
+            device_id: deviceId,
+            chat_id: chatId,
+            type: "INBOUND",
+            read_at: null,
+          },
+          data: { read_at: now },
+        });
+        return count;
+      });
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async searchMessages(
     accountId: string,
     { deviceIds, chatId, query, before, limit }: SearchMessagesFilter,
@@ -568,6 +658,10 @@ export class PrismaConversationsRepository implements IConversationsRepository {
             @@ to_tsquery('simple', ${query})
           AND m.deleted_at IS NULL
           AND ${notACarrier("m")}
+          -- Nor the messages of a deleted chat: it left the inbox.
+          AND NOT EXISTS (
+            SELECT 1 FROM chat c
+            WHERE c.id = m.chat_id AND c.deleted_at IS NOT NULL)
           ${deviceIds ? Prisma.sql`AND m.device_id = ANY(${deviceIds}::text[])` : Prisma.empty}
           ${chatId ? Prisma.sql`AND m.chat_id = ${chatId}` : Prisma.empty}
           ${
@@ -612,6 +706,58 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         total += cleared;
         if (cleared < RAW_BATCH) return total;
       }
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async readReceiptTargetInternal(
+    chatId: string,
+    readAt: Date,
+    limit: number,
+  ): Promise<(ReadReceiptTarget & { deviceType: DeviceType }) | null> {
+    try {
+      const chat = await prisma.chat.findUnique({
+        where: { id: chatId },
+        select: {
+          account_id: true,
+          device_id: true,
+          type: true,
+          jid: true,
+          igsid: true,
+          close_window_at: true,
+        },
+      });
+      if (!chat) return null;
+      const read = await prisma.message.findMany({
+        where: {
+          chat_id: chatId,
+          device_id: chat.device_id,
+          type: "INBOUND",
+          // The rows of this mark only: one read by another path (a later
+          // mark, a delete) owes no receipt from this job.
+          read_at: readAt,
+          wa_message_id: { not: null },
+          deleted_at: null,
+        },
+        orderBy: [{ occurred_at: "desc" }, { id: "desc" }],
+        take: limit,
+        select: { wa_message_id: true, sender_jid: true },
+      });
+      if (read.length === 0) return null;
+      return {
+        accountId: chat.account_id,
+        deviceId: chat.device_id,
+        deviceType: chat.type,
+        chatId,
+        jid: chat.jid,
+        igsid: chat.igsid,
+        windowClosesAt: chat.close_window_at,
+        messages: read.map((row) => ({
+          waMessageId: row.wa_message_id!,
+          senderJid: row.sender_jid,
+        })),
+      };
     } catch (error) {
       throw mapPrismaError(error);
     }

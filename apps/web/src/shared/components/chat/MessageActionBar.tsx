@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentType,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -30,6 +31,16 @@ import {
 } from "@/shared/components/icons";
 import { ReactionPicker } from "./ReactionPicker";
 
+/** An action of the message's own kind, first in the menu ("Responder em
+ *  público" on an Instagram comment). */
+export interface MessageMenuItem {
+  value: string;
+  label: string;
+  icon: ComponentType;
+  onSelect: () => void;
+  disabled?: boolean;
+}
+
 export interface MessageActionBarProps {
   /** The reactions offered; none: no reaction button. */
   reactions: readonly string[];
@@ -52,6 +63,8 @@ export interface MessageActionBarProps {
   /** Our message: the bar sits at its left and the layers open to the
    *  right edge. */
   fromMe: boolean;
+  /** Actions of this kind of message, at the top of the menu. */
+  menuItems?: readonly MessageMenuItem[];
 }
 
 const BAR_BUTTON = {
@@ -63,7 +76,8 @@ const BAR_BUTTON = {
 
 /**
  * The actions of a message (`.mact`), beside its bubble: react, reply, and a
- * menu with reply, react, copy and delete. It shows on hover and while the
+ * menu with the message's own actions (`menuItems`), reply, react, copy and
+ * delete. It shows on hover and while the
  * focus is in it, always on a touch screen, and stays while one of its layers
  * is open. One stop of Tab (a toolbar): the arrows, Home and End move between
  * its buttons; Esc closes a layer and gives the focus back to its button.
@@ -78,6 +92,7 @@ export function MessageActionBar({
   deleteScopes = [],
   onDelete,
   fromMe,
+  menuItems = [],
 }: MessageActionBarProps) {
   const { t } = useTranslation("common");
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -189,6 +204,26 @@ export function MessageActionBar({
           </IconButton>
         </MenuTrigger>
         <MenuContent minW="200px">
+          {menuItems.map(
+            ({ value, label, icon: Glyph, onSelect, disabled }) => (
+              <MenuItem
+                key={value}
+                value={value}
+                data-cy={`message-menu-${value}`}
+                disabled={disabled}
+                onClick={onSelect}
+              >
+                <Icon boxSize="15px">
+                  <Glyph />
+                </Icon>
+                {label}
+              </MenuItem>
+            ),
+          )}
+          {menuItems.length > 0 &&
+          (onReply || canReact || onCopy || canDelete) ? (
+            <MenuSeparator />
+          ) : null}
           {onReply ? (
             <MenuItem value="reply" onClick={onReply}>
               <Icon boxSize="15px">

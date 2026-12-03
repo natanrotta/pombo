@@ -5,7 +5,7 @@ import type {
   SentMessageDTO,
 } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
-import { BadRequestError } from "@shared/error";
+import { AppError, BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import {
   DownloadMediaUseCase,
@@ -19,10 +19,13 @@ import type {
   ChannelSendInput,
   ChannelSendResult,
   IChannel,
+  ReadReceiptTarget,
+  StartChatInput,
 } from "@modules/conversations/domain/provider/channel.interface";
 import { mediaLinkOf } from "@modules/conversations/domain/provider/channel.interface";
 import type { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
 import { GetMessageStatusUseCase } from "@modules/messaging/application/use-case/messages/get-message-status.use-case";
+import { StartWhatsAppChatUseCase } from "@modules/messaging/application/use-case/messages/start-whatsapp-chat.use-case";
 import {
   type SendRecipient,
   SendMessageUseCase,
@@ -95,7 +98,13 @@ export class WhatsAppChannel implements IChannel {
     private readonly outbox: IOutboxRepository,
     @inject(DI_TOKENS.WhatsAppGateway)
     private readonly gateway: IWhatsAppGateway,
+    @inject(StartWhatsAppChatUseCase)
+    private readonly startWhatsAppChat: StartWhatsAppChatUseCase,
   ) {}
+
+  startChat(input: StartChatInput): Promise<{ chatId: string }> {
+    return this.startWhatsAppChat.execute(input);
+  }
 
   send(input: ChannelSendInput): Promise<ChannelSendResult> {
     return this.sendMessage.execute({
@@ -190,5 +199,26 @@ export class WhatsAppChannel implements IChannel {
           fileName: null,
         }
       : null;
+  }
+
+  /** The receipts of what Pingo read. A session that is not connected sends
+   *  none: they are a courtesy, and the read is already saved. */
+  async sendReadReceipt(target: ReadReceiptTarget): Promise<void> {
+    if (!target.jid || !this.gateway.isEnabled()) return;
+    try {
+      await this.gateway.sendReadReceipts(
+        target.deviceId,
+        target.jid,
+        target.messages,
+      );
+    } catch (error) {
+      if (
+        error instanceof AppError &&
+        error.code === ErrorCodes.DEVICE_OFFLINE
+      ) {
+        return;
+      }
+      throw error;
+    }
   }
 }

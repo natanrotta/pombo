@@ -8,7 +8,6 @@
     "all": "All",
     "unread": "Unread",
     "waiting": "Waiting",
-    "posts": "Media",
     "groups": "Groups"
   },
   "filters": {
@@ -17,7 +16,21 @@
     "channel": "Channel",
     "allChannels": "All channels",
     "device": "Device",
-    "clear": "Clear filters"
+    "clear": "Clear filters",
+    "period": "Period"
+  },
+  "period": {
+    "anyDate": "Any date",
+    "today": "Today",
+    "7d": "Last 7 days",
+    "30d": "Last 30 days",
+    "custom": "Custom",
+    "from": "From",
+    "to": "To",
+    "range": "{{from}} – {{to}}",
+    "since": "Since {{from}}",
+    "until": "Until {{to}}",
+    "fields": "Dates of the period"
   },
   "device": "Device",
   "group": "Group",
@@ -121,6 +134,15 @@
     },
     "discard": "Discard"
   },
+  "quoteInstagram": {
+    "youToThem": "You replied to {{name}}",
+    "youToYou": "You replied to yourself",
+    "themToYou": "{{name}} replied to you",
+    "themToThem": "{{name}} replied to themself",
+    "you": "You replied",
+    "them": "{{name}} replied"
+  },
+  "seen": "Seen · {{time}} ago",
   "composer": {
     "label": "Message",
     "placeholder": {
@@ -197,5 +219,24 @@
       "notSupported": "This channel cannot do that.",
       "notFound": "The message no longer exists."
     }
+  },
+  "newChat": {
+    "open": "New chat",
+    "title": "New chat",
+    "device": "Device",
+    "phone": "Number",
+    "phonePlaceholder": "+1 212 555 0123",
+    "finalPhone": "The chat will be with {{phone}}.",
+    "submit": "Open chat",
+    "invalidPhone": "Type the number with its area code, or with + and the country code.",
+    "noDevice": "Connect a WhatsApp device (QR code or official) to start a chat.",
+    "officialHint": "On official WhatsApp, outside the 24 h window the first message must be a template."
+  },
+  "deleteChat": {
+    "action": "Delete chat",
+    "title": "Delete this chat?",
+    "description": "It leaves the list, the search and the filters in Pingo only; the person is not told. Its messages and contact are kept, and a new message brings the chat back with its history.",
+    "confirm": "Delete chat",
+    "done": "Chat deleted"
   }
 }

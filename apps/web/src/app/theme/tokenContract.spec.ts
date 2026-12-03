@@ -344,6 +344,11 @@ const TEXT_PAIRS: [text: string, surfaces: string[]][] = [
     ]),
   ),
   ["text.primary", ["bg.surface", "bg.active"]],
+  // The open chat in the list, on the canvas: its quiet lines are `secondary`.
+  ...["text.primary", "text.secondary"].map((text): [string, string[]] => [
+    text,
+    ["bg.canvas", "bg.selected"],
+  ]),
   ["text.primary", ["bg.surface", "bg.brand.subtle"]],
   ["text.inverse", ["bg.surface", "bg.brand.solid"]],
   // A field's example text.
@@ -379,7 +384,7 @@ const TEXT_PAIRS: [text: string, surfaces: string[]][] = [
 /** [mark, the surfaces under it]: what is not text but must be seen (3:1). */
 const ICON_PAIRS: [mark: string, surfaces: string[]][] = [
   // The keyboard focus: the ring of every control, and a field's edge.
-  ...["bg.canvas", "bg.surface", "bg.hover", "bg.muted"].map(
+  ...["bg.canvas", "bg.surface", "bg.hover", "bg.muted", "bg.selected"].map(
     (surface): [string, string[]] => ["border.brand", ["bg.surface", surface]],
   ),
   ["border.focus", ["bg.surface"]],

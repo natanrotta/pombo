@@ -21,6 +21,7 @@ import {
   ArrowUp,
   AtSign,
   Ban,
+  Calendar,
   Camera,
   Check,
   CheckCheck,
@@ -128,6 +129,7 @@ export const FiArrowLeft = lucide(ArrowLeft, "FiArrowLeft");
 export const FiArrowRight = lucide(ArrowRight, "FiArrowRight");
 export const FiArrowUp = lucide(ArrowUp, "FiArrowUp");
 export const FiAtSign = lucide(AtSign, "FiAtSign");
+export const FiCalendar = lucide(Calendar, "FiCalendar");
 export const FiCamera = lucide(Camera, "FiCamera");
 export const FiCheck = lucide(Check, "FiCheck");
 export const FiCheckCheck = lucide(CheckCheck, "FiCheckCheck");

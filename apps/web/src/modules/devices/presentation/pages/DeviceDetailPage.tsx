@@ -19,7 +19,9 @@ import {
   PAGE_GUTTER_X,
   PAGE_GUTTER_X_BLEED,
 } from "@/shared/constants/layout";
+import { DeviceAvatar } from "@/modules/devices/presentation/components/DeviceAvatar";
 import { DeviceOverview } from "@/modules/devices/presentation/components/DeviceOverview";
+import { DeviceProfileRefreshButton } from "@/modules/devices/presentation/components/DeviceProfileRefreshButton";
 import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
 import { DeviceWebhooksTab } from "@/modules/devices/presentation/components/DeviceWebhooksTab";
 import {
@@ -133,7 +135,9 @@ function DeviceDetail({
         title={device.name}
         actions={
           <>
+            <DeviceAvatar device={device} />
             <DeviceStatusBadge status={device.status} />
+            <DeviceProfileRefreshButton device={device} />
             <Button asChild size="sm">
               <RouterLink to={inboxPath}>{t("detail.viewChats")}</RouterLink>
             </Button>

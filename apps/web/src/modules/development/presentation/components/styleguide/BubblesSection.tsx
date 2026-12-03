@@ -1,4 +1,5 @@
 import { Flex, SimpleGrid, Stack, Text, Theme } from "@chakra-ui/react";
+import { FiEyeOff, FiInbox, FiMessageCircle } from "@/shared/components/icons";
 import { ChatBubble } from "@/shared/components/chat/ChatBubble";
 import { ChatDaySeparator } from "@/shared/components/chat/ChatDaySeparator";
 import { MessageActionBar } from "@/shared/components/chat/MessageActionBar";
@@ -99,6 +100,40 @@ function ActionsWall({ appearance }: { appearance: "light" | "dark" }) {
           }
         />
         <ChatBubble
+          message={sample("ig-comment")}
+          channel="INSTAGRAM"
+          toolbar={
+            <MessageActionBar
+              reactions={[]}
+              myReaction={null}
+              onCopy={noop}
+              deleteScopes={["me"]}
+              onDelete={noop}
+              fromMe={false}
+              menuItems={[
+                {
+                  value: "reply-public",
+                  label: "Responder em público",
+                  icon: FiMessageCircle,
+                  onSelect: noop,
+                },
+                {
+                  value: "reply-private",
+                  label: "Responder no privado",
+                  icon: FiInbox,
+                  onSelect: noop,
+                },
+                {
+                  value: "hide",
+                  label: "Ocultar",
+                  icon: FiEyeOff,
+                  onSelect: noop,
+                },
+              ]}
+            />
+          }
+        />
+        <ChatBubble
           message={sample("text-out-read")}
           isFirst
           toolbar={
@@ -115,7 +150,8 @@ function ActionsWall({ appearance }: { appearance: "light" | "dark" }) {
           }
         />
         <Text textStyle="caption" color="chat.meta">
-          Barra de ações · Reagir, Responder e Mais (Copiar, Apagar)
+          Barra de ações · Reagir, Responder e Mais (Copiar, Apagar; num
+          comentário do Instagram, Responder em público, no privado e Ocultar)
         </Text>
         <Flex justify="center">
           <ReactionPicker

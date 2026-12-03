@@ -139,7 +139,9 @@ export class PrismaDevicesRepository implements IDevicesRepository {
 - **Evict after the write**, on every method that changes the row. A concurrent reader can still put the old row back, so a stale value lives for at most one TTL. Keep the TTL short on anything that revokes access or changes a webhook URL. A create needs no eviction, because its id was never read; give a create that starts updating an existing row one.
 - **Cache only what the inner read may return.** The wrapped read must filter `deleted_at: null`, otherwise a deleted row is cached and served as live.
 - **The codec round-trips every field**, secrets included (`webhookSecret`, the password hash). Dropping one makes a cache hit behave differently from a miss. This trusts Redis as an internal store, so never log a cached value and never share that Redis with another app.
-- **An entry keyed by id alone is checked against the caller's `accountId` after the read** (`CachedDevicesRepository.findById`). That check is the tenant scope on a hit, so never remove it.
+- **An entry keyed by id alone is checked against the caller's `accountId` after the read** (`CachedDevicesRepository.findRef`). That check is the tenant scope on a hit, so never remove it.
+- **Never cache a shape another process writes.** The device's status is written by the connector, so `CachedDevicesRepository` caches only `DeviceRef` (id, account, type), which changes only when the device is deleted; every deletion path evicts it, including the official and Instagram ones in their own modules (`deviceRefCacheKey`).
+- **A signed link is cached by its storage key** (`shared/util/cached-inline-url.ts`), for less than it lives: a new file is a new key, so nothing is evicted, and the key is reached only through a read scoped by account.
 
 ### Use Case (`modules/<m>/application/use-case/<feature>/<action>-<x>.use-case.ts`)
 

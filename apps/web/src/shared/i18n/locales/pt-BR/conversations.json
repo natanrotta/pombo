@@ -8,7 +8,6 @@
     "all": "Todas",
     "unread": "Não lidas",
     "waiting": "Aguardando",
-    "posts": "Mídias",
     "groups": "Grupos"
   },
   "filters": {
@@ -17,7 +16,21 @@
     "channel": "Canal",
     "allChannels": "Todos os canais",
     "device": "Dispositivo",
-    "clear": "Limpar filtros"
+    "clear": "Limpar filtros",
+    "period": "Período"
+  },
+  "period": {
+    "anyDate": "Qualquer data",
+    "today": "Hoje",
+    "7d": "Últimos 7 dias",
+    "30d": "Últimos 30 dias",
+    "custom": "Personalizado",
+    "from": "De",
+    "to": "Até",
+    "range": "{{from}} – {{to}}",
+    "since": "Desde {{from}}",
+    "until": "Até {{to}}",
+    "fields": "Datas do período"
   },
   "device": "Dispositivo",
   "group": "Grupo",
@@ -121,6 +134,15 @@
     },
     "discard": "Descartar"
   },
+  "quoteInstagram": {
+    "youToThem": "Você respondeu a {{name}}",
+    "youToYou": "Você respondeu à sua mensagem",
+    "themToYou": "{{name}} respondeu a você",
+    "themToThem": "{{name}} respondeu à própria mensagem",
+    "you": "Você respondeu",
+    "them": "{{name}} respondeu"
+  },
+  "seen": "Visto · há {{time}}",
   "composer": {
     "label": "Mensagem",
     "placeholder": {
@@ -197,5 +219,24 @@
       "notSupported": "Este canal não faz isso.",
       "notFound": "A mensagem não existe mais."
     }
+  },
+  "newChat": {
+    "open": "Nova conversa",
+    "title": "Nova conversa",
+    "device": "Dispositivo",
+    "phone": "Número",
+    "phonePlaceholder": "(11) 98888-7777 ou +1 212 555 0123",
+    "finalPhone": "A conversa será com {{phone}}.",
+    "submit": "Abrir conversa",
+    "invalidPhone": "Digite o número com DDD, ou com + e o código do país.",
+    "noDevice": "Conecte um dispositivo do WhatsApp (QR code ou oficial) para iniciar uma conversa.",
+    "officialHint": "No WhatsApp oficial, fora da janela de 24 h a primeira mensagem precisa ser um modelo."
+  },
+  "deleteChat": {
+    "action": "Apagar conversa",
+    "title": "Apagar esta conversa?",
+    "description": "Ela sai da lista, da busca e dos filtros só no Pingo; a pessoa não é avisada. As mensagens e o contato ficam guardados, e uma nova mensagem traz a conversa de volta com o histórico.",
+    "confirm": "Apagar conversa",
+    "done": "Conversa apagada"
   }
 }

@@ -405,6 +405,33 @@ func TestTwoChatsOfOnePersonBecomeOne(t *testing.T) {
 	}
 }
 
+// The moved messages are an UPDATE, which brings no chat back: a live chat that
+// merges into a deleted one must leave the one that stays live.
+func TestALiveChatMergedIntoADeletedOneKeepsItLive(t *testing.T) {
+	d, deviceID := testDB(t)
+	start := time.Now()
+	for _, m := range []Message{inbound("ON-LID", "99@lid", ""), inbound("ON-PHONE", "5511@s.whatsapp.net", "5511")} {
+		m.SentAt = start
+		if err := d.SaveMessage(t.Context(), deviceID, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(t, d, `UPDATE chat SET deleted_at = now() WHERE device_id = $1 AND jid = '99@lid'`, deviceID)
+
+	// Nothing new comes with the merge: only the move can bring it back.
+	if err := d.SeedChats(t.Context(), deviceID, []KnownChat{{
+		Chat: Chat{JID: "99@lid", Phone: "5511"}, LastMessageAt: start,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := one[int](t, d, `SELECT count(*) FROM chat WHERE device_id = $1`, deviceID); n != 1 {
+		t.Fatalf("%d chats for one person", n)
+	}
+	if one[bool](t, d, `SELECT deleted_at IS NOT NULL FROM chat WHERE device_id = $1`, deviceID) {
+		t.Error("the live conversation was hidden by the merge")
+	}
+}
+
 // The chat of the LID can be created between the lock and the rename.
 func TestAChatGetsItsLIDWhileTheChatOfThatLIDIsCreated(t *testing.T) {
 	d, deviceID := testDB(t)
@@ -525,6 +552,51 @@ func TestASendKeepsWhoAskedForIt(t *testing.T) {
 	}
 }
 
+// A chat deleted in the dashboard (`chat.deleted_at`) is still the person's
+// one chat: the connector finds it by its JID, and a new message, received or
+// sent, brings it back with its history (the API's trigger
+// `message_revive_chat`). The history a sync imports does not.
+func TestANewMessageBringsBackADeletedChat(t *testing.T) {
+	d, deviceID := testDB(t)
+	ctx := t.Context()
+	deleted := func() bool {
+		return one[bool](t, d, `
+			SELECT deleted_at IS NOT NULL FROM chat WHERE device_id = $1 AND jid = 'a@lid'`, deviceID)
+	}
+	if err := d.SaveMessage(ctx, deviceID, inbound("WA1", "a@lid", "5511")); err != nil {
+		t.Fatal(err)
+	}
+	chatID := one[string](t, d, `SELECT id FROM chat WHERE device_id = $1`, deviceID)
+
+	exec(t, d, `UPDATE chat SET deleted_at = now() WHERE id = $1`, chatID)
+	if err := d.SaveMessage(ctx, deviceID, inbound("WA2", "a@lid", "5511")); err != nil {
+		t.Fatal(err)
+	}
+	if deleted() {
+		t.Error("a received message did not bring the chat back")
+	}
+
+	exec(t, d, `UPDATE chat SET deleted_at = now() WHERE id = $1`, chatID)
+	id := enqueue(t, d, deviceID, "a@lid", false, 0)
+	if _, err := d.ClaimNext(ctx, deviceID, "WA3"); err != nil {
+		t.Fatal(err)
+	}
+	sent := inbound("WA3", "a@lid", "")
+	sent.FromMe = true
+	if err := d.CompleteSend(ctx, deviceID, id, sent); err != nil {
+		t.Fatal(err)
+	}
+	if deleted() {
+		t.Error("a sent message did not bring the chat back")
+	}
+	if n := one[int](t, d, `SELECT count(*) FROM message WHERE chat_id = $1`, chatID); n != 3 {
+		t.Errorf("the chat came back with %d messages, want its history (3)", n)
+	}
+	if n := one[int](t, d, `SELECT count(*) FROM chat WHERE device_id = $1`, deviceID); n != 1 {
+		t.Errorf("%d chats: the deleted one was not found again", n)
+	}
+}
+
 // A trigger of the API's migrations keeps the copy. This pins what it must do
 // with each thing the connector writes.
 func TestTheChatKeepsACopyOfItsNewestMessage(t *testing.T) {
@@ -570,14 +642,12 @@ func TestTheChatKeepsACopyOfItsNewestMessage(t *testing.T) {
 	receipt("OURS", OutboxRead) // not the newest any more
 	expect("99@lid", "NEWEST - 3")
 
-	// Only what somebody else wrote can be marked as read.
-	unread, err := d.UnreadMessages(t.Context(), deviceID, "99@lid")
-	if err != nil || len(unread) != 3 || unread[0].WaID != "NEWEST" {
-		t.Fatalf("unread %+v, %v", unread, err)
-	}
-	if err := d.MarkRead(t.Context(), deviceID, "99@lid", []string{"NEWEST", "LATE", "OURS"}); err != nil {
-		t.Fatal(err)
-	}
+	// The API marks as read what somebody else wrote (`markChatRead`): the
+	// trigger counts again, whatever the chat's JID was when it came.
+	exec(t, d, `
+		UPDATE message SET read_at = now()
+		WHERE device_id = $1 AND type = 'INBOUND' AND wa_message_id = ANY($2)`,
+		deviceID, []string{"NEWEST", "LATE", "OURS"})
 	expect("99@lid", "NEWEST - 1")
 }
 
@@ -738,6 +808,43 @@ func TestWhatWasTypedOnThePhoneAlsoHasAStatus(t *testing.T) {
 	}
 	if got := messageStatusOf(t, d, deviceID, "RECEIVED"); got != "" {
 		t.Errorf("a received message got %q", got)
+	}
+}
+
+func TestAnEchoSavedBeforeItsSendIsCompletedStillNamesTheSend(t *testing.T) {
+	d, deviceID := testDB(t)
+	id := enqueue(t, d, deviceID, "a@lid", false, 0)
+	if _, err := d.ClaimNext(t.Context(), deviceID, "ECHO1"); err != nil {
+		t.Fatal(err)
+	}
+	// The socket answers late: WhatsApp's echo of the send is saved first.
+	echo := inbound("ECHO1", "a@lid", "")
+	echo.FromMe = true
+	if err := d.SaveMessage(t.Context(), deviceID, echo); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CompleteSend(t.Context(), deviceID, id, echo); err != nil {
+		t.Fatal(err)
+	}
+	if got := one[string](t, d, `
+		SELECT string_agg(concat_ws(' ', type, payload->>'origin', payload->>'outboxId' = $2), ',')
+		FROM device_event WHERE device_id = $1`, deviceID, id); got != "message.sent pingo t" {
+		t.Errorf("events %q", got)
+	}
+	if got := status(t, d, id); got != "SERVER_ACK" {
+		t.Errorf("the send is %s", got)
+	}
+
+	// What the owner typed on the phone has no send.
+	typed := inbound("TYPED", "a@lid", "")
+	typed.FromMe = true
+	if err := d.SaveMessage(t.Context(), deviceID, typed); err != nil {
+		t.Fatal(err)
+	}
+	if got := one[string](t, d, `
+		SELECT concat_ws(' ', payload->>'origin', payload ? 'outboxId') FROM device_event
+		WHERE device_id = $1 ORDER BY seq DESC LIMIT 1`, deviceID); got != "phone f" {
+		t.Errorf("a typed message: %q", got)
 	}
 }
 

@@ -153,6 +153,23 @@ export interface IChannel {
   /** The photo of a chat (of the person, or of the group); null when it has
    *  none. A channel without it never has its photos fetched. */
   fetchAvatar?(target: AvatarTarget): Promise<ChannelMedia | null>;
+  /** Tells the person that Pingo read the messages of `target`, after the read
+   *  is saved (`chat-read-receipt`). An error makes the queue try again; it never
+   *  changes the read. A channel without it sends no receipt. */
+  sendReadReceipt?(target: ReadReceiptTarget): Promise<void>;
+  /** "Nova conversa": the chat of a number, found or created (with its
+   *  contact), and brought back if it was deleted. A chat that had no message
+   *  gets its place in the inbox now. Only a channel where a number starts a
+   *  conversation has it (WhatsApp, QR code or official). */
+  startChat?(input: StartChatInput): Promise<{ chatId: string }>;
+}
+
+/** The device was resolved by the caller, by the account. */
+export interface StartChatInput {
+  accountId: string;
+  deviceId: string;
+  /** E.164 digits. */
+  phone: string;
 }
 
 /** The chat whose photo is fetched. `accountId` came from the row, not from a
@@ -167,4 +184,24 @@ export interface AvatarTarget {
   phone: string | null;
   igsid: string | null;
   username: string | null;
+}
+
+/** A chat that Pingo marked as read, and what the person should see as read.
+ *  `accountId` came from the row, not from a request. */
+export interface ReadReceiptTarget {
+  accountId: string;
+  deviceId: string;
+  chatId: string;
+  jid: string | null;
+  igsid: string | null;
+  /** The end of the 24 h window of a Meta chat (`close_window_at`). */
+  windowClosesAt: Date | null;
+  /** Inbound, read in that mark or later, the newest first. Never empty. */
+  messages: ReadReceiptMessage[];
+}
+
+export interface ReadReceiptMessage {
+  waMessageId: string;
+  /** Unofficial only: who sent it, as it arrived (a group has many). */
+  senderJid: string | null;
 }

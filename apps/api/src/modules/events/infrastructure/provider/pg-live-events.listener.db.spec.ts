@@ -123,6 +123,7 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
           deviceId: device.deviceId,
           chatId: chat.id,
           messageId: message.id,
+          direction: "inbound",
         });
       }
     }, 1000);
@@ -253,7 +254,7 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
       messageId: message.id,
     };
     expect(tab.events).toEqual([
-      { type: "message.created", ...told },
+      { type: "message.created", ...told, direction: "outbound" },
       { type: "message.updated", ...told },
     ]);
   });
@@ -363,6 +364,143 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
       messageId: null,
     };
     expect(tab.events).toEqual([updated, updated]);
+  });
+
+  it("tells every chat of a contact whose photo changed", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const contact = await prisma.contact.create({
+      data: {
+        account_id: device.accountId,
+        device_id: device.deviceId,
+        type: "WHATSAPP",
+        jid: `${randomUUID()}@lid`,
+      },
+    });
+    const chat = await addChat();
+    await prisma.chat.update({
+      where: { id: chat.id },
+      data: { contact_id: contact.id },
+    });
+    await settle(tab);
+    tab.events = [];
+
+    // Only checked, the same photo: nothing to show.
+    await prisma.contact.update({
+      where: { id: contact.id },
+      data: { avatar_checked_at: new Date() },
+    });
+    await settle(tab);
+    expect(tab.events).toEqual([]);
+
+    await prisma.contact.update({
+      where: { id: contact.id },
+      data: { avatar_key: `avatars/${randomUUID()}` },
+    });
+    await settle(tab);
+    expect(tab.events).toEqual([
+      {
+        type: "chat.updated",
+        deviceId: device.deviceId,
+        chatId: chat.id,
+        messageId: null,
+      },
+    ]);
+  });
+
+  it("tells the profile of a device and a refresh that starts or ends", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const updated = {
+      type: "device.updated",
+      deviceId: device.deviceId,
+      chatId: null,
+      messageId: null,
+    };
+    const change = async (data: object) => {
+      await prisma.device.update({ where: { id: device.deviceId }, data });
+      await settle(tab);
+      const events = tab.events;
+      tab.events = [];
+      return events;
+    };
+
+    expect(await change({ profile_requested_at: new Date() })).toEqual([
+      updated,
+    ]);
+    // Asked again while it runs, or claimed: the screen shows nothing new.
+    expect(await change({ profile_requested_at: new Date() })).toEqual([]);
+    expect(await change({ profile_claimed_at: new Date() })).toEqual([]);
+    expect(
+      await change({
+        profile_requested_at: null,
+        profile_checked_at: new Date(),
+        profile_name: "Loja",
+        avatar_key: `avatars/${randomUUID()}`,
+      }),
+    ).toEqual([updated]);
+  });
+
+  it("tells the progress of an import, with its numbers", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const sync = await prisma.history_sync.create({
+      data: {
+        account_id: device.accountId,
+        device_id: device.deviceId,
+        trigger: "MANUAL",
+      },
+    });
+    await prisma.history_sync.update({
+      where: { id: sync.id },
+      data: { status: "RUNNING", total: 4, done: 1 },
+    });
+    // Not a change the widget shows.
+    await prisma.history_sync.update({
+      where: { id: sync.id },
+      data: { claimed_at: new Date() },
+    });
+    await settle(tab);
+    const progress = (status: string, done: number, total: number) => ({
+      type: "history_sync.progress",
+      deviceId: device.deviceId,
+      chatId: null,
+      messageId: null,
+      historySync: { id: sync.id, status, done, total, errorCode: null },
+    });
+    expect(tab.events).toEqual([
+      progress("QUEUED", 0, 0),
+      progress("RUNNING", 1, 4),
+    ]);
+  });
+
+  it("tells no message of an imported history", async () => {
+    const tab = heard();
+    replicas[0].subscribe(device.accountId, tab);
+    await listening(1);
+    const chat = await addChat();
+    await settle(tab);
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('pingo.history_import', 'on', true)`;
+      await tx.message.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          chat_id: chat.id,
+          type: "INBOUND",
+          content_type: "text",
+          content: JSON.stringify({ text: "oi" }),
+          raw: "raw",
+          wa_message_id: randomUUID(),
+          occurred_at: new Date(),
+        },
+      });
+    });
+    await settle(tab);
+    expect(tab.events).toEqual([]);
   });
 
   it("tells the status of a device and its removal", async () => {

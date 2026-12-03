@@ -6,10 +6,25 @@ import { apiUrl } from "@/core/http/apiUrl";
 import { ChatBubble } from "@/shared/components/chat/ChatBubble";
 import type { BubbleQuoteData } from "@/shared/components/chat/BubbleQuote";
 import { ChatDaySeparator } from "@/shared/components/chat/ChatDaySeparator";
-import { MessageActionBar } from "@/shared/components/chat/MessageActionBar";
+import {
+  MessageActionBar,
+  type MessageMenuItem,
+} from "@/shared/components/chat/MessageActionBar";
 import { resolveBubbleKind } from "@/shared/components/chat/bubbleKind";
+import {
+  FiEye,
+  FiEyeOff,
+  FiInbox,
+  FiMessageCircle,
+} from "@/shared/components/icons";
 import { messageErrorText } from "@/modules/official";
-import { usePostPreview, type PreviewSource } from "@/modules/instagram";
+import {
+  usePostPreview,
+  type InstagramInteraction,
+  type PreviewSource,
+  type ReplyKind,
+} from "@/modules/instagram";
+import { InteractionReplies } from "@/modules/conversations/presentation/components/InteractionReplies";
 import { dayLabel } from "@/modules/conversations/presentation/utils/chatDates";
 import { messageText } from "@/modules/conversations/presentation/utils/messageText";
 import {
@@ -45,16 +60,52 @@ function storedSrc(message: ChatMessage): string | undefined {
 
 type Translate = (key: string, options?: Record<string, string>) => string;
 
+/** Who answered whom, as Instagram says it above the bubble ("Você
+ *  respondeu a Ana"). `quotedFromMe` is null when the quoted message is not
+ *  loaded. */
+function instagramQuoteLabel(
+  fromMe: boolean,
+  quotedFromMe: boolean | null,
+  peerName: string,
+  t: Translate,
+): string {
+  const name = { name: peerName };
+  if (quotedFromMe === null) {
+    return fromMe ? t("quoteInstagram.you") : t("quoteInstagram.them", name);
+  }
+  if (fromMe) {
+    return quotedFromMe
+      ? t("quoteInstagram.youToYou")
+      : t("quoteInstagram.youToThem", name);
+  }
+  return quotedFromMe
+    ? t("quoteInstagram.themToYou", name)
+    : t("quoteInstagram.themToThem", name);
+}
+
 /** The line a quote shows of the message it answers. */
 function quoteOf(
-  quoted: TimelineEntry["quoted"],
+  entry: TimelineEntry,
   channel: DeviceType,
+  peerName: string,
   t: Translate,
   tc: Translate,
   onOpen: (() => void) | undefined,
 ): BubbleQuoteData | undefined {
+  const { quoted } = entry;
   if (quoted === undefined) return undefined;
-  if (quoted === null) return { text: tc("chat.quoteMissing"), fromMe: false };
+  const label =
+    channel === "INSTAGRAM"
+      ? instagramQuoteLabel(
+          entry.message.fromMe,
+          quoted ? quoted.message.fromMe : null,
+          peerName,
+          t,
+        )
+      : undefined;
+  if (quoted === null) {
+    return { text: tc("chat.quoteMissing"), fromMe: false, label };
+  }
   const { message } = quoted;
   const text = message.deletedAt
     ? tc("chat.deleted")
@@ -64,6 +115,7 @@ function quoteOf(
     text,
     fromMe: message.fromMe,
     onOpen,
+    label,
   };
 }
 
@@ -155,6 +207,10 @@ export interface MessageActionHandlers {
     scope: DeleteScope,
     returnFocusTo: HTMLElement | null,
   ) => void;
+  /** Answers an Instagram comment or mention, in public or in private. */
+  onAnswer?: (interaction: InstagramInteraction, kind: ReplyKind) => void;
+  /** Hides an Instagram comment, or shows it again. */
+  onToggleHidden?: (interaction: InstagramInteraction) => void;
 }
 
 /** A line reached from a quote: one jump (`id`), and whether the line was
@@ -181,9 +237,15 @@ interface MessageRowProps {
   highlight?: RowHighlight;
   /** Told once a highlighted line is drawn and focused. Must be stable. */
   onReached?: (id: number) => void;
-  /** Under the bubble: what can be done about it (an Instagram comment's
-   *  answers). */
-  actions?: ReactNode;
+  /** The Instagram comment or mention it shows: its answers go in the
+   *  bubble's menu, its state under it. */
+  interaction?: InstagramInteraction;
+  /** That comment is being hidden or shown. */
+  isHiding?: boolean;
+  /** Who the chat is with, for Instagram's "Você respondeu a Ana". */
+  peerName?: string;
+  /** A quiet line under the bubble ("Visto · há 2 h"). */
+  footnote?: string;
   /** Beside a stored message's bubble: react, reply, copy, delete, as its
    *  channel allows. None without it. */
   messageActions?: MessageActionHandlers;
@@ -211,7 +273,10 @@ export const MessageRow = memo(function MessageRow({
   onOpenQuote,
   highlight,
   onReached,
-  actions,
+  interaction,
+  isHiding = false,
+  peerName = "",
+  footnote,
   messageActions,
   chosenReaction,
   isDeleting = false,
@@ -219,6 +284,7 @@ export const MessageRow = memo(function MessageRow({
   const { t } = useTranslation("conversations");
   const { t: tc } = useTranslation("common");
   const { t: to } = useTranslation("official");
+  const { t: ti } = useTranslation("instagram");
   const line = useRef<HTMLDivElement>(null);
 
   // Reached from a quote: a screen reader goes on from here. Only once per
@@ -281,6 +347,40 @@ export const MessageRow = memo(function MessageRow({
     send || isDeleting || !messageActions
       ? null
       : messageActionsOf(stored, messageActions.context);
+  const { onAnswer, onToggleHidden } = messageActions ?? {};
+  const menuItems: MessageMenuItem[] = interaction
+    ? [
+        ...(onAnswer
+          ? [
+              {
+                value: "reply-public",
+                label: ti("action.replyPublic"),
+                icon: FiMessageCircle,
+                disabled: !interaction.canReplyInPublic,
+                onSelect: () => onAnswer(interaction, "PUBLIC"),
+              },
+              {
+                value: "reply-private",
+                label: ti("action.replyPrivate"),
+                icon: FiInbox,
+                disabled: !interaction.canReplyInPrivate,
+                onSelect: () => onAnswer(interaction, "PRIVATE"),
+              },
+            ]
+          : []),
+        ...(onToggleHidden && interaction.canHide
+          ? [
+              {
+                value: "hide",
+                label: ti(interaction.isHidden ? "action.show" : "action.hide"),
+                icon: interaction.isHidden ? FiEye : FiEyeOff,
+                disabled: isHiding,
+                onSelect: () => onToggleHidden(interaction),
+              },
+            ]
+          : []),
+      ]
+    : [];
   const toolbar = allowed ? (
     <MessageActionBar
       reactions={allowed.reactions}
@@ -303,6 +403,7 @@ export const MessageRow = memo(function MessageRow({
         messageActions?.onDelete(stored, scope, returnFocusTo)
       }
       fromMe={stored.fromMe}
+      menuItems={menuItems}
     />
   ) : null;
 
@@ -311,8 +412,9 @@ export const MessageRow = memo(function MessageRow({
     entry: shown,
     channel,
     quote: quoteOf(
-      quoted,
+      shown,
       channel,
+      peerName,
       t,
       tc,
       quoted && onOpenQuote ? () => onOpenQuote(quoted.key) : undefined,
@@ -390,7 +492,18 @@ export const MessageRow = memo(function MessageRow({
           {t("send.discard")}
         </chakra.button>
       ) : null}
-      {actions}
+      {footnote ? (
+        <chakra.span
+          data-cy="message-footnote"
+          alignSelf={stored.fromMe ? "flex-end" : "flex-start"}
+          mt="0.5"
+          fontSize="2xs"
+          color="chat.meta"
+        >
+          {footnote}
+        </chakra.span>
+      ) : null}
+      {interaction ? <InteractionReplies interaction={interaction} /> : null}
     </Box>
   );
 });

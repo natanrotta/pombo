@@ -14,6 +14,7 @@ import type {
   InstagramDownload,
   InstagramMentionDetails,
   InstagramPostMedia,
+  InstagramOwnProfile,
   InstagramProfile,
   InstagramSendable,
 } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
@@ -227,6 +228,29 @@ export class GraphInstagramApi implements IInstagramGraphApi {
       name: data.name ?? null,
       username: data.username ?? null,
       pictureUrl: data.profile_pic ?? null,
+    };
+  }
+
+  async ownProfile(access: InstagramAccess): Promise<InstagramOwnProfile> {
+    const data = await this.call(
+      z.object({
+        name: z.string().nullish(),
+        username: z.string().nullish(),
+        biography: z.string().nullish(),
+        profile_picture_url: z.string().nullish(),
+      }),
+      access.api,
+      access.token,
+      {
+        path: access.instagramId,
+        query: { fields: "name,username,biography,profile_picture_url" },
+      },
+    );
+    return {
+      name: data.name || null,
+      username: data.username || null,
+      biography: data.biography || null,
+      pictureUrl: data.profile_picture_url || null,
     };
   }
 

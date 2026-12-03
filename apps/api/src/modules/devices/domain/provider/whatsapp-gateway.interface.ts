@@ -1,6 +1,13 @@
 import type { DeviceGroupDTO } from "@pingo/shared-types";
 
 /** A number as WhatsApp really addresses it. */
+/** A received message whose receipt is owed, as the connector stored it. */
+export interface ReadReceiptOf {
+  waMessageId: string;
+  /** Who sent it in a group; null in a private chat. */
+  senderJid: string | null;
+}
+
 export interface ResolvedRecipient {
   /** The canonical chat id. */
   jid: string;
@@ -14,6 +21,25 @@ export interface DownloadedMedia {
   /** Declared by whoever sent the file: never trust it to render content. */
   mimeType: string;
   fileName: string | null;
+}
+
+/** The device's own WhatsApp profile, as the people it talks to see it. */
+export interface OwnProfile {
+  /** The number of the session (digits). */
+  phone: string;
+  /** The push name, or the business name of a business number. */
+  name: string | null;
+  about: string | null;
+}
+
+/** What a request for older messages of a chat started from. */
+export interface HistoryRequest {
+  /** False when the chat has no stored message to start from: nothing was
+   *  asked. */
+  requested: boolean;
+  /** The oldest stored message, which the phone answers with what came before
+   *  it. Null when nothing was asked. */
+  oldestAt: Date | null;
 }
 
 /** `unauthorized`: it answers, but the two services have different tokens. */
@@ -47,10 +73,28 @@ export interface IWhatsAppGateway {
     deviceId: string,
     phone: string,
   ): Promise<ResolvedRecipient | null>;
-  /** Sends read receipts for a chat's unread messages. Returns how many. */
-  markRead(deviceId: string, chatJid: string): Promise<number>;
+  /** Sends the read receipts of messages that Pingo already marked as read.
+   *  `DEVICE_OFFLINE` when the session is not connected: nothing was sent. */
+  sendReadReceipts(
+    deviceId: string,
+    chatJid: string,
+    messages: ReadReceiptOf[],
+  ): Promise<void>;
   downloadMedia(deviceId: string, messageId: string): Promise<DownloadedMedia>;
+  /** Asks the phone for up to `count` messages of the chat before the oldest
+   *  one stored. The answer comes later, as history the connector stores.
+   *  `DEVICE_OFFLINE` when the session is not connected. */
+  requestHistory(
+    deviceId: string,
+    chatJid: string,
+    count: number,
+  ): Promise<HistoryRequest>;
   /** The photo of a person or a group, by its canonical JID; null when it has
    *  none or the person hides it. The connector spaces these out per number. */
   fetchAvatar(deviceId: string, jid: string): Promise<DownloadedMedia | null>;
+  /** The session's own profile. `DEVICE_OFFLINE` when it is not connected. */
+  fetchOwnProfile(deviceId: string): Promise<OwnProfile>;
+  /** The session's own photo, at the same pace as `fetchAvatar`; null when
+   *  it has none. */
+  fetchOwnAvatar(deviceId: string): Promise<DownloadedMedia | null>;
 }

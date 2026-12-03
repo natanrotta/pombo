@@ -86,6 +86,19 @@ deviceRoutes.post(
 );
 
 deviceRoutes.post(
+  "/:id/profile-refresh",
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(deviceController.refreshProfile.bind(deviceController)),
+);
+
+// The device's own photo (`avatarUrl`), for an <img>.
+deviceRoutes.get(
+  "/:id/avatar",
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(deviceController.avatar.bind(deviceController)),
+);
+
+deviceRoutes.post(
   "/:id/disconnect",
   validateRequest({ params: UuidParamSchema }),
   asyncHandler(deviceController.disconnect.bind(deviceController)),

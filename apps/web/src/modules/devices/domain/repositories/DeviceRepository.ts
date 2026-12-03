@@ -18,6 +18,7 @@ import type {
   WebhookDelivery,
   WebhookTestResult,
   DeviceWebhookHook,
+  HistorySync,
 } from "@/modules/devices/domain/entities/Device";
 
 /**
@@ -34,6 +35,9 @@ export interface DeviceRepository {
   /** Any type. The name is unique within the account. */
   rename(id: string, name: string): Promise<Device>;
   updateWebhooks(id: string, input: UpdateDeviceWebhooksInput): Promise<Device>;
+  /** Any type. Queues a new read of the device's own profile (name, about,
+   *  photo); answers at once with `profile.refreshing`. */
+  refreshProfile(id: string): Promise<Device>;
   connect(id: string): Promise<DeviceConnectionResult>;
   /** Pauses the session and keeps the pairing. */
   disconnect(id: string): Promise<DeviceConnectionResult>;
@@ -54,6 +58,14 @@ export interface DeviceRepository {
   getQr(id: string, signal?: AbortSignal): Promise<DeviceQr>;
   listGroups(id: string, signal?: AbortSignal): Promise<DeviceGroup[]>;
   delete(device: DeviceRef): Promise<void>;
+  /** "Sync now": the active import of the device, new or already running. */
+  startHistorySync(id: string): Promise<HistorySync>;
+  /** The imports of the account; `active`: only the queued and running. */
+  listHistorySyncs(
+    filter: { active: boolean },
+    signal?: AbortSignal,
+  ): Promise<HistorySync[]>;
+  cancelHistorySync(syncId: string): Promise<HistorySync>;
 
   getOfficialSetup(signal?: AbortSignal): Promise<OfficialSetup>;
   registerOfficial(input: RegisterOfficialDeviceInput): Promise<CreatedDevice>;

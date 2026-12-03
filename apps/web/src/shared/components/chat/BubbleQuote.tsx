@@ -1,5 +1,6 @@
-import { chakra } from "@chakra-ui/react";
+import { chakra, Icon } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
+import { FiCornerUpLeft } from "@/shared/components/icons";
 
 export interface BubbleQuoteData {
   /** Who wrote the quoted message; ours shows as "Você". Unknown: no name. */
@@ -10,8 +11,15 @@ export interface BubbleQuoteData {
   /** Goes to the quoted message, when the conversation has it loaded. */
   onOpen?: () => void;
   /** In place of the author's name ("Respondendo a Ana", over the
-   *  composer). */
+   *  composer; "Você respondeu a Ana" on Instagram). */
   label?: string;
+}
+
+interface BubbleQuoteProps extends BubbleQuoteData {
+  /** `whatsapp`: inside the bubble, a tinted box with a bar. `instagram`:
+   *  above the bubble, as the Direct draws it: who answered whom, then the
+   *  quoted line in a faded pill. */
+  variant?: "whatsapp" | "instagram";
 }
 
 /**
@@ -25,10 +33,78 @@ export function BubbleQuote({
   fromMe,
   onOpen,
   label,
-}: BubbleQuoteData) {
+  variant = "whatsapp",
+}: BubbleQuoteProps) {
   const { t } = useTranslation("common");
   const tone = fromMe ? "chat.quote-me" : "chat.quote-them";
   const who = label ?? (fromMe ? t("chat.you") : author);
+  const openLabel = fromMe
+    ? t("chat.quoteOpen.own", { text })
+    : author
+      ? t("chat.quoteOpen.named", { author, text })
+      : t("chat.quoteOpen.unnamed", { text });
+
+  if (variant === "instagram") {
+    const pill = {
+      display: "block",
+      maxW: "280px",
+      px: "3",
+      py: "1.5",
+      borderRadius: "14px",
+      bg: "chat.wash",
+      color: "text.secondary",
+      fontSize: "xs",
+      textAlign: "start",
+      lineClamp: 2,
+      overflowWrap: "anywhere",
+    } as const;
+    return (
+      <chakra.span
+        data-cy="bubble-quote"
+        data-variant="instagram"
+        display="flex"
+        flexDirection="column"
+        alignItems="inherit"
+        gap="1"
+        mb="1"
+        maxW="full"
+      >
+        {who ? (
+          <chakra.span
+            display="inline-flex"
+            alignItems="center"
+            gap="1"
+            fontSize="2xs"
+            color="chat.meta"
+          >
+            <Icon boxSize="3" aria-hidden>
+              <FiCornerUpLeft />
+            </Icon>
+            {who}
+          </chakra.span>
+        ) : null}
+        {onOpen ? (
+          <chakra.button
+            type="button"
+            onClick={onOpen}
+            aria-label={openLabel}
+            {...pill}
+            cursor="pointer"
+            _hover={{ bg: "bg.hover" }}
+            _focusVisible={{
+              outline: "2px solid",
+              outlineColor: "border.brand",
+              outlineOffset: "2px",
+            }}
+          >
+            {text}
+          </chakra.button>
+        ) : (
+          <chakra.span {...pill}>{text}</chakra.span>
+        )}
+      </chakra.span>
+    );
+  }
 
   const body = (
     <>
@@ -76,13 +152,7 @@ export function BubbleQuote({
       type="button"
       data-cy="bubble-quote"
       onClick={onOpen}
-      aria-label={
-        fromMe
-          ? t("chat.quoteOpen.own", { text })
-          : author
-            ? t("chat.quoteOpen.named", { author, text })
-            : t("chat.quoteOpen.unnamed", { text })
-      }
+      aria-label={openLabel}
       {...style}
       w="calc(100% + 8px)"
       cursor="pointer"

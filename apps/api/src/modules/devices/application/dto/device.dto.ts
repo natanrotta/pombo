@@ -13,6 +13,8 @@ const deviceNameField = z.string().trim().min(1).max(100);
 
 export const RegisterDeviceDTOSchema = z.object({
   name: deviceNameField,
+  // Off unless asked: importing the history is the phone's work and takes time.
+  syncHistory: z.boolean().optional(),
 });
 
 export const RenameDeviceDTOSchema = z

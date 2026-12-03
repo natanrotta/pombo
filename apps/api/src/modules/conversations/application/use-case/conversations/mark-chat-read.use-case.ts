@@ -1,14 +1,21 @@
 import { inject, injectable } from "tsyringe";
 import type { MarkChatReadResponseDTO } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
+import { announceReadReceipt } from "@modules/conversations/application/service/announce-read-receipt";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import type { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
 import { ForbiddenError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
+import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
-/** Sends the read receipts of a conversation: the other side sees the ticks. */
+/**
+ * Marks an unofficial chat as read. Pingo's database is the truth: every
+ * unread message of the chat is read here first, whether the session is online
+ * or not. The receipts (the other side's ticks) go after, through
+ * `chat-read-receipt`, and never undo the read.
+ */
 @injectable()
 export class MarkChatReadUseCase {
   constructor(
@@ -16,8 +23,10 @@ export class MarkChatReadUseCase {
     private readonly devicesRepository: IDevicesRepository,
     @inject(DI_TOKENS.ConversationsRepository)
     private readonly conversations: IConversationsRepository,
-    @inject(DI_TOKENS.WhatsAppGateway)
-    private readonly gateway: IWhatsAppGateway,
+    @inject(DI_TOKENS.QueueProvider)
+    private readonly queues: IQueueProvider,
+    @inject(DI_TOKENS.LoggerProvider)
+    private readonly logger: ILoggerProvider,
   ) {}
 
   async execute(
@@ -54,6 +63,20 @@ export class MarkChatReadUseCase {
         ErrorCodes.RECIPIENT_NOT_ALLOWED,
       );
     }
-    return { read: await this.gateway.markRead(device.id, chat.jid) };
+    const now = new Date();
+    const read = await this.conversations.markChatRead(
+      accountId,
+      device.id,
+      chat.id,
+      now,
+    );
+    if (read > 0) {
+      // After the commit: a queue that is down never fails the read.
+      await announceReadReceipt(this.queues, this.logger, {
+        chatId: chat.id,
+        readAt: now.toISOString(),
+      });
+    }
+    return { read };
   }
 }

@@ -10,6 +10,7 @@ import type {
   ChannelSendInput,
   ChannelSendResult,
   IChannel,
+  ReadReceiptTarget,
 } from "@modules/conversations/domain/provider/channel.interface";
 import {
   mediaLinkOf,
@@ -19,6 +20,7 @@ import { SendInstagramMessageDTOSchema } from "@modules/instagram/application/dt
 import { DownloadInstagramMediaUseCase } from "@modules/instagram/application/use-case/messages/download-instagram-media.use-case";
 import { FetchInstagramAvatarUseCase } from "@modules/instagram/application/use-case/messages/fetch-instagram-avatar.use-case";
 import { MarkInstagramChatReadUseCase } from "@modules/instagram/application/use-case/messages/mark-instagram-chat-read.use-case";
+import { SendInstagramReadReceiptUseCase } from "@modules/instagram/application/use-case/messages/send-instagram-read-receipt.use-case";
 import { SendInstagramMessageUseCase } from "@modules/instagram/application/use-case/messages/send-instagram-message.use-case";
 import { GetInstagramMessageUseCase } from "@modules/instagram/application/use-case/messages/get-instagram-message.use-case";
 import { BadRequestError, ValidationError } from "@shared/error";
@@ -111,7 +113,13 @@ export class InstagramChannel implements IChannel {
     private readonly getMessage: GetInstagramMessageUseCase,
     @inject(FetchInstagramAvatarUseCase)
     private readonly fetchPhoto: FetchInstagramAvatarUseCase,
+    @inject(SendInstagramReadReceiptUseCase)
+    private readonly readReceipt: SendInstagramReadReceiptUseCase,
   ) {}
+
+  sendReadReceipt(target: ReadReceiptTarget): Promise<void> {
+    return this.readReceipt.execute(target);
+  }
 
   async send(input: ChannelSendInput): Promise<ChannelSendResult> {
     if (/^\d+$/.test(input.to)) {

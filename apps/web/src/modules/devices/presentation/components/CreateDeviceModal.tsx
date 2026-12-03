@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef } from "react";
 import { Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { HISTORY_SYNC_DAYS } from "@pingo/shared-types";
 import { AppModal } from "@/shared/components/ui/AppModal";
 import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { Notice } from "@/shared/components/ui/Notice";
+import { CheckboxField } from "@/shared/components/forms/CheckboxField";
 import { FormField } from "@/shared/components/forms/FormField";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
@@ -191,15 +193,27 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
           )}
         </Stack>
       ) : (
-        <FormField
-          label={t("create.nameLabel")}
-          placeholder={t("create.namePlaceholder")}
-          helperText={t("create.nameHelper")}
-          value={nameForm.formData.name}
-          onChange={(value) => nameForm.setField("name", value)}
-          error={nameForm.errors.name ? t("create.errors.required") : undefined}
-          autoFocus
-        />
+        <Stack gap={4}>
+          <FormField
+            label={t("create.nameLabel")}
+            placeholder={t("create.namePlaceholder")}
+            helperText={t("create.nameHelper")}
+            value={nameForm.formData.name}
+            onChange={(value) => nameForm.setField("name", value)}
+            error={
+              nameForm.errors.name ? t("create.errors.required") : undefined
+            }
+            autoFocus
+          />
+          <CheckboxField
+            label={t("create.syncHistory.label", { days: HISTORY_SYNC_DAYS })}
+            description={t("create.syncHistory.description", {
+              days: HISTORY_SYNC_DAYS,
+            })}
+            checked={flow.syncHistory}
+            onChange={flow.setSyncHistory}
+          />
+        </Stack>
       )}
     </AppModal>
   );

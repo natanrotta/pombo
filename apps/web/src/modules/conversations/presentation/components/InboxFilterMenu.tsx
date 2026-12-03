@@ -15,23 +15,33 @@ import {
 } from "@/components/ui/menu";
 import { FiFilter, FiGrid } from "@/shared/components/icons";
 import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
+import {
+  INBOX_PERIODS,
+  type InboxPeriod,
+} from "@/modules/conversations/presentation/utils/inboxPeriod";
 
 const ALL_CHANNELS = "all";
+const ANY_DATE = "any";
 
 interface InboxFilterMenuProps {
   channel: DeviceType | null;
   onChannelChange: (channel: DeviceType | null) => void;
+  /** On the date of the last message; `null`: any date. */
+  period: InboxPeriod | null;
+  onPeriodChange: (period: InboxPeriod | null) => void;
   devices: readonly { id: string; name: string; type: DeviceType }[];
   deviceIds: readonly string[];
   onToggleDevice: (deviceId: string) => void;
   onClear: () => void;
 }
 
-/** The filters of the inbox, behind one button: a channel, and any number of
- *  devices. A dot on the button says that one is on. */
+/** The filters of the inbox, behind one button: a channel, a period and any
+ *  number of devices. A dot on the button says that one is on. */
 export const InboxFilterMenu = memo(function InboxFilterMenu({
   channel,
   onChannelChange,
+  period,
+  onPeriodChange,
   devices,
   deviceIds,
   onToggleDevice,
@@ -39,7 +49,7 @@ export const InboxFilterMenu = memo(function InboxFilterMenu({
 }: InboxFilterMenuProps) {
   const { t } = useTranslation("conversations");
   const { t: tc } = useTranslation("common");
-  const isOn = channel !== null || deviceIds.length > 0;
+  const isOn = channel !== null || period !== null || deviceIds.length > 0;
 
   return (
     <MenuRoot positioning={{ placement: "bottom-end" }} closeOnSelect={false}>
@@ -89,6 +99,24 @@ export const InboxFilterMenu = memo(function InboxFilterMenu({
               <MenuRadioItem key={type} value={type}>
                 <SealOf type={type} />
                 <chakra.span truncate>{tc(`deviceType.${type}`)}</chakra.span>
+              </MenuRadioItem>
+            ))}
+          </MenuRadioItemGroup>
+        </MenuItemGroup>
+        <MenuSeparator />
+        <MenuItemGroup title={t("filters.period")}>
+          <MenuRadioItemGroup
+            value={period ?? ANY_DATE}
+            onValueChange={({ value }) =>
+              onPeriodChange(value === ANY_DATE ? null : (value as InboxPeriod))
+            }
+          >
+            <MenuRadioItem value={ANY_DATE}>
+              {t("period.anyDate")}
+            </MenuRadioItem>
+            {INBOX_PERIODS.map((value) => (
+              <MenuRadioItem key={value} value={value}>
+                {t(`period.${value}`)}
               </MenuRadioItem>
             ))}
           </MenuRadioItemGroup>

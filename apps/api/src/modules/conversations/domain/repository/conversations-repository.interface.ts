@@ -1,4 +1,5 @@
 import type { DeviceType, InboxTab } from "@pingo/shared-types";
+import type { ReadReceiptTarget } from "../provider/channel.interface";
 import { Chat } from "../entity/chat.entity";
 import { ChatMessage } from "../entity/chat-message.entity";
 import { ChatPreview } from "../entity/chat-preview.entity";
@@ -37,7 +38,12 @@ export interface InboxFilter {
   tab: InboxTab;
   /** A piece of the name, the number or the username. */
   search?: string | undefined;
-  /** Only these chats, when they match the rest of the filter. */
+  /** Only chats whose last message is in this range, both ends included. */
+  from?: Date | undefined;
+  to?: Date | undefined;
+  /** Only these chats, when they match the rest of the filter. Read by its
+   *  id, a chat with no message yet ("Nova conversa") is found too; no list
+   *  has it until its first message. */
   chatIds?: string[] | undefined;
   /** Only chats after this one in the list. */
   after?: PagePosition | undefined;
@@ -64,7 +70,8 @@ export interface SearchMessagesFilter {
 
 /**
  * The inbox of every type of device. The connector, `whatsapp-official` and
- * `instagram` write it: nothing here creates or changes a message. A message
+ * `instagram` write it: nothing here creates a message, and only Pingo's own
+ * state of one (deleted for me, read by us) changes here. A message
  * comes with its reactions (`message_reaction`), read for the whole page in one
  * query.
  *
@@ -111,6 +118,16 @@ export interface IConversationsRepository {
   ): Promise<ChatPreview[]>;
   /** The chats with a message not read, in every device of the account. */
   countUnreadChats(accountId: string): Promise<number>;
+  /**
+   * "Apagar conversa": the chat leaves every list, search and count of the
+   * account; its messages and its contact stay, and a new message, in or out,
+   * brings it back (`message_revive_chat`). Its inbound messages are read (in
+   * Pingo only, no receipt) and nobody waits in it any more, so it comes back
+   * with no old badge. A message newer than `now` that landed meanwhile wins:
+   * the chat stays (true). False when the account has no such chat; one
+   * already deleted stays as it was (true).
+   */
+  deleteChat(accountId: string, chatId: string, now: Date): Promise<boolean>;
   findMessage(
     accountId: string,
     deviceId: string,
@@ -138,6 +155,17 @@ export interface IConversationsRepository {
     id: string,
     now: Date,
   ): Promise<"deleted" | "already" | "missing">;
+  /**
+   * Marks as read, at `now`, every inbound message of the chat that is not
+   * read yet, in one transaction (the trigger recounts `unread_count`).
+   * Pingo's read state: no provider is asked. Returns how many.
+   */
+  markChatRead(
+    accountId: string,
+    deviceId: string,
+    chatId: string,
+    now: Date,
+  ): Promise<number>;
   /** Not the deleted ones, whose words are gone. */
   searchMessages(
     accountId: string,
@@ -150,4 +178,12 @@ export interface IConversationsRepository {
    *  none (P15). The connector can no longer quote them nor answer a retry.
    *  Returns how many. */
   clearRawInternal(before: Date): Promise<number>;
+  /** The chat and its inbound messages that one mark read: `read_at` is
+   *  exactly `readAt` (at most `limit`, the newest first, only those with a
+   *  provider id). Null when the chat is gone or none is left. */
+  readReceiptTargetInternal(
+    chatId: string,
+    readAt: Date,
+    limit: number,
+  ): Promise<(ReadReceiptTarget & { deviceType: DeviceType }) | null>;
 }

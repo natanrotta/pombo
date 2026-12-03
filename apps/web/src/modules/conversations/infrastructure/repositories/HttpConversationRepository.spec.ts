@@ -77,7 +77,14 @@ describe("HttpConversationRepository", () => {
     );
   });
 
-  const ALL = { tab: "all", deviceIds: [], channel: null, search: "" } as const;
+  const ALL = {
+    tab: "all",
+    deviceIds: [],
+    channel: null,
+    search: "",
+    from: null,
+    to: null,
+  } as const;
   const page = (chats: ReturnType<typeof makeChat>[]) => ({
     chats,
     nextCursor: null,
@@ -93,6 +100,8 @@ describe("HttpConversationRepository", () => {
         deviceIds: ["d1", "d2"],
         channel: "INSTAGRAM",
         search: "ana",
+        from: "2026-12-01T03:00:00.000Z",
+        to: "2026-12-04T02:59:59.999Z",
       },
       "next",
     );
@@ -105,6 +114,8 @@ describe("HttpConversationRepository", () => {
           deviceIds: ["d1", "d2"],
           types: ["INSTAGRAM"],
           search: "ana",
+          from: "2026-12-01T03:00:00.000Z",
+          to: "2026-12-04T02:59:59.999Z",
           cursor: "next",
           limit: 50,
         },
@@ -202,5 +213,24 @@ describe("HttpConversationRepository", () => {
         { params: { for: "everyone" }, headers: { "Idempotency-Key": "k2" } },
       ],
     ]);
+  });
+
+  it("starts a chat by number in the body, never in the URL", async () => {
+    http.post.mockResolvedValueOnce({
+      ...unofficial,
+      avatarUrl: "/media/avatars/c1",
+    });
+    const chat = await repository.startChat("d1", "5511988887777");
+    expect(http.post).toHaveBeenCalledWith("/chats", {
+      deviceId: "d1",
+      phone: "5511988887777",
+    });
+    expect(chat.avatarUrl).toBe("https://api.test/api/media/avatars/c1");
+  });
+
+  it("deletes a chat by its id", async () => {
+    http.delete.mockResolvedValueOnce("");
+    await expect(repository.deleteChat("c1")).resolves.toBeUndefined();
+    expect(http.delete).toHaveBeenCalledWith("/chats/c1");
   });
 });

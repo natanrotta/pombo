@@ -73,6 +73,9 @@ export const mockInstagramInboxRepository = () => ({
   saveReaction: vi
     .fn<IInstagramInboxRepository["saveReaction"]>()
     .mockResolvedValue("done"),
+  saveReceipt: vi
+    .fn<IInstagramInboxRepository["saveReceipt"]>()
+    .mockResolvedValue("done"),
   saveSentMessage: vi
     .fn<IInstagramInboxRepository["saveSentMessage"]>()
     .mockResolvedValue(undefined),
@@ -175,6 +178,12 @@ export const mockInstagramGraphApi = () => ({
   profile: vi
     .fn<IInstagramGraphApi["profile"]>()
     .mockResolvedValue({ name: "Ana", username: "ana", pictureUrl: null }),
+  ownProfile: vi.fn<IInstagramGraphApi["ownProfile"]>().mockResolvedValue({
+    name: null,
+    username: null,
+    biography: null,
+    pictureUrl: null,
+  }),
   download: vi.fn<IInstagramGraphApi["download"]>(),
   privateReply: vi
     .fn<IInstagramGraphApi["privateReply"]>()
