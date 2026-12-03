@@ -9,6 +9,14 @@ const devices = vi.hoisted(() => ({
   list: vi.fn(),
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
+// jsdom has no canvas, and the real drawing runs past the fake clock on a slow
+// machine. One image per code, so a renewed code is a new image.
+vi.mock("qrcode", () => ({
+  default: {
+    toDataURL: (code: string) =>
+      Promise.resolve(`data:image/png;base64,${btoa(code)}`),
+  },
+}));
 const showSuccess = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/hooks/useNotify", () => ({
   useNotify: () => ({

@@ -172,7 +172,11 @@ describe("ConversationComposer", () => {
 
   it("keeps the key of an answer only while its text stays the same", async () => {
     const interaction = makeInteraction({ canReplyInPrivate: false });
-    repositories.instagram.reply.mockRejectedValue(new Error("offline"));
+    // An answered refusal: an error with no answer would be tried once more
+    // by itself, a second later, and that try would land in the next test.
+    repositories.instagram.reply.mockRejectedValue(
+      new AppError("Too many requests", ErrorCodes.PUBLIC_RATE_LIMIT, 429),
+    );
     renderComposer({
       chat: makeChat({ type: "INSTAGRAM", lastInboundAt: null }),
       device: makeInstagramDevice(),
