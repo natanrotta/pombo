@@ -6,6 +6,12 @@ import { EASE_ORGANIC } from "@/shared/constants/animation";
 
 const MotionBox = motion.create(Box);
 
+/** The old page leaves fast and only then the new one comes in (`wait`): the
+ *  new screen starts to show after 80 ms and is fully in at 200 ms, the budget
+ *  of a screen switch. */
+const EXIT = { duration: 0.08, ease: EASE_ORGANIC };
+const ENTER = { duration: 0.12, ease: EASE_ORGANIC };
+
 /**
  * Cross-fade between routes, keyed by pathname. No route in the app swaps its
  * URL in place (no `/x/new → /x/{id}` flow), so the pathname is a stable key.
@@ -35,8 +41,8 @@ export function PageTransition() {
           flex="1 0 auto"
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.22, ease: EASE_ORGANIC }}
+          exit={{ opacity: 0, y: -6, transition: EXIT }}
+          transition={ENTER}
         >
           {outlet}
         </MotionBox>

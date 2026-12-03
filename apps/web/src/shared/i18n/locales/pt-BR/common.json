@@ -15,16 +15,6 @@
     "copy": "Copiar",
     "copyFailed": "Não foi possível copiar"
   },
-  "status": {
-    "active": "Ativo",
-    "inactive": "Inativo",
-    "loading": "Carregando...",
-    "saving": "Salvando...",
-    "noResults": "Nenhum resultado encontrado",
-    "error": "Erro",
-    "empty": "Nenhum item ainda",
-    "pending": "Pendente"
-  },
   "nav": {
     "devices": "Dispositivos",
     "settings": "Configurações",
@@ -37,15 +27,6 @@
     "title": "Página não encontrada",
     "description": "A página que você procura não existe ou foi movida.",
     "backHome": "Voltar ao início"
-  },
-  "age": {
-    "year_one": "{{count}} ano",
-    "year_other": "{{count}} anos",
-    "month_one": "{{count}} mês",
-    "month_other": "{{count}} meses",
-    "day_one": "{{count}} dia",
-    "day_other": "{{count}} dias",
-    "and": "e"
   },
   "errors": {
     "networkError": "Erro de conexão com o servidor.",
@@ -71,7 +52,6 @@
     "searchPlaceholder": "Buscar..."
   },
   "notify": {
-    "autoSaved": "Salvo automaticamente",
     "defaultError": "Ocorreu um erro inesperado",
     "errorTitle": "Erro",
     "retryIn": "Aguarde {{time}}."

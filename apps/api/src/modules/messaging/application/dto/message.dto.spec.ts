@@ -1,31 +1,8 @@
 import type { z } from "zod";
-import type {
-  SendChatMessageRequestDTO,
-  SendDeviceMessageRequestDTO,
-} from "@pingo/shared-types";
-import {
-  MAX_TEXT_LENGTH,
-  SendChatMessageDTOSchema,
-  SendDeviceMessageDTOSchema,
-} from "./message.dto";
+import type { SendDeviceMessageRequestDTO } from "@pingo/shared-types";
+import { SendDeviceMessageDTOSchema } from "./message.dto";
 
 const UPLOAD = "3f2b8c1e-8f5e-4b8a-9b51-6f3c2d1e0a9b";
-
-describe("SendChatMessageDTOSchema", () => {
-  it("accepts a chat and an optional message to quote", () => {
-    expect(
-      SendChatMessageDTOSchema.parse({ chatJid: "99@lid", text: " oi " }),
-    ).toEqual({ chatJid: "99@lid", text: "oi" });
-  });
-
-  it.each([
-    { chatJid: "5511", text: "oi" },
-    { chatJid: "99@lid", text: "x".repeat(MAX_TEXT_LENGTH + 1) },
-    { chatJid: "99@lid", text: "oi", quotedMessageId: "not-a-uuid" },
-  ])("refuses a bad chat, a huge text or a bad quote", (body) => {
-    expect(SendChatMessageDTOSchema.safeParse(body).success).toBe(false);
-  });
-});
 
 describe("SendDeviceMessageDTOSchema", () => {
   it.each([
@@ -87,13 +64,5 @@ describe("SendDeviceMessageDTOSchema", () => {
     expectTypeOf<SendDeviceMessageRequestDTO>().toMatchTypeOf<
       z.input<typeof SendDeviceMessageDTOSchema>
     >();
-  });
-});
-
-describe("message request DTOs ↔ @pingo/shared-types", () => {
-  it("accept exactly the bodies the shared contract declares", () => {
-    expectTypeOf<
-      z.input<typeof SendChatMessageDTOSchema>
-    >().toEqualTypeOf<SendChatMessageRequestDTO>();
   });
 });

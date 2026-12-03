@@ -14,12 +14,6 @@ export const MAX_TEXT_LENGTH = 4096;
 
 export const textField = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
 
-export const SendChatMessageDTOSchema = z.object({
-  chatJid: chatJidField,
-  text: textField,
-  quotedMessageId: z.string().uuid().optional(),
-});
-
 // E.164: an optional leading +, a non-zero first digit, 8–15 digits total.
 const E164 = /^\+?[1-9]\d{7,14}$/;
 

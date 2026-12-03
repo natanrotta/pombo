@@ -1,6 +1,5 @@
 import type {
   OfficialMedia,
-  OfficialMessageStatus,
   SendOfficialInput,
   SendOfficialResult,
   UploadOptions,
@@ -13,10 +12,6 @@ export interface OfficialRepository {
     input: SendOfficialInput,
     idempotencyKey: string,
   ): Promise<SendOfficialResult>;
-  getStatus(
-    messageId: string,
-    signal?: AbortSignal,
-  ): Promise<OfficialMessageStatus>;
   uploadMedia(
     deviceId: string,
     file: File,

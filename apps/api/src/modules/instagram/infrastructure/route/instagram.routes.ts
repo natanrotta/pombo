@@ -14,7 +14,6 @@ import {
   MarkInstagramChatReadDTOSchema,
   RegisterInstagramDeviceDTOSchema,
   ReplyInstagramInteractionDTOSchema,
-  SendInstagramMessageDTOSchema,
   UpdateInstagramCredentialsDTOSchema,
 } from "@modules/instagram/application/dto/instagram.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
@@ -54,41 +53,12 @@ instagramRoutes.delete(
 );
 
 instagramRoutes.post(
-  "/devices/:id/messages",
-  validateRequest({
-    params: UuidParamSchema,
-    body: SendInstagramMessageDTOSchema,
-  }),
-  asyncHandler(controller.send.bind(controller)),
-);
-
-instagramRoutes.get(
-  "/messages/:id",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(controller.getMessage.bind(controller)),
-);
-
-instagramRoutes.post(
   "/devices/:id/chats/read",
   validateRequest({
     params: UuidParamSchema,
     body: MarkInstagramChatReadDTOSchema,
   }),
   asyncHandler(controller.markRead.bind(controller)),
-);
-
-instagramRoutes.post(
-  "/devices/:id/media",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(controller.uploadMedia.bind(controller)),
-);
-
-instagramRoutes.get(
-  "/devices/:id/media/:messageId",
-  validateRequest({
-    params: UuidParamSchema.extend({ messageId: z.string().uuid() }),
-  }),
-  asyncHandler(controller.downloadMedia.bind(controller)),
 );
 
 instagramRoutes.get(
@@ -105,7 +75,7 @@ instagramRoutes.get(
   asyncHandler(controller.previewPost.bind(controller)),
 );
 
-// Before `/:interactionId`. A POST: the ids of what is on screen.
+// A POST: the ids of what is on screen.
 instagramRoutes.post(
   "/devices/:id/interactions/by-ids",
   validateRequest({
@@ -113,12 +83,6 @@ instagramRoutes.post(
     body: InstagramInteractionsByIdsDTOSchema,
   }),
   asyncHandler(controller.getInteractionsByIds.bind(controller)),
-);
-
-instagramRoutes.get(
-  "/devices/:id/interactions/:interactionId",
-  validateRequest({ params: InstagramInteractionParamSchema }),
-  asyncHandler(controller.getInteraction.bind(controller)),
 );
 
 instagramRoutes.post(

@@ -1,12 +1,11 @@
 // ------------------------------------------------------------------
-// Instagram — a professional account as a device (`/api/instagram/*` and
-// `/api/v1/instagram/*`). Its chats and messages are the ones of
+// Instagram — a professional account as a device (`/api/instagram/*`). Its
+// chats and messages are the ones of
 // `conversations.ts`. A comment or a mention is also a message of the chat of
 // its author (`comment`, `mention`), linked to its interaction, which keeps
 // what can still be done about it.
 // ------------------------------------------------------------------
 
-import type { SendButtons, SendLinkButton } from "./channels.js";
 import type { MessageSource, MessageStatus } from "./messaging.js";
 import type { OfficialMessageStatusDTO } from "./official.js";
 
@@ -68,13 +67,6 @@ export const INSTAGRAM_TEXT_MAX_BYTES = 1000;
 export const INSTAGRAM_COMMENT_MAX = 2200;
 /** A private answer, as long after the comment. */
 export const INSTAGRAM_PRIVATE_REPLY_DAYS = 7;
-/** What `POST /instagram/devices/:id/media` keeps: a photo. Any other file
- *  goes through `POST /media`. */
-export const INSTAGRAM_IMAGE = {
-  maxBytes: 8 * 1024 * 1024,
-  mimeTypes: ["image/jpeg", "image/png"],
-} as const;
-
 const MB = 1024 * 1024;
 
 /** The files Meta sends to a person on Instagram, by kind (Instagram
@@ -145,38 +137,8 @@ export interface InstagramSetupDTO {
   fields: string[];
 }
 
-/** A file that was uploaded first (`POST /instagram/devices/:id/media`), or a
- *  public https URL, which Meta fetches. */
-export type InstagramMediaSource =
-  { mediaId: string; url?: never } | { url: string; mediaId?: never };
-
-/** A file that Meta fetches from a public https URL. */
-export type InstagramFileType = "audio" | "video" | "document" | "gif";
-
 /** A reaction: only ❤ (`"❤"` or `"❤️"`), and `""` takes it back. */
 export const INSTAGRAM_REACTION_EMOJIS = ["❤", "❤️", ""] as const;
-
-export type InstagramMessageContent =
-  | { type: "text"; text: string }
-  | { type: "image"; media: InstagramMediaSource }
-  | { type: InstagramFileType; media: { url: string } }
-  /** The big ❤. */
-  | { type: "heart" }
-  /** Quick replies: up to 13, without header or footer. */
-  | ({ type: "buttons" } & Pick<SendButtons, "text" | "buttons">)
-  /** A button template with one link. */
-  | ({ type: "cta_url" } & Pick<SendLinkButton, "text" | "buttonText" | "url">)
-  /** To a message of the same chat (`messageId`, as the chat has it). */
-  | { type: "reaction"; messageId: string; emoji: string };
-
-/** `POST /instagram/devices/:id/messages` body, with an `Idempotency-Key`
- *  header. Only to a chat whose 24 h window is open. */
-export interface SendInstagramMessageRequestDTO {
-  chatId: string;
-  message: InstagramMessageContent;
-  /** A message of the same chat, which this one answers. */
-  replyToMessageId?: string;
-}
 
 /** 202: accepted, NOT delivered. The message is already in the chat. */
 export interface SendInstagramMessageResponseDTO {
@@ -185,18 +147,11 @@ export interface SendInstagramMessageResponseDTO {
   status: MessageStatus;
 }
 
-/** `GET /instagram/messages/:id`: where a send is. */
+/** Where a send of the Instagram channel is. */
 export interface InstagramMessageStatusDTO extends OfficialMessageStatusDTO {
   /** It was a reaction: no message of the chat has this id, and it shows on
    *  the message it reacts to once Meta takes it. */
   isReaction: boolean;
-}
-
-/** `POST /instagram/devices/:id/media` 201. Pingo keeps it for a day. */
-export interface InstagramMediaUploadDTO {
-  mediaId: string;
-  mimeType: string;
-  sizeBytes: number;
 }
 
 export interface InstagramReplyDTO {

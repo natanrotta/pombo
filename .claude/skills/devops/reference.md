@@ -31,7 +31,9 @@
 - Runtime: Node 26 everywhere — `.nvmrc` (26.13.0, read by CI), `engines >=26.13.0`, image `node:26-alpine` (which ships neither yarn nor corepack: the Dockerfile installs the classic yarn pinned in the root `packageManager`).
 - Ports: container `API_PORT` default `3333`; local dev `4444` (web `4000`); e2e API `3334` / web `3001` / Postgres `5433` / Redis `6380`; local Postgres `5442` / Redis `6389`.
 - Proxy: `app.set("trust proxy", 1)`; Caddy sets `X-Forwarded-For` = `CF-Connecting-IP`.
-- Bodies: `express.json({ limit: "10kb" })`; no inbound webhook verifies a raw body today; no SSE endpoint today (the Caddy `flush_interval -1` is future-proofing).
+- Bodies: `express.json({ limit: "10kb" })` (64 KB on `/api/v1`, `/api/mcp`, `/api/official` and the dashboard's single send); the inbound webhooks of Meta verify their raw body, so nothing on the way may re-encode it.
+- SSE: `GET /api/events/live` (dashboard, cookie session, cross-origin with credentials). Named `ping` every 25 s (`LIVE_HEARTBEAT_MS`), stream closed after ~5 min, 20 streams per account and 5000 per replica (`429` above). Caddy `flush_interval -1`; no `encode` on it; HTTP/2 to the browser; watch `pg_notification_queue_usage()`. Detail: `infra/README.md` › "Live stream (SSE)".
+- Background work: timers in the API image by `PROCESS_ROLE` (`core/service/background/background-jobs.ts`), one per replica of its role, safe because what must happen once is claimed in Postgres; the nightly cleanup is the `maintenance` queue from 03:00 São Paulo. No cron container, no node-cron. Table: `infra/README.md` › "Background work".
 - Outbound webhooks are customer URLs (HMAC-signed) → an SSRF surface owned by `/security`.
 
 ## CI/CD
@@ -54,6 +56,7 @@ real data** → `yarn monitor-status`, `make restore-drill`. Step by step: `infr
 ## Runbook — when to run what
 - **New env var:** add it to the schema + `apps/api/.env.example` + `infra/.env.prod.example` (the spec fails otherwise) → set it in the server's `.env.prod` → `make apply-env`. A new secret is yours to create: `setup-host.sh` never changes an existing file.
 - **New migration:** ship it in a release — `yarn deploy` applies it before it replaces the API.
+- **The rebuild's first deploy:** empty databases, then API → worker → connector (`infra/RUNBOOK.md` › D). The DB user owns the database (`pg_trgm`, `btree_gin`); the `whatsmeow` schema is the connector's.
 - **Changed `infra/` (other than the API's compose):** commit it and run `make host-setup`. It recreates Caddy. Keep it additive: `yarn rollback` does not revert schema, and the running connector must keep working on the new one.
 - **Release:** merge `develop → main` → `git checkout main && git pull` → `yarn make-tag` → `yarn deploy` → `yarn monitor-status`. Replace the connector only when the version changes `apps/connector`.
 - **A number is offline:** see "WhatsApp connector" in `infra/RUNBOOK.md`.
@@ -65,7 +68,7 @@ real data** → `yarn monitor-status`, `make restore-drill`. Step by step: `infr
 ## Gaps / backlog
 - External uptime monitor on `/healthz` — **gate before real traffic.**
 - Runner (optional) in the `docker` group = root-equivalent on the server (accepted risk) → rootless Docker or a socket proxy.
-- PITR / pgBackRest (tier 2) when the data justifies it; S3 bucket versioning + lifecycle for media.
+- PITR / pgBackRest (tier 2) when the data justifies it; S3 bucket versioning + the `uploads/` lifecycle rule (7 days) are an operator step, not checked by any status script.
 - One server for everything: losing it takes the API and the database together, so the offsite backup is what brings Pingo back. Moving the database out needs a private tunnel (there was a WireGuard setup in the git history).
 - `restore-drill.sh` leaves the downloaded dump / test container behind when it fails midway (no `trap`).
 - `yarn drop:all` removes every Docker container on the machine, not only Pingo's.

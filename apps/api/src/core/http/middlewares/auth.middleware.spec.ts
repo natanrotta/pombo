@@ -1,10 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import {
-  authMiddleware,
-  bearerFromQueryToken,
-  rejectScopedTokens,
-  requireScope,
-} from "./auth.middleware";
+import { authMiddleware } from "./auth.middleware";
 import { UnauthorizedError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -147,7 +142,7 @@ describe("authMiddleware", () => {
       mockJwtProvider.verify.mockReturnValue({
         userId: "u1",
         tokenVersion: 0,
-        scope: "imports:stream",
+        scope: "test:scope",
       });
     });
 
@@ -164,7 +159,7 @@ describe("authMiddleware", () => {
 
     it("lets an allow-listed scope through and copies it into req.auth", async () => {
       const scopedMiddleware = authMiddleware({
-        allowScopes: ["imports:stream"],
+        allowScopes: ["test:scope"],
       });
       const { req, res, next } = mockReqResNext({
         authorization: "Bearer scoped-token",
@@ -172,13 +167,13 @@ describe("authMiddleware", () => {
 
       await scopedMiddleware(req, res, next);
 
-      expect(req.auth.scope).toBe("imports:stream");
+      expect(req.auth.scope).toBe("test:scope");
       expect(next).toHaveBeenCalledWith();
     });
 
     it("still rejects a DIFFERENT scope even when one scope is allow-listed", async () => {
       const scopedMiddleware = authMiddleware({
-        allowScopes: ["imports:other"],
+        allowScopes: ["test:other"],
       });
       const { req, res, next } = mockReqResNext({
         authorization: "Bearer scoped-token",
@@ -189,108 +184,5 @@ describe("authMiddleware", () => {
       const error = (next as any).mock.calls[0][0] as UnauthorizedError;
       expect(error.code).toBe(ErrorCodes.AUTH_TOKEN_INVALID);
     });
-  });
-});
-
-describe("bearerFromQueryToken", () => {
-  const middleware = bearerFromQueryToken();
-
-  function makeReq(
-    headers: Record<string, string>,
-    query: Record<string, unknown>,
-  ) {
-    return { headers, query } as unknown as Request;
-  }
-
-  it("promotes ?access_token= to the Authorization header when missing", () => {
-    const req = makeReq({}, { access_token: "abc" });
-    const next = vi.fn();
-    middleware(req, {} as Response, next as unknown as NextFunction);
-    expect(req.headers.authorization).toBe("Bearer abc");
-    expect(next).toHaveBeenCalledWith();
-  });
-
-  it("does not override an existing Authorization header", () => {
-    const req = makeReq(
-      { authorization: "Bearer real" },
-      { access_token: "leaked" },
-    );
-    const next = vi.fn();
-    middleware(req, {} as Response, next as unknown as NextFunction);
-    expect(req.headers.authorization).toBe("Bearer real");
-  });
-
-  it("ignores empty / non-string query tokens", () => {
-    const req = makeReq({}, { access_token: "" });
-    const next = vi.fn();
-    middleware(req, {} as Response, next as unknown as NextFunction);
-    expect(req.headers.authorization).toBeUndefined();
-  });
-});
-
-describe("requireScope", () => {
-  function makeReq(scope: string | undefined) {
-    return { auth: { scope } } as unknown as Request;
-  }
-
-  it("calls next() when scope matches", () => {
-    const next = vi.fn();
-    requireScope("imports:stream")(
-      makeReq("imports:stream"),
-      {} as Response,
-      next as unknown as NextFunction,
-    );
-    expect(next).toHaveBeenCalledWith();
-  });
-
-  it("rejects with AUTH_TOKEN_INVALID when scope mismatches", () => {
-    const next = vi.fn();
-    requireScope("imports:stream")(
-      makeReq("imports:other"),
-      {} as Response,
-      next as unknown as NextFunction,
-    );
-    const error = (next as any).mock.calls[0][0] as UnauthorizedError;
-    expect(error.code).toBe(ErrorCodes.AUTH_TOKEN_INVALID);
-  });
-
-  it("rejects unscoped (full-access) tokens", () => {
-    const next = vi.fn();
-    requireScope("imports:stream")(
-      makeReq(undefined),
-      {} as Response,
-      next as unknown as NextFunction,
-    );
-    const error = (next as any).mock.calls[0][0] as UnauthorizedError;
-    expect(error.code).toBe(ErrorCodes.AUTH_TOKEN_INVALID);
-  });
-});
-
-describe("rejectScopedTokens", () => {
-  const middleware = rejectScopedTokens();
-
-  function makeReq(scope: string | undefined) {
-    return { auth: { scope } } as unknown as Request;
-  }
-
-  it("calls next() for full-access (unscoped) tokens", () => {
-    const next = vi.fn();
-    middleware(
-      makeReq(undefined),
-      {} as Response,
-      next as unknown as NextFunction,
-    );
-    expect(next).toHaveBeenCalledWith();
-  });
-
-  it("rejects any scoped token with AUTH_TOKEN_INVALID", () => {
-    const next = vi.fn();
-    middleware(
-      makeReq("imports:stream"),
-      {} as Response,
-      next as unknown as NextFunction,
-    );
-    const error = (next as any).mock.calls[0][0] as UnauthorizedError;
-    expect(error.code).toBe(ErrorCodes.AUTH_TOKEN_INVALID);
   });
 });

@@ -27,7 +27,7 @@ const PUBLIC_CREDENTIAL_PATHS = new Set([
  * Runs BEFORE per-route authMiddleware, so `req.auth` is not yet populated. A
  * request counts as "authenticated" — and must carry a matching CSRF cookie +
  * `X-CSRF-Token` header — when it presents EITHER credential the API accepts:
- * an `Authorization: Bearer` header (API/admin clients) OR the httpOnly
+ * an `Authorization: Bearer` header OR the httpOnly
  * `pingo_at` session cookie (the web app after the cookie migration). Failing
  * the double-submit is rejected (fail-closed). Keying on the session cookie too
  * closes the narrow gap where a `pingo_at`-authenticated POST arriving without
@@ -51,16 +51,6 @@ export function csrfProtection(
   next: NextFunction,
 ): void {
   if (SAFE_METHODS.has(req.method)) {
-    return next();
-  }
-
-  // The internal admin panel (`/api/admin/*`) is Bearer-token authenticated, not
-  // cookie-authenticated. A browser never auto-attaches the Authorization header
-  // on a forged cross-site request, so those routes are not CSRF-vulnerable —
-  // and the double-submit guard (which would otherwise demand a cookie the
-  // token-only admin doesn't set, and which the web app's `pingo_csrf` cookie
-  // leaks into on localhost) must not apply to them.
-  if (req.path.startsWith("/api/admin/")) {
     return next();
   }
 

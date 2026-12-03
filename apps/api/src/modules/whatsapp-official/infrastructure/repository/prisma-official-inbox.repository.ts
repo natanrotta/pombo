@@ -41,7 +41,6 @@ const WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /** How far each state is. The two that are missing never change by themselves. */
 const RANK: Record<Status, number> = {
-  HELD: 0,
   PENDING: 0,
   SENDING: 1,
   UNCERTAIN: 1,

@@ -39,7 +39,6 @@ vi.mock("@/core/di/repositories", () => ({
 vi.mock("@/shared/hooks/useNotify", () => ({
   useNotify: () => ({
     showSuccess: vi.fn(),
-    showAutoSaved: vi.fn(),
     showError: vi.fn(),
     showInfo: vi.fn(),
     showWarning: vi.fn(),

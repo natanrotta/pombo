@@ -23,8 +23,9 @@ Nothing builds or ships the API on push — cutting and shipping a version is al
 
 Nothing here needs GitHub Actions. The variants that use it are `yarn make-tag:actions`, `yarn deploy:actions` and `yarn rollback:actions` (they need the runner, `infra/RUNBOOK.md`). They do not send the compose file: run `make sync-compose` before them.
 
-> ⚠️ **The version that removes the encryption of the messages needs a planned stop.** Never ship it with a normal
-> `yarn deploy` alone: follow "Remove the encryption of the messages" in `infra/RUNBOOK.md`.
+> ⚠️ **The first deploy of the rebuild starts on empty databases.** Never ship it with a plain `yarn deploy`: follow
+> "D) The rebuild: start on empty databases" in `infra/RUNBOOK.md` (wipe, `prisma migrate deploy`, then the API, the
+> worker and the connector, in this order). Its release notes are in "Release notes that change how to deploy".
 
 ## How it works
 
@@ -106,7 +107,8 @@ make ssh-app                  # SSH into the server
 - **`.env.prod`:** lives on the server (`/opt/pingo/app/infra/.env.prod`), outside the image. `make host-setup` creates it from `infra/.env.prod.example`, with its secrets, and never changes an existing one. Edit it there, then run `make apply-env`: a `docker compose restart` does not read it again. `APP_VERSION`/`GIT_COMMIT` stay commented (an `env_file` value would mask the stamped version). With Actions, the runner must be able to **read** the file — the pre-flight aborts with "PRODUCTION UNTOUCHED" otherwise.
 - **`.env.connector`:** next to it (template `infra/.env.connector.example`), also outside the image and created by `make host-setup`. `DATABASE_URL` and `CONNECTOR_TOKEN` must match `.env.prod`. After a change: `make deploy-direct-connector TAG=<its version>`.
 - **Never run `docker compose up -d` without a service name** on the server: it can recreate the connector too, which drops the connections.
-- **The version that introduces the connector:** it erases the old Baileys sessions and the messages still in the queue, so **every number must be paired again**. It also removes tables the previous version needs, so `yarn rollback` across it does not work: take a backup first (`make backup-now`), and go back by restoring it. The API tokens that already exist become **send-only** (files from URLs included): create new ones for agents, with only the access each one needs. Create `.env.connector`, add the new variables to `.env.prod`, and answer "replace" for the connector.
+- **The rebuild:** its first deploy wipes the databases and every number is paired again (the warning above). `yarn rollback` across it does not work: go back by restoring the backup taken before.
+- **Background work, S3 and the live stream:** what runs in which process (once per cluster or per replica), the bucket's lifecycle rule and what the proxy must do for `GET /api/events/live` are in `infra/README.md`.
 - **Web:** automatic on push to `main` (Cloudflare Workers, `infra/RUNBOOK.md` › A). Its `VITE_*` variables are configured there, not in `infra/`.
 
 ## Database backup

@@ -29,10 +29,8 @@ what official devices had stored encrypted.
 - The API is deployed first (it applies the migrations), and the running connector must keep
   working on the new schema. So a change is additive; what the old connector uses is removed in a
   later version.
-- Once, for the official WhatsApp, the schema started again from an empty database. The connector and the API of that
-  version only work with each other ("Reset the database", in `infra/RUNBOOK.md`). The rule above applies again since then.
-- Removing the encryption of the messages was one more exception: one planned stop, with all the parts updated
-  together ("Remove the encryption of the messages", in `infra/RUNBOOK.md`). The additive rule applies again since then.
+- The rebuild was the exception: it starts from empty databases, and its connector and API only work with each other
+  ("D) The rebuild: start on empty databases", in `infra/RUNBOOK.md`). The additive rule applies again since then.
 - The internal API is additive too: an API can run next to an older connector.
 
 ## 2. Rules for the session (the reason this service exists)

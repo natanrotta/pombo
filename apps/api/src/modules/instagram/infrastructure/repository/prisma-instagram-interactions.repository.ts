@@ -8,7 +8,6 @@ import type {
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { toMessageStatus } from "@core/database/prisma/message-status";
 import { Prisma } from "@generated/prisma/client";
 import {
   InstagramInteraction,
@@ -361,7 +360,7 @@ const toReply = (row: ReplyRow): InstagramReplyProps => ({
   text: row.text,
   // Only a person or a token answers: never "phone".
   source: row.source as InstagramReplyProps["source"],
-  status: toMessageStatus(row.status),
+  status: row.status,
   requestHash: row.request_hash,
   errorReason: row.error_reason,
   createdAt: row.created_at,

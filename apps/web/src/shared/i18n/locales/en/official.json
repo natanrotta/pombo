@@ -40,17 +40,6 @@
     "not_thread_owner": "Another app is answering this conversation on Instagram.",
     "private_reply_unavailable": "This comment no longer takes a private reply: it already has one, is older than 7 days, or the live is over."
   },
-  "action": {
-    "choose_template": "Choose a template",
-    "sync_templates": "Update templates",
-    "update_token": "Update the token",
-    "open_device": "See the device"
-  },
-  "technical": {
-    "title": "Technical details",
-    "code": "Meta's code: {{code}}",
-    "reason": "Reason: {{reason}}"
-  },
   "file": {
     "choose": "Choose a file",
     "uploading": "Uploading the file",

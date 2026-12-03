@@ -45,15 +45,15 @@ describe("Instagram DTOs", () => {
     expect(send("\uD83D")).toBe(false);
   });
 
-  it("an image is an upload of Pingo's or an https URL", () => {
+  it("an image is an https URL (an upload of `POST /media` is one)", () => {
     const send = (media: object) =>
       SendInstagramMessageDTOSchema.safeParse({
         chatId: CHAT,
         message: { type: "image", media },
       }).success;
-    expect(send({ mediaId: `${CHAT}.jpg` })).toBe(true);
     expect(send({ url: "https://example.com/a.png" })).toBe(true);
     for (const wrong of [
+      { mediaId: `${CHAT}.jpg` },
       { mediaId: "../etc/passwd" },
       { url: "http://example.com/a.png" },
       { url: "file:///etc/passwd" },

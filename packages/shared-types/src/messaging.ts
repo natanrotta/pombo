@@ -22,8 +22,7 @@ export const MESSAGE_TYPES = [
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 
 /**
- * Delivery lifecycle. Mirrors the Prisma `message_status` enum, except its
- * retired `HELD`, which nothing writes any more:
+ * Delivery lifecycle. Mirrors the Prisma `message_status` enum:
  * `PENDING → SENDING → SERVER_ACK → DELIVERY_ACK → READ`.
  *
  * `UNCERTAIN` was interrupted and may have left: it is never sent again, and a
@@ -48,14 +47,6 @@ export const MESSAGE_SOURCES = ["dashboard", "api", "mcp"] as const;
 
 export type MessageSource = (typeof MESSAGE_SOURCES)[number];
 
-/** `POST /devices/:id/messages/chat` body: a message to a conversation of the
- *  inbox, optionally quoting one of its messages. */
-export interface SendChatMessageRequestDTO {
-  chatJid: string;
-  text: string;
-  quotedMessageId?: string;
-}
-
 /** Who a message really goes to, after WhatsApp resolved the number. */
 export interface MessageRecipientDTO {
   jid: string;
@@ -65,14 +56,14 @@ export interface MessageRecipientDTO {
 }
 
 /** Every send's 202 body. `status` is the stored status (also on an idempotent
- *  replay) — poll `GET /messages/:id`. */
+ *  replay) — poll `GET …/messages/:messageId`. */
 export interface SendMessageResponseDTO {
   messageId: string;
   status: MessageStatus;
   recipient: MessageRecipientDTO;
 }
 
-/** `GET /messages/:id` — the authoritative, pollable status. Never carries the
+/** Where a send of the WhatsApp QR channel is — the authoritative, pollable status. Never carries the
  *  recipient or the content. */
 export interface MessageStatusResponseDTO {
   messageId: string;

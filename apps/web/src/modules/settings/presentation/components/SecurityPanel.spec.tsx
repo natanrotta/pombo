@@ -16,7 +16,6 @@ vi.mock("@/shared/hooks/useNotify", () => ({
     ...notify,
     showInfo: vi.fn(),
     showWarning: vi.fn(),
-    showAutoSaved: vi.fn(),
   }),
 }));
 

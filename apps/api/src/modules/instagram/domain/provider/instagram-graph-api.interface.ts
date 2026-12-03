@@ -41,9 +41,8 @@ export type InstagramSendable =
   /** A button template. */
   | { kind: "links"; text: string; buttons: InstagramLinkButton[] };
 
-/** Where a file of a send is until it leaves: a URL that a client chose, or a
- *  key of the storage (the module's own upload), signed when it leaves. */
-export type InstagramFileSource = { url: string } | { storageKey: string };
+/** Where a file of a send is until it leaves: a URL that Meta fetches. */
+export type InstagramFileSource = { url: string };
 
 /** A reaction to a message of the person's (`mid`): ❤, or none to take it
  *  back. */

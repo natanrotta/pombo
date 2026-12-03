@@ -79,15 +79,6 @@ conversationRoutes.delete(
   asyncHandler(controller.deleteMessage.bind(controller)),
 );
 
-conversationRoutes.get(
-  "/devices/:id/chats/media/:messageId",
-  guard,
-  validateRequest({
-    params: UuidParamSchema.extend({ messageId: z.string().uuid() }),
-  }),
-  asyncHandler(controller.downloadMedia.bind(controller)),
-);
-
 // The file of a message, and the photo of a chat, of the session's account. A
 // stored one redirects to a link of the storage that expires in minutes, so an
 // <img> or <video> can point here.

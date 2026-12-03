@@ -116,8 +116,8 @@ esac
 # parses the multi-line form).
 case "$file" in
   */route/*|*/routes/*|*/http/app.ts)
-    if grep -nE '\.(use|get|post|put|patch|delete|all)\([^)]*\b(authMiddleware|emailVerificationAuthMiddleware|apiTokenAuthMiddleware|rejectScopedTokens|requireScope|bearerFromQueryToken)\b[[:space:]]*[,)]' "$file" >/dev/null; then
-      lines="$(grep -nE '\.(use|get|post|put|patch|delete|all)\([^)]*\b(authMiddleware|emailVerificationAuthMiddleware|apiTokenAuthMiddleware|rejectScopedTokens|requireScope|bearerFromQueryToken)\b[[:space:]]*[,)]' "$file" | head -3)"
+    if grep -nE '\.(use|get|post|put|patch|delete|all)\([^)]*\b(authMiddleware|emailVerificationAuthMiddleware|apiTokenAuthMiddleware)\b[[:space:]]*[,)]' "$file" >/dev/null; then
+      lines="$(grep -nE '\.(use|get|post|put|patch|delete|all)\([^)]*\b(authMiddleware|emailVerificationAuthMiddleware|apiTokenAuthMiddleware)\b[[:space:]]*[,)]' "$file" | head -3)"
       warn "B-C14: middleware factory passed without being CALLED — write authMiddleware() (with parentheses); as written every request on this router hangs. Lines: $lines"
     fi
     ;;

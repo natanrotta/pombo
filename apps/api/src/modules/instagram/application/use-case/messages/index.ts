@@ -5,4 +5,3 @@ export { MarkInstagramChatReadUseCase } from "./mark-instagram-chat-read.use-cas
 export { PreviewInstagramPostUseCase } from "./preview-instagram-post.use-case";
 export { SendInstagramMessageUseCase } from "./send-instagram-message.use-case";
 export { SendInstagramOutboxUseCase } from "./send-instagram-outbox.use-case";
-export { UploadInstagramMediaUseCase } from "./upload-instagram-media.use-case";

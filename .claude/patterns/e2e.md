@@ -397,7 +397,7 @@ When the user says "cover the X module" or "/test-e2e cobre o módulo X", the ag
 | `<entity>-list.spec.ts` | Page renders title, empty state when no data, paginated state when many, pagination next/prev. |
 | `<entity>-create.spec.ts` | Happy path (min fields), happy path (all fields), success toast, cancel doesn't persist, empty name rejected, whitespace-only rejected, modal reopens empty after success. |
 | `<entity>-search.spec.ts` | Search filters results, clearSearch restores, no-results state, search persists across pagination if applicable. |
-| `<entity>-edit.spec.ts` (if entity supports edit) | Happy path, validation on empty required, cancel doesn't persist, auto-save (if `useDetailPageController`) — verify dirty → wait debounce → toast. |
+| `<entity>-edit.spec.ts` (if entity supports edit) | Happy path, validation on empty required, cancel doesn't persist, the save button is enabled only when dirty, the leave guard while dirty. |
 | `<entity>-delete.spec.ts` | Confirm dialog appears, confirm deletes, cancel keeps item, item disappears from list. |
 | `<entity>-detail.spec.ts` (if entity has a detail route) | Loads from list, displays fields, breadcrumb back navigates correctly. |
 

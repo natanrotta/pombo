@@ -106,8 +106,9 @@ export const semanticTokens = defineSemanticTokens({
       },
       // `--text-3`, one notch darker in light mode so it keeps AA on the canvas.
       muted: { value: { _light: "#6e6e6e", _dark: "#8a8a8a" } },
-      // Lighter than `muted`, so an empty field never reads like a filled one.
-      placeholder: { value: { _light: "#9a9a9a", _dark: "#5e5e60" } },
+      // Close to `muted` and never below AA: an example is text too. What tells
+      // an empty field from a filled one is the grey against `text.primary`.
+      placeholder: { value: { _light: "#757575", _dark: "#7c7c7e" } },
       disabled: { value: { _light: "#c4c4c4", _dark: "#434346" } },
       inverse: { value: { _light: "#ffffff", _dark: "{colors.neutral.900}" } },
       link: { value: { _light: "{colors.neutral.900}", _dark: "#ededed" } },
@@ -248,8 +249,9 @@ export const semanticTokens = defineSemanticTokens({
           _dark: "rgba(237, 237, 237, 0.07)",
         },
       },
-      // The quote bar: our message is green, theirs violet.
-      "quote-me": { value: { _light: "#18794e", _dark: "#4cc38a" } },
+      // The quote bar: our message is green, theirs violet. The name above a
+      // quote is AA on the green bubble under its wash.
+      "quote-me": { value: { _light: "#166f48", _dark: "#4cc38a" } },
       "quote-them": { value: { _light: "#6550c9", _dark: "#a594ff" } },
       // The ring around a story, Instagram's gradient without its yellow.
       "story-from": { value: { _light: "#d62976", _dark: "#e0428a" } },
@@ -268,7 +270,7 @@ export const semanticTokens = defineSemanticTokens({
         "1": { value: { _light: "#c2417a", _dark: "#f06ba8" } },
         "2": { value: { _light: "#6550c9", _dark: "#a594ff" } },
         "3": { value: { _light: "#0d6ecd", _dark: "#52a9ff" } },
-        "4": { value: { _light: "#12936f", _dark: "#4cc3a5" } },
+        "4": { value: { _light: "#0f7f60", _dark: "#4cc3a5" } },
       },
     },
     // colorPalette slots: without them, `colorPalette="brand"` renders nothing.

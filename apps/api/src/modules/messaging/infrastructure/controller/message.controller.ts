@@ -8,12 +8,6 @@ import {
 } from "@modules/conversations/application/use-case/channel-messages";
 import { UploadMediaUseCase } from "@modules/conversations/application/use-case/uploads";
 import type { SendDeviceMessageDTO } from "@modules/messaging/application/dto/message.dto";
-import {
-  GetMessageStatusUseCase,
-  SendMessageUseCase,
-} from "@modules/messaging/application/use-case/messages";
-import type { SendRecipient } from "@modules/messaging/application/use-case/messages/send-message.use-case";
-import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -75,36 +69,6 @@ export class MessageController {
     return res.status(201).json({ ok: true, data });
   }
 
-  async sendToChat(req: Request, res: Response): Promise<Response> {
-    const { chatJid, text, quotedMessageId } = req.body;
-    return this.enqueue(
-      req,
-      res,
-      { chatJid },
-      { type: "text", text, quotedMessageId },
-    );
-  }
-
-  private async enqueue(
-    req: Request,
-    res: Response,
-    recipient: SendRecipient,
-    message: OutgoingMessage,
-  ): Promise<Response> {
-    const { id } = req.params as { id: string };
-    const idempotencyKey = this.requireIdempotencyKey(req);
-    const data = await container.resolve(SendMessageUseCase).execute({
-      accountId: req.auth.accountId,
-      deviceId: id,
-      recipient,
-      message,
-      idempotencyKey,
-      source: "dashboard",
-      userId: req.auth.userId,
-    });
-    return res.status(202).json({ ok: true, data });
-  }
-
   private requireIdempotencyKey(req: Request): string {
     const idempotencyKey = req.header("idempotency-key")?.trim();
     if (!idempotencyKey) {
@@ -115,12 +79,5 @@ export class MessageController {
       );
     }
     return idempotencyKey;
-  }
-
-  async getStatus(req: Request, res: Response): Promise<Response> {
-    const { id } = req.params as { id: string };
-    const useCase = container.resolve(GetMessageStatusUseCase);
-    const data = await useCase.execute(req.auth.accountId, id);
-    return res.status(200).json({ ok: true, data });
   }
 }

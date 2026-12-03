@@ -119,8 +119,7 @@ app.use(cookieParser());
 app.use(["/api/v1", "/api/mcp"], express.json({ limit: "64kb" }));
 // The same text, sent from the dashboard: the official routes, and the one
 // send of any device (`/api/devices/:id/messages`, exactly). The regex leaves
-// out `/messages/chat` (the inbox's reply, a short text) and every read under
-// `/messages/:messageId`, which keep the 10 KB default.
+// out every route under `/messages/:messageId`, which keep the 10 KB default.
 app.use(
   ["/api/official", /^\/api\/devices\/[^/]+\/messages$/],
   express.json({ limit: "64kb" }),

@@ -115,24 +115,6 @@ describe("SendInstagramMessageUseCase", () => {
     );
   });
 
-  it("an upload is only a key of this device until it leaves", async () => {
-    const { sut, outbox } = setup();
-    await sut.execute(
-      input({ message: { type: "image", media: { mediaId: "abc.jpg" } } }),
-    );
-    expect(outbox.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({
-        outgoing: {
-          kind: "file",
-          type: "image",
-          source: { storageKey: `instagram/${DEVICE}/abc.jpg` },
-        },
-        contentType: "image",
-        content: { media: {} },
-      }),
-    );
-  });
-
   it("a token sends a file from a URL only with that permission", async () => {
     const message = {
       type: "image" as const,

@@ -14,7 +14,6 @@ import {
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { toMessageStatus } from "@core/database/prisma/message-status";
 import type { Prisma } from "@generated/prisma/client";
 import type {
   InstagramOutgoing,
@@ -532,7 +531,7 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
         chatId: row.chat_id,
         isReaction: row.message_id === null,
         requestHash: row.request_hash,
-        status: toMessageStatus(row.status),
+        status: row.status,
         error:
           row.status === "FAILED"
             ? toSendErrorDTO({

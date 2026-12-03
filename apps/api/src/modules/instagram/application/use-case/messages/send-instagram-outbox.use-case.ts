@@ -18,8 +18,6 @@ import {
   InstagramApiError,
   InstagramUnreachableError,
 } from "@modules/instagram/domain/value-object/instagram-error";
-import { INSTAGRAM_MEDIA_URL_SECONDS } from "@modules/instagram/domain/value-object/instagram-media";
-import type { IStorageProvider } from "@shared/provider/storage-provider.interface";
 
 /** Longer than a call to Meta can take. Once it ends, nobody is sending it. */
 const LEASE_MS = 60_000;
@@ -54,8 +52,6 @@ export class SendInstagramOutboxUseCase {
     private readonly graph: IInstagramGraphApi,
     @inject(DI_TOKENS.InstagramApiService)
     private readonly instagram: InstagramApiService,
-    @inject(DI_TOKENS.StorageProvider)
-    private readonly storage: IStorageProvider,
   ) {}
 
   /** When the chat has to be looked at again; null when nothing waits. */
@@ -84,7 +80,7 @@ export class SendInstagramOutboxUseCase {
       credentials = await this.accounts.findCredentialsInternal(
         message.deviceId,
       );
-      content = message.outgoing && (await this.contentOf(message));
+      content = message.outgoing && this.contentOf(message);
     } catch (error) {
       // Nothing was sent, so its outcome must not look unknown.
       await this.outbox.reschedule(message.id, retryTime(message.attempts));
@@ -125,27 +121,16 @@ export class SendInstagramOutboxUseCase {
   }
 
   /** Null when what was stored cannot be sent. */
-  private async contentOf({
-    outgoing,
-  }: ClaimedInstagramMessage): Promise<Ready | null> {
+  private contentOf({ outgoing }: ClaimedInstagramMessage): Ready | null {
     if (!outgoing) return null;
     if (outgoing.kind === "reaction") return outgoing;
     const { replyToMid = null, ...rest } = outgoing;
     if (rest.kind !== "file") {
       return { kind: "message", message: rest, replyToMid };
     }
-    const { source } = rest;
-    const url =
-      "url" in source
-        ? source.url
-        : // A link that only lasts while Meta fetches it.
-          await this.storage.getSignedUrl(
-            source.storageKey,
-            INSTAGRAM_MEDIA_URL_SECONDS,
-          );
     return {
       kind: "message",
-      message: { kind: "file", type: rest.type, url },
+      message: { kind: "file", type: rest.type, url: rest.source.url },
       replyToMid,
     };
   }

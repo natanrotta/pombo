@@ -43,7 +43,6 @@ const { showSuccess, showError } = vi.hoisted(() => ({
 vi.mock("@/shared/hooks/useNotify", () => ({
   useNotify: () => ({
     showSuccess,
-    showAutoSaved: vi.fn(),
     showError,
     showInfo: vi.fn(),
     showWarning: vi.fn(),

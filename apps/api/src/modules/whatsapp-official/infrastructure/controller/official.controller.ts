@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { container } from "tsyringe";
-import { readUpload, streamDownload } from "@core/http/helpers/file-transfer";
+import { readUpload } from "@core/http/helpers/file-transfer";
 import {
   DeleteOfficialDeviceUseCase,
   GetOfficialSetupUseCase,
@@ -8,8 +8,6 @@ import {
   UpdateOfficialCredentialsUseCase,
 } from "@modules/whatsapp-official/application/use-case/devices";
 import {
-  DownloadOfficialMediaUseCase,
-  GetOfficialMessageUseCase,
   MarkOfficialChatReadUseCase,
   SendOfficialMessageUseCase,
   UploadOfficialMediaUseCase,
@@ -73,14 +71,6 @@ export class OfficialController {
     return res.status(202).json({ ok: true, data });
   }
 
-  async getMessage(req: Request, res: Response): Promise<Response> {
-    const { id } = req.params as { id: string };
-    const data = await container
-      .resolve(GetOfficialMessageUseCase)
-      .execute(req.auth.accountId, id);
-    return res.status(200).json({ ok: true, data });
-  }
-
   async markRead(req: Request, res: Response): Promise<Response> {
     const { id } = req.params as { id: string };
     const data = await container
@@ -95,14 +85,6 @@ export class OfficialController {
       .resolve(UploadOfficialMediaUseCase)
       .execute(req.auth.accountId, id, readUpload(req));
     return res.status(201).json({ ok: true, data });
-  }
-
-  async downloadMedia(req: Request, res: Response): Promise<void> {
-    const { id, messageId } = req.params as { id: string; messageId: string };
-    const media = await container
-      .resolve(DownloadOfficialMediaUseCase)
-      .execute(req.auth.accountId, id, messageId);
-    await streamDownload(res, media);
   }
 
   async listTemplates(req: Request, res: Response): Promise<Response> {

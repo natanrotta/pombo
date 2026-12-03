@@ -49,12 +49,9 @@ enum device_status {
 
 /// Lifecycle of an outbox message:
 /// PENDING → SENDING → SERVER_ACK → DELIVERY_ACK → READ.
-/// HELD is retired (the approvals were removed): nothing writes it, and it is
-/// kept only because Postgres cannot drop an enum value in place.
 /// UNCERTAIN: the send was interrupted and may have left, so it is never sent
 /// again; a later receipt settles it. FAILED is final.
 enum message_status {
-  HELD
   PENDING
   SENDING
   UNCERTAIN
@@ -438,10 +435,6 @@ model device_whatsapp {
   phone_last_seen_at    DateTime?
   /// While in the future, messages to people who never wrote are not sent.
   outreach_paused_until DateTime?
-  /// Retired with the approvals: nothing reads or writes it. It stays one
-  /// release so the previous image (Prisma selects every column) still runs
-  /// during the deploy and a rollback; the next release drops it.
-  require_approval      Boolean       @default(false)
   updated_at            DateTime      @default(now()) @updatedAt
 
   outbox_messages outbox_message[]

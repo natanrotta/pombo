@@ -17,7 +17,6 @@ import {
   REACTION_CARRIER_TYPE,
 } from "@core/database/reaction-carrier";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { toMessageStatus } from "@core/database/prisma/message-status";
 import type { Prisma } from "@generated/prisma/client";
 import type { StoredMetaError } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
 import type {
@@ -572,7 +571,7 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
       deviceId: row.device_id,
       chatId: row.chat_id,
       requestHash: row.request_hash,
-      status: toMessageStatus(row.status),
+      status: row.status,
       error:
         row.status === "FAILED"
           ? toErrorDTO({

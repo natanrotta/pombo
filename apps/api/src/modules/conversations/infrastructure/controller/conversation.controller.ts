@@ -16,8 +16,6 @@ import {
   ListInboxUseCase,
   SearchInboxMessagesUseCase,
 } from "@modules/conversations/application/use-case/inbox";
-import { ReadMediaUseCase } from "@modules/conversations/application/use-case/media";
-import { streamMedia } from "./media.controller";
 
 /** A retry of the dashboard sends the same key; without one, a new action. */
 const idempotencyKeyOf = (req: Request): string =>
@@ -98,14 +96,5 @@ export class ConversationController {
     });
     if (!sent) return res.status(204).send();
     return res.status(202).json({ ok: true, data: queued(sent) });
-  }
-
-  /** Always an opaque download: the dashboard saves it, never shows it. */
-  async downloadMedia(req: Request, res: Response): Promise<void> {
-    const { id, messageId } = req.params as { id: string; messageId: string };
-    const file = await container
-      .resolve(ReadMediaUseCase)
-      .byMessage(req.auth.accountId, id, messageId);
-    return streamMedia(res, file, false);
   }
 }

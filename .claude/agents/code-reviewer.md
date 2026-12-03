@@ -100,7 +100,7 @@ For each touched file:
 - App-level invariant that needs a DB-level partial unique index? (e.g. `api_token`'s one active row per account, which only a transaction enforces today)
 - Was `schema.prisma` changed with no new migration directory, or an already-applied migration (the baseline included) edited? Check explicitly (`migration-safety` owns the depth).
 - Rollback strategy if this migration runs where data already exists?
-- On a send path, is the outbox row persisted before the gateway call, and is the id returned to the client already committed? A polling client hits `GET /messages/:id` right after the 202.
+- On a send path, is the outbox row persisted before the gateway call, and is the id returned to the client already committed? A polling client hits `GET …/messages/:messageId` right after the 202.
 - A write on a cached entity (`Cached*Repository`) must evict after the write, and a cached read must not bring back a soft-deleted row.
 
 **State & side-effects (FE):**

@@ -16,8 +16,9 @@ import { system } from "@/app/theme";
  *     attention is violet).
  *  3. The interface is black and gray: color only marks a state (`status.*`),
  *     draws the conversation (`chat.*`) or a connected device's pulse.
- *  4. The pairs of text and surface that carry the UI reach WCAG AA, and the
- *     rail icons reach 3:1 on the backdrop.
+ *  4. The pairs of text and surface that carry the UI reach WCAG AA (4.5:1)
+ *     in both modes; the focus ring, the marks that carry meaning (ticks,
+ *     status dots) and the rail icons reach 3:1.
  *  5. Every token the app names in a color/shadow/textStyle prop exists.
  *     Chakra types these props as open strings, so a missing token
  *     type-checks, lints and renders — the declaration is just dropped.
@@ -327,6 +328,61 @@ const TEXT_PAIRS: [text: string, surfaces: string[]][] = [
   ["chat.meta", ["chat.bg"]],
   // The play button of a voice note.
   ["chat.on-tick", ["chat.bg", "chat.tick"]],
+  // A link reads like the text around it; Chakra's own parts (a field's
+  // helper text) paint `fg`.
+  ...["text.link", "fg.DEFAULT", "fg.muted"].flatMap((text) =>
+    ["bg.canvas", "bg.surface"].map((surface): [string, string[]] => [
+      text,
+      [surface],
+    ]),
+  ),
+  // A row under the pointer or selected, and a quiet band.
+  ...["text.primary", "text.secondary", "text.muted"].flatMap((text) =>
+    ["bg.hover", "bg.muted", "bg.subtle"].map((surface): [string, string[]] => [
+      text,
+      ["bg.surface", surface],
+    ]),
+  ),
+  ["text.primary", ["bg.surface", "bg.active"]],
+  ["text.primary", ["bg.surface", "bg.brand.subtle"]],
+  ["text.inverse", ["bg.surface", "bg.brand.solid"]],
+  // A field's example text.
+  ["text.placeholder", ["bg.surface"]],
+  // In a group, the author's name above a bubble that came in.
+  ...["1", "2", "3", "4"].map((tone): [string, string[]] => [
+    `chat.author.${tone}`,
+    ["chat.bg", "chat.in"],
+  ]),
+  // A quote inside a bubble: whose it is, and its text.
+  ...(
+    [
+      ["chat.quote-me", "chat.out"],
+      ["chat.quote-them", "chat.in"],
+      ["chat.quote-them", "chat.out"],
+      ["chat.quote-me", "chat.in"],
+    ] as const
+  ).flatMap(([who, bubble]): [string, string[]][] => [
+    [who, ["chat.bg", bubble, "chat.wash"]],
+    ["text.secondary", ["chat.bg", bubble, "chat.wash"]],
+  ]),
+  // The extension of a document on its tile.
+  ["chat.on-overlay", ["chat.bg", "status.error.solid"]],
+];
+
+/** [mark, the surfaces under it]: what is not text but must be seen (3:1). */
+const ICON_PAIRS: [mark: string, surfaces: string[]][] = [
+  // The keyboard focus: the ring of every control, and a field's edge.
+  ...["bg.canvas", "bg.surface", "bg.hover", "bg.muted"].map(
+    (surface): [string, string[]] => ["border.brand", ["bg.surface", surface]],
+  ),
+  ["border.focus", ["bg.surface"]],
+  // The ticks of our messages, and a heart on one that came in.
+  ["chat.tick", ["chat.bg", "chat.out"]],
+  ["chat.heart", ["chat.bg", "chat.in"]],
+  // The dot of a device and the bars of a password's strength.
+  ...["success", "info", "warning", "error"].map(
+    (status): [string, string[]] => [`status.${status}.solid`, ["bg.surface"]],
+  ),
 ];
 
 /** WCAG's minimum for icons. */
@@ -351,6 +407,21 @@ describe("design token contract", () => {
             ratioOf(text, surfaces, mode),
           ] as const,
       ).filter(([, ratio]) => ratio < AA);
+
+      expect(failures).toEqual([]);
+    },
+  );
+
+  it.each(["_light", "_dark"] as const)(
+    "keeps the focus ring and the marks that carry meaning at 3:1 (%s)",
+    (mode) => {
+      const failures = ICON_PAIRS.map(
+        ([mark, surfaces]) =>
+          [
+            `${mark} on ${surfaces.join(" + ")}`,
+            ratioOf(mark, surfaces, mode),
+          ] as const,
+      ).filter(([, ratio]) => ratio < AA_ICON);
 
       expect(failures).toEqual([]);
     },

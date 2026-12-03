@@ -92,7 +92,7 @@ Use these checks aggressively (high-leverage, easy to grep). A grep hit is a can
 | B-C10 | A module's `domain/`/`application/` importing infrastructure: any `@core/` import except `@core/container/tokens`, or any `@modules/*/infrastructure/*` (its own included, also through a relative path). In `infrastructure/`, an import of **another** module's `infrastructure/` | `backend-modules.md` §7, §11 |
 | B-C11 | Routes (`<x>Routes.<verb>(`, e.g. `deviceRoutes.post(`) in `modules/*/infrastructure/route/`, or mounts in `core/http/routes/index.ts` / `core/http/app.ts`, not covered by `authMiddleware()` / `emailVerificationAuthMiddleware()` / `apiTokenAuthMiddleware()` (router-level `.use(...)` or per route) and not in a documented public list | § Route |
 | B-C13 | Direct `fetch(` / `axios.` to `openai.com` / `anthropic.com`, or an import of `openai` / `@langchain/*` outside `core/provider/llm/` (the folder arrives with the first AI task; must use the `ILlmProvider` port) | `/ai-backend` + `BASELINE` R23 |
-| B-C14 | A middleware factory mounted without being called: `.use(authMiddleware)`, `.use(apiTokenAuthMiddleware)`, `.use(requireScope)` with no `()` | `core/http/routes/route-mount.spec.ts` |
+| B-C14 | A middleware factory mounted without being called: `.use(authMiddleware)`, `.use(apiTokenAuthMiddleware)`, `.use(emailVerificationAuthMiddleware)` with no `()` | `core/http/routes/route-mount.spec.ts` |
 | B-H1 | Repository return type is the Prisma model instead of the domain entity | § Repository |
 | B-H3 | Prisma `catch` block without `mapPrismaError(error)` | § Repository |
 | B-H6 | `new RedisCacheProvider()` / `new BullMQQueueProvider()` inside use case | § DI |

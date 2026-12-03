@@ -4,9 +4,6 @@ export { asyncHandler } from "./async-handler.middleware";
 export {
   authMiddleware,
   emailVerificationAuthMiddleware,
-  bearerFromQueryToken,
-  rejectScopedTokens,
-  requireScope,
 } from "./auth.middleware";
 export { userRateLimit } from "./user-rate-limit.middleware";
 export { authRateLimit } from "./auth-rate-limit.middleware";

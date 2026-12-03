@@ -43,9 +43,9 @@ apps/web
     │   └── settings/           # profile (name, avatar, language, color mode)
     ├── shared/
     │   ├── components/         # layout (shell, sidebar, bottom nav) · ui · forms · skeletons · icons · animations
-    │   ├── hooks/              # useDetailPageController, useFormState, useNotify, useConfirm, ...
+    │   ├── hooks/              # useFormState, useUnsavedChangesGuard, useNotify, useConfirm, ...
     │   ├── i18n/               # react-i18next + locales/{pt-BR,en,es}/{common,auth,settings,devices,sandbox}.json
-    │   └── constants/ lib/ types/ utils/
+    │   └── constants/ contexts/ lib/ utils/
     └── test/                   # Vitest setup + renderWithProviders
 ```
 

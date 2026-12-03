@@ -29,11 +29,6 @@ export const queryKeys = {
     preview: (deviceId: string, kind: "post" | "message", id: string) =>
       [...queryKeys.instagram.all, "preview", deviceId, kind, id] as const,
   },
-  official: {
-    all: ["official"] as const,
-    messageStatus: (id: string) =>
-      [...queryKeys.official.all, "message-status", id] as const,
-  },
   templates: {
     all: ["templates"] as const,
     /** The templates of a device and its newest import. */

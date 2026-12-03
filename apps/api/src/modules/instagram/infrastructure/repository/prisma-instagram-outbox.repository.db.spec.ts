@@ -69,7 +69,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramOutboxRepository", () => {
       outgoing: {
         kind: "file",
         type: "image",
-        source: { storageKey: "uploads/a.png" },
+        source: { url: "https://bucket.example/uploads/a.png" },
       },
       contentType: "image",
       content: { media: {} },

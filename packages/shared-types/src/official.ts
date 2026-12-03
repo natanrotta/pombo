@@ -168,7 +168,8 @@ export type OfficialRecipient =
   { chatId: string; phone?: never } | { phone: string; chatId?: never };
 
 /** `POST /official/devices/:id/messages` body, with an `Idempotency-Key`
- *  header. Outside of the 24 h window, only a template can be sent. */
+ *  header (the inbox's template send; `/api/v1` reaches the same use case).
+ *  Outside of the 24 h window, only a template can be sent. */
 export interface SendOfficialMessageRequestDTO {
   to: OfficialRecipient;
   message: OfficialMessageContent;
@@ -184,7 +185,7 @@ export interface SendOfficialMessageResponseDTO {
   status: MessageStatus;
 }
 
-/** `GET /official/messages/:id` and its `/api/v1` equal. */
+/** Where a send of the official channel is (`GET …/messages/:messageId`). */
 export interface OfficialMessageStatusDTO {
   messageId: string;
   chatId: string;

@@ -5,7 +5,6 @@
 import type {
   MessageErrorDTO,
   OfficialMediaUploadDTO,
-  OfficialMessageStatusDTO,
   SendOfficialMessageRequestDTO,
   SendOfficialMessageResponseDTO,
 } from "@pingo/shared-types";
@@ -18,7 +17,6 @@ export type {
 export type SendOfficialInput = SendOfficialMessageRequestDTO;
 /** `202`: accepted, and already in the chat with this id. */
 export type SendOfficialResult = SendOfficialMessageResponseDTO;
-export type OfficialMessageStatus = OfficialMessageStatusDTO;
 /** A file that Meta already has. */
 export type OfficialMedia = OfficialMediaUploadDTO;
 export type MessageError = MessageErrorDTO;

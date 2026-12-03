@@ -47,3 +47,10 @@ export async function withOneRetry<T>(attempt: () => Promise<T>): Promise<T> {
     }
   }
 }
+
+/** The API says that the message does not exist. Not any 404: one from a proxy,
+ *  during a deploy, says nothing about it. */
+export const isMessageGone = (error: unknown): boolean =>
+  error instanceof AppError &&
+  error.statusCode === 404 &&
+  error.code === ErrorCodes.MESSAGE_NOT_FOUND;

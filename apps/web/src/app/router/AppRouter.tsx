@@ -1,7 +1,8 @@
-import { Suspense, type PropsWithChildren } from "react";
+import { Suspense, useEffect, type PropsWithChildren } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { lazyWithRetry } from "@/app/router/lazyWithRetry";
+import { schedulePagePreload } from "@/app/router/preloadPages";
 import { ProtectedRoute } from "@/app/router/guards/ProtectedRoute";
 import { PublicOnlyRoute } from "@/app/router/guards/PublicOnlyRoute";
 import { NotFoundPage } from "@/app/router/NotFoundPage";
@@ -41,47 +42,59 @@ const ResetPasswordPage = lazyWithRetry(() =>
     default: m.ResetPasswordPage,
   })),
 );
+const loadSettingsPage = () =>
+  import("@/modules/settings/presentation/pages/SettingsPage");
 const SettingsPage = lazyWithRetry(() =>
-  import("@/modules/settings/presentation/pages/SettingsPage").then((m) => ({
-    default: m.SettingsPage,
-  })),
+  loadSettingsPage().then((m) => ({ default: m.SettingsPage })),
 );
+const loadApiPage = () =>
+  import("@/modules/account/presentation/pages/ApiPage");
 const ApiPage = lazyWithRetry(() =>
-  import("@/modules/account/presentation/pages/ApiPage").then((m) => ({
-    default: m.ApiPage,
-  })),
+  loadApiPage().then((m) => ({ default: m.ApiPage })),
 );
+const loadDevicesListPage = () =>
+  import("@/modules/devices/presentation/pages/DevicesListPage");
 const DevicesListPage = lazyWithRetry(() =>
-  import("@/modules/devices/presentation/pages/DevicesListPage").then((m) => ({
-    default: m.DevicesListPage,
-  })),
+  loadDevicesListPage().then((m) => ({ default: m.DevicesListPage })),
 );
+const loadDeviceDetailPage = () =>
+  import("@/modules/devices/presentation/pages/DeviceDetailPage");
 const DeviceDetailPage = lazyWithRetry(() =>
-  import("@/modules/devices/presentation/pages/DeviceDetailPage").then((m) => ({
-    default: m.DeviceDetailPage,
-  })),
+  loadDeviceDetailPage().then((m) => ({ default: m.DeviceDetailPage })),
 );
 // The Sandbox tab of a device is the messaging module's: composed here,
 // because `devices` does not read `messaging`.
+const loadDeviceSandbox = () =>
+  import("@/modules/messaging/presentation/components/DeviceSandbox");
 const DeviceSandbox = lazyWithRetry(() =>
-  import("@/modules/messaging/presentation/components/DeviceSandbox").then(
-    (m) => ({ default: m.DeviceSandbox }),
-  ),
+  loadDeviceSandbox().then((m) => ({ default: m.DeviceSandbox })),
 );
 // Keyed by the device: another device starts with a clean form and preview.
 const renderDeviceSandbox = (device: Device) => (
   <DeviceSandbox key={device.id} device={device} />
 );
+const loadInboxPage = () =>
+  import("@/modules/conversations/presentation/pages/InboxPage");
 const InboxPage = lazyWithRetry(() =>
-  import("@/modules/conversations/presentation/pages/InboxPage").then((m) => ({
-    default: m.InboxPage,
-  })),
+  loadInboxPage().then((m) => ({ default: m.InboxPage })),
 );
+const loadTemplatesPage = () =>
+  import("@/modules/templates/presentation/pages/TemplatesPage");
 const TemplatesPage = lazyWithRetry(() =>
-  import("@/modules/templates/presentation/pages/TemplatesPage").then((m) => ({
-    default: m.TemplatesPage,
-  })),
+  loadTemplatesPage().then((m) => ({ default: m.TemplatesPage })),
 );
+
+// The screens behind the session, loaded once the shell is idle: the first
+// switch to each one then waits on no download.
+const PROTECTED_PAGES = [
+  loadInboxPage,
+  loadDevicesListPage,
+  loadDeviceDetailPage,
+  loadDeviceSandbox,
+  loadTemplatesPage,
+  loadApiPage,
+  loadSettingsPage,
+];
 
 // Dev-only styleguide: excluded from production builds, so the chunk never
 // ships and the route never mounts outside local development (and e2e, which
@@ -111,9 +124,11 @@ function PublicLayout() {
 }
 
 // The shell shows the dot of the inbox: composed here, because `shared` does
-// not read the conversations module. Mounted only with a session.
+// not read the conversations module. Mounted only with a session, which is
+// also when the code of the other screens is worth loading ahead.
 function ShellWithInbox({ children }: PropsWithChildren) {
   const { data: hasUnread = false } = useInboxSummary();
+  useEffect(() => schedulePagePreload(PROTECTED_PAGES), []);
   return <AppShell hasUnread={hasUnread}>{children}</AppShell>;
 }
 

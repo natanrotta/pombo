@@ -131,9 +131,7 @@
   },
   "actions": {
     "send": "Send test",
-    "clear": "Clear",
-    "less": "Fewer",
-    "more": "More"
+    "clear": "Clear"
   },
   "offline": "{{name}} is offline. Connect the device to send.",
   "refusal": {

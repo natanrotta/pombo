@@ -6,10 +6,7 @@ import {
   asyncHandler,
   authMiddleware,
 } from "@core/http/middlewares";
-import {
-  SendChatMessageDTOSchema,
-  SendDeviceMessageDTOSchema,
-} from "@modules/messaging/application/dto/message.dto";
+import { SendDeviceMessageDTOSchema } from "@modules/messaging/application/dto/message.dto";
 import { z } from "zod";
 import { UuidParamSchema } from "@shared/dto/common.dto";
 
@@ -38,25 +35,10 @@ messageRoutes.get(
   asyncHandler(messageController.getSent.bind(messageController)),
 );
 
-messageRoutes.post(
-  "/devices/:id/messages/chat",
-  validateRequest({
-    params: UuidParamSchema,
-    body: SendChatMessageDTOSchema,
-  }),
-  asyncHandler(messageController.sendToChat.bind(messageController)),
-);
-
 // One upload for every device of the account: no device in the path.
 messageRoutes.post(
   "/media",
   asyncHandler(messageController.upload.bind(messageController)),
-);
-
-messageRoutes.get(
-  "/messages/:id",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(messageController.getStatus.bind(messageController)),
 );
 
 export { messageRoutes };

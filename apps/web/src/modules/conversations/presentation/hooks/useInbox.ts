@@ -193,8 +193,6 @@ export function useInboxChats(filter: InboxFilter, enabled = true) {
   };
 }
 
-export type InboxChatsState = ReturnType<typeof useInboxChats>;
-
 /**
  * A chat by its id, for a link that opens one the list does not have (another
  * filter, or further down). It has no listener of its own: the list's

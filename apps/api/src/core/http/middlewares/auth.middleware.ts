@@ -7,22 +7,6 @@ import { ErrorCodes } from "@shared/error/error-codes";
 import { JWT_SCOPES } from "@modules/auth/constant/jwt-scopes";
 import { extractRequestToken } from "../helpers/extract-request-token";
 
-// Promotes `?access_token=` to the Authorization header so EventSource and
-// `<a download>` routes can authenticate (browser APIs can't set custom
-// headers). Mount on read-only paths only — tokens on URLs leak into proxy
-// logs and browser history.
-export function bearerFromQueryToken() {
-  return (req: Request, _res: Response, next: NextFunction): void => {
-    if (!req.headers.authorization) {
-      const queryToken = req.query["access_token"];
-      if (typeof queryToken === "string" && queryToken.length > 0) {
-        req.headers.authorization = `Bearer ${queryToken}`;
-      }
-    }
-    next();
-  };
-}
-
 /**
  * Session auth guard. Verifies the JWT, checks the token version against the
  * user row (revocation), and populates `req.auth`.
@@ -152,39 +136,5 @@ export function emailVerificationAuthMiddleware() {
     } catch (error) {
       next(error);
     }
-  };
-}
-
-// Gate that rejects capability-scoped tokens on routes that must only accept
-// full-access sessions.
-export function rejectScopedTokens() {
-  return (req: Request, _res: Response, next: NextFunction): void => {
-    if (req.auth.scope) {
-      next(
-        new UnauthorizedError(
-          "Scoped token cannot be used on this route",
-          undefined,
-          ErrorCodes.AUTH_TOKEN_INVALID,
-        ),
-      );
-      return;
-    }
-    next();
-  };
-}
-
-export function requireScope(scope: string) {
-  return (req: Request, _res: Response, next: NextFunction): void => {
-    if (req.auth.scope !== scope) {
-      next(
-        new UnauthorizedError(
-          "Token scope does not authorize this route",
-          undefined,
-          ErrorCodes.AUTH_TOKEN_INVALID,
-        ),
-      );
-      return;
-    }
-    next();
   };
 }

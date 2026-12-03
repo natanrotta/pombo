@@ -2,7 +2,6 @@ import { injectable } from "tsyringe";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { toMessageStatus } from "@core/database/prisma/message-status";
 import type { outbox_message as PrismaOutbox } from "@generated/prisma/client";
 import { OutboxMessage } from "@modules/messaging/domain/entity/outbox-message.entity";
 import type {
@@ -35,7 +34,7 @@ export class PrismaOutboxRepository implements IOutboxRepository {
       type: row.type,
       content: parseJson<OutgoingContent>(row.content),
       isFirstContact: row.is_first_contact,
-      status: toMessageStatus(row.status),
+      status: row.status,
       failureReason: row.failure_reason,
       expiresAt: row.expires_at,
       createdAt: row.created_at,

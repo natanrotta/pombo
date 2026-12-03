@@ -4,10 +4,13 @@
 # docker-compose.caddy.yml) → container da API em localhost:3333.
 #
 # ── Corpo e streaming ────────────────────────────────────────────────────────
-# `flush_interval -1` desliga o buffering da resposta: um endpoint SSE /
-# text/event-stream futuro chega em chunks (hoje a API não tem SSE — é inócuo).
+# `flush_interval -1` desliga o buffering da resposta: o fluxo ao vivo do painel
+# (`GET /api/events/live`, text/event-stream) chega evento a evento. Ele manda um
+# `ping` a cada 25 s; nenhum timeout de ociosidade aqui pode ser menor que isso.
+# Não adicione `encode` (gzip): ele bufferiza o SSE.
 # O corpo da requisição é repassado byte a byte: NÃO adicione `request_body` /
-# `encode` que o alterem (um webhook de entrada assinado dependeria disso).
+# `encode` que o alterem: os webhooks da Meta (oficial e Instagram) verificam a
+# assinatura do corpo cru.
 #
 # ── TLS atrás do Cloudflare (proxy laranja) ──────────────────────────────────
 # Decisão: Cloudflare Origin Certificate na origem + SSL "Full (strict)". O

@@ -465,7 +465,6 @@ describe.skipIf(noTestDatabase)(
         { source: "api" },
         { sent_by_user_id: "user-1" },
         { wa_message_id: null },
-        { type: "OUTBOUND", status: "HELD" },
         { type: "OUTBOUND", status: "READ", error_code: 1 },
         { template_id: "template-1" },
       ] as MessageData[]) {

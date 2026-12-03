@@ -163,7 +163,7 @@ devices: {
   qr: (id: string) => [...queryKeys.devices.all, "qr", id] as const,
   groups: (id: string) => [...queryKeys.devices.all, "groups", id] as const,
 },
-// the other namespaces: account (apiTokens()) · messaging (messageStatus(id), sentMessage(deviceId, messageId), recipients(deviceId)) · official (messageStatus(id)) · templates (list(deviceId)) · conversations (inbox(filter), chat(id) under chatsById(), summary(), messages(chatId); `allChats()` is the root of the lists: each inbox query carries its filter in `meta.inboxFilter`, so a live event patches every list on screen in place — `refreshInboxChats` — and a reconnection reads only each list's first page again — `refreshInboxHeads`). A chat is known by its `id` everywhere (keys, selection, React keys); its `jid` is `null` in an official chat and only goes to unofficial sends
+// the other namespaces: account (apiTokens()) · messaging (sentMessage(deviceId, messageId), recipients(deviceId)) · templates (list(deviceId)) · conversations (inbox(filter), chat(id) under chatsById(), summary(), messages(chatId); `allChats()` is the root of the lists: each inbox query carries its filter in `meta.inboxFilter`, so a live event patches every list on screen in place — `refreshInboxChats` — and a reconnection reads only each list's first page again — `refreshInboxHeads`). A chat is known by its `id` everywhere (keys, selection, React keys); its `jid` is `null` in an official chat and only goes to unofficial sends
 ```
 
 **Rules:** factory pattern (functions for parameterized keys); hierarchical (`all` is the root, narrow keys nest under it); **never** invalidate a broader key than necessary; **never** `queryClient.invalidateQueries()` without a `queryKey`.
@@ -173,11 +173,9 @@ devices: {
 | Need | Hook | Source |
 |------|------|--------|
 | List / detail / mutations for a domain | the module's own hook (`modules/<m>/presentation/hooks/use<X>.ts`) | e.g. `useDevicesList`, `useDeviceDetail` |
-| Detail page with auto-save (1500ms) + dirty + validation | `useDetailPageController` | `shared/hooks/useDetailPageController.ts` |
-| Debounced auto-save on a value | `useAutoSave` | `shared/hooks/useAutoSave.ts` |
-| Modal/standalone form (simple) | `useFormState` | `shared/hooks/useFormState.ts` |
+| An editable panel or a modal form: values, dirty, validation, an explicit `SaveButton` | `useFormState` (+ `useUnsavedChangesGuard(isDirty)`) | `shared/hooks/useFormState.ts` (e.g. `WaitingChatsPanel`) |
 | Validated form (login, register, complex) | `useForm` (RHF) + `zodResolver(buildXSchema())` | direct |
-| Toast | `useNotify` (`showSuccess`, `showError`, `showInfo`, `showWarning`, `showAutoSaved`) | `shared/hooks/useNotify.ts` |
+| Toast | `useNotify` (`showSuccess`, `showError`, `showInfo`, `showWarning`) | `shared/hooks/useNotify.ts` |
 | Confirm dialog state | `useConfirm` (ours: returns `isOpen`, do not rename it to match Chakra) | `shared/hooks/useConfirm.ts` |
 | Unsaved-changes nav guard | `useUnsavedChangesGuard(isDirty)` | `shared/hooks/useUnsavedChangesGuard.ts` |
 | Debounce a value | `useDebounce(value, 300)` | `shared/hooks/useDebounce.ts` |
@@ -330,7 +328,7 @@ const form = useFormState<{ name: string }>(
 | Surface | Use |
 |---------|-----|
 | Detail page | `<DetailPageGuard isLoading error entity skeletonVariant="profile" notFoundMessage>{children}</DetailPageGuard>` |
-| List page | `<ListPageSkeleton />` while loading, then the cards; `<EmptyState>` with its CTA when the list is empty, and a smaller one (`size="sm"`) when the filter matches nothing |
+| List page | `<TableSkeleton />` (or the page's own skeleton) while loading, then the rows; `<EmptyState>` with its CTA when the list is empty, and a smaller one (`size="sm"`) when the filter matches nothing |
 | Section / card | `<SectionCardSkeleton />`, `<EntityCardSkeleton />` |
 | Session check / route chunk | handled by the shell: `ProtectedRoute` renders `<AppShellSkeleton />`, the route `Suspense` renders `<RouteContentSkeleton />` — pages never add their own |
 | Manual empty | `<EmptyState icon title description actionLabel onAction />` |
@@ -426,13 +424,13 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
    - `subscription: 30_000` — checagem periódica de status (entre default e volatile; sem uso hoje). O poll de status de mensagem e o do QR usam `refetchInterval` próprio: o de mensagem para (`return false`) em status terminal ou erro; o oficial só para no terminal ou em `MESSAGE_NOT_FOUND`, e um envio sem resposta guarda a chave e o conteúdo para repetir o mesmo pedido; o do QR, quando o modal fecha.
    O hook do módulo escolhe o tier explicitamente via `staleTime`.
 
-6. **`gcTime` ≥ 3× `staleTime` (`GC_TIMES` em `staleTimes.ts`):** o `queryClient` default define `gcTime: 15min` enquanto o maior `staleTime` (`reference`) é `5min`. Por que importa: `gcTime` controla quando uma query INATIVA sai da memória. Se igualar ao `staleTime`, o cache é evictado no instante que vira stale — navegação away-and-back sempre refetcha. Use `GC_TIMES.x` quando um hook precisar sobrescrever ambos juntos. Anti-pattern `F-H23`.
+6. **`gcTime` ≥ 3× `staleTime`:** o `queryClient` default define `gcTime: 15min` enquanto o maior `staleTime` (`reference`) é `5min`. Por que importa: `gcTime` controla quando uma query INATIVA sai da memória. Se igualar ao `staleTime`, o cache é evictado no instante que vira stale — navegação away-and-back sempre refetcha. Um hook que sobrescreva ambos mantém a mesma regra. Anti-pattern `F-H23`.
 
 7. **`useInfiniteQuery` com filtros: `placeholderData: keepPreviousData`.** Hooks que constroem `useInfiniteQuery` DEVEM declarar `placeholderData: keepPreviousData` quando o `queryKey` inclui filtros/search — caso contrário o grid colapsa pra skeleton em cada keystroke. Todo hook que monta `useInfiniteQuery` precisa declarar isso explicitamente. Anti-pattern `F-H22`.
 
 8. **Hooks de ações focados (mutations-only) para callers que não precisam da query.** Precedentes: `useCreateDevice`, `useDeleteDevice`, `useCreateApiToken`. Quando um caller só precisa de mutations (delete em ListPage, create em modal), exporte um `useXActions()` / `useCreateX()` do próprio módulo em vez de chamar `useX({ enabled: false })`. **Elimina observers fantasmas** (`entity.list` Fresh sem fetch, `entity.detail,null`) que poluíam o devtools com o pattern transicional `{ enabled: false }`. Não existe backbone compartilhado em `shared/hooks/` para isso — cada módulo escreve o seu (ver § Hooks — Decision Tree). `F-M15`.
 
-9. **`queryKey` factory com params na assinatura.** Quando uma query depende de filtros/paginação, os params DEVEM fazer parte da assinatura do factory em `queryKeys.ts` (ver `messaging.messageStatus(id)`, `devices.qr(id)`). NUNCA estender o key inline via spread `[...queryKeys.X.Y(), params]` — quebra contrato. Anti-pattern `F-H21`.
+9. **`queryKey` factory com params na assinatura.** Quando uma query depende de filtros/paginação, os params DEVEM fazer parte da assinatura do factory em `queryKeys.ts` (ver `messaging.sentMessage(deviceId, messageId)`, `devices.qr(id)`). NUNCA estender o key inline via spread `[...queryKeys.X.Y(), params]` — quebra contrato. Anti-pattern `F-H21`.
 
 10. **Query/mutation definida SEMPRE em hook — nunca inline no componente.** Todo `useQuery`/`useInfiniteQuery`/`useMutation` vive em `modules/<m>/presentation/hooks/` (ou `shared/hooks/` quando genuinamente cross-módulo) — componentes, páginas e contexts CONSOMEM hooks. Coreografia de UI acoplada ao ciclo da mutation (overlay de processamento, redirect, parar um poll) entra por callbacks/opções do hook (`useMessageStatus` em `messaging/presentation/hooks/` é o precedente: o `refetchInterval` para em erro terminal dentro do hook, não na página). Por quê: definição inline esconde a superfície de server-state do módulo, deixa opções (staleTime/enabled/invalidations) divergirem por call site e não é testável isoladamente. Anti-pattern `F-H29`.
 
@@ -579,7 +577,7 @@ Field text is `16px` on phones (`fieldBase`): below that, iOS Safari zooms the p
 
 Hover, focus and state changes are short transitions on background, border, text color, shadow or opacity. On hover a card raises its elevation (`shadow.card` → `shadow.cardHover`) and stays where it is; a pressed button settles to 98%. (`SectionCard` still has an `isInteractive` lift; no screen uses it, so do not start.)
 
-- **Entrances:** framer-motion, with `EASE_ORGANIC = [0.22, 1, 0.36, 1]` and `TRANSITION_FAST` (200ms), `TRANSITION_DEFAULT` (250ms), `TRANSITION_SLOW` (300ms), `TRANSITION_PAGE_SWAP` (400ms, auth cards). `EASE_ORGANIC` is typed as a 4-tuple because framer-motion 12 refuses a plain `number[]`. The shared components already animate in, so a screen rarely needs its own.
+- **Entrances:** framer-motion, with `EASE_ORGANIC = [0.22, 1, 0.36, 1]`, `TRANSITION_SLOW` (300ms) and `TRANSITION_PAGE_SWAP` (400ms, auth cards). A route swap (`PageTransition`) leaves in 80ms and enters in 160ms, so a screen switch stays under 200ms. `EASE_ORGANIC` is typed as a 4-tuple because framer-motion 12 refuses a plain `number[]`. The shared components already animate in, so a screen rarely needs its own.
 - **Floating layers, modals and drawers:** `pingo-pop-*`, `pingo-dialog-*`, `pingo-drawer-*` and `pingo-fade-*`, in `packages/theme/src/foundations/animations.ts`, through the slot recipes, on the `easings` tokens (`standard`, `exit`, `spring`, `glide`). The tab underline (`pingo-tab-in`) and a reaction (`pingo-reaction-pop`) use the same file.
 - **Reduced motion:** `motionGlobalCss` (in the theme's global CSS) shortens every animation and transition to nothing under `prefers-reduced-motion: reduce`, and `AppProviders` wraps the app in `<MotionConfig reducedMotion="user">` for framer-motion. A looping GIF does not autoplay then: a GIF (video or image) and a moving sticker wait behind a still and a "play" button. Nothing needs its own switch, except a loop, which has no end to rest on: it states its still look under `_motionReduce` with `animation: "none"` (the live dot of `StatusBadge` keeps a soft steady ring; a typing dot sits at full opacity).
 - **Sidebar:** the rail is fixed, so nothing in it resizes; `SlidingHighlight` moves the active tile and respects `prefers-reduced-motion`.
@@ -607,7 +605,7 @@ Hover, focus and state changes are short transitions on background, border, text
 |-----------|---------|
 | `PageHeader` | The ONE page header: a 56px band with an `icon` tile (required), an optional `parent={{ label, to }}` breadcrumb, `title`, `description`, `count`/`countLabel` pill, `actions` and `primaryAction` — use it on every list/detail page; never hand-roll a title row |
 | `SectionCard` | Content section (variants: `default` / `sunken`) |
-| `InlineSelect` | Borderless select that sits inside another control's chrome (the `FilterBar`'s status picker). `variant="menu"` when the options have icons |
+| `InlineSelect` | Borderless select that sits inside another control's chrome (it relies on that chrome's `_focusWithin` for its focus ring). `variant="menu"` when the options have icons. No screen uses it today (only the Style guide) |
 | `DeviceTypeIcon` | Which API a device uses: the WhatsApp glyph, with a seal for the official API. Neutral color, always named (`showLabel` shows the name) |
 | `ProgressBar` | How much of a known amount of work is done (an upload) |
 | `StatusBadge` | The pill (`.pl`): a tone dot and a label. `isLive` rings the dot (a connected device), `isPending` blinks it, `hideDot` drops it |
@@ -660,7 +658,7 @@ A picture's box (photo, video, GIF) takes its shape from the `width`/`height` th
 
 ### Skeletons (`shared/components/skeletons/`)
 
-`ListPageSkeleton`, `DetailPageSkeleton` (`profile` / `two-column` / `single`), `EntityCardSkeleton`, `FilterBarSkeleton`, `SectionCardSkeleton`. Shell-level: `AppShellSkeleton` (the `ProtectedRoute` state while the session resolves — the same `ShellFrame` and rail) and `RouteContentSkeleton` (the route `Suspense` fallback; it fades in after a CSS delay, so fast loads never flash it).
+`TableSkeleton`, `ChatListSkeleton`, `DetailPageSkeleton` (`profile` / `two-column` / `single`), `EntityCardSkeleton`, `FilterBarSkeleton`, `SectionCardSkeleton`. Shell-level: `AppShellSkeleton` (the `ProtectedRoute` state while the session resolves — the same `ShellFrame` and rail) and `RouteContentSkeleton` (the route `Suspense` fallback; it fades in after a CSS delay, so fast loads never flash it).
 
 ### App shell (`shared/components/layout/`)
 
@@ -688,7 +686,7 @@ Navigation lives in one file, `navigation.ts` (`navigationItems` and `activeNavi
 | Repo impl | `Http{Entity}Repository.ts` | `HttpDeviceRepository.ts` |
 | Page | `{Feature}{Action}Page.tsx`, or `{Feature}Page.tsx` when there is only one | `DevicesListPage.tsx`, `DeviceDetailPage.tsx`, `TemplatesPage.tsx` |
 | i18n namespace | `{feature}.json` | `devices.json` |
-| Constants | `UPPER_SNAKE_CASE` | `TRANSITION_DEFAULT` |
+| Constants | `UPPER_SNAKE_CASE` | `TRANSITION_SLOW` |
 
 **Prefixes:** `use` (hooks), `on` (callback props: `onSubmit`, `onChange`), `handle` (internal handlers: `handleSubmit`), `is`/`has` (booleans: `isLoading`, `isDirty`, `hasErrors`).
 
@@ -722,7 +720,7 @@ Vitest traps:
 6. **Module hooks** — `modules/{feature}/presentation/hooks/use{Entities}.ts`: one `useQuery` per resource key plus its mutations. Every `useQuery`/`useMutation` lives here, never inline in a page (`F-H29`)
 7. **List page** — `presentation/pages/{Feature}ListPage.tsx` (`PageHeader` with `FilterBar`/`FilterMenu` + a `Panel` holding a `DataTable` + `TableSkeleton` + `EmptyState`)
 8. **Create modal** — `presentation/components/Create{Entity}Modal.tsx` (`AppModal` + `useFormState` or RHF)
-9. **Detail page** — `presentation/pages/{Feature}DetailPage.tsx` (`useDetailPageController` + `SectionCard` + `DetailPageGuard`)
+9. **Detail page** — `presentation/pages/{Feature}DetailPage.tsx` (`DetailPageGuard` + `SectionCard`/`Panel`; each editable panel owns a `useFormState` and a `SaveButton`)
 10. **Route paths** — add to `app/router/RoutePaths.ts`
 11. **Router** — a `<Route>` under `ProtectedLayout` in `AppRouter.tsx`, with the page as a `lazyWithRetry()` chunk
 12. **i18n** — create `shared/i18n/locales/{pt-BR,en,es}/{feature}.json`; register the namespace in `shared/i18n/index.ts` and in `locales/{en,es}/index.ts`

@@ -40,17 +40,6 @@
     "not_thread_owner": "Otra app está respondiendo esta conversación en Instagram.",
     "private_reply_unavailable": "Este comentario ya no acepta respuesta privada: ya tiene una, pasaron más de 7 días o el en vivo terminó."
   },
-  "action": {
-    "choose_template": "Elegir plantilla",
-    "sync_templates": "Actualizar plantillas",
-    "update_token": "Actualizar token",
-    "open_device": "Ver dispositivo"
-  },
-  "technical": {
-    "title": "Detalles técnicos",
-    "code": "Código de Meta: {{code}}",
-    "reason": "Motivo: {{reason}}"
-  },
   "file": {
     "choose": "Elegir archivo",
     "uploading": "Subiendo el archivo",

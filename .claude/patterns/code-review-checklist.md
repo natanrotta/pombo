@@ -38,7 +38,7 @@ For full architectural context, see `.claude/patterns/backend.md` and `.claude/p
 | B-C11 | **Auth middleware missing** on a route that's not explicitly public | Anyone can call it |
 | B-C12 | **CSRF token check skipped** on a state-changing route in cookie-auth flow | CSRF vulnerability |
 | B-C13 | **Model call outside the LLM port** — fetch/axios to OpenAI/Anthropic, or a vendor/AI SDK import (`openai`, `@anthropic-ai/*`, `@langchain/*`) outside `core/provider/llm/`, instead of `ILlmProvider` | No cost tracking, no fallback, no observability (R23) |
-| B-C14 | **Middleware factory mounted without being called** — `router.use(authMiddleware)` / `requireScope` instead of `authMiddleware()` / `requireScope("x")` | Express runs the factory as the handler: it returns a function and never calls `next()` → every request on that router hangs AND the guard is never applied. Type-level invisible; caught by the hook + `core/http/routes/route-mount.spec.ts` |
+| B-C14 | **Middleware factory mounted without being called** — `router.use(authMiddleware)` / `apiTokenAuthMiddleware` instead of `authMiddleware()` / `apiTokenAuthMiddleware()` | Express runs the factory as the handler: it returns a function and never calls `next()` → every request on that router hangs AND the guard is never applied. Type-level invisible; caught by the hook + `core/http/routes/route-mount.spec.ts` |
 
 ### High (should fix)
 
@@ -104,7 +104,7 @@ For full architectural context, see `.claude/patterns/backend.md` and `.claude/p
 | F-C7 | **Hardcoded API path** (`fetch("/api/...")`) instead of repository method | Breaks contract layering |
 | F-C8 | **User-visible string not in i18n** | Untranslated; breaks pt-BR/en/es flow |
 | F-C9 | **Hardcoded route string** (`navigate("/devices/" + id)`) instead of `ROUTE_PATHS.deviceDetail.replace(":id", id)` | Refactor-hostile |
-| F-C20 | **Kitchen-sink hook** — hook em `modules/*/presentation/hooks/` com >2 `useQuery` distintos | Quebra em hooks focados (uma query principal + mutations). Quebra o lazy boundary do tab e força fetch de dados não consumidos. Exceção: hooks compartilhados em `shared/hooks/` que compõem (`useDetailPageController`, etc.) |
+| F-C20 | **Kitchen-sink hook** — hook em `modules/*/presentation/hooks/` com >2 `useQuery` distintos | Quebra em hooks focados (uma query principal + mutations). Quebra o lazy boundary do tab e força fetch de dados não consumidos. Exceção: hooks compartilhados em `shared/hooks/` que compõem outros |
 | F-C21 | **Chakra v2 prop that silently survives into v3** — chiefly `colorScheme`, which v3 remaps to the native CSS `color-scheme` property (typed as a free string). It type-checks AND lints clean while the component quietly loses its palette. Same family: `spacing`, `isLoading`, `isOpen`, `bgGradient="linear(...)"` | Rename to the v3 prop (`colorPalette`, `gap`, `loading`, `open`, `bgGradient` + `gradientFrom`/`gradientTo`). `tsc` cannot catch this class — `.claude/hooks/post-edit-frontend.sh` greps for it |
 
 ### High (should fix)
@@ -114,11 +114,11 @@ For full architectural context, see `.claude/patterns/backend.md` and `.claude/p
 | F-H1 | New repository not registered in `core/di/repositories.ts` | Add singleton; use the type-cast pattern |
 | F-H2 | New query key not added to `core/query/queryKeys.ts` factory | Add hierarchical key (`all`, `list`, `search`, `detail`, ...) |
 | F-H3 | Page reimplements a shared hook's logic inline (debounced search, auto-save, confirm state) | Use the shared hook from `patterns/frontend.md` § Hooks — Decision Tree |
-| F-H4 | Detail page reimplements auto-save + dirty + validation | Use `useDetailPageController` + `useUnsavedChangesGuard` |
+| F-H4 | Editable panel reimplements dirty + validation | Use `useFormState` + `SaveButton` + `useUnsavedChangesGuard` |
 | F-H5 | Validated form built without RHF + Zod (manual `useState` everywhere) | Use RHF + `zodResolver(buildXSchema())` with lazy schema for i18n |
 | F-H6 | Form built with raw `<Input>` instead of `FormField` / `SelectField` / `TextAreaField` / etc. | Use the shared form primitive (the RHF `register()` case pairs `<Field>` + `<Input>`) |
 | F-H7 | Modal owned by global state / URL instead of `useDisclosure` in parent | Lift to parent; ephemeral state belongs there |
-| F-H8 | Loading state shows bare `<Spinner />` instead of skeleton | Use `DetailPageSkeleton` / `ListPageSkeleton` / dedicated skeleton |
+| F-H8 | Loading state shows bare `<Spinner />` instead of skeleton | Use `DetailPageSkeleton` / `TableSkeleton` / dedicated skeleton |
 | F-H9 | Empty state shows "No data" with no CTA | Use `<EmptyState icon title description actionLabel onAction>` |
 | F-H10 | Component rendered inside `.map()` without `memo()` | Wrap with `memo()`; pass stable handlers via `useCallback` |
 | F-H11 | Handler defined inline in render and passed to memoized child | Move to `useCallback` |
@@ -131,9 +131,9 @@ For full architectural context, see `.claude/patterns/backend.md` and `.claude/p
 | F-H18 | Painel/aba que só aparece após interação montado eagerly (sem `lazyMount`) sem justificativa documentada | Default é lazy; opt-out apenas se o painel precisa pré-montar (raro, documentar no código) — ver `patterns/frontend.md` § Data-fetching scope |
 | F-H19 | Hook de feature com `useQuery` que não aceita `{ enabled }` opcional | Callers fora de tab boundary (ex: `useDeviceDetail` chamado só pelo nome no breadcrumb) precisam poder suspender — `useDeviceQr(id, enabled)` / `useDeviceGroups(id, enabled)` são o precedente |
 | F-H20 | `staleTime` como literal numérico (ex: `5 * 60_000`) em vez de `STALE_TIMES.x` | Importar de `core/query/staleTimes.ts` (`default` / `reference` / `volatile` / `subscription`). Exceção: `staleTime: 0` (refetch sempre, intencional em polling) |
-| F-H21 | `queryKey` montado via spread inline (`[...queryKeys.X.Y(), params]`) em vez de chamar `queryKeys.X.Y(params)` | Factory deve aceitar params na assinatura (ver `messaging.messageStatus(id)`, `devices.qr(id)`). Spread inline quebra o contrato e esconde a forma da key de tooling/DevTools |
+| F-H21 | `queryKey` montado via spread inline (`[...queryKeys.X.Y(), params]`) em vez de chamar `queryKeys.X.Y(params)` | Factory deve aceitar params na assinatura (ver `messaging.sentMessage(deviceId, messageId)`, `devices.qr(id)`). Spread inline quebra o contrato e esconde a forma da key de tooling/DevTools |
 | F-H22 | `useInfiniteQuery` com filtros/search no queryKey sem `placeholderData: keepPreviousData` | Sem isso, o grid colapsa para skeleton em cada keystroke/troca de filtro. Todo hook que monta `useInfiniteQuery` precisa declarar explicitamente |
-| F-H23 | `gcTime ≤ staleTime` no `queryClient` (ou em hook que sobrescreva ambos) | Quando bate, cache evictado no instante que vira stale — navegação away-and-back sempre refetch. Regra: `gcTime ≥ 3× staleTime.reference` (ver `GC_TIMES` em `staleTimes.ts`) |
+| F-H23 | `gcTime ≤ staleTime` no `queryClient` (ou em hook que sobrescreva ambos) | Quando bate, cache evictado no instante que vira stale — navegação away-and-back sempre refetch. Regra: `gcTime ≥ 3× staleTime.reference` (o default do `queryClient` é 15 min) |
 | F-H24 | Módulo em `apps/web/src/modules/<m>` sem barrel `index.ts` (API pública ausente) | Adicionar `index.ts` exportando entity types + hooks públicos — ver `modules/devices/index.ts` como referência |
 | F-H25 | Import cross-módulo alcançando internals (`@/modules/<outro>/(domain\|infrastructure\|presentation)/**`) em vez do barrel `@/modules/<outro>` | Importar pelo barrel; um módulo é caixa-preta para os outros (§ regra de fronteira) |
 | F-H26 | `presentation` importando `infrastructure` direto (classe/instância de `Http*Repository`) | Resolver o repositório via `core/di` e consumir por um hook — também pego por `no-restricted-imports` no `.eslintrc.cjs` |
@@ -150,13 +150,13 @@ For full architectural context, see `.claude/patterns/backend.md` and `.claude/p
 | F-M2 | Custom modal wrapper built when `AppModal` would work | Reuse `AppModal` |
 | F-M3 | Repository missing `bulkDelete` when the list page exposes bulk actions | Add and implement on backend too |
 | F-M4 | Page does not call `useUnsavedChangesGuard(isDirty)` when editable | Add to prevent accidental nav |
-| F-M5 | Hardcoded animation duration / easing | Use `TRANSITION_DEFAULT` / `EASE_ORGANIC` from `shared/constants/animation.ts` |
+| F-M5 | Hardcoded animation duration / easing | Use `TRANSITION_SLOW` / `EASE_ORGANIC` from `shared/constants/animation.ts` |
 | F-M6 | Layout not responsive (no `{ base, md, lg }` syntax) | Add responsive props |
 | F-M7 | Icon-only button without `aria-label` | Add `aria-label` |
 | F-M8 | Form submit without a loading state on the primary button | Bind `loading` (Chakra v3) to the mutation pending state |
 | F-M9 | Mutation success without `useNotify().showSuccess(...)` | Always confirm user actions |
 | F-M10 | Search input not debounced (or debounce > 300ms) | Use `useDebounce(value, 300)` |
-| F-M11 | Auto-save debounce ≠ 1500ms | Match the project default (`useDetailPageController`) |
+| F-M11 | Auto-save on a field (a debounced save as the user types) | There is no auto-save: an edit is saved by its `SaveButton`, enabled only when dirty |
 | F-M12 | Heavy component imported eagerly (rich text editor, chart lib) | `React.lazy()` |
 | F-M13 | Section consome um hook de relação eager (ex.: `useDeviceGroups(id)`) quando o dado só é usado condicionalmente (modal fechado, lista vazia) | Adicionar `enabled` derivado da condição (`enabled: items.length > 0 \|\| modal.isOpen`). Variante section-scoped do F-C20 |
 | F-M14 | Reservado — código compartilhado com o repo irmão. O caso do `staleTime` do prefetch está em `F-H30` | — |

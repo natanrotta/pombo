@@ -37,27 +37,6 @@ describe("MessageController", () => {
 
   beforeEach(() => vi.clearAllMocks());
 
-  it("sendToChat → 202, as the dashboard", async () => {
-    mockExecute.mockResolvedValue({ messageId: "m" });
-    const { req, res, status, json } = mockReqRes(
-      withKey({ chatJid: "1@lid", text: "oi", quotedMessageId: "q" }),
-    );
-
-    await controller.sendToChat(req, res);
-
-    expect(mockExecute).toHaveBeenCalledWith({
-      accountId: "acc-1",
-      deviceId: "d1",
-      idempotencyKey: "key-1",
-      source: "dashboard",
-      userId: "u-1",
-      recipient: { chatJid: "1@lid" },
-      message: { type: "text", text: "oi", quotedMessageId: "q" },
-    });
-    expect(status).toHaveBeenCalledWith(202);
-    expect(json).toHaveBeenCalledWith({ ok: true, data: { messageId: "m" } });
-  });
-
   it("send goes through the channel of the device, with no token limits", async () => {
     mockExecute.mockResolvedValue({ messageId: "m", status: "PENDING" });
     const body = {
@@ -109,16 +88,13 @@ describe("MessageController", () => {
     );
   });
 
-  it.each(["send", "sendToChat"] as const)(
-    "%s refuses a send without an Idempotency-Key",
-    async (action) => {
-      const { req, res } = mockReqRes({ body: {} });
-      await expect(controller[action](req, res)).rejects.toMatchObject({
-        code: ErrorCodes.BAD_REQUEST,
-      });
-      expect(mockExecute).not.toHaveBeenCalled();
-    },
-  );
+  it("send refuses a send without an Idempotency-Key", async () => {
+    const { req, res } = mockReqRes({ body: {} });
+    await expect(controller.send(req, res)).rejects.toMatchObject({
+      code: ErrorCodes.BAD_REQUEST,
+    });
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
 
   it("getSent reads a send of the session's account", async () => {
     mockExecute.mockResolvedValue({ messageId: "m1", status: "READ" });
@@ -166,13 +142,5 @@ describe("MessageController", () => {
       "acc-1",
       expect.objectContaining({ fileName: null }),
     );
-  });
-
-  it("the read is scoped to the session's account", async () => {
-    mockExecute.mockResolvedValue({});
-    const { req, res } = mockReqRes({ params: { id: "m1" } });
-
-    await controller.getStatus(req, res);
-    expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "m1");
   });
 });

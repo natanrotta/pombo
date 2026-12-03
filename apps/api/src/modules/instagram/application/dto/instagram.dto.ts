@@ -4,7 +4,6 @@ import {
   INSTAGRAM_INTERACTION_KINDS,
   INSTAGRAM_INTERACTIVE_LIMITS as LIMITS,
   INSTAGRAM_TEXT_MAX_BYTES,
-  type InstagramMediaSource,
 } from "@pingo/shared-types";
 import { replyButtonsField } from "@modules/conversations/application/dto/channel-content.dto";
 
@@ -46,17 +45,7 @@ const httpsUrl = z
   .max(2048)
   .regex(/^https:\/\//i);
 
-const media = z.union([
-  // `<uuid>.<jpg|png>`, as the upload returns it.
-  z
-    .object({
-      mediaId: z.string().regex(/^[0-9a-f-]{36}\.(jpg|png)$/),
-    })
-    .strict(),
-  z.object({ url: httpsUrl }).strict(),
-]) as z.ZodType<InstagramMediaSource, z.ZodTypeDef, InstagramMediaSource>;
-
-/** Any other file: only from a URL (an upload of `POST /media` is one). */
+/** A file: only from a URL (an upload of `POST /media` is one). */
 const fileUrl = z.object({ url: httpsUrl }).strict();
 
 const label = (max: number) => z.string().trim().min(1).max(max);
@@ -66,7 +55,7 @@ export const SendInstagramMessageDTOSchema = z
     chatId: z.string().uuid(),
     message: z.discriminatedUnion("type", [
       z.object({ type: z.literal("text"), text: messageText }).strict(),
-      z.object({ type: z.literal("image"), media }).strict(),
+      z.object({ type: z.literal("image"), media: fileUrl }).strict(),
       // Sent as an image: Instagram plays it.
       z.object({ type: z.literal("gif"), media: fileUrl }).strict(),
       z.object({ type: z.literal("video"), media: fileUrl }).strict(),

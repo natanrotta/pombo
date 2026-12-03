@@ -13,19 +13,12 @@ describe("the texts of the errors", () => {
     ["pt-BR", ptBR],
     ["en", en],
     ["es", es],
-  ])("%s has one for every reason and every action", (_language, texts) => {
+  ])("%s has one for every reason", (_language, texts) => {
     const errors: Record<string, string> = texts.errors;
     for (const reason of [...MESSAGE_ERROR_REASONS, "generic", "received"]) {
       expect(errors[reason], reason).toBeTruthy();
     }
     expect(Object.keys(errors).sort()).toEqual(Object.keys(ptBR.errors).sort());
-    for (const text of Object.values(texts.action)) expect(text).toBeTruthy();
-    expect(Object.keys(texts.action).sort()).toEqual([
-      "choose_template",
-      "open_device",
-      "sync_templates",
-      "update_token",
-    ]);
   });
 });
 

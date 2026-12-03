@@ -24,7 +24,6 @@ import type {
   InstagramOutboxMessage,
 } from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
 import { INSTAGRAM_OUTBOX_QUEUE } from "@modules/instagram/domain/value-object/instagram-queues";
-import { instagramMediaKey } from "@modules/instagram/domain/value-object/instagram-media";
 import {
   BadRequestError,
   ConflictError,
@@ -197,7 +196,7 @@ export class SendInstagramMessageUseCase {
       source: input.source,
       sentByUserId: input.userId ?? null,
       outgoing: {
-        ...toOutgoing(input.deviceId, message),
+        ...toOutgoing(message),
         ...(replyTo && { replyToMid: replyTo.mid }),
       },
       contentType: type,
@@ -312,7 +311,7 @@ export class SendInstagramMessageUseCase {
     mediaUploadId,
   }: SendInstagramMessageInput): void {
     if (source === "dashboard" || allowMediaUrls || mediaUploadId) return;
-    if (!("media" in message) || message.media.url === undefined) return;
+    if (!("media" in message)) return;
     throw new ForbiddenError(
       "This token may not send files from a URL",
       undefined,
@@ -382,7 +381,6 @@ const ATTACHMENTS: Record<
 };
 
 const toOutgoing = (
-  deviceId: string,
   message: Message,
 ): Exclude<InstagramOutgoing, InstagramReactionOutgoing> => {
   switch (message.type) {
@@ -406,14 +404,10 @@ const toOutgoing = (
         buttons: [{ title: message.buttonText, url: message.url }],
       };
     default: {
-      const { media } = message;
       return {
         kind: "file",
         type: ATTACHMENTS[message.type],
-        source:
-          "mediaId" in media && media.mediaId !== undefined
-            ? { storageKey: instagramMediaKey(deviceId, media.mediaId) }
-            : { url: media.url! },
+        source: { url: message.media.url },
       };
     }
   }

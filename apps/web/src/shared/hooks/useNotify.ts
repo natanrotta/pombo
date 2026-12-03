@@ -15,13 +15,6 @@ export function useNotify() {
     toaster.create({ type: "success", title, duration: 2500 });
   }, []);
 
-  const showAutoSaved = useCallback(
-    (title = t("notify.autoSaved")) => {
-      toaster.create({ type: "info", title, duration: 1500 });
-    },
-    [t],
-  );
-
   const showInfo = useCallback((title: string) => {
     toaster.create({ type: "info", title, duration: 2500 });
   }, []);
@@ -68,7 +61,7 @@ export function useNotify() {
     [t],
   );
 
-  return { showSuccess, showAutoSaved, showInfo, showWarning, showError };
+  return { showSuccess, showInfo, showWarning, showError };
 }
 
 /** `Retry-After` seconds as a short wait ("30 s", "15 min"); null when absent

@@ -15,16 +15,6 @@
     "copy": "Copy",
     "copyFailed": "Could not copy"
   },
-  "status": {
-    "active": "Active",
-    "inactive": "Inactive",
-    "loading": "Loading...",
-    "saving": "Saving...",
-    "noResults": "No results found",
-    "error": "Error",
-    "empty": "No items yet",
-    "pending": "Pending"
-  },
   "nav": {
     "devices": "Devices",
     "settings": "Settings",
@@ -37,15 +27,6 @@
     "title": "Page not found",
     "description": "The page you are looking for doesn't exist or has been moved.",
     "backHome": "Back to home"
-  },
-  "age": {
-    "year_one": "{{count}} year",
-    "year_other": "{{count}} years",
-    "month_one": "{{count}} month",
-    "month_other": "{{count}} months",
-    "day_one": "{{count}} day",
-    "day_other": "{{count}} days",
-    "and": "and"
   },
   "errors": {
     "networkError": "Connection error with the server.",
@@ -71,7 +52,6 @@
     "searchPlaceholder": "Search..."
   },
   "notify": {
-    "autoSaved": "Saved automatically",
     "defaultError": "An unexpected error occurred",
     "errorTitle": "Error",
     "retryIn": "Wait {{time}}."

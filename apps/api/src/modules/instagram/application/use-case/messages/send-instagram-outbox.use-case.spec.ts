@@ -10,7 +10,6 @@ import type { ClaimedInstagramMessage } from "@modules/instagram/domain/reposito
 import { CHAT, DEVICE } from "@modules/instagram/test/instagram.factory";
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
 import { mockInstagramOutboxRepository } from "@modules/instagram/test/mock-instagram.repositories";
-import { mockStorageProvider } from "@test/mocks";
 import { SendInstagramOutboxUseCase } from "./send-instagram-outbox.use-case";
 
 const claimed = (
@@ -31,16 +30,13 @@ function setup(message = claimed()) {
   const context = makeInstagramContext();
   const outbox = mockInstagramOutboxRepository();
   outbox.claimNext.mockResolvedValueOnce(message).mockResolvedValue(null);
-  const storage = mockStorageProvider();
-  storage.getSignedUrl.mockResolvedValue("https://bucket/signed");
   const sut = new SendInstagramOutboxUseCase(
     outbox,
     context.accounts,
     context.graph,
     context.instagram,
-    storage,
   );
-  return { ...context, outbox, storage, sut };
+  return { ...context, outbox, sut };
 }
 
 describe("SendInstagramOutboxUseCase", () => {
@@ -58,29 +54,6 @@ describe("SendInstagramOutboxUseCase", () => {
     expect(outbox.complete).toHaveBeenCalledWith(
       expect.objectContaining({ id: "message-1" }),
       "mid-1",
-    );
-  });
-
-  it("an upload leaves as a link that lasts an hour", async () => {
-    const { sut, graph, storage } = setup(
-      claimed({
-        outgoing: {
-          kind: "file",
-          type: "image",
-          source: { storageKey: "instagram/device-1/a.jpg" },
-        },
-      }),
-    );
-    await sut.execute(CHAT);
-    expect(storage.getSignedUrl).toHaveBeenCalledWith(
-      "instagram/device-1/a.jpg",
-      3600,
-    );
-    expect(graph.send).toHaveBeenCalledWith(
-      expect.anything(),
-      "998877",
-      { kind: "file", type: "image", url: "https://bucket/signed" },
-      null,
     );
   });
 

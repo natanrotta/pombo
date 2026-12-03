@@ -18,12 +18,8 @@ const disposition = (kind: "inline" | "attachment", fileName: string | null) =>
  * Writes a file that a stranger sent. Only a type that runs nothing is shown
  * as itself; anything else is an opaque download, whatever it claims to be.
  */
-export function streamMedia(
-  res: Response,
-  file: FileRead,
-  inline: boolean,
-): void {
-  const show = inline && isInlineType(file.mimeType);
+function streamMedia(res: Response, file: FileRead): void {
+  const show = isInlineType(file.mimeType);
   res.status(200).set({
     "Content-Type": show
       ? baseMimeType(file.mimeType)
@@ -59,7 +55,7 @@ export class MediaController {
   }
 
   private send(res: Response, read: MediaRead): void {
-    if (read.kind === "file") return streamMedia(res, read, true);
+    if (read.kind === "file") return streamMedia(res, read);
     res.set("Cache-Control", "private, no-store").redirect(302, read.url);
   }
 }

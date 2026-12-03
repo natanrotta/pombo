@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
-import { provesNotSent, withOneRetry } from "./sendOutcome";
+import { isMessageGone, provesNotSent, withOneRetry } from "./sendOutcome";
 
 const error = (code: string, status: number) => new AppError("x", code, status);
 const noAnswer = error("NETWORK_ERROR", 0);
@@ -56,5 +56,17 @@ describe("withOneRetry", () => {
     expect((await outcome(noAnswer, rateLimited)).result).toBe(noAnswer);
     expect((await outcome(noAnswer, windowClosed)).result).toBe(windowClosed);
     expect((await outcome(noAnswer, fileGone)).result).toBe(fileGone);
+  });
+});
+
+describe("isMessageGone", () => {
+  it("is the API saying that the message does not exist", () => {
+    expect(isMessageGone(error(ErrorCodes.MESSAGE_NOT_FOUND, 404))).toBe(true);
+  });
+
+  it("is not a 404 of a proxy, nor another error", () => {
+    expect(isMessageGone(error("UNKNOWN_ERROR", 404))).toBe(false);
+    expect(isMessageGone(noAnswer)).toBe(false);
+    expect(isMessageGone(new Error("x"))).toBe(false);
   });
 });

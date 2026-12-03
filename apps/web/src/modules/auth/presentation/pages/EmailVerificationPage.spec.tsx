@@ -45,7 +45,6 @@ vi.mock("@/shared/hooks/useNotify", () => ({
     showSuccess: showSuccessMock,
     showInfo: showInfoMock,
     showWarning: vi.fn(),
-    showAutoSaved: vi.fn(),
   }),
 }));
 
@@ -62,11 +61,7 @@ describe("EmailVerificationPage", () => {
   const RESEND_COOLDOWN_MS = 60_000;
 
   const alreadyVerifiedError = () =>
-    new AppError(
-      "já verificado",
-      ErrorCodes.AUTH_EMAIL_ALREADY_VERIFIED,
-      409,
-    );
+    new AppError("já verificado", ErrorCodes.AUTH_EMAIL_ALREADY_VERIFIED, 409);
 
   function expectLeftForSignIn() {
     expect(discardEmailVerificationMock).toHaveBeenCalledTimes(1);
@@ -226,7 +221,9 @@ describe("EmailVerificationPage", () => {
       renderWithFakeCooldown();
       finishCooldown();
 
-      await userEvent.click(screen.getByRole("button", { name: /^reenviar$/i }));
+      await userEvent.click(
+        screen.getByRole("button", { name: /^reenviar$/i }),
+      );
 
       await waitFor(() =>
         expect(showSuccessMock).toHaveBeenCalledWith(

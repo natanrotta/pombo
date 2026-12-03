@@ -185,15 +185,17 @@ Instagram professional account, through Meta's Graph API):
   (`devices/presentation/utils/deviceCapabilities.ts`), with `devicePhase()` and `canSendNow()`. Ask
   it instead of comparing `type`. Only two things compare it: code that needs the fields of one
   type, which narrows the union once at its root (`DeviceDetailPage`, `ChatConversation`, the create
-  flow's form, `deviceDisplay`, `deviceAlerts`, `useInstagramAccounts`); a repository that picks
+  flow's form, `deviceDisplay`, `deviceAlerts`); a repository that picks
   the route (`HttpDeviceRepository`, `HttpConversationRepository`). A behaviour
   that is not a field of the type (can it send, does it upload, which webhooks) goes in the map.
 - **`devices`** owns every type: registration, credentials, webhooks and deletion. The setup
   checklist and the token section are shared (`SetupChecklist`, `TokenSection`); each type wraps them.
-- **`official`** is a leaf. It owns the official sends, their status, the upload of files, and the
-  texts of Meta's errors (`messageErrorText`, `accountErrorText`; namespace `official`).
-- **`instagram`** owns the Instagram calls (`HttpInstagramRepository`: sends, uploads, the state of
-  comments and mentions, the pictures of posts) and the reply and hide mutations (`useReplyInteraction`,
+- **`official`** is a leaf. It owns the template send of the inbox (`POST /official/devices/:id/messages`),
+  the upload of files to Meta, what a send's outcome means (`withOneRetry`, `hadNoAnswer`, `provesNotSent`,
+  `isMessageGone`) and the texts of Meta's errors (`messageErrorText`, `accountErrorText`; namespace
+  `official`). The status of a send is followed by `messaging` (`useSentMessages`).
+- **`instagram`** owns the Instagram calls (`HttpInstagramRepository`: the state of comments and
+  mentions, the pictures of posts; its sends go through the dashboard's single send) and the reply and hide mutations (`useReplyInteraction`,
   `useHideInteraction`; namespace `instagram`). There is no comments page: a comment, a mention or a
   share is a message, and the inbox's conversation (`conversations`: `MessageRow`, `InteractionActions`,
   `ConversationComposer`) draws it as a card and answers it from the composer, in public or in the Direct.

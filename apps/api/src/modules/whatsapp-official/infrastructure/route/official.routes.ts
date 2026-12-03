@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { z } from "zod";
 import {
   asyncHandler,
   authMiddleware,
@@ -64,12 +63,6 @@ officialRoutes.post(
   asyncHandler(controller.send.bind(controller)),
 );
 
-officialRoutes.get(
-  "/messages/:id",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(controller.getMessage.bind(controller)),
-);
-
 officialRoutes.post(
   "/devices/:id/chats/read",
   validateRequest({
@@ -83,14 +76,6 @@ officialRoutes.post(
   "/devices/:id/media",
   validateRequest({ params: UuidParamSchema }),
   asyncHandler(controller.uploadMedia.bind(controller)),
-);
-
-officialRoutes.get(
-  "/devices/:id/media/:messageId",
-  validateRequest({
-    params: UuidParamSchema.extend({ messageId: z.string().uuid() }),
-  }),
-  asyncHandler(controller.downloadMedia.bind(controller)),
 );
 
 officialRoutes.get(

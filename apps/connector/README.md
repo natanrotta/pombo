@@ -43,8 +43,9 @@ that in mind when you run Pingo from two checkouts, because they share the local
 
 Messages used to be stored encrypted, and are now in clear. `connector convert-content` counts what is still encrypted,
 and adding `--apply` converts it. It needs `DATABASE_URL` and `MESSAGE_ENCRYPTION_KEY` (the key of back then, which is
-the API's), and refuses to run next to a connector. In production, use it only as in "Remove the encryption of the
-messages", in `infra/RUNBOOK.md`.
+the API's), and refuses to run next to a connector. The rebuild starts production on empty databases, so there is
+nothing to convert there; it remains for a dump of an older version ("G) Read the content of a message", in
+`infra/RUNBOOK.md`).
 
 On your computer, **do this before the first `yarn dev` with this version**. That command would also start the API and
 the connector, which fail the encrypted messages that are still queued. From the repo root:

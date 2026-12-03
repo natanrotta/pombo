@@ -131,9 +131,7 @@
   },
   "actions": {
     "send": "Enviar prueba",
-    "clear": "Limpiar",
-    "less": "Menos",
-    "more": "Más"
+    "clear": "Limpiar"
   },
   "offline": "{{name}} está sin conexión. Conecta el dispositivo para enviar.",
   "refusal": {
