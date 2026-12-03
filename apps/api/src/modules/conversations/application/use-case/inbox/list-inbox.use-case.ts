@@ -24,7 +24,15 @@ export class ListInboxUseCase {
 
   async execute(
     accountId: string,
-    { deviceIds, types, tab, search, cursor, limit }: ListChatPreviewsDTO,
+    {
+      deviceIds,
+      types,
+      tab,
+      search,
+      chatIds,
+      cursor,
+      limit,
+    }: ListChatPreviewsDTO,
   ): Promise<InboxPageDTO> {
     const { chats, next } = await this.conversations.listInbox(accountId, {
       deviceIds: await accountDevices(
@@ -35,6 +43,7 @@ export class ListInboxUseCase {
       types,
       tab,
       search,
+      chatIds,
       after: cursor === undefined ? undefined : decodeCursor(cursor),
       limit,
     });

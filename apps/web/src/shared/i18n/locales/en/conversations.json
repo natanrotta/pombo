@@ -1,10 +1,25 @@
 {
   "title": "Inbox",
-  "description": "Your numbers' messages. By default, they are kept for 7 days.",
-  "searchPlaceholder": "Search conversations...",
+  "searchPlaceholder": "Search",
+  "searchLabel": "Search conversations",
+  "list": "Conversations",
+  "tabs": {
+    "label": "Show",
+    "all": "All",
+    "unread": "Unread",
+    "waiting": "Waiting",
+    "posts": "Media",
+    "groups": "Groups"
+  },
+  "filters": {
+    "open": "Filters",
+    "openActive": "Filters (a filter is on)",
+    "channel": "Channel",
+    "allChannels": "All channels",
+    "device": "Device",
+    "clear": "Clear filters"
+  },
   "device": "Device",
-  "filterDevice": "Filter by device",
-  "allDevices": "All",
   "group": "Group",
   "you": "You",
   "day": {
@@ -23,10 +38,6 @@
   "empty": {
     "title": "No conversations yet",
     "description": "Conversations show up here when new messages arrive."
-  },
-  "noResults": {
-    "title": "No results",
-    "description": "No conversation matches the search."
   },
   "nothingOpen": {
     "title": "Choose a conversation",
@@ -142,5 +153,24 @@
     "loading": "Loading the post's picture",
     "unavailable": "Meta no longer shows this picture.",
     "picture": "Post picture"
-  }
+  },
+  "noMatch": {
+    "title": "No conversations match these filters.",
+    "description": "Change the tab, the search or the filters to see other conversations."
+  },
+  "waiting": {
+    "label": "Waiting for a reply for {{time}}",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
+    "hours_one": "{{count}} h",
+    "hours_other": "{{count}} h",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days"
+  },
+  "kind": {
+    "comment": "Comment on a post",
+    "mention": "Story mention",
+    "posts": "Comments and mentions"
+  },
+  "channelOf": "{{channel}} · {{device}}"
 }

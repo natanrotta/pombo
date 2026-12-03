@@ -37,6 +37,8 @@ export interface InboxFilter {
   tab: InboxTab;
   /** A piece of the name, the number or the username. */
   search?: string | undefined;
+  /** Only these chats, when they match the rest of the filter. */
+  chatIds?: string[] | undefined;
   /** Only chats after this one in the list. */
   after?: PagePosition | undefined;
   limit: number;

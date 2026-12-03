@@ -138,6 +138,40 @@ describe("ListInboxUseCase", () => {
     expect(await jids({ search: "1199" })).toEqual(["waiting@lid"]);
   });
 
+  it("reads again only the chats asked for, while they match the filter", async () => {
+    devices.seed({ id: "live", accountId: "l" });
+    const add = (id: string, unreadCount: number) => {
+      conversations.addChat({
+        accountId: "l",
+        id,
+        deviceId: "live",
+        jid: `${id}@lid`,
+        unreadCount,
+      });
+      return { id };
+    };
+    const read = add("read", 0);
+    const unread = add("unread", 3);
+    add("other", 1);
+    const ids = async (tab: "all" | "unread") =>
+      (
+        await sut.execute("l", {
+          tab,
+          chatIds: [read.id, unread.id],
+          limit: 50,
+        })
+      ).chats.map((chat) => chat.id);
+
+    expect((await ids("all")).sort()).toEqual([read.id, unread.id].sort());
+    // A chat that left the tab is not returned: the dashboard drops it.
+    expect(await ids("unread")).toEqual([unread.id]);
+    // Another account's chat is never read by its id.
+    expect(
+      (await sut.execute("a", { tab: "all", chatIds: [read.id], limit: 50 }))
+        .chats,
+    ).toEqual([]);
+  });
+
   it("refuses a cursor it did not make", async () => {
     await expect(
       sut.execute("a", { tab: "all", cursor: "nope", limit: 5 }),

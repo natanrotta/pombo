@@ -1,10 +1,11 @@
 import type { Request, Response } from "express";
 import { container } from "tsyringe";
-import type { LiveReadyDTO } from "@pingo/shared-types";
+import { LIVE_HEARTBEAT_MS, type LiveReadyDTO } from "@pingo/shared-types";
 import { OpenLiveStreamUseCase } from "@modules/events/application/use-case/live";
 
-/** Before a proxy or a load balancer takes the stream for dead. */
-export const HEARTBEAT_MS = 25_000;
+/** Before a proxy or a load balancer takes the stream for dead, and before the
+ *  browser does (it reconnects after twice this long of silence). */
+export const HEARTBEAT_MS = LIVE_HEARTBEAT_MS;
 /**
  * A stream ends after about this long and the browser opens another one, which
  * signs in again: a session that ended or was revoked stops hearing within it.
@@ -65,7 +66,9 @@ export class LiveEventsController {
     send("ready", ready);
 
     timers.push(
-      setInterval(() => write(": ping\n\n"), HEARTBEAT_MS),
+      // A named event, not a comment: the browser never sees a comment, and
+      // needs to know that the stream still works.
+      setInterval(() => send("ping", {}), HEARTBEAT_MS),
       setTimeout(finish, lifetime()),
     );
     // The browser may have left already, while the session was checked.

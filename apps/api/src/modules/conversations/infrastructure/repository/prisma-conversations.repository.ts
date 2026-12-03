@@ -350,7 +350,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
 
   async listInbox(
     accountId: string,
-    { deviceIds, types, tab, search, after, limit }: InboxFilter,
+    { deviceIds, types, tab, search, chatIds, after, limit }: InboxFilter,
   ): Promise<InboxPage> {
     try {
       const term = search?.trim();
@@ -378,6 +378,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
           AND c.last_message_at IS NOT NULL
           ${deviceIds ? Prisma.sql`AND c.device_id = ANY(${deviceIds}::text[])` : Prisma.empty}
           ${types ? Prisma.sql`AND c.type::text = ANY(${types}::text[])` : Prisma.empty}
+          ${chatIds ? Prisma.sql`AND c.id = ANY(${chatIds}::text[])` : Prisma.empty}
           ${TAB_FILTER[tab]}
           ${matches}
           ${

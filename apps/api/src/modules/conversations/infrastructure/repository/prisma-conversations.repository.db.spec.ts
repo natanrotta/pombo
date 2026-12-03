@@ -803,6 +803,18 @@ describe.skipIf(noTestDatabase)(
         "1@g.us",
         "fan@lid",
       ]);
+
+      // The chats a live event names, read again on the tab they are on.
+      const named = async (name: "all" | "unread") =>
+        (
+          await sut.listInbox(device.accountId, {
+            tab: name,
+            chatIds: [unread.id, answered.id],
+            limit: 50,
+          })
+        ).chats.map((preview) => preview.toJSON().jid);
+      expect(await named("all")).toEqual(["unread@lid", "answered@lid"]);
+      expect(await named("unread")).toEqual(["unread@lid"]);
     });
 
     it("an answer ends the wait, and a later message starts another", async () => {

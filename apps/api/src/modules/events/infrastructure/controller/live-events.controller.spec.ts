@@ -107,13 +107,17 @@ describe("LiveEventsController", () => {
     expect(output()).toContain("event: resync\ndata: {}\n\n");
   });
 
-  it("keeps the connection alive with a comment", () => {
+  // Retargeted on purpose (E22): a comment kept proxies awake but the browser
+  // never saw it; a named event tells it that the stream still works.
+  it("keeps the connection alive with a ping the browser can see", () => {
     const { req, response, output } = open();
     controller.stream(req, response);
+    expect(output()).not.toContain("event: ping");
 
     vi.advanceTimersByTime(HEARTBEAT_MS);
-
-    expect(output()).toContain(": ping\n\n");
+    expect(output()).toContain("event: ping\ndata: {}\n\n");
+    vi.advanceTimersByTime(HEARTBEAT_MS);
+    expect(output().split("event: ping").length - 1).toBe(2);
   });
 
   it("lets go of the stream when the browser leaves", () => {

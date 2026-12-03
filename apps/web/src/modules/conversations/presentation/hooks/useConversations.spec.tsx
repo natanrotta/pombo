@@ -4,9 +4,10 @@ import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fakeLiveEvents } from "@/test/liveEvents";
 
 const conversations = vi.hoisted(() => ({
-  listChats: vi.fn(),
+  findInboxChats: vi.fn(),
   getSummary: vi.fn(),
   listMessages: vi.fn(),
   markRead: vi.fn(),
@@ -20,61 +21,25 @@ vi.mock("@/core/query/useErrorHandler", () => ({
 
 const {
   useChatMessages,
-  useChats,
   useInboxSummary,
   useMarkChatRead,
+  usePrefetchChatMessages,
   useRefreshChatMessages,
 } = await import("./useConversations");
 
-function wrapper() {
+function wrapper(live = fakeLiveEvents()) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <live.Provider>{children}</live.Provider>
+    </QueryClientProvider>
   );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-});
-
-describe("useChats", () => {
-  const render = () =>
-    renderHook(
-      ({ deviceId, search }: { deviceId: string; search: string }) =>
-        useChats(deviceId, search),
-      {
-        wrapper: wrapper(),
-        initialProps: { deviceId: "d1", search: "" },
-      },
-    );
-
-  beforeEach(() => {
-    // Only the first request answers: the next ones stay loading.
-    conversations.listChats
-      .mockReturnValue(new Promise(() => undefined))
-      .mockResolvedValueOnce([{ jid: "ana" }]);
-  });
-
-  it("keeps the list on screen while a search loads", async () => {
-    const { result, rerender } = render();
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    rerender({ deviceId: "d1", search: "a" });
-    expect(result.current.data).toEqual([{ jid: "ana" }]);
-  });
-
-  it("never shows one device's conversations under another", async () => {
-    const { result, rerender } = render();
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    rerender({ deviceId: "d2", search: "" });
-    expect(result.current.data).toBeUndefined();
-  });
-
-  it("asks nothing while it is off", () => {
-    renderHook(() => useChats("", "", false), { wrapper: wrapper() });
-    expect(conversations.listChats).not.toHaveBeenCalled();
-  });
 });
 
 describe("useInboxSummary", () => {
@@ -83,18 +48,69 @@ describe("useInboxSummary", () => {
     serverTime: "2026-01-01T12:00:00.000Z",
   });
 
-  it("says whether any chat of the account is unread, and keeps asking", async () => {
+  // Retargeted on purpose (E22): the dot was polled every 10 s; the live
+  // stream now says when to ask again.
+  it("says whether any chat is unread, and asks again when the stream says so", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
+      const live = fakeLiveEvents();
       conversations.getSummary
         .mockResolvedValueOnce(summary(0))
         .mockResolvedValue(summary(3));
       const { result } = renderHook(() => useInboxSummary(), {
-        wrapper: wrapper(),
+        wrapper: wrapper(live),
       });
       await waitFor(() => expect(result.current.data).toBe(false));
-      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(conversations.getSummary).toHaveBeenCalledTimes(1);
+
+      // A burst is one read.
+      live.emit({ type: "message.created", chatId: "c1" });
+      live.emit({ type: "message.updated", chatId: "c1" });
+      live.emit({ type: "chat.updated", chatId: "c1" });
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
       await waitFor(() => expect(result.current.data).toBe(true));
+      expect(conversations.getSummary).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["the stream came back", "resync"],
+    ["the stream dropped (the request renews the session)", "down"],
+  ] as const)("asks again when %s", async (_name, what) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const live = fakeLiveEvents();
+      conversations.getSummary.mockResolvedValue(summary(0));
+      const { result } = renderHook(() => useInboxSummary(), {
+        wrapper: wrapper(live),
+      });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      live[what]();
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      await waitFor(() =>
+        expect(conversations.getSummary).toHaveBeenCalledTimes(2),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores what does not change the dot", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const live = fakeLiveEvents();
+      conversations.getSummary.mockResolvedValue(summary(0));
+      const { result } = renderHook(() => useInboxSummary(), {
+        wrapper: wrapper(live),
+      });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      live.emit({ type: "media.updated", chatId: "c1", messageId: "m1" });
+      live.emit({ type: "message.reaction", chatId: "c1", messageId: "m1" });
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(conversations.getSummary).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
@@ -232,5 +248,33 @@ describe("useChatMessages", () => {
     expect(
       conversations.listMessages.mock.calls.map((call) => call[2] as unknown),
     ).toEqual([null, "pos2", null]);
+  });
+
+  it("is warmed by a prefetch, so it opens with its messages", async () => {
+    conversations.listMessages.mockResolvedValue({
+      messages: [message("1", 1)],
+      nextBefore: null,
+      ...clock,
+    });
+    const shared = wrapper();
+    const warm = renderHook(() => usePrefetchChatMessages(), {
+      wrapper: shared,
+    });
+    act(() => warm.result.current({ id: "c1", deviceId: "d1" }));
+    await waitFor(() =>
+      expect(conversations.listMessages).toHaveBeenCalledWith(
+        "d1",
+        "c1",
+        null,
+        expect.any(AbortSignal),
+      ),
+    );
+    await act(() => Promise.resolve());
+
+    const { result } = renderHook(() => useChatMessages("d1", "c1", true), {
+      wrapper: shared,
+    });
+    expect(result.current.messages).toHaveLength(1);
+    expect(conversations.listMessages).toHaveBeenCalledTimes(1);
   });
 });

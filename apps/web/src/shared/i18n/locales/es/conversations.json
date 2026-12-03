@@ -1,10 +1,25 @@
 {
   "title": "Conversaciones",
-  "description": "Los mensajes de tus números. De forma predeterminada, se guardan 7 días.",
-  "searchPlaceholder": "Buscar conversación...",
+  "searchPlaceholder": "Buscar",
+  "searchLabel": "Buscar conversación",
+  "list": "Conversaciones",
+  "tabs": {
+    "label": "Mostrar",
+    "all": "Todas",
+    "unread": "No leídas",
+    "waiting": "En espera",
+    "posts": "Medios",
+    "groups": "Grupos"
+  },
+  "filters": {
+    "open": "Filtros",
+    "openActive": "Filtros (hay un filtro activo)",
+    "channel": "Canal",
+    "allChannels": "Todos los canales",
+    "device": "Dispositivo",
+    "clear": "Borrar filtros"
+  },
   "device": "Dispositivo",
-  "filterDevice": "Filtrar por dispositivo",
-  "allDevices": "Todos",
   "group": "Grupo",
   "you": "Tú",
   "day": {
@@ -23,10 +38,6 @@
   "empty": {
     "title": "Aún no hay conversaciones",
     "description": "Las conversaciones aparecen aquí cuando llegan mensajes nuevos."
-  },
-  "noResults": {
-    "title": "Sin resultados",
-    "description": "Ninguna conversación coincide con la búsqueda."
   },
   "nothingOpen": {
     "title": "Elige una conversación",
@@ -142,5 +153,24 @@
     "loading": "Cargando la imagen de la publicación",
     "unavailable": "Meta ya no muestra esta imagen.",
     "picture": "Imagen de la publicación"
-  }
+  },
+  "noMatch": {
+    "title": "Ninguna conversación con estos filtros.",
+    "description": "Cambia la pestaña, la búsqueda o los filtros para ver otras conversaciones."
+  },
+  "waiting": {
+    "label": "Esperando respuesta desde hace {{time}}",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
+    "hours_one": "{{count}} h",
+    "hours_other": "{{count}} h",
+    "days_one": "{{count}} día",
+    "days_other": "{{count}} días"
+  },
+  "kind": {
+    "comment": "Comentario en la publicación",
+    "mention": "Mención en una historia",
+    "posts": "Comentarios y menciones"
+  },
+  "channelOf": "{{channel}} · {{device}}"
 }

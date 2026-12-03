@@ -64,9 +64,27 @@ export const queryKeys = {
     all: ["conversations"] as const,
     /** Every list, whatever its filter. */
     allChats: () => [...queryKeys.conversations.all, "chats"] as const,
-    /** `deviceId` is empty for the list of every device. */
-    chats: (deviceId: string, search: string) =>
-      [...queryKeys.conversations.allChats(), deviceId, search] as const,
+    /** One list of the inbox, a page at a time. The devices are sorted by the
+     *  caller, so the same choice is the same list. */
+    inbox: (filter: {
+      tab: string;
+      channel: string | null;
+      deviceIds: readonly string[];
+      search: string;
+    }) =>
+      [
+        ...queryKeys.conversations.allChats(),
+        "inbox",
+        filter.tab,
+        filter.channel ?? "all",
+        filter.deviceIds.join(","),
+        filter.search,
+      ] as const,
+    /** Every chat read by its id. */
+    chatsById: () => [...queryKeys.conversations.allChats(), "by-id"] as const,
+    /** A chat read by its id: the one a link opens, when no list has it. */
+    chat: (chatId: string) =>
+      [...queryKeys.conversations.chatsById(), chatId] as const,
     /** The unread chats of the account: the dot on the menu. */
     summary: () => [...queryKeys.conversations.all, "summary"] as const,
     /** The newest messages of a conversation, which are polled. */

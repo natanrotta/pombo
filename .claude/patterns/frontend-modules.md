@@ -153,7 +153,8 @@ quick login of the sign-in page. Three rules keep it out of production:
   `SignInPage`).
 - **`shared` imports no module and no `app/` file**, except the list below. `core` and `shared` may
   use each other for generic pieces (`AppError`, `useErrorHandler`, `useNotify`, i18n, storage
-  keys); keep those imports acyclic, file by file.
+  keys, the live stream: `shared/contexts/LiveEventsProvider` opens `core/http/eventStream`);
+  keep those imports acyclic, file by file.
 - **`components/ui` is a leaf**: it imports only `app/theme` (in `provider.tsx`) and the shared
   icons (in `toaster.tsx` and `menu.tsx`).
 - **No cycle between modules.** When A must show something of B and B already depends on A,
@@ -203,6 +204,7 @@ Instagram professional account, through Meta's Graph API):
 | Need | Where | Rule |
 |---|---|---|
 | Query, mutation, cache | `presentation/hooks` (or `shared/hooks` when truly cross-module) | `F-H29`: never inline in a page, component or context |
+| Live updates | `useLiveEvents` (`shared/hooks`) inside a `presentation/hooks` hook | one stream per session (`LiveEventsProvider`); never a second `EventSource`, never `refetchInterval` for what the stream already says (the only poll is the provider's fallback while the stream is down, through `onResync`); `usePageReturn` (`shared/hooks`) to catch up when the user comes back to the page |
 | Query keys | `core/query/queryKeys.ts` | no literal key arrays (`F-H2`, `F-H21`); `development` is the one exception (§ 2.4) |
 | Loading | `shared/components/skeletons` | no page-level `<Spinner>` (`F-H8`); a `size="xs"`/`"sm"` spinner may mark one busy item |
 | Entrance animation | `shared/components` (`PageTransition`, `PageHeader`, `SectionCard`, `EmptyState`) | a module gets it by using these; `AuthCard` is the one module file that imports framer-motion |

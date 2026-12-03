@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeChat } from "@/test/factories";
 
-const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const http = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  defaults: { baseURL: "https://api.test/api" },
+}));
 vi.mock("@/core/http/httpClient", () => ({ httpClient: http }));
 
 const { HttpConversationRepository } =
@@ -56,5 +60,90 @@ describe("HttpConversationRepository", () => {
       "/devices/o1/chats/messages",
       { chatId: "c2", limit: 20, before: "before" },
     ]);
+  });
+
+  const ALL = { tab: "all", deviceIds: [], channel: null, search: "" } as const;
+  const page = (chats: ReturnType<typeof makeChat>[]) => ({
+    chats,
+    nextCursor: null,
+    serverTime: "2026-01-01T12:00:00.000Z",
+  });
+
+  it("lists the inbox with only the filters that narrow it", async () => {
+    http.post.mockResolvedValue(page([]));
+    await repository.listInbox(ALL, null);
+    await repository.listInbox(
+      {
+        tab: "waiting",
+        deviceIds: ["d1", "d2"],
+        channel: "INSTAGRAM",
+        search: "ana",
+      },
+      "next",
+    );
+    expect(http.post.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+      ["/chats/list", { tab: "all", limit: 50 }],
+      [
+        "/chats/list",
+        {
+          tab: "waiting",
+          deviceIds: ["d1", "d2"],
+          types: ["INSTAGRAM"],
+          search: "ana",
+          cursor: "next",
+          limit: 50,
+        },
+      ],
+    ]);
+  });
+
+  it("gives the photo as an address the browser can load", async () => {
+    http.post.mockResolvedValue(
+      page([
+        makeChat({ id: "a", avatarUrl: "/media/avatars/a?v=1" }),
+        makeChat({ id: "b" }),
+      ]),
+    );
+    const { chats } = await repository.listInbox(ALL, null);
+    expect(chats.map(({ avatarUrl }) => avatarUrl)).toEqual([
+      "https://api.test/api/media/avatars/a?v=1",
+      null,
+    ]);
+  });
+
+  it("reads chats by id under the list's filter, a hundred at a time", async () => {
+    http.post.mockImplementation((_url, body: { chatIds: string[] }) =>
+      Promise.resolve(page(body.chatIds.map((id) => makeChat({ id })))),
+    );
+    const ids = Array.from({ length: 150 }, (_, index) => `c${index}`);
+    const chats = await repository.findInboxChats(
+      { ...ALL, tab: "unread" },
+      ids,
+    );
+    expect(chats).toHaveLength(150);
+    const bodies = http.post.mock.calls.map(
+      ([, body]) => body as { tab: string; chatIds: string[]; limit: number },
+    );
+    expect(
+      bodies.map(({ tab, chatIds, limit }) => [tab, chatIds.length, limit]),
+    ).toEqual([
+      ["unread", 100, 100],
+      ["unread", 50, 50],
+    ]);
+  });
+
+  it("never sends more of a search than the API takes, and takes a larger page when asked", async () => {
+    http.post.mockResolvedValue(page([]));
+    await repository.listInbox(
+      { ...ALL, search: "a".repeat(150) },
+      null,
+      undefined,
+      100,
+    );
+    expect(http.post.mock.lastCall?.[1]).toEqual({
+      tab: "all",
+      search: "a".repeat(100),
+      limit: 100,
+    });
   });
 });

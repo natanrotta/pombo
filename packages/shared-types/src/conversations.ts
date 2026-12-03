@@ -317,6 +317,22 @@ export const INBOX_TABS = [
 ] as const;
 export type InboxTab = (typeof INBOX_TABS)[number];
 
+/** `POST /chats/list` body. Every field is optional: the default is the "all"
+ *  tab of every device, 50 chats. */
+export interface InboxQueryDTO {
+  tab?: InboxTab;
+  deviceIds?: string[];
+  types?: DeviceType[];
+  /** A piece of the name, the number or the username. */
+  search?: string;
+  /** Only these chats, and only if they still match the rest: how the
+   *  dashboard reads again the chats that a live event names. */
+  chatIds?: string[];
+  /** `nextCursor` of the previous page. */
+  cursor?: string;
+  limit?: number;
+}
+
 /** `POST /chats/list` 200: every device of the account in one list, the most
  *  recent first. */
 export interface InboxPageDTO {

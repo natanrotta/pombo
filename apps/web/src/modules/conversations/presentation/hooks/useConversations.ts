@@ -1,9 +1,11 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
@@ -11,14 +13,20 @@ import { repositories } from "@/core/di/repositories";
 import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
+import { useLiveEvents } from "@/shared/hooks/useLiveEvents";
+import {
+  clearInboxUnread,
+  refreshInboxChats,
+} from "@/modules/conversations/presentation/hooks/inboxQueries";
 import { mergeRecentMessages } from "@/modules/conversations/presentation/utils/mergeRecentMessages";
 import type {
+  Chat,
   ChatMessagesPage,
   ChatRef,
 } from "@/modules/conversations/domain/entities/Conversation";
 
-const CHATS_POLL_INTERVAL_MS = 5_000;
-const SUMMARY_POLL_INTERVAL_MS = 10_000;
+/** Events come in bursts (a message, then its status): one read for all. */
+const SUMMARY_LIVE_DELAY_MS = 1_000;
 const MESSAGES_POLL_INTERVAL_MS = 4_000;
 
 const GONE_CODES = new Set<string>([
@@ -33,33 +41,88 @@ const isGone = (error: unknown): boolean =>
   error.statusCode === 404 &&
   GONE_CODES.has(error.code);
 
-/** The conversations of one device, or of all of them when `deviceId` is empty,
- *  most recent first. Polled: this is the inbox. */
-export function useChats(deviceId: string, search: string, enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.conversations.chats(deviceId, search),
-    queryFn: ({ signal }) =>
-      repositories.conversations.listChats(deviceId, search, signal),
-    enabled,
-    staleTime: STALE_TIMES.volatile,
-    refetchInterval: CHATS_POLL_INTERVAL_MS,
-    // Keeps the list while typing a search, but never shows the conversations of
-    // one filter under another.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === deviceId ? previous : undefined,
-  });
-}
-
 /** Whether a chat of any device of the account has a message not read: the
- *  dot on the menu. Polled on every page, so it stays cheaper than the list. */
+ *  dot on the menu. Read again when the live stream says that a message came
+ *  or a chat changed, when it drops, when it came back, every 30 s while it
+ *  stays down, and when the window gets focus. */
 export function useInboxSummary() {
+  const queryClient = useQueryClient();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const refresh = useCallback(() => {
+    if (timer.current !== undefined) return;
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.conversations.summary(),
+      });
+    }, SUMMARY_LIVE_DELAY_MS);
+  }, [queryClient]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  useLiveEvents({
+    onEvent: ({ type }) => {
+      if (
+        type === "message.created" ||
+        type === "chat.updated" ||
+        type === "device.updated"
+      ) {
+        refresh();
+      }
+    },
+    // Also every 30 s while the stream stays down (the provider's fallback).
+    onResync: refresh,
+    // Once per outage. A stream refused for an expired session opens again
+    // only once a request renews it: this one does, through the HTTP client,
+    // and the fallback's reads keep doing it while the outage lasts.
+    onDown: refresh,
+  });
+
   return useQuery({
     queryKey: queryKeys.conversations.summary(),
     queryFn: ({ signal }) => repositories.conversations.getSummary(signal),
     staleTime: STALE_TIMES.volatile,
-    refetchInterval: SUMMARY_POLL_INTERVAL_MS,
+    refetchOnWindowFocus: true,
     select: (summary) => summary.unreadChats > 0,
   });
+}
+
+/** The newest page of a conversation, added to what was loaded of it. The
+ *  conversation and its prefetch share it, so both read the same way. */
+const recentMessagesOptions = (
+  queryClient: QueryClient,
+  deviceId: string,
+  chatId: string,
+) => {
+  const queryKey = queryKeys.conversations.messages(chatId);
+  return queryOptions({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const latest = await repositories.conversations.listMessages(
+        deviceId,
+        chatId,
+        null,
+        signal,
+      );
+      return mergeRecentMessages(
+        queryClient.getQueryData<ChatMessagesPage>(queryKey),
+        latest,
+      );
+    },
+    staleTime: STALE_TIMES.volatile,
+  });
+};
+
+/** Warms a conversation before it opens: the row under the pointer or the
+ *  keyboard, and the top of the list while the browser is idle. */
+export function usePrefetchChatMessages() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (chat: Pick<Chat, "id" | "deviceId">) =>
+      void queryClient.prefetchQuery(
+        recentMessagesOptions(queryClient, chat.deviceId, chat.id),
+      ),
+    [queryClient],
+  );
 }
 
 /**
@@ -82,22 +145,8 @@ export function useChatMessages(
   isPaused = false,
 ) {
   const queryClient = useQueryClient();
-  const recentKey = queryKeys.conversations.messages(chatId);
   const recent = useQuery({
-    queryKey: recentKey,
-    queryFn: async ({ signal }) => {
-      const latest = await repositories.conversations.listMessages(
-        deviceId,
-        chatId,
-        null,
-        signal,
-      );
-      return mergeRecentMessages(
-        queryClient.getQueryData<ChatMessagesPage>(recentKey),
-        latest,
-      );
-    },
-    staleTime: STALE_TIMES.volatile,
+    ...recentMessagesOptions(queryClient, deviceId, chatId),
     refetchInterval: ({ state }) =>
       isPaused || isGone(state.error) ? false : MESSAGES_POLL_INTERVAL_MS,
   });
@@ -158,9 +207,7 @@ export type ChatMessagesState = ReturnType<typeof useChatMessages>;
 export function useRefreshChatMessages(chatId: string) {
   const queryClient = useQueryClient();
   return useCallback(() => {
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.conversations.allChats(),
-    });
+    void refreshInboxChats(queryClient, [chatId]);
     return queryClient.invalidateQueries({
       queryKey: queryKeys.conversations.messages(chatId),
     });
@@ -184,16 +231,15 @@ export function useMarkChatRead() {
   const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (chat: ChatRef) => repositories.conversations.markRead(chat),
-    // Their unread counters, and the dot on the menu.
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.conversations.allChats(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.conversations.summary(),
-        }),
-      ]),
+    // Its line in the lists at once, then as the API has it (out of the
+    // "unread" tab); and the dot on the menu. Neither holds the mutation.
+    onSuccess: (_result, chat) => {
+      clearInboxUnread(queryClient, chat.id);
+      void refreshInboxChats(queryClient, [chat.id]);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.conversations.summary(),
+      });
+    },
     onError: (error) => handleError(error),
   });
 }

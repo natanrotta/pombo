@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import {
   makeInstagramDevice,
   makeOfficialDevice,
@@ -39,19 +39,22 @@ const whatsapp = (webhooks: Partial<Device["webhooks"]> = {}) =>
   makeWhatsAppDevice({ webhooks: { ...NO_WEBHOOKS, ...webhooks } });
 const render = (device: Device = whatsapp()) =>
   renderWithProviders(<WaitingChatsPanel device={device} />);
+// No pause between keystrokes: a test types a few dozen, and a pause each
+// (a timer inside `act`) can outlast the test's time on a loaded run.
+let user: UserEvent;
 const panel = () =>
   within(document.querySelector<HTMLElement>('[data-cy="waiting-chats"]')!);
 /** Replaces what the field holds, as a person selecting it all would. */
 const change = async (label: string, value: string) => {
   const field = screen.getByLabelText(label);
-  await userEvent.tripleClick(field);
-  await userEvent.keyboard(value || "{Backspace}");
+  await user.tripleClick(field);
+  await user.keyboard(value || "{Backspace}");
 };
-const save = () =>
-  userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+const save = () => user.click(screen.getByRole("button", { name: "Salvar" }));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  user = userEvent.setup({ delay: null });
   // The device as the API answers after a save.
   devices.updateWebhooks.mockImplementation(
     async (
@@ -105,7 +108,7 @@ describe("WaitingChatsPanel", () => {
       expect(devices.updateWebhooks).not.toHaveBeenCalled();
 
       // Leaving the field brings the number back to the nearest limit.
-      await userEvent.tab();
+      await user.tab();
       await waitFor(() =>
         expect(screen.getByLabelText(label)).toHaveValue(clamped),
       );
@@ -185,7 +188,7 @@ describe("WaitingChatsPanel", () => {
       name: "Testar Conversas esperando resposta",
     });
 
-    await userEvent.click(button);
+    await user.click(button);
     expect(devices.testWebhook).toHaveBeenCalledWith("d1", "onWaiting");
     await waitFor(() => expect(showSuccess).toHaveBeenCalled());
 

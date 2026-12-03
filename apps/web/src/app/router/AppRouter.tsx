@@ -8,6 +8,7 @@ import { NotFoundPage } from "@/app/router/NotFoundPage";
 import { RouteErrorBoundary } from "@/shared/components/ui/RouteErrorBoundary";
 import { PageTransition } from "@/shared/components/animations/PageTransition";
 import { AppShell } from "@/shared/components/layout/AppShell";
+import { LiveEventsProvider } from "@/shared/contexts/LiveEventsProvider";
 import { RouteContentSkeleton } from "@/shared/components/skeletons/RouteContentSkeleton";
 import { useInboxSummary } from "@/modules/conversations";
 import type { Device } from "@/modules/devices";
@@ -118,21 +119,24 @@ function ShellWithInbox({ children }: PropsWithChildren) {
 
 // Single layout route for all protected pages. AppShell + rail stay mounted
 // across navigations — only the content inside PageTransition swaps, with a
-// cross-fade (old exits → new enters) via AnimatePresence.
+// cross-fade (old exits → new enters) via AnimatePresence. The live stream is
+// one per session: it opens with the session and closes when it ends.
 function ProtectedLayout() {
   const location = useLocation();
   return (
     <ProtectedRoute>
-      <ShellWithInbox>
-        <RouteErrorBoundary locationKey={location.key}>
-          {/* Only while the lazy chunk downloads: each page owns its loading
+      <LiveEventsProvider>
+        <ShellWithInbox>
+          <RouteErrorBoundary locationKey={location.key}>
+            {/* Only while the lazy chunk downloads: each page owns its loading
               state once it mounts. The skeleton reveals itself after a short
               delay, so fast chunk loads never flash it. */}
-          <Suspense fallback={<RouteContentSkeleton />}>
-            <PageTransition />
-          </Suspense>
-        </RouteErrorBoundary>
-      </ShellWithInbox>
+            <Suspense fallback={<RouteContentSkeleton />}>
+              <PageTransition />
+            </Suspense>
+          </RouteErrorBoundary>
+        </ShellWithInbox>
+      </LiveEventsProvider>
     </ProtectedRoute>
   );
 }

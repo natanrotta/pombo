@@ -1,10 +1,25 @@
 {
   "title": "Conversas",
-  "description": "As mensagens dos seus números. Por padrão, ficam guardadas por 7 dias.",
-  "searchPlaceholder": "Buscar conversa...",
+  "searchPlaceholder": "Buscar",
+  "searchLabel": "Buscar conversa",
+  "list": "Conversas",
+  "tabs": {
+    "label": "Mostrar",
+    "all": "Todas",
+    "unread": "Não lidas",
+    "waiting": "Aguardando",
+    "posts": "Mídias",
+    "groups": "Grupos"
+  },
+  "filters": {
+    "open": "Filtros",
+    "openActive": "Filtros (com filtro ativo)",
+    "channel": "Canal",
+    "allChannels": "Todos os canais",
+    "device": "Dispositivo",
+    "clear": "Limpar filtros"
+  },
   "device": "Dispositivo",
-  "filterDevice": "Filtrar por dispositivo",
-  "allDevices": "Todos",
   "group": "Grupo",
   "you": "Você",
   "day": {
@@ -23,10 +38,6 @@
   "empty": {
     "title": "Nenhuma conversa ainda",
     "description": "As conversas aparecem aqui quando chegam mensagens novas."
-  },
-  "noResults": {
-    "title": "Nenhum resultado",
-    "description": "Nenhuma conversa corresponde à busca."
   },
   "nothingOpen": {
     "title": "Escolha uma conversa",
@@ -142,5 +153,24 @@
     "loading": "Carregando a imagem da publicação",
     "unavailable": "A Meta não mostra mais esta imagem.",
     "picture": "Imagem da publicação"
-  }
+  },
+  "noMatch": {
+    "title": "Nenhuma conversa com esses filtros.",
+    "description": "Mude a aba, a busca ou os filtros para ver outras conversas."
+  },
+  "waiting": {
+    "label": "Aguardando resposta há {{time}}",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
+    "hours_one": "{{count}} h",
+    "hours_other": "{{count}} h",
+    "days_one": "{{count}} dia",
+    "days_other": "{{count}} dias"
+  },
+  "kind": {
+    "comment": "Comentário na publicação",
+    "mention": "Menção no story",
+    "posts": "Comentários e menções"
+  },
+  "channelOf": "{{channel}} · {{device}}"
 }

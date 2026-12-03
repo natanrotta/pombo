@@ -113,6 +113,14 @@ function isInvalidated(queryClient: QueryClient, queryKey: readonly unknown[]) {
   return queryClient.getQueryState(queryKey)?.isInvalidated ?? false;
 }
 
+const inboxKey = (deviceIds: string[]) =>
+  queryKeys.conversations.inbox({
+    tab: "all",
+    channel: null,
+    deviceIds,
+    search: "",
+  });
+
 function hasQuery(queryClient: QueryClient, queryKey: readonly unknown[]) {
   return (
     queryClient.getQueryCache().find({ queryKey, exact: true }) !== undefined
@@ -600,8 +608,9 @@ describe("useDeleteDevice", () => {
       status: "QR_PENDING",
       qr: "qr-a",
     });
-    queryClient.setQueryData(queryKeys.conversations.chats("b", ""), []);
-    queryClient.setQueryData(queryKeys.conversations.chats("", ""), []);
+    for (const deviceIds of [["b"], []]) {
+      queryClient.setQueryData(inboxKey(deviceIds), {});
+    }
     queryClient.setQueryData(queryKeys.templates.list("b"), {});
     queryClient.setQueryData(queryKeys.templates.list("a"), {});
     devicesRepository.delete.mockResolvedValue(undefined);
@@ -615,10 +624,8 @@ describe("useDeleteDevice", () => {
     expect(hasQuery(queryClient, queryKeys.devices.detail("b"))).toBe(false);
     expect(hasQuery(queryClient, queryKeys.devices.qr("b", 1))).toBe(false);
     expect(hasQuery(queryClient, queryKeys.devices.groups("b"))).toBe(false);
-    for (const deviceId of ["b", ""]) {
-      expect(
-        hasQuery(queryClient, queryKeys.conversations.chats(deviceId, "")),
-      ).toBe(false);
+    for (const deviceIds of [["b"], []]) {
+      expect(hasQuery(queryClient, inboxKey(deviceIds))).toBe(false);
     }
     expect(hasQuery(queryClient, queryKeys.templates.list("b"))).toBe(false);
     expect(hasQuery(queryClient, queryKeys.templates.list("a"))).toBe(true);

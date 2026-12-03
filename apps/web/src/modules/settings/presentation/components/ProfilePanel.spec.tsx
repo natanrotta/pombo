@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MAX_IMAGE_UPLOAD_BYTES } from "@pingo/shared-types";
 import type { AuthUser } from "@/modules/auth";
@@ -135,23 +135,38 @@ describe("ProfilePanel", () => {
   });
 
   it("keeps focus on the camera through a removal", async () => {
-    const withPhoto = { ...USER, avatarUrl: "https://cdn/me.png" };
-    const { rerender } = renderWithProviders(<ProfilePanel user={withPhoto} />);
-    const camera = screen.getByRole("button", { name: "Foto de perfil" });
+    // The menu moves focus a frame after it opens and after it closes. Only
+    // the frames run on a fake clock, flushed by hand after each step, so the
+    // focus is checked at once instead of waited for on the wall clock, which
+    // a loaded run can outlast.
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    const frames = () => act(() => vi.advanceTimersByTimeAsync(100));
+    try {
+      const withPhoto = { ...USER, avatarUrl: "https://cdn/me.png" };
+      const { rerender } = renderWithProviders(
+        <ProfilePanel user={withPhoto} />,
+      );
+      const camera = screen.getByRole("button", { name: "Foto de perfil" });
 
-    await userEvent.click(camera);
-    await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Remover foto" }),
-    );
-    await waitFor(() => expect(auth.removeAvatar).toHaveBeenCalledTimes(1));
-    // The session drops the photo: the same button now opens the file picker.
-    rerender(<ProfilePanel user={USER} />);
+      await userEvent.click(camera);
+      await frames();
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "Remover foto" }),
+      );
+      await frames();
+      await waitFor(() => expect(auth.removeAvatar).toHaveBeenCalledTimes(1));
+      // The session drops the photo: the same button now opens the file picker.
+      rerender(<ProfilePanel user={USER} />);
+      await frames();
 
-    const after = screen.getByRole("button", { name: "Trocar foto" });
-    expect(after).toBe(camera);
-    // The menu hands focus back to its trigger a few frames after closing,
-    // which can pass the default 1 s under a loaded test run.
-    await waitFor(() => expect(after).toHaveFocus(), { timeout: 3000 });
+      const after = screen.getByRole("button", { name: "Trocar foto" });
+      expect(after).toBe(camera);
+      expect(after).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the camera in place while a photo uploads", async () => {

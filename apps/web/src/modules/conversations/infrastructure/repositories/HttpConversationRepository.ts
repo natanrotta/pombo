@@ -1,15 +1,39 @@
-import type { InboxPageDTO } from "@pingo/shared-types";
+import type { InboxPageDTO, InboxQueryDTO } from "@pingo/shared-types";
+import { apiUrl } from "@/core/http/apiUrl";
 import { httpClient } from "@/core/http/httpClient";
 import type { ConversationRepository } from "@/modules/conversations/domain/repositories/ConversationRepository";
 import type {
   Chat,
   ChatMessagesPage,
   ChatRef,
+  InboxFilter,
+  InboxPage,
   InboxSummary,
   MarkChatReadResult,
 } from "@/modules/conversations/domain/entities/Conversation";
 
 const MESSAGES_PAGE_SIZE = 20;
+const INBOX_PAGE_SIZE = 50;
+/** The longest search the API takes; what is typed past it does not count. */
+const MAX_SEARCH_LENGTH = 100;
+/** The most chats the API reads by id at once. */
+const MAX_CHAT_IDS = 100;
+
+const queryOf = ({
+  tab,
+  deviceIds,
+  channel,
+  search,
+}: InboxFilter): InboxQueryDTO => ({
+  tab,
+  ...(deviceIds.length > 0 ? { deviceIds: [...deviceIds] } : {}),
+  ...(channel ? { types: [channel] } : {}),
+  ...(search ? { search: search.slice(0, MAX_SEARCH_LENGTH) } : {}),
+});
+
+/** The photo is a path of the API: the browser loads it by itself. */
+const withAvatar = (chat: Chat): Chat =>
+  chat.avatarUrl ? { ...chat, avatarUrl: apiUrl(chat.avatarUrl) } : chat;
 
 /** The API module of each of Meta's types: the same routes under each one. */
 const META_PREFIX = {
@@ -19,22 +43,43 @@ const META_PREFIX = {
 
 // The reads are POSTs, so no number or searched text ends up in a URL.
 export class HttpConversationRepository implements ConversationRepository {
-  // The first page of the inbox: paging and tabs arrive with the new list (E22).
-  async listChats(
-    deviceId: string,
-    search: string,
+  async listInbox(
+    filter: InboxFilter,
+    cursor: string | null,
     signal?: AbortSignal,
-  ): Promise<Chat[]> {
-    const page = await httpClient.post<never, InboxPageDTO>(
+    limit = INBOX_PAGE_SIZE,
+  ): Promise<InboxPage> {
+    const page = await httpClient.post<never, InboxPageDTO, InboxQueryDTO>(
       "/chats/list",
       {
-        ...(deviceId ? { deviceIds: [deviceId] } : {}),
-        ...(search ? { search } : {}),
-        limit: 100,
+        ...queryOf(filter),
+        ...(cursor ? { cursor } : {}),
+        limit,
       },
       { signal },
     );
-    return page.chats;
+    return { ...page, chats: page.chats.map(withAvatar) };
+  }
+
+  async findInboxChats(
+    filter: InboxFilter,
+    chatIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<Chat[]> {
+    const batches: string[][] = [];
+    for (let i = 0; i < chatIds.length; i += MAX_CHAT_IDS) {
+      batches.push(chatIds.slice(i, i + MAX_CHAT_IDS));
+    }
+    const pages = await Promise.all(
+      batches.map((ids) =>
+        httpClient.post<never, InboxPageDTO, InboxQueryDTO>(
+          "/chats/list",
+          { ...queryOf(filter), chatIds: ids, limit: ids.length },
+          { signal },
+        ),
+      ),
+    );
+    return pages.flatMap((page) => page.chats.map(withAvatar));
   }
 
   getSummary(signal?: AbortSignal): Promise<InboxSummary> {

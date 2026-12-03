@@ -9,6 +9,7 @@ import {
   useDisclosure,
 } from "@chakra-ui/react";
 import { ActionMenu } from "@/shared/components/ui/ActionMenu";
+import { ChatAvatar } from "@/shared/components/ui/ChatAvatar";
 import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { AppDrawer } from "@/shared/components/ui/AppDrawer";
 import { CopyField } from "@/shared/components/ui/CopyField";
@@ -28,6 +29,7 @@ import { Tag } from "@/shared/components/ui/Tag";
 import { SecretField } from "@/shared/components/forms/SecretField";
 import { NumberField } from "@/shared/components/forms/NumberField";
 import { TableSkeleton } from "@/shared/components/skeletons/TableSkeleton";
+import { ChatListSkeleton } from "@/shared/components/skeletons/ChatListSkeleton";
 import { rowMenuPlacement } from "@/shared/utils/menuPlacement";
 import {
   FiCode,
@@ -217,6 +219,32 @@ function PillsAndTags() {
   );
 }
 
+/** Who a conversation is with: initials, a group, no name, both sizes, the
+ *  channel's seal; and the list's skeleton. */
+function ChatAvatars() {
+  return (
+    <Stack gap={3}>
+      <StyleguideLabel>Avatar de conversa e esqueleto da lista</StyleguideLabel>
+      <Flex gap={4} wrap="wrap" align="center">
+        <ChatAvatar name="Ana Souza" channel="WHATSAPP" />
+        <ChatAvatar
+          name="Bruno Lima"
+          channel="WHATSAPP_OFFICIAL"
+          channelLabel="API oficial · Vendas"
+        />
+        <ChatAvatar name="loja.centro" channel="INSTAGRAM" />
+        <ChatAvatar name="Família" isGroup channel="WHATSAPP" />
+        <ChatAvatar name={null} channel="WHATSAPP_OFFICIAL" />
+        <ChatAvatar name="Ana Souza" size="sm" />
+        <ChatAvatar name="Família" isGroup size="sm" />
+      </Flex>
+      <Panel title="Carregando conversas">
+        <ChatListSkeleton rows={3} />
+      </Panel>
+    </Stack>
+  );
+}
+
 function Switches() {
   const [mode, setMode] = useState<"reply" | "comment" | "note">("reply");
   const [range, setRange] = useState<"7d" | "30d" | "90d">("7d");
@@ -372,6 +400,7 @@ export function ComponentsSection() {
     <StyleguideSection id="components" title="Componentes base">
       <Stack gap={8}>
         <PillsAndTags />
+        <ChatAvatars />
         <Switches />
         <FieldsAndValues />
         <HeaderFilters />

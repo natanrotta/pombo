@@ -2,15 +2,25 @@ import type {
   Chat,
   ChatMessagesPage,
   ChatRef,
+  InboxFilter,
+  InboxPage,
   InboxSummary,
   MarkChatReadResult,
 } from "@/modules/conversations/domain/entities/Conversation";
 
 export interface ConversationRepository {
-  /** From every device when `deviceId` is empty. */
-  listChats(
-    deviceId: string,
-    search: string,
+  /** A page of the inbox. `cursor` is the previous page's `nextCursor`. */
+  /** A page of the inbox (`limit`: 50 by default, at most 100). */
+  listInbox(
+    filter: InboxFilter,
+    cursor: string | null,
+    signal?: AbortSignal,
+    limit?: number,
+  ): Promise<InboxPage>;
+  /** These chats as they are now, the ones that still match the filter. */
+  findInboxChats(
+    filter: InboxFilter,
+    chatIds: readonly string[],
     signal?: AbortSignal,
   ): Promise<Chat[]>;
   /** The unread chats of every device of the account. */

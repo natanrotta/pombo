@@ -21,6 +21,8 @@ interface DeviceTypeIconProps {
    *  shows on hover. */
   showLabel?: boolean;
   boxSize?: number;
+  /** The name to say instead of the type's own ("WhatsApp · Vendas"). */
+  label?: string;
 }
 
 /** Which API a device uses. The seal only means "official API": it says nothing
@@ -29,10 +31,11 @@ export const DeviceTypeIcon = memo(function DeviceTypeIcon({
   type,
   showLabel = false,
   boxSize = 4,
+  label: customLabel,
 }: DeviceTypeIconProps) {
   const { t } = useTranslation("common");
   const Glyph = GLYPHS[type];
-  const label = t(`deviceType.${type}`);
+  const label = customLabel ?? t(`deviceType.${type}`);
   const icon = (
     <Icon boxSize={boxSize} aria-hidden="true">
       <Glyph />

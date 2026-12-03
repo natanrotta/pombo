@@ -28,7 +28,7 @@ const { messaging, official, conversations, devices, templates } = vi.hoisted(
   () => ({
     messaging: { send: vi.fn(), getSent: vi.fn(), uploadMedia: vi.fn() },
     official: { send: vi.fn() },
-    conversations: { listChats: vi.fn() },
+    conversations: { listInbox: vi.fn() },
     devices: { listGroups: vi.fn() },
     templates: { list: vi.fn() },
   }),
@@ -675,14 +675,18 @@ describe("the recipient", () => {
   });
 
   it("of Instagram is one of its conversations", async () => {
-    conversations.listChats.mockResolvedValue([
-      makeChat({
-        id: "c1",
-        type: "INSTAGRAM",
-        name: "Ana",
-        username: "ana.souza",
-      }),
-    ]);
+    conversations.listInbox.mockResolvedValue({
+      chats: [
+        makeChat({
+          id: "c1",
+          type: "INSTAGRAM",
+          name: "Ana",
+          username: "ana.souza",
+        }),
+      ],
+      nextCursor: null,
+      serverTime: "2026-01-01T00:00:00.000Z",
+    });
     messaging.send.mockResolvedValue({
       messageId: "m1",
       status: "PENDING",
@@ -703,10 +707,11 @@ describe("the recipient", () => {
         expect.any(String),
       ),
     );
-    expect(conversations.listChats).toHaveBeenCalledWith(
-      "i1",
-      "",
+    expect(conversations.listInbox).toHaveBeenCalledWith(
+      { tab: "all", deviceIds: ["i1"], channel: null, search: "" },
+      null,
       expect.any(AbortSignal),
+      100,
     );
   });
 });

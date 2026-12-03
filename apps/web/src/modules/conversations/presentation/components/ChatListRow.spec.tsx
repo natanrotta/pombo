@@ -1,72 +1,72 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { makeChat, makeMessage } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
-import { ChatList } from "./ChatList";
+import { ChatListRow } from "./ChatListRow";
 import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
 
 type LastMessage = NonNullable<Chat["lastMessage"]>;
+
+const NOW = Date.parse("2026-01-01T12:30:00Z");
 
 const message = (overrides: Partial<LastMessage> = {}): LastMessage => ({
   ...makeMessage(),
   errorReason: null,
   ...overrides,
 });
-const render = (overrides: Partial<Chat>) =>
+const render = (overrides: Partial<Chat>, props: { now?: number } = {}) =>
   renderWithProviders(
-    <ChatList
-      chats={[
-        makeChat({ lastMessageAt: "2026-01-01T12:00:00Z", ...overrides }),
-      ]}
-      deviceNames={new Map([["d1", "Vendas"]])}
-      selectedId={null}
-      onSelect={vi.fn()}
+    <ChatListRow
+      chat={makeChat({ lastMessageAt: "2026-01-01T12:00:00Z", ...overrides })}
+      optionId="row"
+      position={1}
+      setSize={1}
+      deviceName="Vendas"
+      isSelected={false}
+      isActive={false}
+      now={props.now ?? NOW}
+      onOpen={vi.fn()}
+      onHover={vi.fn()}
     />,
   );
-const row = () => screen.getByRole("button");
+const row = () => screen.getByRole("option");
 
-describe("ChatList", () => {
+describe("ChatListRow", () => {
   it("shows the last message we sent, and how far it got", () => {
     render({ lastMessage: message({ fromMe: true, status: "READ" }) });
     expect(row()).toHaveTextContent("oi");
     expect(screen.getByRole("img", { name: "Lida" })).toBeInTheDocument();
   });
 
-  it("says which device the chat belongs to", () => {
+  it("says the channel and the device on the seal of the avatar", () => {
     render({});
-    expect(row()).toHaveTextContent("Dispositivo: Vendas");
+    expect(
+      screen.getByRole("img", { name: "WhatsApp · Vendas" }),
+    ).toBeInTheDocument();
   });
 
-  it("selects one chat only, even when a person talks to two devices", () => {
-    renderWithProviders(
-      <ChatList
-        chats={[
-          makeChat({ id: "c1", deviceId: "d1" }),
-          makeChat({ id: "c2", deviceId: "d2" }),
-        ]}
-        deviceNames={new Map()}
-        selectedId="c2"
-        onSelect={vi.fn()}
-      />,
-    );
-    expect(
-      screen
-        .getAllByRole("button")
-        .map((button) => button.getAttribute("aria-current")),
-    ).toEqual([null, "true"]);
+  it("shows the time of the last message, or how long the person waits instead", () => {
+    const clock = /\d{2}:\d{2}/;
+    const { unmount } = render({});
+    expect(row()).toHaveTextContent(clock);
+    unmount();
+    render({ waitingSince: "2026-01-01T10:05:00Z" });
+    expect(row()).toHaveTextContent("Aguardando resposta há 2 h");
+    expect(row()).not.toHaveTextContent(clock);
   });
 
   it("shows no mark and no author on what a person wrote to us", () => {
     render({ lastMessage: message() });
-    // Only the type of the device.
+    // Only the seal of the channel.
     expect(screen.getAllByRole("img")).toHaveLength(1);
-    expect(screen.getByRole("img", { name: "WhatsApp" })).toBeInTheDocument();
     expect(row()).not.toHaveTextContent("Ana: oi");
   });
 
   it("says who wrote it in a group", () => {
     const group = { jid: "1@g.us", name: "Família", isGroup: true };
     const { unmount } = render({ ...group, lastMessage: message() });
+    expect(row()).toHaveTextContent("Grupo: Família");
     expect(row()).toHaveTextContent("Ana: oi");
     unmount();
     render({ ...group, lastMessage: message({ fromMe: true }) });
@@ -88,7 +88,6 @@ describe("ChatList", () => {
       lastMessage: message({ content: { text: "<img src=x>" } }),
     });
     expect(row()).toHaveTextContent("<img src=x>");
-    // Not the avatar's own image, which has no `src`.
     expect(container.querySelector("img[src='x']")).toBeNull();
   });
 
@@ -99,7 +98,7 @@ describe("ChatList", () => {
     render({ type: "WHATSAPP_OFFICIAL", jid: null, unreadCount: 120 });
     expect(row()).toHaveTextContent("99+120 mensagens não lidas");
     expect(
-      screen.getByRole("img", { name: "API oficial" }),
+      screen.getByRole("img", { name: "API oficial · Vendas" }),
     ).toBeInTheDocument();
   });
 
@@ -119,5 +118,39 @@ describe("ChatList", () => {
       phone: null,
     });
     expect(row()).toHaveTextContent("Contato sem identificação");
+  });
+
+  it.each([
+    ["comment", "Comentário na publicação"],
+    ["mention", "Menção no story"],
+  ] as const)("marks a chat whose last %s is on a post", (type, name) => {
+    render({
+      type: "INSTAGRAM",
+      hasPostMessages: true,
+      lastMessage: message({ type, content: { text: "lindo" } }),
+    });
+    expect(screen.getByRole("img", { name })).toBeInTheDocument();
+  });
+
+  it("opens on a click, and is the open one when selected", async () => {
+    const onOpen = vi.fn();
+    const chat = makeChat({ id: "c1" });
+    renderWithProviders(
+      <ChatListRow
+        chat={chat}
+        optionId="row"
+        position={1}
+        setSize={1}
+        deviceName={undefined}
+        isSelected
+        isActive={false}
+        now={NOW}
+        onOpen={onOpen}
+        onHover={vi.fn()}
+      />,
+    );
+    expect(row()).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(row());
+    expect(onOpen).toHaveBeenCalledWith(chat);
   });
 });

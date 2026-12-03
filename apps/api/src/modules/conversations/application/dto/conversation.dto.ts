@@ -47,6 +47,9 @@ export const ListChatPreviewsDTOSchema = z
       .max(DEVICE_TYPES.length)
       .optional(),
     search: z.string().trim().min(1).max(100).optional(),
+    /** Only these chats, and only if they still match the rest: how the
+     *  dashboard reads again the chats that a live event names. */
+    chatIds: z.array(z.string().uuid()).min(1).max(MAX_PAGE_SIZE).optional(),
     /** `nextCursor` of the previous page. */
     cursor: cursorField.optional(),
     limit: limitField,

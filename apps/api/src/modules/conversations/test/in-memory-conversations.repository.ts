@@ -163,7 +163,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
 
   async listInbox(
     accountId: string,
-    { deviceIds, types, tab, search, after, limit }: InboxFilter,
+    { deviceIds, types, tab, search, chatIds, after, limit }: InboxFilter,
   ): Promise<InboxPage> {
     const term = searchFold(search ?? "");
     const tabs: Record<InboxFilter["tab"], (chat: ChatRow) => boolean> = {
@@ -180,6 +180,7 @@ export class InMemoryConversationsRepository implements IConversationsRepository
           chat.lastMessageAt !== null &&
           (!deviceIds || deviceIds.includes(chat.deviceId)) &&
           (!types || types.includes(chat.type)) &&
+          (!chatIds || chatIds.includes(chat.id)) &&
           tabs[tab](chat) &&
           searchFold(
             `${chat.name ?? ""} ${chat.phone ?? ""} ${chat.username ?? ""}`,

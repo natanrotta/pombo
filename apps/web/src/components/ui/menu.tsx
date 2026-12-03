@@ -23,9 +23,7 @@ export const MenuContent = React.forwardRef<HTMLDivElement, MenuContentProps>(
 
 export const MenuItem = React.forwardRef<HTMLDivElement, ChakraMenu.ItemProps>(
   function MenuItem(props, ref) {
-    return (
-      <ChakraMenu.Item ref={ref} color="text.primary" {...props} />
-    );
+    return <ChakraMenu.Item ref={ref} color="text.primary" {...props} />;
   },
 );
 
@@ -33,9 +31,7 @@ export const MenuSeparator = React.forwardRef<
   HTMLDivElement,
   ChakraMenu.SeparatorProps
 >(function MenuSeparator(props, ref) {
-  return (
-    <ChakraMenu.Separator ref={ref} {...props} />
-  );
+  return <ChakraMenu.Separator ref={ref} {...props} />;
 });
 
 export const MenuItemGroup = React.forwardRef<
@@ -68,6 +64,22 @@ export const MenuRadioItem = React.forwardRef<
         <FiCheck />
       </ChakraMenu.ItemIndicator>
     </ChakraMenu.RadioItem>
+  );
+});
+
+/** One of several options that can be on together: each has its check. */
+export const MenuCheckboxItem = React.forwardRef<
+  HTMLDivElement,
+  ChakraMenu.CheckboxItemProps
+>(function MenuCheckboxItem(props, ref) {
+  const { children, ...rest } = props;
+  return (
+    <ChakraMenu.CheckboxItem ref={ref} color="text.primary" {...rest}>
+      {children}
+      <ChakraMenu.ItemIndicator ms="auto">
+        <FiCheck />
+      </ChakraMenu.ItemIndicator>
+    </ChakraMenu.CheckboxItem>
   );
 });
 

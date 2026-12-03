@@ -187,6 +187,13 @@ export interface LiveEventDTO {
 }
 
 /**
+ * How often the live stream sends `event: ping` (empty data) while nothing
+ * else happens: a browser that hears nothing for twice as long takes the
+ * stream for dead and opens another.
+ */
+export const LIVE_HEARTBEAT_MS = 25_000;
+
+/**
  * The `data` of `event: ready`, the first one of every connection. The stream
  * does not replay: after a reconnection (a `ready` that is not the first) and
  * after `event: resync`, read again what is on screen.

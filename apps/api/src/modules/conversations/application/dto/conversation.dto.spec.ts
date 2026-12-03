@@ -45,17 +45,22 @@ describe("conversation DTOs", () => {
         tab: "waiting",
         deviceIds: [deviceId],
         types: ["INSTAGRAM"],
+        chatIds: [deviceId],
         cursor: "1_x",
       }),
     ).toEqual({
       tab: "waiting",
       deviceIds: [deviceId],
       types: ["INSTAGRAM"],
+      chatIds: [deviceId],
       cursor: "1_x",
       limit: 50,
     });
     for (const input of [
       { deviceId },
+      { chatIds: [] },
+      { chatIds: ["5511999@lid"] },
+      { chatIds: Array.from({ length: 101 }, () => deviceId) },
       { deviceIds: [] },
       { deviceIds: ["x"] },
       { deviceIds: Array.from({ length: 51 }, () => deviceId) },
