@@ -5,7 +5,6 @@ import {
   GetOfficialSetupUseCase,
   ListSignupNumbersUseCase,
   OfficialSignupUseCase,
-  RegisterOfficialDeviceUseCase,
   UpdateOfficialCredentialsUseCase,
 } from "@modules/whatsapp-official/application/use-case/devices";
 import {
@@ -68,26 +67,12 @@ describe("OfficialController", () => {
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });
 
-  it("register", async () => {
-    const { req, res, response } = setup({ body: { name: "Loja" } });
-    await controller.register(req, response);
-
-    expect(container.resolve).toHaveBeenCalledWith(
-      RegisterOfficialDeviceUseCase,
-    );
-    expect(execute).toHaveBeenCalledWith("account-1", "user-1", {
-      name: "Loja",
-    });
-    expect(res.status).toHaveBeenCalledWith(201);
-    expect(res.json).toHaveBeenCalledWith({ ok: true, data });
-  });
-
   it("listSignupNumbers", async () => {
-    const { req, res, response } = setup({ body: { accessToken: "user" } });
+    const { req, res, response } = setup({ body: { code: "the-code" } });
     await controller.listSignupNumbers(req, response);
 
     expect(container.resolve).toHaveBeenCalledWith(ListSignupNumbersUseCase);
-    expect(execute).toHaveBeenCalledWith("user");
+    expect(execute).toHaveBeenCalledWith("account-1", { code: "the-code" });
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });

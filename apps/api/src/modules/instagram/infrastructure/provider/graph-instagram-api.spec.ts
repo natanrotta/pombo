@@ -162,12 +162,11 @@ describe("GraphInstagramApi", () => {
       expect(instagram.received).toEqual([]);
     });
 
-    it("Facebook's token lasts 60 days, and its Pages name the accounts", async () => {
+    it("the login's code becomes a system user's token, whose Pages name the accounts", async () => {
       facebook.answer(200, { access_token: "long-fb" });
-      expect(await sut.exchangeLogin("short-fb")).toBe("long-fb");
-      expect(facebook.received[0]!.query.get("fb_exchange_token")).toBe(
-        "short-fb",
-      );
+      expect(await sut.exchangeLogin("the-code")).toBe("long-fb");
+      expect(facebook.received[0]!.query.get("code")).toBe("the-code");
+      expect(facebook.received[0]!.query.get("fb_exchange_token")).toBeNull();
 
       facebook.answer(200, {
         data: [

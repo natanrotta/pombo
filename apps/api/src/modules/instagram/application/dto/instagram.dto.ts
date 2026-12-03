@@ -16,29 +16,26 @@ const metaId = z
 
 const tokenField = z.string().trim().min(20).max(1000).regex(/^\S+$/);
 
-export const RegisterInstagramDeviceDTOSchema = z
-  .object({
-    name: z.string().trim().min(1).max(100),
-    instagramId: metaId,
-    token: tokenField,
-  })
-  .strict();
-
-/** What the login with Facebook gives: it can be bigger than a token typed by
- *  hand, never with a space. */
-const loginToken = z.string().trim().min(20).max(2000).regex(/^\S+$/);
+/** The code of the login with Facebook (a configuration of system-user
+ *  token): it can be long, never with a space. */
+const loginCode = z.string().trim().min(20).max(2000).regex(/^\S+$/);
 
 export const ListSignupInstagramAccountsDTOSchema = z
-  .object({ accessToken: loginToken })
+  .object({ code: loginCode })
   .strict();
 
 export const InstagramSignupDTOSchema = z
   .object({
     name: z.string().trim().min(1).max(100),
     instagramId: metaId,
-    accessToken: loginToken,
+    /** The id that `POST /signup/accounts` gave to the login it kept. */
+    signupId: z.string().uuid(),
   })
   .strict();
+
+export type ListSignupInstagramAccountsDTO = z.infer<
+  typeof ListSignupInstagramAccountsDTOSchema
+>;
 
 /** Where the login came back to: the web's callback, over https (or on this
  *  machine). Meta only accepts the ones registered in its console anyway. */
@@ -187,9 +184,13 @@ export const InstagramInteractionParamSchema = z.object({
   interactionId: z.string().uuid(),
 });
 
-export type RegisterInstagramDeviceDTO = z.infer<
-  typeof RegisterInstagramDeviceDTOSchema
->;
+/** An account to register, with a token that lasts: what a login gave once
+ *  exchanged. */
+export interface RegisterInstagramDeviceDTO {
+  name: string;
+  instagramId: string;
+  token: string;
+}
 export type InstagramLoginSignupDTO = z.infer<
   typeof InstagramLoginSignupDTOSchema
 >;

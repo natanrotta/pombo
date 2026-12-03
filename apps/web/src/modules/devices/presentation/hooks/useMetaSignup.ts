@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ErrorCodes } from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
 import {
   loadFacebookSdk,
   loadedFacebookSdk,
   loginWithFacebook,
-  type FacebookGrant,
 } from "@/shared/lib/facebook-sdk";
 import type {
   CreatedDevice,
@@ -30,7 +31,7 @@ export interface MetaSignupChoice {
   title: string;
   /** The verified name, or the Page. */
   detail: string | null;
-  /** What the device is called when the form has no name. */
+  /** What the device is called: it can be renamed later. */
   defaultName: string;
 }
 
@@ -39,13 +40,13 @@ export type MetaSignupProblem =
   /** The SDK could not be loaded (blocked, offline). */
   | "sdkUnavailable"
   /** The login reaches no number / no account. */
-  | "nothingFound"
-  /** The login gave no token to list with, and no number. */
-  | "noSelection";
+  | "nothingFound";
 
 const NAME_MAX = 100;
-/** The device is named after what was connected; it can be renamed later. */
 const clip = (name: string) => name.trim().slice(0, NAME_MAX);
+
+const isExpired = (error: unknown) =>
+  error instanceof AppError && error.code === ErrorCodes.SIGNUP_SESSION_EXPIRED;
 
 interface UseMetaSignupOptions {
   kind: MetaSignupKind;
@@ -57,11 +58,12 @@ interface UseMetaSignupOptions {
 }
 
 /**
- * The button "Logar com Facebook / Instagram": Meta's login with the
- * configuration of the channel, then the number or the account it reaches. One
- * thing found is connected at once; several are listed to pick from. The
- * login's token lives only in a ref, until the device is created or the person
- * leaves.
+ * The button "Logar com Facebook": Meta's login with the configuration of the
+ * channel (system user's token), which answers with a code. When Meta's window
+ * said which number, the code connects it; otherwise the API lists what the
+ * login reaches and keeps the login under a `signupId`: one thing found is
+ * connected at once, several are listed to pick from. No token reaches the
+ * browser.
  */
 export function useMetaSignup({
   kind,
@@ -73,7 +75,7 @@ export function useMetaSignup({
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [choices, setChoices] = useState<MetaSignupChoice[] | null>(null);
   const [problem, setProblem] = useState<MetaSignupProblem | null>(null);
-  const grantRef = useRef<FacebookGrant | null>(null);
+  const signupIdRef = useRef<string | null>(null);
 
   const listNumbers = useListSignupNumbers();
   const listAccounts = useListSignupInstagramAccounts();
@@ -94,34 +96,36 @@ export function useMetaSignup({
   }, [appId, version]);
 
   const forget = useCallback(() => {
-    grantRef.current = null;
+    signupIdRef.current = null;
     setChoices(null);
   }, []);
 
   // Nothing of the login survives the modal.
   useEffect(() => forget, [forget]);
 
+  /** Creates the device; `grant` is the code (once) or the kept login. */
   const create = useCallback(
-    async (choice: { id: string; defaultName: string }) => {
-      const grant = grantRef.current;
-      if (!grant) return;
-      const deviceName = clip(choice.defaultName);
+    async (
+      choice: { id: string; defaultName: string },
+      grant: { code: string } | { signupId: string },
+    ) => {
+      const name = clip(choice.defaultName);
       try {
         let device: CreatedDevice;
         if (kind === "WHATSAPP_OFFICIAL") {
           const [businessId = "", phoneId = ""] = choice.id.split(":");
-          const number = { name: deviceName, businessId, phoneId };
-          device = await signupOfficial.mutateAsync(
-            "code" in grant
-              ? { ...number, code: grant.code }
-              : { ...number, accessToken: grant.accessToken },
-          );
+          device = await signupOfficial.mutateAsync({
+            name,
+            businessId,
+            phoneId,
+            ...grant,
+          });
         } else {
-          if (!("accessToken" in grant)) return;
+          if (!("signupId" in grant)) return;
           device = await signupInstagram.mutateAsync({
-            name: deviceName,
+            name,
             instagramId: choice.id,
-            accessToken: grant.accessToken,
+            signupId: grant.signupId,
           });
         }
         forget();
@@ -132,8 +136,8 @@ export function useMetaSignup({
             ? isOutcomeUnknown(error)
             : isInstagramOutcomeUnknown(error);
         if (unknown) onOutcomeUnknown();
-        // A code is used once: the person logs in again.
-        if ("code" in grant) forget();
+        // A code is used once, and an expired login is gone: log in again.
+        if ("code" in grant || isExpired(error)) forget();
       }
     },
     [
@@ -147,13 +151,14 @@ export function useMetaSignup({
   );
 
   const offer = useCallback(
-    async (found: MetaSignupChoice[]) => {
+    async (signupId: string, found: MetaSignupChoice[]) => {
       if (found.length === 0) {
         forget();
         setProblem("nothingFound");
       } else if (found.length === 1 && found[0]) {
-        await create(found[0]);
+        await create(found[0], { signupId });
       } else {
+        signupIdRef.current = signupId;
         setChoices(found);
       }
     },
@@ -169,7 +174,7 @@ export function useMetaSignup({
       return;
     }
     setProblem(null);
-    setChoices(null);
+    forget();
     setIsLoggingIn(true);
     const pending = loginWithFacebook(sdk, {
       configId: login.configId,
@@ -178,25 +183,20 @@ export function useMetaSignup({
     try {
       const result = await pending;
       if (!result) return;
-      grantRef.current = result.grant;
+      const { code } = result;
 
       if (kind === "WHATSAPP_OFFICIAL" && result.whatsapp) {
         const { businessId, phoneId } = result.whatsapp;
-        await create({
-          id: `${businessId}:${phoneId}`,
-          defaultName: "WhatsApp",
-        });
+        await create(
+          { id: `${businessId}:${phoneId}`, defaultName: "WhatsApp" },
+          { code },
+        );
         return;
       }
-      if (!("accessToken" in result.grant)) {
-        forget();
-        setProblem("noSelection");
-        return;
-      }
-      const { accessToken } = result.grant;
       if (kind === "WHATSAPP_OFFICIAL") {
-        const numbers = await listNumbers.mutateAsync(accessToken);
+        const { signupId, numbers } = await listNumbers.mutateAsync(code);
         await offer(
+          signupId,
           numbers.map((number) => ({
             id: `${number.businessId}:${number.phoneId}`,
             title: number.displayPhoneNumber,
@@ -205,8 +205,9 @@ export function useMetaSignup({
           })),
         );
       } else {
-        const accounts = await listAccounts.mutateAsync(accessToken);
+        const { signupId, accounts } = await listAccounts.mutateAsync(code);
         await offer(
+          signupId,
           accounts.map((account) => ({
             id: account.instagramId,
             title: account.username
@@ -225,6 +226,11 @@ export function useMetaSignup({
     }
   }, [login, kind, create, offer, forget, listNumbers, listAccounts]);
 
+  const choose = (choice: MetaSignupChoice) => {
+    const signupId = signupIdRef.current;
+    if (signupId) void create(choice, { signupId });
+  };
+
   return {
     isAvailable: login !== null,
     isReady: sdkState === "ready",
@@ -233,7 +239,7 @@ export function useMetaSignup({
     problem: sdkState === "failed" ? "sdkUnavailable" : problem,
     choices,
     start,
-    choose: (choice: MetaSignupChoice) => void create(choice),
+    choose,
     reset: forget,
   };
 }

@@ -20,9 +20,8 @@ export function useOfficialSetup(enabled = true) {
 export function useListSignupNumbers() {
   const { handleError } = useErrorHandler();
   return useMutation({
-    mutationFn: (accessToken: string) =>
-      repositories.devices.listSignupNumbers(accessToken),
-    // It carries the login's token.
+    mutationFn: (code: string) => repositories.devices.listSignupNumbers(code),
+    // It carries the login's code.
     gcTime: 0,
     onError: (error) => handleError(error),
   });

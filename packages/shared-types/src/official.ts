@@ -25,17 +25,6 @@ export const OFFICIAL_DEVICE_STATUSES = [
 
 export type OfficialDeviceStatus = (typeof OFFICIAL_DEVICE_STATUSES)[number];
 
-/** `POST /official/devices` body. Everything but the name comes from Meta's
- *  console. */
-export interface RegisterOfficialDeviceRequestDTO {
-  name: string;
-  token: string;
-  /** The id of the WhatsApp Business Account (WABA), and not the one of the
-   *  business portfolio. */
-  businessId: string;
-  phoneId: string;
-}
-
 /** `PATCH /official/devices/:id/credentials` body. The devices of one WABA share
  *  the token. */
 export interface UpdateOfficialCredentialsRequestDTO {
@@ -51,9 +40,6 @@ export interface MetaLoginDTO {
   graphVersion: string;
 }
 
-/** What the login gave: a code (a configuration of system-user token) or a
- *  user's token. Pingo exchanges either for a token that lasts. */
-export type MetaLoginGrantDTO = { code: string } | { accessToken: string };
 
 /** `GET /official/setup`: what to paste in Meta's console. */
 export interface OfficialSetupDTO {
@@ -67,9 +53,17 @@ export interface OfficialSetupDTO {
   login: MetaLoginDTO | null;
 }
 
-/** `POST /official/signup/numbers` body. */
+/** `POST /official/signup/numbers` body: the login's code, of a configuration
+ *  of system-user token (which does not expire). */
 export interface ListSignupNumbersRequestDTO {
-  accessToken: string;
+  code: string;
+}
+
+/** `POST /official/signup/numbers`: the numbers, and the login kept by the API
+ *  for a few minutes under `signupId`, to connect the one picked. */
+export interface SignupNumbersDTO {
+  signupId: string;
+  numbers: SignupNumberDTO[];
 }
 
 /** A number that the person's login reaches. */
@@ -81,10 +75,11 @@ export interface SignupNumberDTO {
   verifiedName: string | null;
 }
 
-/** `POST /official/signup` body: the number, with what the login gave. */
+/** `POST /official/signup` body: the number, with the login's code (the
+ *  embedded signup said which number) or the `signupId` of the listing. */
 export type OfficialSignupRequestDTO =
   | { name: string; code: string; businessId: string; phoneId: string }
-  | { name: string; accessToken: string; businessId: string; phoneId: string };
+  | { name: string; signupId: string; businessId: string; phoneId: string };
 
 // Limits of Meta.
 export const OFFICIAL_TEXT_MAX = 4096;

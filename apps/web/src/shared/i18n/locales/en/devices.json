@@ -138,7 +138,6 @@
       "problem": {
         "sdkUnavailable": "Meta's login could not be loaded. Turn off ad or tracking blockers for facebook.com and open this window again.",
         "nothingFound": "The login gave access to nothing to connect. Sign in again and, in Meta's window, check the account Pingo may access.",
-        "noSelection": "Meta did not say which number was picked. Sign in again and finish every step of Meta's window.",
         "instagramRefused": "Instagram did not finish the login. Allow pop-ups for this site and try again.",
         "setupFailed": "Meta's login could not be loaded."
       },

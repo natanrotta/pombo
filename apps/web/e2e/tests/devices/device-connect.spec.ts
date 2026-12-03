@@ -28,7 +28,9 @@ test.describe("Device Connect", () => {
     // with WA_GATEWAY_DISABLED against the real backend — no mock needed.
     await detailPage.clickConnect();
 
-    await expect(detailPage.qrGatewayDisabledTitle).toBeVisible({ timeout: 10000 });
+    await expect(detailPage.qrGatewayDisabledTitle).toBeVisible({
+      timeout: 10000,
+    });
     await expect(detailPage.qrRetryButton).not.toBeVisible();
   });
 
@@ -42,7 +44,10 @@ test.describe("Device Connect", () => {
       await route.fulfill({
         status: 500,
         contentType: "application/json",
-        body: JSON.stringify({ ok: false, error: { message: "boom", code: "INTERNAL_ERROR" } }),
+        body: JSON.stringify({
+          ok: false,
+          error: { message: "boom", code: "INTERNAL_ERROR" },
+        }),
       });
     });
 

@@ -10,7 +10,6 @@ import type {
   MetaBusinessProfile,
   MetaDownload,
   MetaHealth,
-  MetaLoginGrant,
   MetaPhoneNumber,
   MetaRecipient,
   MetaSendResult,
@@ -185,7 +184,7 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
     };
   }
 
-  async exchangeLogin(grant: MetaLoginGrant): Promise<string> {
+  async exchangeLogin(code: string): Promise<string> {
     // The secret goes in the URL, as Meta wants it, which nothing here logs.
     const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
     const { access_token } = await this.call(exchangeSchema, appToken, {
@@ -193,12 +192,7 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
       query: {
         client_id: env.META_APP_ID ?? "",
         client_secret: env.META_APP_SECRET ?? "",
-        ...("code" in grant
-          ? { code: grant.code }
-          : {
-              grant_type: "fb_exchange_token",
-              fb_exchange_token: grant.accessToken,
-            }),
+        code,
       },
     });
     return access_token;

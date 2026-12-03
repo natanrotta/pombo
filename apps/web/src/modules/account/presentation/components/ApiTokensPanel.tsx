@@ -153,7 +153,8 @@ export function ApiTokensPanel({
             {t("apiToken.columns.actions")}
           </Text>
         ),
-        width: "auto",
+        // Fixed: the header cell is empty, so `auto` would size it apart from the rows.
+        width: "96px",
         align: "end",
         render: (token) => (
           <Button

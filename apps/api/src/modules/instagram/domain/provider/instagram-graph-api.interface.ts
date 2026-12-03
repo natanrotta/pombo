@@ -133,9 +133,9 @@ export interface IInstagramGraphApi {
   /** Which API accepts the token for this account. Refuses one that does not
    *  reach it. */
   inspect(token: string, instagramId: string): Promise<InstagramAccount>;
-  /** A user's token of the login with Facebook, which lasts an hour or two,
-   *  for one of 60 days (graph.facebook.com). */
-  exchangeLogin(accessToken: string): Promise<string>;
+  /** The code of the login with Facebook for the token of its configuration:
+   *  a system user's, which does not expire (graph.facebook.com). Works once. */
+  exchangeLogin(code: string): Promise<string>;
   /** The code of Instagram's own login (graph.instagram.com) for a token of 60
    *  days, and the account it is of. `redirectUri` is the one the login was
    *  opened with. */

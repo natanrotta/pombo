@@ -138,7 +138,6 @@
       "problem": {
         "sdkUnavailable": "No se pudo cargar el inicio de sesión de Meta. Desactiva los bloqueadores de anuncios o de rastreo para facebook.com y abre esta ventana de nuevo.",
         "nothingFound": "El inicio de sesión no dio acceso a nada para conectar. Entra de nuevo y, en la ventana de Meta, marca la cuenta a la que Pingo puede acceder.",
-        "noSelection": "Meta no informó qué número se eligió. Entra de nuevo y completa todos los pasos de la ventana de Meta.",
         "instagramRefused": "Instagram no completó el inicio de sesión. Permite las ventanas emergentes de este sitio e inténtalo de nuevo.",
         "setupFailed": "No se pudo cargar el inicio de sesión de Meta."
       },

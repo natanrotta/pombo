@@ -77,6 +77,7 @@
   "OFFICIAL_PHONE_NOT_FOUND": "Este número não pertence à conta do WhatsApp informada",
   "OFFICIAL_ALREADY_REGISTERED": "Este número ou esta conta do WhatsApp já está em uso",
   "META_UNAVAILABLE": "A Meta não respondeu. Tente de novo em instantes",
+  "SIGNUP_SESSION_EXPIRED": "O login com a Meta expirou. Entre de novo para conectar.",
   "INSTAGRAM_DISABLED": "O Instagram não está configurado neste Pingo.",
   "INSTAGRAM_TOKEN_INVALID": "A Meta não aceita esse token para esta conta do Instagram.",
   "INSTAGRAM_ALREADY_REGISTERED": "Esta conta do Instagram já está em uso.",

@@ -40,7 +40,9 @@ test.describe("Device Create", () => {
     await listPage.fillCreateName(name);
     await listPage.submitCreateForm();
 
-    await expect(page.getByText(/dispositivo criado|device created/i)).toBeVisible();
+    await expect(
+      page.getByText(/dispositivo criado|device created/i),
+    ).toBeVisible();
     await expect(listPage.secretValueField).toBeVisible();
     await expect(listPage.secretValueField).not.toHaveValue("");
 
@@ -90,8 +92,13 @@ test.describe("Device Webhook Edit", () => {
     await expect(page).toHaveURL(/\/devices$/);
   });
 
-  test("autosaves a webhook URL and keeps it after reload", async ({ page }) => {
-    await detailPage.fillWebhookUrl("onConnect", "https://example.com/hooks/connect");
+  test("autosaves a webhook URL and keeps it after reload", async ({
+    page,
+  }) => {
+    await detailPage.fillWebhookUrl(
+      "onConnect",
+      "https://example.com/hooks/connect",
+    );
 
     // Autosave debounce is 1500ms; wait on the visible toast instead of a
     // hard sleep — it only appears once the background PATCH resolves.
@@ -108,7 +115,9 @@ test.describe("Device Webhook Edit", () => {
     await detailPage.fillWebhookUrl("onSend", "not-a-url");
 
     await expect(detailPage.webhookInvalidUrlError).toBeVisible();
-    await expect(detailPage.webhooksSavedToast).not.toBeVisible({ timeout: 2000 });
+    await expect(detailPage.webhooksSavedToast).not.toBeVisible({
+      timeout: 2000,
+    });
   });
 });
 
@@ -131,7 +140,9 @@ test.describe("Device Delete", () => {
     }
   });
 
-  test("deletes from the detail page and returns to the list without it", async ({ page }) => {
+  test("deletes from the detail page and returns to the list without it", async ({
+    page,
+  }) => {
     const detailPage = new DeviceDetailPage(page);
     await detailPage.goto(deviceId);
 
@@ -144,7 +155,9 @@ test.describe("Device Delete", () => {
   });
 
   // ── Negative path ──────────────────────────────────────────────────────
-  test("cancelling the delete confirm keeps the device in the list", async ({ page }) => {
+  test("cancelling the delete confirm keeps the device in the list", async ({
+    page,
+  }) => {
     const listPage = new DevicesListPage(page);
     await listPage.goto();
     await listPage.search(deviceName);

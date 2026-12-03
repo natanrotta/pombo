@@ -11,7 +11,6 @@ const SCRIPT_ID = "facebook-jssdk";
 const FACEBOOK_ORIGIN = /^https:\/\/([\w-]+\.)*facebook\.com$/;
 
 interface FacebookAuthResponse {
-  accessToken?: string;
   code?: string;
 }
 
@@ -46,10 +45,6 @@ export interface FacebookSdkOptions {
   version: string;
 }
 
-/** What the login gave: a code (configuration of a system user's token) or a
- *  user's token. */
-export type FacebookGrant = { code: string } | { accessToken: string };
-
 /** What the embedded signup of WhatsApp says the person picked, when it says. */
 export interface WhatsAppSignupSession {
   businessId: string;
@@ -57,7 +52,9 @@ export interface WhatsAppSignupSession {
 }
 
 export interface FacebookLoginResult {
-  grant: FacebookGrant;
+  /** The code of a configuration of system user's token: the API turns it
+   *  into a token that does not expire. Works once. */
+  code: string;
   whatsapp: WhatsAppSignupSession | null;
 }
 
@@ -138,9 +135,10 @@ function readSignupSession(event: MessageEvent): WhatsAppSignupSession | null {
 }
 
 /**
- * Opens Meta's login with a configuration. Resolves to null when the person
- * closed it. `whatsapp` asks for the embedded signup of WhatsApp, whose window
- * also says which account and number the person picked.
+ * Opens Meta's login with a configuration of system user's token, which
+ * answers with a code. Resolves to null when the person closed it. `whatsapp`
+ * asks for the embedded signup of WhatsApp, whose window also says which
+ * account and number the person picked.
  */
 export function loginWithFacebook(
   sdk: FacebookSdk,
@@ -157,13 +155,8 @@ export function loginWithFacebook(
       (response) => {
         // The message comes before the login answers, in the same window.
         window.removeEventListener("message", listen);
-        const auth = response.authResponse;
-        const code = asString(auth?.code);
-        const accessToken = asString(auth?.accessToken);
-        if (code) resolve({ grant: { code }, whatsapp: session });
-        else if (accessToken)
-          resolve({ grant: { accessToken }, whatsapp: session });
-        else resolve(null);
+        const code = asString(response.authResponse?.code);
+        resolve(code ? { code, whatsapp: session } : null);
       },
       {
         config_id: configId,

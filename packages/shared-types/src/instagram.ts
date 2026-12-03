@@ -113,15 +113,6 @@ export const INSTAGRAM_INTERACTIVE_LIMITS = {
   buttonTemplateTitleMax: 20,
 } as const;
 
-/** `POST /instagram/devices` body. Everything but the name comes from Meta's
- *  console. */
-export interface RegisterInstagramDeviceRequestDTO {
-  name: string;
-  /** The id of the professional account, as Meta's console shows it. */
-  instagramId: string;
-  token: string;
-}
-
 /** `PATCH /instagram/devices/:id/credentials` body. */
 export interface UpdateInstagramCredentialsRequestDTO {
   token: string;
@@ -161,9 +152,17 @@ export interface InstagramLoginSignupRequestDTO {
   redirectUri: string;
 }
 
-/** `POST /instagram/signup/accounts` body. */
+/** `POST /instagram/signup/accounts` body: the code of the login with
+ *  Facebook, of a configuration of system-user token. */
 export interface ListSignupInstagramAccountsRequestDTO {
-  accessToken: string;
+  code: string;
+}
+
+/** `POST /instagram/signup/accounts`: the accounts, and the login kept by the
+ *  API for a few minutes under `signupId`, to connect the one picked. */
+export interface SignupInstagramAccountsDTO {
+  signupId: string;
+  accounts: SignupInstagramAccountDTO[];
 }
 
 /** A professional account that the person's login reaches, through a Page. */
@@ -177,7 +176,8 @@ export interface SignupInstagramAccountDTO {
 export interface InstagramSignupRequestDTO {
   name: string;
   instagramId: string;
-  accessToken: string;
+  /** Of `POST /instagram/signup/accounts`. */
+  signupId: string;
 }
 
 /** A reaction: only ❤ (`"❤"` or `"❤️"`), and `""` takes it back. */

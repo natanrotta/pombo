@@ -168,7 +168,7 @@ export class GraphInstagramApi implements IInstagramGraphApi {
     throw refusal ?? new InstagramApiError(10, null, null);
   }
 
-  async exchangeLogin(accessToken: string): Promise<string> {
+  async exchangeLogin(code: string): Promise<string> {
     // The secret goes in the URL, as Meta wants it, which nothing here logs.
     const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
     const { access_token } = await this.call(
@@ -178,10 +178,9 @@ export class GraphInstagramApi implements IInstagramGraphApi {
       {
         path: "oauth/access_token",
         query: {
-          grant_type: "fb_exchange_token",
           client_id: env.META_APP_ID ?? "",
           client_secret: env.META_APP_SECRET ?? "",
-          fb_exchange_token: accessToken,
+          code,
         },
       },
     );

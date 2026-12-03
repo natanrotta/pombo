@@ -48,16 +48,16 @@ it("calls the routes of the login with Facebook", async () => {
   const instagram = {
     name: "IG",
     instagramId: "17841400000000001",
-    accessToken: "a".repeat(30),
+    signupId: "s-1",
   };
-  await repository.listSignupNumbers("user-token");
+  await repository.listSignupNumbers("the-code");
   await repository.signupOfficial(official);
-  await repository.listSignupInstagramAccounts("user-token");
+  await repository.listSignupInstagramAccounts("the-code");
   await repository.signupInstagram(instagram);
 
   expect(http.post).toHaveBeenCalledWith(
     "/official/signup/numbers",
-    { accessToken: "user-token" },
+    { code: "the-code" },
     { timeout: 60_000 },
   );
   expect(http.post).toHaveBeenCalledWith("/official/signup", official, {
@@ -65,7 +65,7 @@ it("calls the routes of the login with Facebook", async () => {
   });
   expect(http.post).toHaveBeenCalledWith(
     "/instagram/signup/accounts",
-    { accessToken: "user-token" },
+    { code: "the-code" },
     { timeout: 60_000 },
   );
   expect(http.post).toHaveBeenCalledWith("/instagram/signup", instagram, {

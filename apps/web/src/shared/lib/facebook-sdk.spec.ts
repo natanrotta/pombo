@@ -65,7 +65,7 @@ describe("loginWithFacebook", () => {
     await expect(
       loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
     ).resolves.toEqual({
-      grant: { code: "the-code" },
+      code: "the-code",
       whatsapp: { businessId: "100", phoneId: "200" },
     });
     expect(sdk.login.mock.calls[0]?.[1]).toMatchObject({
@@ -81,14 +81,20 @@ describe("loginWithFacebook", () => {
         event: "FINISH",
         data: { waba_id: "1", phone_number_id: "2" },
       });
-      return { authResponse: { accessToken: "user-token" } };
+      return { authResponse: { code: "the-code" } };
     });
     await expect(
       loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
-    ).resolves.toEqual({
-      grant: { accessToken: "user-token" },
-      whatsapp: null,
-    });
+    ).resolves.toEqual({ code: "the-code", whatsapp: null });
+  });
+
+  it("is null without a code: closed, or a configuration of user's token", async () => {
+    const sdk = fakeSdk(() => ({
+      authResponse: { accessToken: "user-token" },
+    }));
+    await expect(
+      loginWithFacebook(sdk, { configId: "789", whatsapp: false }),
+    ).resolves.toBeNull();
   });
 
   it("asks nothing of WhatsApp for Instagram, and is null when closed", async () => {

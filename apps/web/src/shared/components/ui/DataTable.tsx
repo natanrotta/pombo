@@ -5,7 +5,9 @@ import { useTranslation } from "react-i18next";
 export interface DataTableColumn<Row> {
   key: string;
   header: ReactNode;
-  /** A CSS grid track: `minmax(0, 1fr)`, `120px`, `auto`. Defaults to `minmax(0, 1fr)`. */
+  /** A CSS grid track: `minmax(0, 1fr)`, `120px`. Defaults to `minmax(0, 1fr)`.
+   *  Never one sized by content (`auto`, `max-content`): every row is its own
+   *  grid, so the header and each row would size it apart. */
   width?: string;
   align?: "start" | "end" | "center";
   render: (row: Row) => ReactNode;
@@ -40,6 +42,11 @@ interface DataTableProps<Row> {
   selectedId?: string | null;
   /** Actions that appear on hover and keyboard focus, at the end of the row. */
   renderRowActions?: (row: Row) => ReactNode;
+  /** The width of the actions column. Fixed, not `auto`: every row is its own
+   *  grid, so a track sized by its content would differ between the header
+   *  (empty) and the rows (the buttons) and shift every column. Defaults to
+   *  one small icon button (`ActionMenu`). */
+  actionsWidth?: string;
   /** Row height (`.tr`). */
   rowHeight?: string;
   /** Shown instead of the rows when there is none. */
@@ -70,6 +77,7 @@ export function DataTable<Row>({
   onRowHover,
   selectedId,
   renderRowActions,
+  actionsWidth = "32px",
   rowHeight = "52px",
   empty,
   minWidth,
@@ -77,7 +85,7 @@ export function DataTable<Row>({
   const { t } = useTranslation("common");
   const template = [
     ...columns.map((column) => column.width ?? "minmax(0, 1fr)"),
-    ...(renderRowActions ? ["auto"] : []),
+    ...(renderRowActions ? [actionsWidth] : []),
   ].join(" ");
 
   const gridRow = {

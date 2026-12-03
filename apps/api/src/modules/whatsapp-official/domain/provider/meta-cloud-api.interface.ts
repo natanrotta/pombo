@@ -79,15 +79,11 @@ export interface MetaTemplatesPage {
  * Meta's Cloud API. Every method raises `MetaApiError` when Meta refuses, and
  * `MetaUnreachableError` when nobody knows what happened.
  */
-/** What the login with Facebook gave: a code, or a user's token that lasts an
- *  hour or two. */
-export type MetaLoginGrant = { code: string } | { accessToken: string };
-
 export interface IMetaCloudApi {
   inspectToken(token: string): Promise<MetaToken>;
-  /** The token that lasts, for what the login gave: a code becomes the token of
-   *  its configuration, a user's token one of 60 days. */
-  exchangeLogin(grant: MetaLoginGrant): Promise<string>;
+  /** The code of the login with Facebook for the token of its configuration:
+   *  a system user's, which does not expire. Works once. */
+  exchangeLogin(code: string): Promise<string>;
   listPhoneNumbers(token: string, wabaId: string): Promise<MetaPhoneNumber[]>;
   /** From then on, Meta calls our webhook about this account. */
   subscribe(token: string, wabaId: string): Promise<void>;

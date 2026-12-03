@@ -12,8 +12,8 @@ import type {
   OfficialDevice,
   OfficialSetup,
   OfficialSignupInput,
-  SignupInstagramAccount,
-  SignupNumber,
+  SignupInstagramAccounts,
+  SignupNumbers,
   RenameDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
@@ -165,10 +165,10 @@ export class HttpDeviceRepository implements DeviceRepository {
     return httpClient.get<never, OfficialSetup>("/official/setup", { signal });
   }
 
-  listSignupNumbers(accessToken: string): Promise<SignupNumber[]> {
-    return httpClient.post<{ accessToken: string }, SignupNumber[]>(
+  listSignupNumbers(code: string): Promise<SignupNumbers> {
+    return httpClient.post<{ code: string }, SignupNumbers>(
       "/official/signup/numbers",
-      { accessToken },
+      { code },
       { timeout: 60_000 },
     );
   }
@@ -196,12 +196,10 @@ export class HttpDeviceRepository implements DeviceRepository {
     });
   }
 
-  listSignupInstagramAccounts(
-    accessToken: string,
-  ): Promise<SignupInstagramAccount[]> {
-    return httpClient.post<{ accessToken: string }, SignupInstagramAccount[]>(
+  listSignupInstagramAccounts(code: string): Promise<SignupInstagramAccounts> {
+    return httpClient.post<{ code: string }, SignupInstagramAccounts>(
       "/instagram/signup/accounts",
-      { accessToken },
+      { code },
       { timeout: 60_000 },
     );
   }

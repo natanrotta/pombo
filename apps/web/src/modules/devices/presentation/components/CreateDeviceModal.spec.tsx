@@ -88,7 +88,7 @@ const logInWithFacebook = async () => {
   await userEvent.click(login);
 };
 const PICKED = {
-  grant: { code: "the-code" },
+  code: "the-code",
   whatsapp: { businessId: "100100", phoneId: "200200" },
 };
 /** "Gerar QR Code": only a QR number has a form. */
@@ -154,25 +154,28 @@ describe("CreateDeviceModal", () => {
       });
     });
 
-    it("lists the numbers of a user's token, and connects the one picked", async () => {
+    it("lists the numbers of the login, and connects the one picked with the kept login", async () => {
       facebook.loginWithFacebook.mockResolvedValue({
-        grant: { accessToken: "user-token" },
+        code: "the-code",
         whatsapp: null,
       });
-      devices.listSignupNumbers.mockResolvedValue([
-        {
-          businessId: "1",
-          phoneId: "11",
-          displayPhoneNumber: "+55 11 1111",
-          verifiedName: "Loja A",
-        },
-        {
-          businessId: "2",
-          phoneId: "22",
-          displayPhoneNumber: "+55 11 2222",
-          verifiedName: null,
-        },
-      ]);
+      devices.listSignupNumbers.mockResolvedValue({
+        signupId: "s-1",
+        numbers: [
+          {
+            businessId: "1",
+            phoneId: "11",
+            displayPhoneNumber: "+55 11 1111",
+            verifiedName: "Loja A",
+          },
+          {
+            businessId: "2",
+            phoneId: "22",
+            displayPhoneNumber: "+55 11 2222",
+            verifiedName: null,
+          },
+        ],
+      });
       devices.signupOfficial.mockResolvedValue(CREATED);
       render();
       await chooseOfficial();
@@ -180,10 +183,10 @@ describe("CreateDeviceModal", () => {
       await userEvent.click(await button(/\+55 11 2222/));
 
       await expectSecret();
-      expect(devices.listSignupNumbers).toHaveBeenCalledWith("user-token");
+      expect(devices.listSignupNumbers).toHaveBeenCalledWith("the-code");
       expect(devices.signupOfficial).toHaveBeenCalledWith({
         name: "+55 11 2222",
-        accessToken: "user-token",
+        signupId: "s-1",
         businessId: "2",
         phoneId: "22",
       });
@@ -191,16 +194,19 @@ describe("CreateDeviceModal", () => {
 
     it("connects the only Instagram account of the login, named after it", async () => {
       facebook.loginWithFacebook.mockResolvedValue({
-        grant: { accessToken: "user-token" },
+        code: "the-code",
         whatsapp: null,
       });
-      devices.listSignupInstagramAccounts.mockResolvedValue([
-        {
-          instagramId: "17841400000000001",
-          username: "loja",
-          pageName: "Loja",
-        },
-      ]);
+      devices.listSignupInstagramAccounts.mockResolvedValue({
+        signupId: "s-1",
+        accounts: [
+          {
+            instagramId: "17841400000000001",
+            username: "loja",
+            pageName: "Loja",
+          },
+        ],
+      });
       devices.signupInstagram.mockResolvedValue(CREATED);
       render();
       const option = await button(/^Instagram/);
@@ -216,7 +222,7 @@ describe("CreateDeviceModal", () => {
       expect(devices.signupInstagram).toHaveBeenCalledWith({
         name: "loja",
         instagramId: "17841400000000001",
-        accessToken: "user-token",
+        signupId: "s-1",
       });
     });
 
@@ -274,10 +280,13 @@ describe("CreateDeviceModal", () => {
 
     it("says so when the login reaches nothing", async () => {
       facebook.loginWithFacebook.mockResolvedValue({
-        grant: { accessToken: "user-token" },
+        code: "the-code",
         whatsapp: null,
       });
-      devices.listSignupInstagramAccounts.mockResolvedValue([]);
+      devices.listSignupInstagramAccounts.mockResolvedValue({
+        signupId: "s-1",
+        accounts: [],
+      });
       render();
       const option = await button(/^Instagram/);
       await waitFor(() => expect(option).toBeEnabled());
