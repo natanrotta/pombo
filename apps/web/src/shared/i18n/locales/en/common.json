@@ -193,6 +193,23 @@
         "pause": "Pause audio",
         "position": "Position in the audio"
       }
-    }
+    },
+    "actions": {
+      "label": "Message actions",
+      "react": "React",
+      "reactions": "Reactions",
+      "reply": "Reply",
+      "more": "More actions",
+      "copy": "Copy text",
+      "deleteForEveryone": "Delete for everyone",
+      "deleteForMe": "Delete for me"
+    },
+    "reply": {
+      "to": "Replying to {{name}}",
+      "toYou": "Replying to yourself",
+      "toMessage": "Replying to a message",
+      "cancel": "Cancel reply"
+    },
+    "deleting": "Deleting…"
   }
 }

@@ -173,5 +173,29 @@
     "sandbox": "Testar envio no sandbox",
     "copy": "Copiar contato",
     "copied": "Contato copiado"
+  },
+  "actions": {
+    "copied": "Texto copiado",
+    "copyFailed": "Não foi possível copiar o texto.",
+    "deleted": "Mensagem apagada",
+    "delete": {
+      "title": "Apagar esta mensagem?",
+      "everyone": "Ela some para você e para {{name}}.",
+      "me": "Ela some só para a sua equipe no Pingo, com o arquivo. A pessoa continua vendo.",
+      "confirm": "Apagar"
+    },
+    "errors": {
+      "reactFailed": "Não foi possível reagir.",
+      "deleteFailed": "Não foi possível apagar a mensagem.",
+      "reactionNotDelivered": "A reação não chegou à pessoa.",
+      "notDeleted": "O WhatsApp não apagou a mensagem para todos.",
+      "noAnswer": "O servidor não respondeu. Tente de novo: a ação não se repete.",
+      "recipientNotKnown": "Só dá para agir nas conversas de quem já escreveu para este dispositivo.",
+      "notDeletable": "Só dá para apagar para todos uma mensagem sua das últimas 60 horas.",
+      "notReactable": "Esta mensagem não aceita reação.",
+      "windowClosed": "A janela de 24 h fechou.",
+      "notSupported": "Este canal não faz isso.",
+      "notFound": "A mensagem não existe mais."
+    }
   }
 }

@@ -6,6 +6,7 @@ import { makeChat, makeMessage } from "@/test/factories";
 const http = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  delete: vi.fn(),
   defaults: { baseURL: "https://api.test/api" },
 }));
 vi.mock("@/core/http/httpClient", () => ({ httpClient: http }));
@@ -159,5 +160,47 @@ describe("HttpConversationRepository", () => {
       search: "a".repeat(100),
       limit: 100,
     });
+  });
+
+  it("reacts with the key of the choice, and takes it back with none", async () => {
+    http.post.mockResolvedValue({ messageId: "q1", status: "PENDING" });
+    await expect(repository.react("d1", "m1", "👍", "k1")).resolves.toEqual({
+      messageId: "q1",
+      status: "PENDING",
+    });
+    await repository.react("d1", "m1", "", "k2");
+    expect(http.post.mock.calls).toEqual([
+      [
+        "/devices/d1/chats/messages/m1/reactions",
+        { emoji: "👍" },
+        { headers: { "Idempotency-Key": "k1" } },
+      ],
+      [
+        "/devices/d1/chats/messages/m1/reactions",
+        { emoji: "" },
+        { headers: { "Idempotency-Key": "k2" } },
+      ],
+    ]);
+  });
+
+  it("deletes for me (204, nothing queued) or for everyone (queued)", async () => {
+    http.delete.mockResolvedValueOnce("");
+    await expect(
+      repository.deleteMessage("d1", "m1", "me", "k1"),
+    ).resolves.toBeNull();
+    http.delete.mockResolvedValueOnce({ messageId: "q1", status: "PENDING" });
+    await expect(
+      repository.deleteMessage("d1", "m2", "everyone", "k2"),
+    ).resolves.toEqual({ messageId: "q1", status: "PENDING" });
+    expect(http.delete.mock.calls).toEqual([
+      [
+        "/devices/d1/chats/messages/m1",
+        { params: { for: "me" }, headers: { "Idempotency-Key": "k1" } },
+      ],
+      [
+        "/devices/d1/chats/messages/m2",
+        { params: { for: "everyone" }, headers: { "Idempotency-Key": "k2" } },
+      ],
+    ]);
   });
 });

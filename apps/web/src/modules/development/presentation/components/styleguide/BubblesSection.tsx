@@ -1,6 +1,9 @@
 import { Flex, SimpleGrid, Stack, Text, Theme } from "@chakra-ui/react";
 import { ChatBubble } from "@/shared/components/chat/ChatBubble";
 import { ChatDaySeparator } from "@/shared/components/chat/ChatDaySeparator";
+import { MessageActionBar } from "@/shared/components/chat/MessageActionBar";
+import { ReactionPicker } from "@/shared/components/chat/ReactionPicker";
+import { ReplyChip } from "@/shared/components/chat/ReplyChip";
 import { StyleguideSection } from "./StyleguideSection";
 import { BUBBLE_SAMPLES } from "./bubbleSamples";
 
@@ -48,6 +51,105 @@ function BubbleWall({ appearance }: { appearance: "light" | "dark" }) {
   );
 }
 
+const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+const noop = () => {};
+
+const sample = (id: string) => {
+  const found = BUBBLE_SAMPLES.find((one) => one.id === id);
+  if (!found) throw new Error(`No bubble sample ${id}`);
+  return found.message;
+};
+
+/** The actions of a message, always shown here (in a chat they show on
+ *  hover, on focus and on a touch screen), the reaction picker and the
+ *  "Respondendo a…" chip above the composer, in one appearance. */
+function ActionsWall({ appearance }: { appearance: "light" | "dark" }) {
+  return (
+    <Theme
+      appearance={appearance}
+      hasBackground={false}
+      borderRadius="xl"
+      overflow="hidden"
+    >
+      <Flex
+        data-cy={`actions-wall-${appearance}`}
+        direction="column"
+        gap="3"
+        bg="chat.bg"
+        p={{ base: 3, md: 5 }}
+        borderRadius="xl"
+        borderWidth="1px"
+        borderColor="border.subtle"
+        css={{ "& [data-cy=message-actions]": { opacity: 1 } }}
+      >
+        <ChatBubble
+          message={sample("text-in")}
+          isFirst
+          toolbar={
+            <MessageActionBar
+              reactions={REACTIONS}
+              myReaction={null}
+              onReact={noop}
+              onReply={noop}
+              onCopy={noop}
+              deleteScopes={["me"]}
+              onDelete={noop}
+              fromMe={false}
+            />
+          }
+        />
+        <ChatBubble
+          message={sample("text-out-read")}
+          isFirst
+          toolbar={
+            <MessageActionBar
+              reactions={REACTIONS}
+              myReaction="❤️"
+              onReact={noop}
+              onReply={noop}
+              onCopy={noop}
+              deleteScopes={["everyone", "me"]}
+              onDelete={noop}
+              fromMe
+            />
+          }
+        />
+        <Text textStyle="caption" color="chat.meta">
+          Barra de ações · Reagir, Responder e Mais (Copiar, Apagar)
+        </Text>
+        <Flex justify="center">
+          <ReactionPicker
+            options={REACTIONS}
+            selected="❤️"
+            onPick={noop}
+            label="Reações"
+          />
+        </Flex>
+        <Text textStyle="caption" color="chat.meta" textAlign="center">
+          Seletor de reação · a nossa marcada
+        </Text>
+        <Stack gap="2" bg="bg.surface" p="3" borderRadius="lg">
+          <ReplyChip
+            author="Ana Souza"
+            text="Vocês entregam no sábado?"
+            fromMe={false}
+            onCancel={noop}
+          />
+          <ReplyChip
+            author={null}
+            text="Entregamos, sim, até as 14h."
+            fromMe
+            onCancel={noop}
+          />
+        </Stack>
+        <Text textStyle="caption" color="chat.meta">
+          Respondendo a… · acima do campo de mensagem
+        </Text>
+      </Flex>
+    </Theme>
+  );
+}
+
 /**
  * Every kind of message bubble (`shared/components/chat`), side by side in
  * both themes, so the two can be judged together without switching.
@@ -58,6 +160,8 @@ export function BubblesSection() {
       <SimpleGrid columns={{ base: 1, lg: 2 }} gap={4}>
         <BubbleWall appearance="light" />
         <BubbleWall appearance="dark" />
+        <ActionsWall appearance="light" />
+        <ActionsWall appearance="dark" />
       </SimpleGrid>
     </StyleguideSection>
   );

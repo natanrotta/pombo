@@ -173,5 +173,29 @@
     "sandbox": "Test a send in the sandbox",
     "copy": "Copy contact",
     "copied": "Contact copied"
+  },
+  "actions": {
+    "copied": "Text copied",
+    "copyFailed": "Could not copy the text.",
+    "deleted": "Message deleted",
+    "delete": {
+      "title": "Delete this message?",
+      "everyone": "It disappears for you and for {{name}}.",
+      "me": "It disappears only for your team in Pingo, along with its file. The other person still sees it.",
+      "confirm": "Delete"
+    },
+    "errors": {
+      "reactFailed": "Could not react.",
+      "deleteFailed": "Could not delete the message.",
+      "reactionNotDelivered": "The reaction did not reach the person.",
+      "notDeleted": "WhatsApp did not delete the message for everyone.",
+      "noAnswer": "The server did not answer. Try again: the action is not repeated.",
+      "recipientNotKnown": "You can only act on chats of people who already wrote to this device.",
+      "notDeletable": "Only a message of yours from the last 60 hours can be deleted for everyone.",
+      "notReactable": "This message takes no reaction.",
+      "windowClosed": "The 24-hour window has closed.",
+      "notSupported": "This channel cannot do that.",
+      "notFound": "The message no longer exists."
+    }
   }
 }

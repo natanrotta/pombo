@@ -53,8 +53,10 @@ interface ChatComposerProps {
   budgetOf?: (text: string) => TextBudget;
   /** Characters the field takes. */
   maxLength: number;
-  /** Above the field: the mode of an Instagram answer. */
+  /** Above the field: the mode of an Instagram answer, the quote. */
   header?: ReactNode;
+  /** Bumped to bring the focus to the field. */
+  focusRequest?: number;
   /** Sends the draft. It is cleared when this says so (`true`), so a refused
    *  answer to a comment can be fixed and tried again. */
   onSubmit: (content: ComposerContent) => boolean | Promise<boolean>;
@@ -79,6 +81,7 @@ export function ChatComposer({
   budgetOf,
   maxLength,
   header,
+  focusRequest = 0,
   onSubmit,
 }: ChatComposerProps) {
   const { t } = useTranslation("conversations");
@@ -98,6 +101,10 @@ export function ChatComposer({
     !isUploading &&
     !(budget?.isOver ?? false) &&
     (message !== "" || (hasFile && upload.media !== null));
+
+  useEffect(() => {
+    if (focusRequest > 0) fieldRef.current?.focus();
+  }, [focusRequest]);
 
   // The newest draft: an answer can take a moment, and what is typed meanwhile
   // is not what went.

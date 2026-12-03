@@ -46,6 +46,11 @@ describe("SendDeviceMessageDTOSchema", () => {
       },
     },
     { to: { chatId: UPLOAD }, message: { type: "heart" } },
+    {
+      to: { chatId: UPLOAD },
+      message: { type: "text", text: "oi" },
+      replyToMessageId: UPLOAD,
+    },
   ])("accepts a send of any channel: $message.type", (body) => {
     expect(SendDeviceMessageDTOSchema.safeParse(body).success).toBe(true);
   });
@@ -61,11 +66,17 @@ describe("SendDeviceMessageDTOSchema", () => {
     { to: { phone: "5548999999999" }, message: { type: "text", text: " " } },
     { to: { phone: "5548999999999" }, message: { type: "image", media: {} } },
     { to: { phone: "5548999999999" }, message: { type: "reaction" } },
+    // A quote is a message of Pingo, by its id.
+    {
+      to: { chatId: UPLOAD },
+      message: { type: "text", text: "a" },
+      replyToMessageId: "not-a-uuid",
+    },
     // Nothing else rides along.
     {
       to: { phone: "5548999999999" },
       message: { type: "text", text: "a" },
-      replyToMessageId: UPLOAD,
+      lastMessageId: UPLOAD,
     },
   ])("refuses a bad recipient, content or field (%#)", (body) => {
     expect(SendDeviceMessageDTOSchema.safeParse(body).success).toBe(false);

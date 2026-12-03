@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { LiveEventDTO } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { PrismaConversationsRepository } from "@modules/conversations/infrastructure/repository/prisma-conversations.repository";
 import type { LiveStream } from "@modules/events/domain/provider/live-events-listener.interface";
 import { noTestDatabase, seedDevice, type SeededDevice } from "@test/database";
 import { mockLoggerProvider } from "@test/mocks";
@@ -171,6 +172,52 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
         messageId: message.id,
       },
     ]);
+  });
+
+  it("tells a delete for me (D9), once: every tab reads it again", async () => {
+    const tabs = [heard(), heard()];
+    replicas[0].subscribe(device.accountId, tabs[0]!);
+    replicas[1].subscribe(device.accountId, tabs[1]!);
+    await listening(2);
+    const chat = await addChat();
+    const message = await addMessage(chat);
+    for (const tab of tabs) await settle(tab);
+    for (const tab of tabs) tab.events = [];
+    const conversations = new PrismaConversationsRepository();
+
+    await expect(
+      conversations.deleteForMe(
+        device.accountId,
+        device.deviceId,
+        message.id,
+        new Date(),
+      ),
+    ).resolves.toBe("deleted");
+    // Deleting it again changes nothing, and tells nothing.
+    await expect(
+      conversations.deleteForMe(
+        device.accountId,
+        device.deviceId,
+        message.id,
+        new Date(),
+      ),
+    ).resolves.toBe("already");
+    for (const tab of tabs) await settle(tab);
+
+    // The chat's line tells too (its newest message changed): only the
+    // message's own news is looked at here.
+    for (const tab of tabs) {
+      expect(
+        tab.events.filter((event) => event.messageId === message.id),
+      ).toEqual([
+        {
+          type: "message.updated",
+          deviceId: device.deviceId,
+          chatId: chat.id,
+          messageId: message.id,
+        },
+      ]);
+    }
   });
 
   it("tells nothing of the row that carries a reaction we send: the reaction tells", async () => {

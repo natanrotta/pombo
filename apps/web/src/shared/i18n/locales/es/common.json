@@ -193,6 +193,23 @@
         "pause": "Pausar audio",
         "position": "Posición en el audio"
       }
-    }
+    },
+    "actions": {
+      "label": "Acciones del mensaje",
+      "react": "Reaccionar",
+      "reactions": "Reacciones",
+      "reply": "Responder",
+      "more": "Más acciones",
+      "copy": "Copiar texto",
+      "deleteForEveryone": "Eliminar para todos",
+      "deleteForMe": "Eliminar para mí"
+    },
+    "reply": {
+      "to": "Respondiendo a {{name}}",
+      "toYou": "Respondiendo a ti",
+      "toMessage": "Respondiendo a un mensaje",
+      "cancel": "Cancelar respuesta"
+    },
+    "deleting": "Eliminando…"
   }
 }

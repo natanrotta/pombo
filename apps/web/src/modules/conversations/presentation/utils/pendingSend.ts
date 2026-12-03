@@ -11,7 +11,12 @@ import type {
 /** What a send carries: a message of any channel (the unified route), or an
  *  official template (Meta's route, with the header Meta already has). */
 export type SendRequest =
-  | { kind: "channel"; message: ChannelMessageRequest }
+  | {
+      kind: "channel";
+      message: ChannelMessageRequest;
+      /** The message of the chat it quotes. */
+      replyToMessageId?: string;
+    }
   | { kind: "template"; message: OfficialMessageContent };
 
 /**

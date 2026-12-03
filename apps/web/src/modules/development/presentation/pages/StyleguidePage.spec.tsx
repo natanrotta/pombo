@@ -65,4 +65,24 @@ describe("StyleguidePage", () => {
     }
     expect(screen.getAllByText("GIF").length).toBeGreaterThan(0);
   });
+
+  it("draws the actions of a message, the picker and the reply chip in both themes", () => {
+    renderWithProviders(<StyleguidePage />);
+
+    for (const appearance of ["light", "dark"]) {
+      const wall = document.querySelector<HTMLElement>(
+        `[data-cy="actions-wall-${appearance}"]`,
+      );
+      expect(wall).not.toBeNull();
+      expect(
+        within(wall!).getAllByRole("toolbar", { name: "Ações da mensagem" }),
+      ).toHaveLength(2);
+      expect(
+        within(wall!).getByRole("toolbar", { name: "Reações" }),
+      ).toBeInTheDocument();
+      expect(
+        within(wall!).getAllByRole("button", { name: "Cancelar resposta" }),
+      ).toHaveLength(2);
+    }
+  });
 });

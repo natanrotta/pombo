@@ -173,5 +173,29 @@
     "sandbox": "Probar un envío en el sandbox",
     "copy": "Copiar contacto",
     "copied": "Contacto copiado"
+  },
+  "actions": {
+    "copied": "Texto copiado",
+    "copyFailed": "No se pudo copiar el texto.",
+    "deleted": "Mensaje eliminado",
+    "delete": {
+      "title": "¿Eliminar este mensaje?",
+      "everyone": "Desaparece para ti y para {{name}}.",
+      "me": "Desaparece solo para tu equipo en Pingo, con el archivo. La persona lo sigue viendo.",
+      "confirm": "Eliminar"
+    },
+    "errors": {
+      "reactFailed": "No se pudo reaccionar.",
+      "deleteFailed": "No se pudo eliminar el mensaje.",
+      "reactionNotDelivered": "La reacción no llegó a la persona.",
+      "notDeleted": "WhatsApp no eliminó el mensaje para todos.",
+      "noAnswer": "El servidor no respondió. Inténtalo de nuevo: la acción no se repite.",
+      "recipientNotKnown": "Solo puedes actuar en conversaciones de quien ya escribió a este dispositivo.",
+      "notDeletable": "Solo se puede eliminar para todos un mensaje tuyo de las últimas 60 horas.",
+      "notReactable": "Este mensaje no acepta reacciones.",
+      "windowClosed": "La ventana de 24 h se cerró.",
+      "notSupported": "Este canal no hace eso.",
+      "notFound": "El mensaje ya no existe."
+    }
   }
 }

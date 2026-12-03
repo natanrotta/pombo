@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Flex, Skeleton, Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { FiInbox } from "@/shared/components/icons";
+import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
+import { useNotify } from "@/shared/hooks/useNotify";
 import { usePageVisible } from "@/shared/hooks/usePageVisible";
 import type { Device } from "@/modules/devices";
 import {
@@ -15,12 +17,14 @@ import { ChatDetailsDrawer } from "@/modules/conversations/presentation/componen
 import { ChatGone } from "@/modules/conversations/presentation/components/ChatGone";
 import {
   ConversationComposer,
+  type QuoteDraft,
   type ReplyTarget,
 } from "@/modules/conversations/presentation/components/ConversationComposer";
 import { ConversationHeader } from "@/modules/conversations/presentation/components/ConversationHeader";
 import { InteractionActions } from "@/modules/conversations/presentation/components/InteractionActions";
 import {
   MessageRow,
+  type MessageActionHandlers,
   type RowHighlight,
 } from "@/modules/conversations/presentation/components/MessageRow";
 import {
@@ -34,8 +38,16 @@ import {
 import { useChatMessages } from "@/modules/conversations/presentation/hooks/useChatMessages";
 import { useChatSends } from "@/modules/conversations/presentation/hooks/useChatSends";
 import { useAutoMarkRead } from "@/modules/conversations/presentation/hooks/useConversations";
+import { useMessageDelete } from "@/modules/conversations/presentation/hooks/useMessageDelete";
+import { useMessageReactions } from "@/modules/conversations/presentation/hooks/useMessageReactions";
 import { useMessagingWindow } from "@/modules/conversations/presentation/hooks/useMessagingWindow";
 import { chatTitle } from "@/modules/conversations/presentation/utils/chatTitle";
+import {
+  messageActionsOf,
+  writeStateOf,
+  type ActionContext,
+} from "@/modules/conversations/presentation/utils/messageActions";
+import { messageText } from "@/modules/conversations/presentation/utils/messageText";
 import {
   pendingMessage,
   type SendRequest,
@@ -45,7 +57,11 @@ import {
   type TimelineEntry,
   type TimelineRow,
 } from "@/modules/conversations/presentation/utils/timeline";
-import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
+import type {
+  Chat,
+  ChatMessage,
+  DeleteScope,
+} from "@/modules/conversations/domain/entities/Conversation";
 
 interface ChatConversationProps {
   /** The device of the chat. */
@@ -63,6 +79,13 @@ interface ChatConversationProps {
 const HIGHLIGHT_MS = 2_000;
 /** A line asked for and never drawn (the list changed under it) gives up. */
 const REACH_TIMEOUT_MS = 5_000;
+
+/** A delete being asked: the message, for whom, and where the focus goes
+ *  back to. */
+interface DeleteAsk {
+  message: ChatMessage;
+  scope: DeleteScope;
+}
 
 /** The first page loading: a few bubbles on the wall. */
 function TimelineSkeleton() {
@@ -98,6 +121,7 @@ export function ChatConversation({
 }: ChatConversationProps) {
   const { t } = useTranslation("conversations");
   const { t: tc } = useTranslation("common");
+  const { showSuccess, showError } = useNotify();
   const thread = useChatMessages(device.id, chat.id);
   const sends = useChatSends(chat, thread.messages);
   const { send, retry, discard, keyOf, pending } = sends;
@@ -130,11 +154,113 @@ export function ChatConversation({
 
   const interactions = useChatInteractions(chat, thread.messages);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+  // The quoted message: an answer to a comment quotes nothing, and the other
+  // way round.
+  const [quotingId, setQuotingId] = useState<string | null>(null);
   const handleReply = useCallback(
-    (interaction: InstagramInteraction, kind: ReplyKind) =>
-      setReplyTarget({ interactionId: interaction.id, kind }),
+    (interaction: InstagramInteraction, kind: ReplyKind) => {
+      setQuotingId(null);
+      setReplyTarget({ interactionId: interaction.id, kind });
+    },
     [],
   );
+
+  // What each message allows now (D4, D9 and each channel's rules).
+  const canWrite = writeStateOf(device) !== "blocked";
+  const isWindowOpen = messagingWindow.state === "open";
+  const actionContext = useMemo<ActionContext>(
+    () => ({
+      channel: device.type,
+      canWrite,
+      isWindowOpen,
+      clockOffset: thread.clockOffset,
+    }),
+    [device.type, canWrite, isWindowOpen, thread.clockOffset],
+  );
+  const reactions = useMessageReactions(device.id, thread.messages);
+  const deletes = useMessageDelete(chat, thread.messages);
+  const [deleteAsk, setDeleteAsk] = useState<DeleteAsk | null>(null);
+  /** Where the focus goes back once the delete is answered: the button that
+   *  asked, else its line (the bar is gone while the message is deleted). */
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const returnLine = useRef<HTMLElement | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+
+  // Only while the message can still be answered (not deleted, the window
+  // open); once it cannot, the quote is gone for good, so a window that
+  // opens again does not bring it back.
+  const found = quotingId
+    ? thread.messages.find(({ id }) => id === quotingId)
+    : undefined;
+  const quoted =
+    found && messageActionsOf(found, actionContext)?.canReply
+      ? found
+      : undefined;
+  useEffect(() => {
+    if (quotingId !== null && !quoted) setQuotingId(null);
+  }, [quotingId, quoted]);
+  const quote = useMemo<QuoteDraft | null>(
+    () =>
+      quoted?.waMessageId
+        ? {
+            messageId: quoted.id,
+            waMessageId: quoted.waMessageId,
+            author: quoted.senderName ?? chatTitle(chat, t),
+            text:
+              messageText(quoted, t, device.type) ?? t(`type.${quoted.type}`),
+            fromMe: quoted.fromMe,
+          }
+        : null,
+    [quoted, chat, t, device.type],
+  );
+  const clearQuote = useCallback(() => setQuotingId(null), []);
+
+  const { react, chosenOf } = reactions;
+  const handleQuote = useCallback((message: ChatMessage) => {
+    setReplyTarget(null);
+    setQuotingId(message.id);
+    setFocusRequest((count) => count + 1);
+  }, []);
+  const handleCopy = useCallback(
+    (text: string) => {
+      void navigator.clipboard
+        .writeText(text)
+        .then(() => showSuccess(t("actions.copied")))
+        .catch(() => showError(null, t("actions.copyFailed")));
+    },
+    [showSuccess, showError, t],
+  );
+  const handleDelete = useCallback(
+    (
+      message: ChatMessage,
+      scope: DeleteScope,
+      returnFocusTo: HTMLElement | null,
+    ) => {
+      returnFocus.current = returnFocusTo;
+      returnLine.current =
+        returnFocusTo?.closest<HTMLElement>('[data-cy="chat-row"]') ?? null;
+      setDeleteAsk({ message, scope });
+    },
+    [],
+  );
+  const messageActions = useMemo<MessageActionHandlers>(
+    () => ({
+      context: actionContext,
+      onReact: react,
+      onQuote: handleQuote,
+      onCopy: handleCopy,
+      onDelete: handleDelete,
+    }),
+    [actionContext, react, handleQuote, handleCopy, handleDelete],
+  );
+  const { remove, isDeleting } = deletes;
+  const confirmDelete = () => {
+    if (deleteAsk) {
+      if (quotingId === deleteAsk.message.id) setQuotingId(null);
+      remove(deleteAsk.message, deleteAsk.scope);
+    }
+    setDeleteAsk(null);
+  };
   const { mutate: hideInteraction, ...hide } = useHideInteraction();
   const handleToggleHidden = useCallback(
     (interaction: InstagramInteraction) =>
@@ -219,6 +345,9 @@ export function ChatConversation({
           onOpenQuote={handleOpenQuote}
           highlight={entry.key === highlight?.key ? highlight : undefined}
           onReached={handleReached}
+          messageActions={messageActions}
+          chosenReaction={entry.send ? undefined : chosenOf(entry.message.id)}
+          isDeleting={!entry.send && isDeleting(entry.message.id)}
           actions={
             interaction ? (
               <InteractionActions
@@ -247,6 +376,9 @@ export function ChatConversation({
       handleOpenQuote,
       handleReached,
       highlight,
+      messageActions,
+      chosenOf,
+      isDeleting,
       replyTarget,
       handleReply,
       handleToggleHidden,
@@ -320,7 +452,30 @@ export function ChatConversation({
         interactions={interactions.ordered}
         replyTarget={replyTarget}
         onReplyTargetChange={setReplyTarget}
+        quote={quote}
+        onQuoteClear={clearQuote}
+        focusRequest={focusRequest}
         onSend={handleSend}
+      />
+      <ConfirmDialog
+        isOpen={deleteAsk !== null}
+        onClose={() => setDeleteAsk(null)}
+        onConfirm={confirmDelete}
+        title={t("actions.delete.title")}
+        description={
+          deleteAsk?.scope === "everyone"
+            ? t("actions.delete.everyone", { name: chatTitle(chat, t) })
+            : t("actions.delete.me")
+        }
+        confirmLabel={t("actions.delete.confirm")}
+        finalFocusEl={() => {
+          const [button, line] = [returnFocus.current, returnLine.current];
+          if (button?.isConnected) return button;
+          if (line?.isConnected) return line;
+          // Neither is drawn any more: the field takes it, never the page.
+          setFocusRequest((count) => count + 1);
+          return null;
+        }}
       />
       <ChatDetailsDrawer
         isOpen={isDetailsOpen}

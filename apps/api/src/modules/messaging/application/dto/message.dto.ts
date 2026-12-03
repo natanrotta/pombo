@@ -105,7 +105,12 @@ export const ChannelMessageSchema = z.discriminatedUnion("type", [
 
 /** `POST /devices/:id/messages`: a send of the dashboard, of any channel. */
 export const SendDeviceMessageDTOSchema = z
-  .object({ to: ChannelRecipientSchema, message: ChannelMessageSchema })
+  .object({
+    to: ChannelRecipientSchema,
+    message: ChannelMessageSchema,
+    /** A message of the same chat, to quote, where the channel quotes. */
+    replyToMessageId: z.string().uuid().optional(),
+  })
   .strict();
 
 export type SendDeviceMessageDTO = z.infer<typeof SendDeviceMessageDTOSchema>;

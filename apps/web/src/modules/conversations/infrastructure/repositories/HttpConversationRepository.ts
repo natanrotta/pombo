@@ -12,10 +12,12 @@ import type {
   ChatMessage,
   ChatMessagesPage,
   ChatRef,
+  DeleteScope,
   InboxFilter,
   InboxPage,
   InboxSummary,
   MarkChatReadResult,
+  QueuedAction,
 } from "@/modules/conversations/domain/entities/Conversation";
 
 const MESSAGES_PAGE_SIZE = 20;
@@ -144,5 +146,35 @@ export class HttpConversationRepository implements ConversationRepository {
           `${META_PREFIX[type]}/devices/${deviceId}/chats/read`,
           { chatId: id },
         );
+  }
+
+  react(
+    deviceId: string,
+    messageId: string,
+    emoji: string,
+    idempotencyKey: string,
+  ): Promise<QueuedAction> {
+    return httpClient.post<never, QueuedAction>(
+      `/devices/${deviceId}/chats/messages/${messageId}/reactions`,
+      { emoji },
+      { headers: { "Idempotency-Key": idempotencyKey } },
+    );
+  }
+
+  async deleteMessage(
+    deviceId: string,
+    messageId: string,
+    scope: DeleteScope,
+    idempotencyKey: string,
+  ): Promise<QueuedAction | null> {
+    // A delete for me answers 204, with no body.
+    const queued = await httpClient.delete<never, QueuedAction | "">(
+      `/devices/${deviceId}/chats/messages/${messageId}`,
+      {
+        params: { for: scope },
+        headers: { "Idempotency-Key": idempotencyKey },
+      },
+    );
+    return queued || null;
   }
 }

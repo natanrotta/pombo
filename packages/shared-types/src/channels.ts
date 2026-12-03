@@ -161,6 +161,9 @@ export type ChannelMessageRequest =
 export interface SendDeviceMessageRequestDTO {
   to: ChannelRecipient;
   message: ChannelMessageRequest;
+  /** A message of the same chat, to quote (`quote` in
+   *  `CHANNEL_CAPABILITIES`). */
+  replyToMessageId?: string;
 }
 
 /** What one type of device can do. The API refuses what is not here, the

@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
 import { makeMessage } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import { buildTimeline } from "@/modules/conversations/presentation/utils/timeline";
-import { MessageRow, type RowHighlight } from "./MessageRow";
+import {
+  MessageRow,
+  type MessageActionHandlers,
+  type RowHighlight,
+} from "./MessageRow";
 
 const [entry] = buildTimeline(
   [{ key: "m1", message: makeMessage({ id: "m1" }), send: null }],
@@ -59,5 +64,58 @@ describe("MessageRow", () => {
     expect(lineOf()).toHaveAttribute("data-highlighted", "true");
     expect(lineOf()).not.toHaveFocus();
     expect(onReached).not.toHaveBeenCalled();
+  });
+
+  describe("the actions bar", () => {
+    const handlers: MessageActionHandlers = {
+      context: {
+        channel: "WHATSAPP",
+        canWrite: true,
+        isWindowOpen: true,
+        clockOffset: 0,
+      },
+      onReact: vi.fn(),
+      onQuote: vi.fn(),
+      onCopy: vi.fn(),
+      onDelete: vi.fn(),
+    };
+    const withActions = (
+      extra: { chosenReaction?: string; isDeleting?: boolean } = {},
+    ) => (
+      <MessageRow
+        entry={entry}
+        deviceId="d1"
+        channel="WHATSAPP"
+        now={new Date("2026-01-01T15:00:00Z")}
+        onRetry={() => undefined}
+        onDiscard={() => undefined}
+        messageActions={handlers}
+        {...extra}
+      />
+    );
+
+    it("sits beside a stored message, and none without handlers", () => {
+      const { rerender } = renderWithProviders(withActions());
+      expect(
+        screen.getByRole("toolbar", { name: "Ações da mensagem" }),
+      ).toBeInTheDocument();
+      rerender(row(undefined));
+      expect(
+        screen.queryByRole("toolbar", { name: "Ações da mensagem" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows ours as just chosen, counted once", () => {
+      renderWithProviders(withActions({ chosenReaction: "😂" }));
+      expect(screen.getByLabelText(/Reações: .*😂/)).toBeInTheDocument();
+    });
+
+    it("is marked while being deleted, with no actions", () => {
+      renderWithProviders(withActions({ isDeleting: true }));
+      expect(screen.getByRole("status")).toHaveTextContent("Apagando…");
+      expect(
+        screen.queryByRole("toolbar", { name: "Ações da mensagem" }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

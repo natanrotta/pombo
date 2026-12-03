@@ -73,6 +73,7 @@ describe("MessageController", () => {
       deviceId: "d1",
       to: body.to,
       message: body.message,
+      replyToMessageId: undefined,
       idempotencyKey: "key-1",
       source: "dashboard",
       allowedRecipients: [],
@@ -90,6 +91,22 @@ describe("MessageController", () => {
         recipient: null,
       },
     });
+  });
+
+  it("send passes the message it quotes to the channel", async () => {
+    mockExecute.mockResolvedValue({ messageId: "m", status: "PENDING" });
+    const body = {
+      to: { chatId: "c-1" },
+      message: { type: "text", text: "sim" },
+      replyToMessageId: "q-1",
+    };
+    const { req, res } = mockReqRes(withKey(body));
+
+    await controller.send(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith(
+      expect.objectContaining({ replyToMessageId: "q-1" }),
+    );
   });
 
   it.each(["send", "sendToChat"] as const)(

@@ -341,4 +341,62 @@ describe("ConversationComposer", () => {
       screen.getByText(/só tem comentários e menções/),
     ).toBeInTheDocument();
   });
+
+  describe("answering a message", () => {
+    const QUOTE = {
+      messageId: "m1",
+      waMessageId: "WA1",
+      author: "Ana",
+      text: "Qual o preço?",
+      fromMe: false,
+    };
+
+    it("shows who is answered, and the first message sent quotes it", async () => {
+      const onQuoteClear = vi.fn();
+      const { onSend } = renderComposer({ quote: QUOTE, onQuoteClear });
+      const chip = screen.getByText("Respondendo a Ana");
+      expect(chip).toBeInTheDocument();
+      expect(screen.getByText("Qual o preço?")).toBeInTheDocument();
+
+      await userEvent.type(field(), "R$ 10{Enter}");
+      expect(onSend).toHaveBeenCalledWith(
+        {
+          kind: "channel",
+          message: { type: "text", text: "R$ 10" },
+          replyToMessageId: "m1",
+        },
+        { type: "text", content: { text: "R$ 10", quotedWaMessageId: "WA1" } },
+        null,
+      );
+      expect(onQuoteClear).toHaveBeenCalledTimes(1);
+    });
+
+    it("is cancelled by its button or by Esc in the field", async () => {
+      const onQuoteClear = vi.fn();
+      renderComposer({ quote: { ...QUOTE, fromMe: true }, onQuoteClear });
+      expect(screen.getByText("Respondendo a você")).toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Cancelar resposta" }),
+      );
+      expect(onQuoteClear).toHaveBeenCalledTimes(1);
+      // The chip is gone: the focus goes back to the field.
+      expect(field()).toHaveFocus();
+
+      await userEvent.type(field(), "oi{Escape}");
+      expect(onQuoteClear).toHaveBeenCalledTimes(2);
+      expect(field()).toHaveValue("oi");
+    });
+
+    it("is not quoted by an answer to a comment", () => {
+      const interaction = makeInteraction({ id: "i1" });
+      renderComposer({
+        chat: makeChat({ type: "INSTAGRAM" }),
+        device: makeInstagramDevice(),
+        interactions: [interaction],
+        replyTarget: { interactionId: "i1", kind: "PUBLIC" },
+        quote: QUOTE,
+      });
+      expect(screen.queryByText("Respondendo a Ana")).not.toBeInTheDocument();
+    });
+  });
 });

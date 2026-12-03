@@ -32,6 +32,7 @@ export class MessageController {
       deviceId: id,
       to: body.to,
       message: body.message,
+      replyToMessageId: body.replyToMessageId,
       idempotencyKey: this.requireIdempotencyKey(req),
       source: "dashboard",
       allowedRecipients: [],

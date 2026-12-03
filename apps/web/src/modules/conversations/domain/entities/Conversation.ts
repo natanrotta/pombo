@@ -12,6 +12,8 @@ import type {
   InboxSummaryDTO,
   InboxTab,
   MarkChatReadResponseDTO,
+  MessageDeletedScope,
+  SentMessageResponseDTO,
 } from "@pingo/shared-types";
 
 export type { InboxTab } from "@pingo/shared-types";
@@ -27,6 +29,13 @@ export type MarkChatReadResult = MarkChatReadResponseDTO;
 export type InboxSummary = InboxSummaryDTO;
 /** A page of the inbox, most recent first. */
 export type InboxPage = InboxPageDTO;
+
+/** "me" only in Pingo (every channel); "everyone" where the channel takes a
+ *  message back. */
+export type DeleteScope = MessageDeletedScope;
+/** A reaction or a delete for everyone, queued like a send: `202`, NOT
+ *  done. */
+export type QueuedAction = SentMessageResponseDTO;
 
 /** What the inbox shows: the same for every page of it. */
 export interface InboxFilter {

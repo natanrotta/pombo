@@ -53,6 +53,9 @@ interface ChatBubbleProps {
   errorText?: string;
   /** Offered under a failed message we sent. */
   onRetry?: () => void;
+  /** Beside the bubble: what can be done with it (`MessageActionBar`), shown
+   *  while the pointer or the focus is on the bubble. */
+  toolbar?: ReactNode;
 }
 
 const CARD_KINDS = new Set<BubbleKind>([
@@ -84,6 +87,7 @@ export function ChatBubble({
   previewSrc: rawPreviewSrc,
   errorText,
   onRetry,
+  toolbar,
 }: ChatBubbleProps) {
   const { t } = useTranslation("common");
   const kind = resolveBubbleKind(message, channel);
@@ -132,23 +136,57 @@ export function ChatBubble({
     <BubbleFailure errorText={errorText} onRetry={onRetry} />
   ) : null;
 
-  const row = (body: ReactNode) => (
-    <chakra.div
-      data-cy="chat-bubble"
-      data-kind={kind}
-      data-from-me={fromMe || undefined}
-      position="relative"
-      display="flex"
-      flexDirection="column"
-      alignItems={fromMe ? "flex-end" : "flex-start"}
-      alignSelf={fromMe ? "flex-end" : "flex-start"}
-      maxW="min(600px, 70%)"
-      mb={reactions.length > 0 ? "3" : undefined}
-    >
-      {body}
-      {failure}
-    </chakra.div>
-  );
+  const row = (body: ReactNode) => {
+    const column = (
+      <>
+        {body}
+        {failure}
+      </>
+    );
+    const side = {
+      "data-cy": "chat-bubble",
+      "data-kind": kind,
+      "data-from-me": fromMe || undefined,
+      position: "relative",
+      display: "flex",
+      alignSelf: fromMe ? "flex-end" : "flex-start",
+      maxW: "min(600px, 70%)",
+      mb: reactions.length > 0 ? "3" : undefined,
+    } as const;
+    if (!toolbar) {
+      return (
+        <chakra.div
+          {...side}
+          flexDirection="column"
+          alignItems={fromMe ? "flex-end" : "flex-start"}
+        >
+          {column}
+        </chakra.div>
+      );
+    }
+    // The bar sits on the inner side of the bubble (`.brow`), and the
+    // bubble's line is the group that reveals it.
+    return (
+      <chakra.div
+        {...side}
+        className="group"
+        flexDirection={fromMe ? "row-reverse" : "row"}
+        alignItems="center"
+        gap="1.5"
+      >
+        <chakra.div
+          display="flex"
+          flexDirection="column"
+          alignItems={fromMe ? "flex-end" : "flex-start"}
+          minW={0}
+          maxW="full"
+        >
+          {column}
+        </chakra.div>
+        {toolbar}
+      </chakra.div>
+    );
+  };
 
   if (FRAMELESS_KINDS.has(kind)) {
     const isHeart = kind === "heart";

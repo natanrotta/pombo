@@ -21,6 +21,8 @@ const repositories = vi.hoisted(() => ({
     findMessage: vi.fn(),
     markRead: vi.fn(),
     findInboxChats: vi.fn(),
+    react: vi.fn(),
+    deleteMessage: vi.fn(),
   },
   messaging: { send: vi.fn(), getSent: vi.fn(), uploadMedia: vi.fn() },
   official: { send: vi.fn() },
@@ -33,6 +35,8 @@ const repositories = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories }));
+const toaster = vi.hoisted(() => ({ create: vi.fn(), isVisible: vi.fn() }));
+vi.mock("@/components/ui/toaster", () => ({ toaster }));
 
 const { ChatConversation } = await import("./ChatConversation");
 const { ChatSendsProvider } =
@@ -409,5 +413,162 @@ describe("ChatConversation", () => {
       await screen.findByRole("img", { name: "Imagem", hidden: true }),
     ).toHaveAttribute("src", expect.stringMatching(/\/media\/f1$/));
     expect(screen.getByText("Mídia indisponível")).toBeInTheDocument();
+  });
+
+  describe("the actions of a message", () => {
+    const renderQr = () =>
+      renderConversation(
+        <ChatConversation
+          device={makeWhatsAppDevice({ id: "d1" })}
+          chat={makeChat({ id: "c1", deviceId: "d1", name: "Ana" })}
+          {...props}
+        />,
+      );
+    // jsdom never scrolls, so Virtuoso keeps its lines hidden.
+    const button = (name: string) =>
+      screen.findByRole("button", { name, hidden: true });
+    const recent = () => new Date(Date.now() - 60_000).toISOString();
+
+    beforeEach(() => {
+      conversations.listMessages.mockResolvedValue(
+        page([
+          makeMessage({
+            id: "m1",
+            waMessageId: "WA-1",
+            sentAt: recent(),
+            content: { text: "Qual o preço?" },
+          }),
+        ]),
+      );
+      messaging.getSent.mockResolvedValue({
+        messageId: "q1",
+        status: "PENDING",
+      });
+    });
+
+    it("reacts at once, with the emoji picked", async () => {
+      conversations.react.mockResolvedValue({
+        messageId: "q1",
+        status: "PENDING",
+      });
+      renderQr();
+      await userEvent.click(await button("Reagir"));
+      await userEvent.click(await button("👍"));
+      expect(
+        await screen.findByLabelText(/Reações: .*👍/, { selector: "*" }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(conversations.react).toHaveBeenCalledWith(
+          "d1",
+          "m1",
+          "👍",
+          expect.any(String),
+        ),
+      );
+    });
+
+    it("answers a message: the chip, then the send that quotes it", async () => {
+      messaging.send.mockResolvedValue({
+        messageId: "srv1",
+        status: "PENDING",
+      });
+      renderQr();
+      await userEvent.click(await button("Responder"));
+      expect(await screen.findByText("Respondendo a Ana")).toBeInTheDocument();
+      await waitFor(() => expect(field()).toHaveFocus());
+
+      await userEvent.type(field(), "R$ 10{Enter}");
+      await waitFor(() => expect(messaging.send).toHaveBeenCalled());
+      expect(messaging.send.mock.calls[0][1]).toEqual({
+        to: { chatId: "c1" },
+        message: { type: "text", text: "R$ 10" },
+        replyToMessageId: "m1",
+      });
+      expect(screen.queryByText("Respondendo a Ana")).not.toBeInTheDocument();
+    });
+
+    it("copies the text, and says so", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+      });
+      renderQr();
+      await userEvent.click(await button("Mais ações"));
+      await userEvent.click(
+        await screen.findByRole("menuitem", { name: "Copiar texto" }),
+      );
+      expect(writeText).toHaveBeenCalledWith("Qual o preço?");
+      await waitFor(() =>
+        expect(toaster.create).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "success", title: "Texto copiado" }),
+        ),
+      );
+    });
+
+    it("deletes theirs for me once confirmed, all by the keyboard, and keeps the focus on its line", async () => {
+      const gone = makeMessage({
+        id: "m1",
+        waMessageId: "WA-1",
+        sentAt: recent(),
+        content: {},
+        deletedAt: new Date().toISOString(),
+        deletedScope: "me",
+      });
+      // The API has it deleted once it answers.
+      conversations.deleteMessage.mockImplementation(async () => {
+        conversations.listMessages.mockResolvedValue(page([gone]));
+        return null;
+      });
+      renderQr();
+      const more = await button("Mais ações");
+      more.focus();
+      await userEvent.keyboard("{Enter}");
+      const item = await screen.findByRole("menuitem", {
+        name: "Apagar para mim",
+      });
+      const menu = screen.getByRole("menu");
+      await waitFor(() => expect(menu).toHaveFocus());
+      await userEvent.keyboard("{End}");
+      await waitFor(() => expect(item).toHaveAttribute("data-highlighted"));
+      await userEvent.keyboard("{Enter}");
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "Apagar esta mensagem?",
+      });
+      expect(
+        within(dialog).getByText(/Ela some só para a sua equipe no Pingo/),
+      ).toBeInTheDocument();
+      expect(conversations.deleteMessage).not.toHaveBeenCalled();
+
+      const confirm = within(dialog).getByRole("button", { name: "Apagar" });
+      await waitFor(() => expect(document.activeElement).not.toBe(confirm));
+      confirm.focus();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() =>
+        expect(conversations.deleteMessage).toHaveBeenCalledWith(
+          "d1",
+          "m1",
+          "me",
+          expect.any(String),
+        ),
+      );
+      expect(
+        await screen.findByText("Você apagou esta mensagem"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Qual o preço?")).not.toBeInTheDocument();
+      // Its bar is gone: the line has the focus, never the page.
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen
+            .getByText("Você apagou esta mensagem")
+            .closest('[data-cy="chat-row"]'),
+        ),
+      );
+      // The release read the newest page again, which says it is deleted.
+      await waitFor(() =>
+        expect(conversations.listMessages).toHaveBeenCalledTimes(2),
+      );
+      expect(screen.getByText("Você apagou esta mensagem")).toBeInTheDocument();
+    });
   });
 });

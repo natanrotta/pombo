@@ -6,14 +6,24 @@ import { apiUrl } from "@/core/http/apiUrl";
 import { ChatBubble } from "@/shared/components/chat/ChatBubble";
 import type { BubbleQuoteData } from "@/shared/components/chat/BubbleQuote";
 import { ChatDaySeparator } from "@/shared/components/chat/ChatDaySeparator";
+import { MessageActionBar } from "@/shared/components/chat/MessageActionBar";
 import { resolveBubbleKind } from "@/shared/components/chat/bubbleKind";
 import { messageErrorText } from "@/modules/official";
 import { usePostPreview, type PreviewSource } from "@/modules/instagram";
 import { dayLabel } from "@/modules/conversations/presentation/utils/chatDates";
 import { messageText } from "@/modules/conversations/presentation/utils/messageText";
+import {
+  messageActionsOf,
+  ourReaction,
+  withOurReaction,
+  type ActionContext,
+} from "@/modules/conversations/presentation/utils/messageActions";
 import { hasFailed } from "@/modules/conversations/presentation/utils/pendingSend";
 import type { TimelineEntry } from "@/modules/conversations/presentation/utils/timeline";
-import type { ChatMessage } from "@/modules/conversations/domain/entities/Conversation";
+import type {
+  ChatMessage,
+  DeleteScope,
+} from "@/modules/conversations/domain/entities/Conversation";
 
 /** The Instagram kinds drawn as a card of their post or story. */
 const CARD_KINDS = new Set([
@@ -77,6 +87,7 @@ interface BubbleProps {
   quote: BubbleQuoteData | undefined;
   errorText: string | undefined;
   onRetry: (() => void) | undefined;
+  toolbar: ReactNode;
 }
 
 function PlainBubble({
@@ -85,6 +96,7 @@ function PlainBubble({
   quote,
   errorText,
   onRetry,
+  toolbar,
 }: BubbleProps) {
   const { message, send } = entry;
   return (
@@ -98,6 +110,7 @@ function PlainBubble({
       mediaStatus={send ? undefined : message.media?.status}
       errorText={errorText}
       onRetry={onRetry}
+      toolbar={toolbar}
     />
   );
 }
@@ -124,8 +137,24 @@ function CardBubble({
       previewSrc={preview.url ?? undefined}
       errorText={props.errorText}
       onRetry={props.onRetry}
+      toolbar={props.toolbar}
     />
   );
+}
+
+/** What the actions of a message do, the same for every line. Must be
+ *  stable. */
+export interface MessageActionHandlers {
+  context: ActionContext;
+  onReact: (message: ChatMessage, emoji: string) => void;
+  onQuote: (message: ChatMessage) => void;
+  onCopy: (text: string) => void;
+  /** Asks first; the focus goes back to `returnFocusTo` after. */
+  onDelete: (
+    message: ChatMessage,
+    scope: DeleteScope,
+    returnFocusTo: HTMLElement | null,
+  ) => void;
 }
 
 /** A line reached from a quote: one jump (`id`), and whether the line was
@@ -153,8 +182,15 @@ interface MessageRowProps {
   /** Told once a highlighted line is drawn and focused. Must be stable. */
   onReached?: (id: number) => void;
   /** Under the bubble: what can be done about it (an Instagram comment's
-   *  answers, later a message's actions). */
+   *  answers). */
   actions?: ReactNode;
+  /** Beside a stored message's bubble: react, reply, copy, delete, as its
+   *  channel allows. None without it. */
+  messageActions?: MessageActionHandlers;
+  /** Ours as just chosen (`""`: taken back), until the message says it. */
+  chosenReaction?: string;
+  /** A delete was asked and does not show yet. */
+  isDeleting?: boolean;
 }
 
 /**
@@ -176,6 +212,9 @@ export const MessageRow = memo(function MessageRow({
   highlight,
   onReached,
   actions,
+  messageActions,
+  chosenReaction,
+  isDeleting = false,
 }: MessageRowProps) {
   const { t } = useTranslation("conversations");
   const { t: tc } = useTranslation("common");
@@ -194,7 +233,22 @@ export const MessageRow = memo(function MessageRow({
     onReached?.(jumpId);
   }, [jumpId, onReached]);
   const isHighlighted = highlight !== undefined;
-  const { message, send } = entry;
+  const { send } = entry;
+  const stored = entry.message;
+  // Ours just chosen takes the place of the one the message has: counted
+  // once.
+  const message =
+    chosenReaction === undefined
+      ? stored
+      : {
+          ...stored,
+          reactions: withOurReaction(
+            stored.reactions,
+            chosenReaction,
+            stored.sentAt,
+          ),
+        };
+  const shown = message === stored ? entry : { ...entry, message };
   const isCard = CARD_KINDS.has(resolveBubbleKind(message, channel));
 
   let errorText: string | undefined;
@@ -223,9 +277,38 @@ export const MessageRow = memo(function MessageRow({
     errorText = messageErrorText(message.error, to);
   }
 
+  const allowed =
+    send || isDeleting || !messageActions
+      ? null
+      : messageActionsOf(stored, messageActions.context);
+  const toolbar = allowed ? (
+    <MessageActionBar
+      reactions={allowed.reactions}
+      myReaction={
+        chosenReaction === undefined
+          ? ourReaction(stored)
+          : chosenReaction || null
+      }
+      onReact={(emoji) => messageActions?.onReact(stored, emoji)}
+      onReply={
+        allowed.canReply ? () => messageActions?.onQuote(stored) : undefined
+      }
+      onCopy={
+        allowed.copyText === null
+          ? undefined
+          : () => messageActions?.onCopy(allowed.copyText as string)
+      }
+      deleteScopes={allowed.deleteScopes}
+      onDelete={(scope, returnFocusTo) =>
+        messageActions?.onDelete(stored, scope, returnFocusTo)
+      }
+      fromMe={stored.fromMe}
+    />
+  ) : null;
+
   const { quoted } = entry;
   const bubbleProps: BubbleProps = {
-    entry,
+    entry: shown,
     channel,
     quote: quoteOf(
       quoted,
@@ -236,6 +319,7 @@ export const MessageRow = memo(function MessageRow({
     ),
     errorText,
     onRetry: retry,
+    toolbar,
   };
 
   return (
@@ -261,11 +345,31 @@ export const MessageRow = memo(function MessageRow({
       {entry.startsDay ? (
         <ChatDaySeparator label={dayLabel(message.sentAt, t, now)} />
       ) : null}
-      {isCard ? (
-        <CardBubble deviceId={deviceId} {...bubbleProps} />
-      ) : (
-        <PlainBubble {...bubbleProps} />
-      )}
+      <Box
+        display="flex"
+        flexDirection="column"
+        opacity={isDeleting ? 0.55 : 1}
+        transition="opacity 150ms ease"
+        aria-busy={isDeleting || undefined}
+      >
+        {isCard ? (
+          <CardBubble deviceId={deviceId} {...bubbleProps} />
+        ) : (
+          <PlainBubble {...bubbleProps} />
+        )}
+      </Box>
+      {isDeleting ? (
+        <chakra.span
+          data-cy="message-deleting"
+          role="status"
+          alignSelf={stored.fromMe ? "flex-end" : "flex-start"}
+          mt="0.5"
+          fontSize="xs"
+          color="text.muted"
+        >
+          {tc("chat.deleting")}
+        </chakra.span>
+      ) : null}
       {send && hasFailed(send) ? (
         <chakra.button
           type="button"

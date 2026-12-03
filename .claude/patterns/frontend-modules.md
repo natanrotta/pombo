@@ -42,7 +42,8 @@ The folders of each area (add one only when none of these fits):
 
 `shared/components/ui` is the design system and `shared/components/forms` holds the fields; both
 render in the styleguide page (§ 2.4). `shared/components/chat` is the message bubble of every kind
-(`ChatBubble` and its parts, `resolveBubbleKind`), drawn from the `ChatMessageDTO` of
+(`ChatBubble` and its parts, `resolveBubbleKind`, and the actions beside it: `MessageActionBar`,
+`ReactionPicker`, `ReplyChip`), drawn from the `ChatMessageDTO` of
 `@pingo/shared-types`: the inbox, the sandbox and the template preview all show it, so it is shared
 from the start. It imports no module: what only a module knows (a file's URL, the text of an error
 reason, a retry) comes in as a prop. `shared/components/layout` is the app shell (`AppShell`,

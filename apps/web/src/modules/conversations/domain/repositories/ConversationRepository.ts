@@ -3,10 +3,12 @@ import type {
   ChatMessage,
   ChatMessagesPage,
   ChatRef,
+  DeleteScope,
   InboxFilter,
   InboxPage,
   InboxSummary,
   MarkChatReadResult,
+  QueuedAction,
 } from "@/modules/conversations/domain/entities/Conversation";
 
 export interface ConversationRepository {
@@ -44,4 +46,20 @@ export interface ConversationRepository {
   ): Promise<ChatMessage | null>;
   /** Sends the read receipts of the conversation. */
   markRead(chat: ChatRef): Promise<MarkChatReadResult>;
+  /** Reacts to a message of a chat, in any channel; `""` takes ours back.
+   *  Queued like a send; a repeated key returns the first one. */
+  react(
+    deviceId: string,
+    messageId: string,
+    emoji: string,
+    idempotencyKey: string,
+  ): Promise<QueuedAction>;
+  /** Deletes a message: for me it is done (`null`); for everyone it is
+   *  queued like a send. */
+  deleteMessage(
+    deviceId: string,
+    messageId: string,
+    scope: DeleteScope,
+    idempotencyKey: string,
+  ): Promise<QueuedAction | null>;
 }

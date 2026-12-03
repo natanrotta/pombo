@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { chakra, Flex, Icon, IconButton, Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import {
@@ -9,11 +9,12 @@ import {
 } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import { FiInbox, FiMessageCircle, FiX } from "@/shared/components/icons";
+import { ReplyChip } from "@/shared/components/chat/ReplyChip";
 import { Notice } from "@/shared/components/ui/Notice";
 import { SegmentedControl } from "@/shared/components/ui/SegmentedControl";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { newIdempotencyKey } from "@/shared/utils/idempotencyKey";
-import { canSendNow, type Device, type DeviceStatus } from "@/modules/devices";
+import type { Device } from "@/modules/devices";
 import {
   TemplatePicker,
   toTemplateContent,
@@ -34,12 +35,22 @@ import {
   composerSends,
   type ComposerContent,
 } from "@/modules/conversations/presentation/utils/composerSends";
+import { writeStateOf } from "@/modules/conversations/presentation/utils/messageActions";
 import type { SendRequest } from "@/modules/conversations/presentation/utils/pendingSend";
 import type { Chat } from "@/modules/conversations/domain/entities/Conversation";
 
-/** A QR code number comes back by itself or with one click, and its queue
- *  goes out then. In any other state the message would only expire. */
-const QUEUES = new Set<DeviceStatus>(["CONNECTING", "DISCONNECTED"]);
+const noop = () => undefined;
+
+/** The message the next send answers ("Respondendo a…"). */
+export interface QuoteDraft {
+  messageId: string;
+  /** The channel's id of it, which the bubble of the send finds it by. */
+  waMessageId: string;
+  author: string | null;
+  /** A line of it. */
+  text: string;
+  fromMe: boolean;
+}
 
 /** The answer being written goes to this comment or mention, in this way. */
 export interface ReplyTarget {
@@ -78,6 +89,13 @@ interface ConversationComposerProps {
   replyTarget: ReplyTarget | null;
   /** Must be stable. */
   onReplyTargetChange: (target: ReplyTarget | null) => void;
+  /** The message the next send quotes; on Instagram, not while a comment or
+   *  a mention is being answered. */
+  quote?: QuoteDraft | null;
+  /** Drops the quote: cancelled, or sent. Must be stable. */
+  onQuoteClear?: () => void;
+  /** Bumped to bring the focus to the field (a reply was asked). */
+  focusRequest?: number;
   /** Must be stable. */
   onSend: (
     request: SendRequest,
@@ -105,6 +123,9 @@ export function ConversationComposer({
   interactions,
   replyTarget,
   onReplyTargetChange,
+  quote = null,
+  onQuoteClear = noop,
+  focusRequest = 0,
   onSend,
 }: ConversationComposerProps) {
   const { t } = useTranslation("conversations");
@@ -113,13 +134,17 @@ export function ConversationComposer({
   const reply = useReplyInteraction();
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  /** Bumped when the quote is dropped here: the field takes the focus back
+   *  from the chip that is gone. */
+  const [ownFocusRequest, setOwnFocusRequest] = useState(0);
   const hasDraft = draft.trim() !== "";
 
   const isOfficial = device.type === "WHATSAPP_OFFICIAL";
   const isInstagram = device.type === "INSTAGRAM";
   const isWindowOpen = messagingWindow.state === "open";
-  const queues = device.type === "WHATSAPP" && QUEUES.has(device.status);
-  const isBlocked = !canSendNow(device) && !queues;
+  const writeState = writeStateOf(device);
+  const queues = writeState === "queued";
+  const isBlocked = writeState === "blocked";
 
   // Instagram: where the answer goes.
   const findInteraction = (aim: Aim | null) =>
@@ -168,6 +193,8 @@ export function ConversationComposer({
       : null;
   const isChosen =
     replyTarget !== null && sameAim(replyTarget, nextAim) && target !== null;
+  // An answer to a comment quotes nothing.
+  const activeQuote = target ? null : quote;
   // Nothing at all can be answered now.
   const isInstagramClosed = isInstagram && desired === null;
   // Where it was going is closed now (the window, the one private answer):
@@ -238,14 +265,54 @@ export function ConversationComposer({
         return false;
       }
     }
-    for (const send of composerSends(content, device.type)) {
+    // The first message of the send quotes; a text that follows its file
+    // goes on its own.
+    composerSends(content, device.type).forEach((send, index) => {
+      const quoted = index === 0 ? activeQuote : null;
       onSend(
-        { kind: "channel", message: send.message },
-        send.preview,
+        quoted
+          ? {
+              kind: "channel",
+              message: send.message,
+              replyToMessageId: quoted.messageId,
+            }
+          : { kind: "channel", message: send.message },
+        quoted
+          ? {
+              ...send.preview,
+              content: {
+                ...send.preview.content,
+                quotedWaMessageId: quoted.waMessageId,
+              },
+            }
+          : send.preview,
         send.localSrc,
       );
-    }
+    });
+    if (activeQuote) onQuoteClear();
     return true;
+  };
+
+  const dropQuote = () => {
+    onQuoteClear();
+    setOwnFocusRequest((count) => count + 1);
+  };
+
+  // Esc in the field, or on the chip, drops the quote.
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const { target } = event;
+    if (
+      event.key === "Escape" &&
+      activeQuote &&
+      target instanceof HTMLElement &&
+      // Not a field of a layer (the models), which is elsewhere in the page.
+      event.currentTarget.contains(target) &&
+      (target instanceof HTMLTextAreaElement ||
+        target.closest('[data-cy="reply-chip"]') !== null)
+    ) {
+      event.preventDefault();
+      dropQuote();
+    }
   };
 
   const handleTemplate = useCallback(
@@ -296,7 +363,7 @@ export function ConversationComposer({
             : "composer.placeholder.default",
       );
 
-  const header =
+  const modeHeader =
     hasReplyMode && !isInstagramClosed ? (
       <Stack gap="1.5" ps="2.5" pe="2" pt="2">
         <Flex align="center" gap="2.5" wrap="wrap">
@@ -366,8 +433,31 @@ export function ConversationComposer({
       </Stack>
     ) : null;
 
+  const header =
+    modeHeader || activeQuote ? (
+      <>
+        {modeHeader}
+        {activeQuote ? (
+          <ReplyChip
+            author={activeQuote.author}
+            text={activeQuote.text}
+            fromMe={activeQuote.fromMe}
+            onCancel={dropQuote}
+          />
+        ) : null}
+      </>
+    ) : null;
+
   return (
-    <Stack gap="2" px="4" pt="2" pb="4" bg="chat.bg" flexShrink={0}>
+    <Stack
+      gap="2"
+      px="4"
+      pt="2"
+      pb="4"
+      bg="chat.bg"
+      flexShrink={0}
+      onKeyDown={handleKeyDown}
+    >
       {notice}
       {bar}
       {needsChoice ? <Notice tone="info">{t("replyMode.lost")}</Notice> : null}
@@ -397,6 +487,7 @@ export function ConversationComposer({
               : OFFICIAL_TEXT_MAX
         }
         header={header}
+        focusRequest={focusRequest + ownFocusRequest}
         onSubmit={handleSubmit}
       />
       {isOfficial ? (

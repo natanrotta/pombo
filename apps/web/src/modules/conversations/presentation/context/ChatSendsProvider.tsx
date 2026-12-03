@@ -66,7 +66,13 @@ const argsOf = (
       }
     : {
         deviceId,
-        input: { to: { chatId }, message: request.message },
+        input: {
+          to: { chatId },
+          message: request.message,
+          ...(request.replyToMessageId && {
+            replyToMessageId: request.replyToMessageId,
+          }),
+        },
         idempotencyKey,
       };
 

@@ -9,6 +9,9 @@ export interface BubbleQuoteData {
   fromMe: boolean;
   /** Goes to the quoted message, when the conversation has it loaded. */
   onOpen?: () => void;
+  /** In place of the author's name ("Respondendo a Ana", over the
+   *  composer). */
+  label?: string;
 }
 
 /**
@@ -16,10 +19,16 @@ export interface BubbleQuoteData {
  * edge, green for ours and violet for theirs, cut to one line. When the
  * quoted message is loaded it is a button that goes to it.
  */
-export function BubbleQuote({ author, text, fromMe, onOpen }: BubbleQuoteData) {
+export function BubbleQuote({
+  author,
+  text,
+  fromMe,
+  onOpen,
+  label,
+}: BubbleQuoteData) {
   const { t } = useTranslation("common");
   const tone = fromMe ? "chat.quote-me" : "chat.quote-them";
-  const who = fromMe ? t("chat.you") : author;
+  const who = label ?? (fromMe ? t("chat.you") : author);
 
   const body = (
     <>
