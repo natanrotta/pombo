@@ -81,6 +81,16 @@ const refreshedSchema = z.object({
   access_token: z.string(),
   expires_in: z.number().nullish(),
 });
+const pagesSchema = z.object({
+  data: z.array(
+    z.object({
+      access_token: z.string().nullish(),
+      instagram_business_account: z.object({ id }).nullish(),
+    }),
+  ),
+});
+/** A Page's token for the Instagram account, or that there is none. */
+const PAGE_TOKEN_TTL_MS = 60 * 60 * 1000;
 const sentSchema = z.object({
   message_id: z.string(),
   recipient_id: id.nullish(),
@@ -96,6 +106,12 @@ interface Request {
 /** graph.facebook.com or graph.instagram.com, as the token decides. */
 @injectable()
 export class GraphInstagramApi implements IInstagramGraphApi {
+  /** By the token's hash and the account: never the token itself as a key. */
+  private readonly pageTokens = new Map<
+    string,
+    { token: string | null; until: number }
+  >();
+
   constructor(
     @inject(DI_TOKENS.LoggerProvider)
     private readonly logger: ILoggerProvider,
@@ -210,10 +226,19 @@ export class GraphInstagramApi implements IInstagramGraphApi {
     });
   }
 
+  /**
+   * Who wrote to the account. On graph.facebook.com Meta answers it only to
+   * the token of the Facebook Page linked to the account: a user's (or a
+   * system user's) token is exchanged for it, when the Page is theirs.
+   */
   async profile(
     access: InstagramAccess,
     person: string,
   ): Promise<InstagramProfile> {
+    const token =
+      access.api === "FACEBOOK"
+        ? ((await this.pageToken(access)) ?? access.token)
+        : access.token;
     const data = await this.call(
       z.object({
         name: z.string().nullish(),
@@ -221,7 +246,7 @@ export class GraphInstagramApi implements IInstagramGraphApi {
         profile_pic: z.string().nullish(),
       }),
       access.api,
-      access.token,
+      token,
       { path: person, query: { fields: "name,username,profile_pic" } },
     );
     return {
@@ -229,6 +254,34 @@ export class GraphInstagramApi implements IInstagramGraphApi {
       username: data.username ?? null,
       pictureUrl: data.profile_pic ?? null,
     };
+  }
+
+  /** The token of the Page linked to the account, among the Pages of the
+   *  token's owner. None when the token is a Page's already, or the owner was
+   *  not given that Page: then the token itself is used. */
+  private async pageToken(access: InstagramAccess): Promise<string | null> {
+    const key = `${createHmac("sha256", "page-token").update(access.token).digest("hex")}:${access.instagramId}`;
+    const cached = this.pageTokens.get(key);
+    if (cached && cached.until > Date.now()) return cached.token;
+    let token: string | null = null;
+    try {
+      const pages = await this.call(pagesSchema, "FACEBOOK", access.token, {
+        path: "me/accounts",
+        query: {
+          fields: "access_token,instagram_business_account",
+          limit: "100",
+        },
+      });
+      token =
+        pages.data.find(
+          (page) => page.instagram_business_account?.id === access.instagramId,
+        )?.access_token ?? null;
+    } catch (error) {
+      // A Page's own token cannot list Pages; Meta down is raised.
+      if (!(error instanceof InstagramApiError)) throw error;
+    }
+    this.pageTokens.set(key, { token, until: Date.now() + PAGE_TOKEN_TTL_MS });
+    return token;
   }
 
   async ownProfile(access: InstagramAccess): Promise<InstagramOwnProfile> {

@@ -330,6 +330,64 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     });
   });
 
+  it("an echo whose id differs from the send's takes over the message Pingo sent", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const { message } = await outbox.enqueue({
+      accountId: target.accountId,
+      deviceId: target.deviceId,
+      chatId,
+      idempotencyKey: "key-3",
+      requestHash: "h",
+      source: "dashboard",
+      sentByUserId: null,
+      outgoing: { kind: "text", text: "olá" },
+      contentType: "text",
+      content: { text: "olá" },
+      replyToMessageId: null,
+      expiresAt: new Date(Date.now() + 3600_000),
+      now: new Date(),
+    });
+    const claimed = await outbox.claimNext(
+      chatId,
+      new Date(),
+      new Date(Date.now() + 60_000),
+    );
+    // What Meta's send answers: "new_ig_dm_item:…" in base64.
+    await outbox.complete(claimed!, "bmV3X2lnX2RtX2l0ZW06MTpzZW5k");
+    const echo = instagramMessage({
+      mid: "aWdfZG1faXRlbToxOmVjaG8",
+      isEcho: true,
+      text: "olá",
+    });
+    expect((await sut.saveMessage(target, echo)).outcome).toBe("done");
+    expect((await sut.saveMessage(target, echo)).outcome).toBe("done");
+
+    const sent = await prisma.message.findMany({
+      where: { chat_id: chatId, type: "OUTBOUND" },
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      id: message.id,
+      source: "dashboard",
+      wa_message_id: "aWdfZG1faXRlbToxOmVjaG8",
+    });
+
+    // Another text from the app, after it, is the phone's.
+    await sut.saveMessage(
+      target,
+      instagramMessage({
+        mid: "aWdfZG1faXRlbToxOmFwcA",
+        isEcho: true,
+        text: "olá",
+      }),
+    );
+    expect(
+      await prisma.message.count({
+        where: { chat_id: chatId, type: "OUTBOUND", source: "phone" },
+      }),
+    ).toBe(1);
+  });
+
   it("an uncertain send is settled by its echo; anything else was typed on the app", async () => {
     const { chatId } = await sut.saveMessage(target, instagramMessage());
     const { message } = await outbox.enqueue({

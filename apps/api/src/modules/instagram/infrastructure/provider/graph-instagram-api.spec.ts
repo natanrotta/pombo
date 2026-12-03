@@ -301,6 +301,44 @@ describe("GraphInstagramApi", () => {
     ).toEqual({ name: null, username: null, pictureUrl: null });
   });
 
+  it("on graph.facebook.com, reads the person with the token of the account's Page", async () => {
+    facebook.answer(200, {
+      data: [
+        { access_token: "other-page", instagram_business_account: { id: "1" } },
+        { access_token: "page-token", instagram_business_account: { id: IG } },
+      ],
+    });
+    facebook.answer(200, { name: "Ana", username: "ana" });
+    expect(await sut.profile(ACCESS, "998877")).toMatchObject({
+      username: "ana",
+    });
+    expect(facebook.received[0]!.path).toBe("/v27.0/me/accounts");
+    expect(facebook.received[0]!.authorization).toBe("Bearer fb-token");
+    expect(facebook.received[1]!.path).toBe("/v27.0/998877");
+    expect(facebook.received[1]!.authorization).toBe("Bearer page-token");
+    expect(facebook.received[1]!.query.get("appsecret_proof")).toBe(
+      createHmac("sha256", "the-app-secret").update("page-token").digest("hex"),
+    );
+
+    // The Page's token is kept: the next person costs one request.
+    facebook.answer(200, { username: "bia" });
+    await sut.profile(ACCESS, "112233");
+    expect(facebook.received).toHaveLength(3);
+    expect(facebook.received[2]!.authorization).toBe("Bearer page-token");
+  });
+
+  it("without a Page of the account, reads the person with the token itself", async () => {
+    // A Page's own token cannot list Pages.
+    facebook.answer(400, {
+      error: { code: 100, message: "nonexisting field" },
+    });
+    facebook.answer(200, { username: "ana" });
+    expect(await sut.profile(ACCESS, "998877")).toMatchObject({
+      username: "ana",
+    });
+    expect(facebook.received[1]!.authorization).toBe("Bearer fb-token");
+  });
+
   it("reads the account's own profile, on the API of its token", async () => {
     facebook.answer(200, {
       name: "Loja da Ana",

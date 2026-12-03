@@ -44,6 +44,12 @@ const rowsOf = (mid: string) => Prisma.sql`
 
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, "\\$&");
 
+/** The id that Meta's send answers with is "new_ig_dm_item:…" in base64; its
+ *  echo has another one. */
+const SEND_ID_PREFIX = "bmV3X";
+/** How far from the send its echo may be. */
+const ECHO_WINDOW_MS = 10 * 60 * 1000;
+
 @injectable()
 export class PrismaInstagramInboxRepository implements IInstagramInboxRepository {
   async saveEvent(bodyHash: string, payload: string): Promise<string | null> {
@@ -626,6 +632,30 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
       await appendDeviceEvent(tx, target.deviceId, "message.status", {
         outboxId: ours.id,
         status: "SERVER_ACK",
+      });
+      return "done";
+    }
+
+    // Meta's send answers with an id of its own ("new_ig_dm_item:…") and the
+    // echo comes with another ("ig_dm_item:…"): the first echo of the same
+    // content takes over the id of what Pingo sent.
+    const candidates = await tx.$queryRaw<{ id: string; content: string }[]>`
+      SELECT m.id, m.content FROM message m
+      WHERE m.chat_id = ${chatId}
+        AND m.type = 'OUTBOUND'
+        AND m.source IN ('dashboard', 'api', 'mcp')
+        AND m.wa_message_id LIKE ${`${SEND_ID_PREFIX}%`}
+        AND m.occurred_at BETWEEN ${new Date(message.occurredAt.getTime() - ECHO_WINDOW_MS)}
+          AND ${new Date(message.occurredAt.getTime() + ECHO_WINDOW_MS)}
+      ORDER BY m.occurred_at, m.id
+      FOR UPDATE OF m`;
+    const sent = candidates.find(
+      (row) => first !== undefined && sameContent(row.content, first.content),
+    );
+    if (sent && message.parts.length === 1) {
+      await tx.message.update({
+        where: { id: sent.id },
+        data: { wa_message_id: message.mid },
       });
       return "done";
     }
