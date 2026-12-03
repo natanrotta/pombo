@@ -130,6 +130,26 @@
     "syncHistory": {
       "label": "Sincronizar histórico (últimos {{days}} dias)",
       "description": "Ao parear, importa as conversas e mensagens dos últimos {{days}} dias que estão no celular. Pode levar alguns minutos."
+    },
+    "signup": {
+      "button": {
+        "WHATSAPP_OFFICIAL": "Logar com Facebook",
+        "INSTAGRAM": "Logar com Instagram"
+      },
+      "helper": {
+        "WHATSAPP_OFFICIAL": "Escolha a conta do WhatsApp Business e o número na janela da Meta. O nome abaixo é opcional.",
+        "INSTAGRAM": "Entre com o Facebook e escolha a Página ligada à conta profissional. O nome abaixo é opcional."
+      },
+      "choose": {
+        "WHATSAPP_OFFICIAL": "Qual número conectar?",
+        "INSTAGRAM": "Qual conta conectar?"
+      },
+      "problem": {
+        "sdkUnavailable": "Não foi possível carregar o login da Meta. Desative bloqueadores para facebook.com ou preencha os dados manualmente.",
+        "nothingFound": "O login não deu acesso a nada para conectar. Entre de novo e marque a conta, ou preencha os dados manualmente.",
+        "noSelection": "A Meta não informou qual número foi escolhido. Entre de novo ou preencha os dados manualmente."
+      },
+      "orManual": "ou preencha manualmente"
     }
   },
   "secret": {

@@ -16,7 +16,17 @@ const devices = vi.hoisted(() => ({
   getOfficialSetup: vi.fn(),
   registerInstagram: vi.fn(),
   getInstagramSetup: vi.fn(),
+  listSignupNumbers: vi.fn(),
+  signupOfficial: vi.fn(),
+  listSignupInstagramAccounts: vi.fn(),
+  signupInstagram: vi.fn(),
 }));
+const facebook = vi.hoisted(() => ({
+  loadFacebookSdk: vi.fn(),
+  loadedFacebookSdk: vi.fn(),
+  loginWithFacebook: vi.fn(),
+}));
+vi.mock("@/shared/lib/facebook-sdk", () => facebook);
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
 const showError = vi.hoisted(() => vi.fn());
 const showSuccess = vi.hoisted(() => vi.fn());
@@ -35,7 +45,9 @@ const SETUP = {
   callbackUrl: "https://api.pingo.test/webhook",
   verifyToken: "verify-me",
   fields: ["messages", "account_update"],
+  login: null,
 };
+const LOGIN = { appId: "123", configId: "456", graphVersion: "v27.0" };
 const TOKEN = "fake-meta-token-for-the-specs";
 const CREATED = { id: "new-1", webhookSecret: "whs_new" };
 
@@ -90,6 +102,8 @@ const submit = async () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  facebook.loadFacebookSdk.mockResolvedValue({});
+  facebook.loadedFacebookSdk.mockReturnValue({});
   devices.getOfficialSetup.mockResolvedValue(SETUP);
   devices.connect.mockResolvedValue({ id: CREATED.id, status: "CONNECTING" });
   devices.getQr.mockResolvedValue({ status: "QR_PENDING", qr: "2@code" });
@@ -101,6 +115,142 @@ beforeEach(() => {
 });
 
 describe("CreateDeviceModal", () => {
+  describe("the login with Facebook", () => {
+    it("is not offered without a configuration on the server", async () => {
+      render();
+      await chooseOfficial();
+      await screen.findByLabelText("Token de acesso");
+      expect(
+        screen.queryByRole("button", { name: "Logar com Facebook" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("connects the number the embedded signup picked, beside the form", async () => {
+      devices.getOfficialSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
+      facebook.loginWithFacebook.mockResolvedValue({
+        grant: { code: "the-code" },
+        whatsapp: { businessId: "100100", phoneId: "200200" },
+      });
+      devices.signupOfficial.mockResolvedValue(CREATED);
+      render();
+      await chooseOfficial();
+      const login = await button("Logar com Facebook");
+      // The manual form is still there.
+      expect(tokenField()).toBeInTheDocument();
+      await waitFor(() => expect(login).toBeEnabled());
+      await userEvent.click(login);
+
+      await expectSecret();
+      expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
+        {},
+        { configId: "456", whatsapp: true },
+      );
+      expect(devices.signupOfficial).toHaveBeenCalledWith({
+        name: "WhatsApp",
+        code: "the-code",
+        businessId: "100100",
+        phoneId: "200200",
+      });
+    });
+
+    it("lists the numbers of a user's token, and connects the one picked", async () => {
+      devices.getOfficialSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
+      facebook.loginWithFacebook.mockResolvedValue({
+        grant: { accessToken: "user-token" },
+        whatsapp: null,
+      });
+      devices.listSignupNumbers.mockResolvedValue([
+        {
+          businessId: "1",
+          phoneId: "11",
+          displayPhoneNumber: "+55 11 1111",
+          verifiedName: "Loja A",
+        },
+        {
+          businessId: "2",
+          phoneId: "22",
+          displayPhoneNumber: "+55 11 2222",
+          verifiedName: null,
+        },
+      ]);
+      devices.signupOfficial.mockResolvedValue(CREATED);
+      render();
+      await chooseOfficial();
+      const login = await button("Logar com Facebook");
+      await waitFor(() => expect(login).toBeEnabled());
+      await userEvent.click(login);
+      await userEvent.click(await button(/\+55 11 2222/));
+
+      await expectSecret();
+      expect(devices.listSignupNumbers).toHaveBeenCalledWith("user-token");
+      expect(devices.signupOfficial).toHaveBeenCalledWith({
+        name: "+55 11 2222",
+        accessToken: "user-token",
+        businessId: "2",
+        phoneId: "22",
+      });
+    });
+
+    it("connects the only Instagram account of the login, with the typed name", async () => {
+      devices.getInstagramSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
+      facebook.loginWithFacebook.mockResolvedValue({
+        grant: { accessToken: "user-token" },
+        whatsapp: null,
+      });
+      devices.listSignupInstagramAccounts.mockResolvedValue([
+        {
+          instagramId: "17841400000000001",
+          username: "loja",
+          pageName: "Loja",
+        },
+      ]);
+      devices.signupInstagram.mockResolvedValue(CREATED);
+      render();
+      const option = await button(/^Instagram/);
+      await waitFor(() => expect(option).toBeEnabled());
+      await userEvent.click(option);
+      await userEvent.type(
+        await screen.findByLabelText("Nome do dispositivo"),
+        "Direct",
+      );
+      const login = await button("Logar com Instagram");
+      await waitFor(() => expect(login).toBeEnabled());
+      await userEvent.click(login);
+
+      await expectSecret();
+      expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
+        {},
+        { configId: "456", whatsapp: false },
+      );
+      expect(devices.signupInstagram).toHaveBeenCalledWith({
+        name: "Direct",
+        instagramId: "17841400000000001",
+        accessToken: "user-token",
+      });
+    });
+
+    it("says so when the login reaches nothing", async () => {
+      devices.getInstagramSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
+      facebook.loginWithFacebook.mockResolvedValue({
+        grant: { accessToken: "user-token" },
+        whatsapp: null,
+      });
+      devices.listSignupInstagramAccounts.mockResolvedValue([]);
+      render();
+      const option = await button(/^Instagram/);
+      await waitFor(() => expect(option).toBeEnabled());
+      await userEvent.click(option);
+      const login = await button("Logar com Instagram");
+      await waitFor(() => expect(login).toBeEnabled());
+      await userEvent.click(login);
+
+      expect(
+        await screen.findByText(/O login não deu acesso a nada/),
+      ).toBeInTheDocument();
+      expect(devices.signupInstagram).not.toHaveBeenCalled();
+    });
+  });
+
   describe("a QR number", () => {
     const chooseWhatsApp = async () =>
       userEvent.click(await button(/^WhatsApp Conecte/));

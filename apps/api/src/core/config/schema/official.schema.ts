@@ -14,6 +14,11 @@ export const officialSchema = z.object({
   INSTAGRAM_ENABLED: envFlag(),
   META_APP_ID: optionalEnv(z.string().regex(/^\d+$/)),
   META_APP_SECRET: optionalEnv(z.string().min(16)),
+  // The configurations of "Facebook Login for Business" behind the buttons that
+  // connect a number or an account in the dashboard. Without one, only the
+  // manual form shows.
+  META_WHATSAPP_SIGNUP_CONFIG_ID: optionalEnv(z.string().regex(/^\d+$/)),
+  META_INSTAGRAM_SIGNUP_CONFIG_ID: optionalEnv(z.string().regex(/^\d+$/)),
   // Any random text. Meta sends it back once, to prove who set the URL.
   META_WEBHOOK_VERIFY_TOKEN: optionalEnv(z.string().min(32)),
   // Seals the customers' tokens. It is not MESSAGE_ENCRYPTION_KEY on purpose:

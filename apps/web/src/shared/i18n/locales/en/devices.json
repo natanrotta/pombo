@@ -130,6 +130,26 @@
     "syncHistory": {
       "label": "Sync history (last {{days}} days)",
       "description": "When pairing, imports the chats and messages of the last {{days}} days that are on the phone. It may take a few minutes."
+    },
+    "signup": {
+      "button": {
+        "WHATSAPP_OFFICIAL": "Log in with Facebook",
+        "INSTAGRAM": "Log in with Instagram"
+      },
+      "helper": {
+        "WHATSAPP_OFFICIAL": "Pick the WhatsApp Business account and the number in Meta's window. The name below is optional.",
+        "INSTAGRAM": "Log in with Facebook and pick the Page linked to the professional account. The name below is optional."
+      },
+      "choose": {
+        "WHATSAPP_OFFICIAL": "Which number should be connected?",
+        "INSTAGRAM": "Which account should be connected?"
+      },
+      "problem": {
+        "sdkUnavailable": "Meta's login could not be loaded. Turn off blockers for facebook.com or fill in the details manually.",
+        "nothingFound": "The login gave access to nothing to connect. Log in again and select the account, or fill in the details manually.",
+        "noSelection": "Meta did not say which number was picked. Log in again or fill in the details manually."
+      },
+      "orManual": "or fill in manually"
     }
   },
   "secret": {

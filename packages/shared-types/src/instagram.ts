@@ -7,7 +7,7 @@
 // ------------------------------------------------------------------
 
 import type { MessageSource, MessageStatus } from "./messaging.js";
-import type { OfficialMessageStatusDTO } from "./official.js";
+import type { MetaLoginDTO, OfficialMessageStatusDTO } from "./official.js";
 
 /** Which of Meta's APIs accepts the token: `FACEBOOK` is graph.facebook.com
  *  (Unified Login, Facebook Login), `INSTAGRAM` is graph.instagram.com. Mirrors
@@ -135,6 +135,27 @@ export interface InstagramSetupDTO {
   verifyToken: string;
   /** The webhook fields to subscribe to. */
   fields: string[];
+  /** Null when the login with Facebook is not configured: only the form. */
+  login: MetaLoginDTO | null;
+}
+
+/** `POST /instagram/signup/accounts` body. */
+export interface ListSignupInstagramAccountsRequestDTO {
+  accessToken: string;
+}
+
+/** A professional account that the person's login reaches, through a Page. */
+export interface SignupInstagramAccountDTO {
+  instagramId: string;
+  username: string | null;
+  pageName: string | null;
+}
+
+/** `POST /instagram/signup` body. */
+export interface InstagramSignupRequestDTO {
+  name: string;
+  instagramId: string;
+  accessToken: string;
 }
 
 /** A reaction: only ❤ (`"❤"` or `"❤️"`), and `""` takes it back. */

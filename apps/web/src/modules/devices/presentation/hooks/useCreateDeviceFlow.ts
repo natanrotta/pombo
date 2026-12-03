@@ -170,6 +170,10 @@ export function useCreateDeviceFlow() {
       registration.isPending ||
       instagramRegistration.isPending,
     submit,
+    /** A device created by the login with Facebook. */
+    succeed,
+    /** A registration of the login had no answer. */
+    markMayExist: () => setMayExist(true),
     goBack,
     close,
   };

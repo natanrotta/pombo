@@ -16,6 +16,14 @@ export interface InstagramAccount {
   expiresAt: Date | null;
 }
 
+/** A professional account that a login with Facebook reaches, through the Page
+ *  it is linked to. */
+export interface InstagramLoginAccount {
+  instagramId: string;
+  username: string | null;
+  pageName: string | null;
+}
+
 /** What Meta calls each kind of file it sends. */
 export type InstagramAttachmentType = "image" | "video" | "audio" | "file";
 
@@ -125,6 +133,11 @@ export interface IInstagramGraphApi {
   /** Which API accepts the token for this account. Refuses one that does not
    *  reach it. */
   inspect(token: string, instagramId: string): Promise<InstagramAccount>;
+  /** A user's token of the login with Facebook, which lasts an hour or two,
+   *  for one of 60 days (graph.facebook.com). */
+  exchangeLogin(accessToken: string): Promise<string>;
+  /** The professional accounts linked to the Pages that the token reaches. */
+  listLoginAccounts(token: string): Promise<InstagramLoginAccount[]>;
   /** From then on, Meta calls our webhook about this account. */
   subscribe(access: InstagramAccess, fields: string[]): Promise<void>;
   unsubscribe(access: InstagramAccess): Promise<void>;

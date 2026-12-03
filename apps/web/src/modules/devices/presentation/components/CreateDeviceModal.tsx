@@ -13,6 +13,7 @@ import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { DeviceTypeOptions } from "@/modules/devices/presentation/components/DeviceTypeOptions";
 import { InstagramDeviceFields } from "@/modules/devices/presentation/components/InstagramDeviceFields";
 import { InstagramSetupChecklist } from "@/modules/devices/presentation/components/InstagramSetupChecklist";
+import { MetaSignupSection } from "@/modules/devices/presentation/components/MetaSignupSection";
 import { OfficialDeviceFields } from "@/modules/devices/presentation/components/OfficialDeviceFields";
 import { OfficialSetupChecklist } from "@/modules/devices/presentation/components/OfficialSetupChecklist";
 import { QrPairingStep } from "@/modules/devices/presentation/components/QrPairingStep";
@@ -134,6 +135,13 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
     );
   }
 
+  const metaLogin =
+    type === "WHATSAPP_OFFICIAL"
+      ? (setupQuery.data?.login ?? null)
+      : type === "INSTAGRAM"
+        ? (instagramSetupQuery.data?.login ?? null)
+        : null;
+
   if (!type) {
     return (
       <AppModal
@@ -173,6 +181,20 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
     >
       {type !== "WHATSAPP" ? (
         <Stack gap={4}>
+          {metaLogin && (
+            <MetaSignupSection
+              kind={type}
+              login={metaLogin}
+              name={
+                type === "INSTAGRAM"
+                  ? instagramForm.formData.name
+                  : officialForm.formData.name
+              }
+              disabled={flow.isSubmitting}
+              onCreated={flow.succeed}
+              onOutcomeUnknown={flow.markMayExist}
+            />
+          )}
           {type === "INSTAGRAM" ? (
             <InstagramDeviceFields
               formData={instagramForm.formData}

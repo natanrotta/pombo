@@ -197,6 +197,9 @@ export const LuSticker = lucide(Sticker, "LuSticker");
 // The channels' logos: fixed-color artwork, kept in the theme package
 // with the mascot (`@pingo/theme/channels`).
 export {
+  FACEBOOK_BLUE,
+  FACEBOOK_BLUE_ACTIVE,
+  FacebookMark,
   InstagramTile,
   WhatsappOfficialTile,
   WhatsappTile,

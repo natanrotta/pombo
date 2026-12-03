@@ -1,0 +1,101 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  loadFacebookSdk,
+  loadedFacebookSdk,
+  loginWithFacebook,
+  resetFacebookSdkForTests,
+} from "./facebook-sdk";
+
+type LoginCallback = (response: unknown) => void;
+
+function fakeSdk(answer: (options: Record<string, unknown>) => unknown) {
+  return {
+    init: vi.fn(),
+    login: vi.fn((callback: LoginCallback, options: Record<string, unknown>) =>
+      callback(answer(options)),
+    ),
+  };
+}
+
+const post = (origin: string, data: unknown) =>
+  window.dispatchEvent(new MessageEvent("message", { origin, data }));
+
+afterEach(() => {
+  resetFacebookSdkForTests();
+  delete window.FB;
+  document.getElementById("facebook-jssdk")?.remove();
+});
+
+describe("loadFacebookSdk", () => {
+  it("adds Meta's script once and initializes the app", async () => {
+    const sdk = fakeSdk(() => ({}));
+    const loading = loadFacebookSdk({ appId: "123", version: "v27.0" });
+    void loadFacebookSdk({ appId: "123", version: "v27.0" });
+    const scripts = document.querySelectorAll("#facebook-jssdk");
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0]).toHaveAttribute(
+      "src",
+      "https://connect.facebook.net/en_US/sdk.js",
+    );
+    expect(loadedFacebookSdk()).toBeNull();
+
+    window.FB = sdk;
+    window.fbAsyncInit?.();
+    await loading;
+    expect(sdk.init).toHaveBeenCalledWith({
+      appId: "123",
+      cookie: true,
+      xfbml: false,
+      version: "v27.0",
+    });
+    expect(loadedFacebookSdk()).toBe(sdk);
+  });
+});
+
+describe("loginWithFacebook", () => {
+  it("gives the code and the number the embedded signup picked", async () => {
+    const sdk = fakeSdk(() => {
+      post("https://www.facebook.com", {
+        type: "WA_EMBEDDED_SIGNUP",
+        event: "FINISH",
+        data: { waba_id: "100", phone_number_id: "200" },
+      });
+      return { authResponse: { code: "the-code" } };
+    });
+    await expect(
+      loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
+    ).resolves.toEqual({
+      grant: { code: "the-code" },
+      whatsapp: { businessId: "100", phoneId: "200" },
+    });
+    expect(sdk.login.mock.calls[0]?.[1]).toMatchObject({
+      config_id: "456",
+      extras: { sessionInfoVersion: "3" },
+    });
+  });
+
+  it("ignores the messages of another origin", async () => {
+    const sdk = fakeSdk(() => {
+      post("https://evil.example", {
+        type: "WA_EMBEDDED_SIGNUP",
+        event: "FINISH",
+        data: { waba_id: "1", phone_number_id: "2" },
+      });
+      return { authResponse: { accessToken: "user-token" } };
+    });
+    await expect(
+      loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
+    ).resolves.toEqual({
+      grant: { accessToken: "user-token" },
+      whatsapp: null,
+    });
+  });
+
+  it("asks nothing of WhatsApp for Instagram, and is null when closed", async () => {
+    const sdk = fakeSdk(() => ({ status: "unknown", authResponse: null }));
+    await expect(
+      loginWithFacebook(sdk, { configId: "789", whatsapp: false }),
+    ).resolves.toBeNull();
+    expect(sdk.login.mock.calls[0]?.[1]).toEqual({ config_id: "789" });
+  });
+});

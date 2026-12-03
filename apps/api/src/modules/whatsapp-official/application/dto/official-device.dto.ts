@@ -24,3 +24,32 @@ export const UpdateOfficialCredentialsDTOSchema = z
 export type RegisterOfficialDeviceDTO = z.infer<
   typeof RegisterOfficialDeviceDTOSchema
 >;
+
+/** What the login with Facebook gives: it can be bigger than a token typed by
+ *  hand, never with a space. */
+const loginField = z.string().trim().min(20).max(2000).regex(/^\S+$/);
+
+export const ListSignupNumbersDTOSchema = z
+  .object({ accessToken: loginField })
+  .strict();
+
+export const OfficialSignupDTOSchema = z.union([
+  z
+    .object({
+      name: z.string().trim().min(1).max(100),
+      code: loginField,
+      businessId: metaId,
+      phoneId: metaId,
+    })
+    .strict(),
+  z
+    .object({
+      name: z.string().trim().min(1).max(100),
+      accessToken: loginField,
+      businessId: metaId,
+      phoneId: metaId,
+    })
+    .strict(),
+]);
+
+export type OfficialSignupDTO = z.infer<typeof OfficialSignupDTOSchema>;

@@ -18,12 +18,19 @@ export class GetOfficialSetupUseCase {
       WHATSAPP_OFFICIAL_ENABLED: enabled,
       API_PUBLIC_URL,
       META_WEBHOOK_VERIFY_TOKEN,
+      META_APP_ID,
+      META_WHATSAPP_SIGNUP_CONFIG_ID: configId,
+      META_GRAPH_API_VERSION: graphVersion,
     } = this.config;
     return {
       enabled,
       callbackUrl: `${API_PUBLIC_URL.replace(/\/$/, "")}/api/webhooks/whatsapp-official`,
       verifyToken: (enabled && META_WEBHOOK_VERIFY_TOKEN) || "",
       fields: WEBHOOK_FIELDS,
+      login:
+        enabled && META_APP_ID && configId
+          ? { appId: META_APP_ID, configId, graphVersion }
+          : null,
     };
   }
 }

@@ -13,6 +13,11 @@ import type {
   HistorySyncProgressDTO,
   InstagramDeviceDTO,
   InstagramSetupDTO,
+  InstagramSignupRequestDTO,
+  MetaLoginDTO,
+  OfficialSignupRequestDTO,
+  SignupInstagramAccountDTO,
+  SignupNumberDTO,
   OfficialDeviceDTO,
   OfficialSetupDTO,
   PairingCodeResponseDTO,
@@ -56,6 +61,14 @@ export type RegisterOfficialDeviceInput = RegisterOfficialDeviceRequestDTO;
 /** What to paste in Meta's console for Instagram. */
 export type InstagramSetup = InstagramSetupDTO;
 export type RegisterInstagramDeviceInput = RegisterInstagramDeviceRequestDTO;
+/** What the Facebook SDK needs to open Meta's login with a configuration. */
+export type MetaLogin = MetaLoginDTO;
+/** A number that a login with Facebook reaches. */
+export type SignupNumber = SignupNumberDTO;
+export type OfficialSignupInput = OfficialSignupRequestDTO;
+/** A professional account that a login with Facebook reaches. */
+export type SignupInstagramAccount = SignupInstagramAccountDTO;
+export type InstagramSignupInput = InstagramSignupRequestDTO;
 export type CreateDeviceInput = RegisterDeviceRequestDTO;
 /** Returned once at registration — carries the one-time webhookSecret. */
 export type CreatedDevice = RegisterDeviceResponseDTO;

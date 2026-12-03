@@ -5,6 +5,8 @@ import {
   validateRequest,
 } from "@core/http/middlewares";
 import {
+  ListSignupNumbersDTOSchema,
+  OfficialSignupDTOSchema,
   RegisterOfficialDeviceDTOSchema,
   UpdateOfficialCredentialsDTOSchema,
 } from "@modules/whatsapp-official/application/dto/official-device.dto";
@@ -36,6 +38,22 @@ officialRoutes.post(
   credentialsRateLimit,
   validateRequest({ body: RegisterOfficialDeviceDTOSchema }),
   asyncHandler(controller.register.bind(controller)),
+);
+
+// The login with Facebook (embedded signup): the numbers it reaches, then one
+// of them as a device.
+officialRoutes.post(
+  "/signup/numbers",
+  credentialsRateLimit,
+  validateRequest({ body: ListSignupNumbersDTOSchema }),
+  asyncHandler(controller.listSignupNumbers.bind(controller)),
+);
+
+officialRoutes.post(
+  "/signup",
+  credentialsRateLimit,
+  validateRequest({ body: OfficialSignupDTOSchema }),
+  asyncHandler(controller.signup.bind(controller)),
 );
 
 officialRoutes.patch(

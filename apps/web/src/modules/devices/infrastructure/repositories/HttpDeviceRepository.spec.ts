@@ -46,6 +46,42 @@ it("registers an Instagram account and replaces its token on its own routes", as
   expect(http.get.mock.calls[0][0]).toBe("/instagram/setup");
 });
 
+it("calls the routes of the login with Facebook", async () => {
+  const repository = new HttpDeviceRepository();
+  const official = {
+    name: "Loja",
+    code: "c".repeat(30),
+    businessId: "100200",
+    phoneId: "300400",
+  };
+  const instagram = {
+    name: "IG",
+    instagramId: "17841400000000001",
+    accessToken: "a".repeat(30),
+  };
+  await repository.listSignupNumbers("user-token");
+  await repository.signupOfficial(official);
+  await repository.listSignupInstagramAccounts("user-token");
+  await repository.signupInstagram(instagram);
+
+  expect(http.post).toHaveBeenCalledWith(
+    "/official/signup/numbers",
+    { accessToken: "user-token" },
+    { timeout: 60_000 },
+  );
+  expect(http.post).toHaveBeenCalledWith("/official/signup", official, {
+    timeout: 120_000,
+  });
+  expect(http.post).toHaveBeenCalledWith(
+    "/instagram/signup/accounts",
+    { accessToken: "user-token" },
+    { timeout: 60_000 },
+  );
+  expect(http.post).toHaveBeenCalledWith("/instagram/signup", instagram, {
+    timeout: 120_000,
+  });
+});
+
 it("renames a device of any type on the one route", async () => {
   await new HttpDeviceRepository().rename("o1", "Loja");
   expect(http.patch).toHaveBeenCalledWith("/devices/o1", { name: "Loja" });

@@ -10,6 +10,7 @@ import type {
   IInstagramGraphApi,
   InstagramAccess,
   InstagramAccount,
+  InstagramLoginAccount,
   InstagramCommentDetails,
   InstagramDownload,
   InstagramMentionDetails,
@@ -89,6 +90,17 @@ const pagesSchema = z.object({
     }),
   ),
 });
+const loginPagesSchema = z.object({
+  data: z.array(
+    z.object({
+      name: z.string().nullish(),
+      instagram_business_account: z
+        .object({ id, username: z.string().nullish() })
+        .nullish(),
+    }),
+  ),
+});
+const exchangedSchema = z.object({ access_token: z.string().min(1) });
 /** A Page's token for the Instagram account, or that there is none. */
 const PAGE_TOKEN_TTL_MS = 60 * 60 * 1000;
 const sentSchema = z.object({
@@ -139,6 +151,47 @@ export class GraphInstagramApi implements IInstagramGraphApi {
       }
     }
     throw refusal ?? new InstagramApiError(10, null, null);
+  }
+
+  async exchangeLogin(accessToken: string): Promise<string> {
+    // The secret goes in the URL, as Meta wants it, which nothing here logs.
+    const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
+    const { access_token } = await this.call(
+      exchangedSchema,
+      "FACEBOOK",
+      appToken,
+      {
+        path: "oauth/access_token",
+        query: {
+          grant_type: "fb_exchange_token",
+          client_id: env.META_APP_ID ?? "",
+          client_secret: env.META_APP_SECRET ?? "",
+          fb_exchange_token: accessToken,
+        },
+      },
+    );
+    return access_token;
+  }
+
+  async listLoginAccounts(token: string): Promise<InstagramLoginAccount[]> {
+    const pages = await this.call(loginPagesSchema, "FACEBOOK", token, {
+      path: "me/accounts",
+      query: {
+        fields: "name,instagram_business_account{id,username}",
+        limit: "100",
+      },
+    });
+    return pages.data.flatMap(({ name, instagram_business_account: ig }) =>
+      ig
+        ? [
+            {
+              instagramId: ig.id,
+              username: ig.username ?? null,
+              pageName: name ?? null,
+            },
+          ]
+        : [],
+    );
   }
 
   async subscribe(access: InstagramAccess, fields: string[]): Promise<void> {

@@ -3,6 +3,8 @@ import { container } from "tsyringe";
 import {
   DeleteOfficialDeviceUseCase,
   GetOfficialSetupUseCase,
+  ListSignupNumbersUseCase,
+  OfficialSignupUseCase,
   RegisterOfficialDeviceUseCase,
   UpdateOfficialCredentialsUseCase,
 } from "@modules/whatsapp-official/application/use-case/devices";
@@ -76,6 +78,27 @@ describe("OfficialController", () => {
     expect(execute).toHaveBeenCalledWith("account-1", "user-1", {
       name: "Loja",
     });
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+  });
+
+  it("listSignupNumbers", async () => {
+    const { req, res, response } = setup({ body: { accessToken: "user" } });
+    await controller.listSignupNumbers(req, response);
+
+    expect(container.resolve).toHaveBeenCalledWith(ListSignupNumbersUseCase);
+    expect(execute).toHaveBeenCalledWith("user");
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+  });
+
+  it("signup", async () => {
+    const body = { name: "Loja", code: "code" };
+    const { req, res, response } = setup({ body });
+    await controller.signup(req, response);
+
+    expect(container.resolve).toHaveBeenCalledWith(OfficialSignupUseCase);
+    expect(execute).toHaveBeenCalledWith("account-1", "user-1", body);
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });

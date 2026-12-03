@@ -158,6 +158,18 @@ export const mockInstagramGraphApi = () => ({
     username: "cuidda.demo",
     expiresAt: null,
   }),
+  exchangeLogin: vi
+    .fn<IInstagramGraphApi["exchangeLogin"]>()
+    .mockResolvedValue("long-lived-token-0123456789"),
+  listLoginAccounts: vi
+    .fn<IInstagramGraphApi["listLoginAccounts"]>()
+    .mockResolvedValue([
+      {
+        instagramId: "17841400000000001",
+        username: "cuidda.demo",
+        pageName: "Cuidda",
+      },
+    ]),
   subscribe: vi
     .fn<IInstagramGraphApi["subscribe"]>()
     .mockResolvedValue(undefined),

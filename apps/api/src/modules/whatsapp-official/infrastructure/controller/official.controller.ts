@@ -4,6 +4,8 @@ import { readUpload } from "@core/http/helpers/file-transfer";
 import {
   DeleteOfficialDeviceUseCase,
   GetOfficialSetupUseCase,
+  ListSignupNumbersUseCase,
+  OfficialSignupUseCase,
   RegisterOfficialDeviceUseCase,
   UpdateOfficialCredentialsUseCase,
 } from "@modules/whatsapp-official/application/use-case/devices";
@@ -31,6 +33,21 @@ export class OfficialController {
     const { accountId, userId } = req.auth;
     const data = await container
       .resolve(RegisterOfficialDeviceUseCase)
+      .execute(accountId, userId, req.body);
+    return res.status(201).json({ ok: true, data });
+  }
+
+  async listSignupNumbers(req: Request, res: Response): Promise<Response> {
+    const data = await container
+      .resolve(ListSignupNumbersUseCase)
+      .execute(req.body.accessToken);
+    return res.status(200).json({ ok: true, data });
+  }
+
+  async signup(req: Request, res: Response): Promise<Response> {
+    const { accountId, userId } = req.auth;
+    const data = await container
+      .resolve(OfficialSignupUseCase)
       .execute(accountId, userId, req.body);
     return res.status(201).json({ ok: true, data });
   }

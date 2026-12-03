@@ -23,6 +23,22 @@ export const RegisterInstagramDeviceDTOSchema = z
   })
   .strict();
 
+/** What the login with Facebook gives: it can be bigger than a token typed by
+ *  hand, never with a space. */
+const loginToken = z.string().trim().min(20).max(2000).regex(/^\S+$/);
+
+export const ListSignupInstagramAccountsDTOSchema = z
+  .object({ accessToken: loginToken })
+  .strict();
+
+export const InstagramSignupDTOSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    instagramId: metaId,
+    accessToken: loginToken,
+  })
+  .strict();
+
 export const UpdateInstagramCredentialsDTOSchema = z
   .object({ token: tokenField })
   .strict();
@@ -140,6 +156,7 @@ export const InstagramInteractionParamSchema = z.object({
 export type RegisterInstagramDeviceDTO = z.infer<
   typeof RegisterInstagramDeviceDTOSchema
 >;
+export type InstagramSignupDTO = z.infer<typeof InstagramSignupDTOSchema>;
 export type SendInstagramMessageDTO = z.infer<
   typeof SendInstagramMessageDTOSchema
 >;

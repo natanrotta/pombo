@@ -42,6 +42,19 @@ export interface UpdateOfficialCredentialsRequestDTO {
   token: string;
 }
 
+/** What the Facebook SDK needs to open the login of Meta's app ("Facebook
+ *  Login for Business") with one of its configurations. */
+export interface MetaLoginDTO {
+  appId: string;
+  configId: string;
+  /** `v27.0`. */
+  graphVersion: string;
+}
+
+/** What the login gave: a code (a configuration of system-user token) or a
+ *  user's token. Pingo exchanges either for a token that lasts. */
+export type MetaLoginGrantDTO = { code: string } | { accessToken: string };
+
 /** `GET /official/setup`: what to paste in Meta's console. */
 export interface OfficialSetupDTO {
   /** This Pingo has no Meta app, so nothing official works. */
@@ -50,7 +63,28 @@ export interface OfficialSetupDTO {
   verifyToken: string;
   /** The webhook fields to subscribe to. */
   fields: string[];
+  /** Null when the login with Facebook is not configured: only the form. */
+  login: MetaLoginDTO | null;
 }
+
+/** `POST /official/signup/numbers` body. */
+export interface ListSignupNumbersRequestDTO {
+  accessToken: string;
+}
+
+/** A number that the person's login reaches. */
+export interface SignupNumberDTO {
+  /** The WABA. */
+  businessId: string;
+  phoneId: string;
+  displayPhoneNumber: string;
+  verifiedName: string | null;
+}
+
+/** `POST /official/signup` body: the number, with what the login gave. */
+export type OfficialSignupRequestDTO =
+  | { name: string; code: string; businessId: string; phoneId: string }
+  | { name: string; accessToken: string; businessId: string; phoneId: string };
 
 // Limits of Meta.
 export const OFFICIAL_TEXT_MAX = 4096;

@@ -14,8 +14,25 @@ describe("GetOfficialSetupUseCase", () => {
       callbackUrl: "https://api.test/api/webhooks/whatsapp-official",
       verifyToken: "verify-token",
       fields: WEBHOOK_FIELDS,
+      login: null,
     });
     expect(JSON.stringify(setup)).not.toContain("app-secret");
+  });
+
+  it("gives what the login with Facebook needs once its configuration is set", () => {
+    expect(
+      execute({ META_WHATSAPP_SIGNUP_CONFIG_ID: "1473007388268489" }).login,
+    ).toEqual({
+      appId: "app-1",
+      configId: "1473007388268489",
+      graphVersion: "v27.0",
+    });
+    expect(
+      execute({
+        WHATSAPP_OFFICIAL_ENABLED: false,
+        META_WHATSAPP_SIGNUP_CONFIG_ID: "1473007388268489",
+      }).login,
+    ).toBeNull();
   });
 
   it("the address may end with a slash", () => {

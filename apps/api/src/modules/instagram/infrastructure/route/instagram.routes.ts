@@ -10,6 +10,8 @@ import {
   InstagramInteractionParamSchema,
   InstagramInteractionsByIdsDTOSchema,
   InstagramPostParamSchema,
+  InstagramSignupDTOSchema,
+  ListSignupInstagramAccountsDTOSchema,
   MarkInstagramChatReadDTOSchema,
   RegisterInstagramDeviceDTOSchema,
   ReplyInstagramInteractionDTOSchema,
@@ -33,6 +35,22 @@ instagramRoutes.post(
   credentialsRateLimit,
   validateRequest({ body: RegisterInstagramDeviceDTOSchema }),
   asyncHandler(controller.register.bind(controller)),
+);
+
+// The login with Facebook: the accounts it reaches, then one of them as a
+// device.
+instagramRoutes.post(
+  "/signup/accounts",
+  credentialsRateLimit,
+  validateRequest({ body: ListSignupInstagramAccountsDTOSchema }),
+  asyncHandler(controller.listSignupAccounts.bind(controller)),
+);
+
+instagramRoutes.post(
+  "/signup",
+  credentialsRateLimit,
+  validateRequest({ body: InstagramSignupDTOSchema }),
+  asyncHandler(controller.signup.bind(controller)),
 );
 
 instagramRoutes.patch(

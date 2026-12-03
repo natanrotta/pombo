@@ -7,8 +7,12 @@ import type {
   DeviceRef,
   InstagramDevice,
   InstagramSetup,
+  InstagramSignupInput,
   OfficialDevice,
   OfficialSetup,
+  OfficialSignupInput,
+  SignupInstagramAccount,
+  SignupNumber,
   RegisterInstagramDeviceInput,
   RegisterOfficialDeviceInput,
   RenameDeviceInput,
@@ -172,6 +176,24 @@ export class HttpDeviceRepository implements DeviceRepository {
     );
   }
 
+  listSignupNumbers(accessToken: string): Promise<SignupNumber[]> {
+    return httpClient.post<{ accessToken: string }, SignupNumber[]>(
+      "/official/signup/numbers",
+      { accessToken },
+      { timeout: 60_000 },
+    );
+  }
+
+  signupOfficial(input: OfficialSignupInput): Promise<CreatedDevice> {
+    return httpClient.post<OfficialSignupInput, CreatedDevice>(
+      "/official/signup",
+      input,
+      // Exchanges the login and asks Meta several things; only this answer
+      // has the secret.
+      { timeout: 120_000 },
+    );
+  }
+
   updateOfficialToken(id: string, token: string): Promise<OfficialDevice> {
     return httpClient.patch<{ token: string }, OfficialDevice>(
       `/official/devices/${id}/credentials`,
@@ -193,6 +215,24 @@ export class HttpDeviceRepository implements DeviceRepository {
       input,
       // The API asks Meta about the account first, and only this answer has
       // the secret.
+      { timeout: 120_000 },
+    );
+  }
+
+  listSignupInstagramAccounts(
+    accessToken: string,
+  ): Promise<SignupInstagramAccount[]> {
+    return httpClient.post<{ accessToken: string }, SignupInstagramAccount[]>(
+      "/instagram/signup/accounts",
+      { accessToken },
+      { timeout: 60_000 },
+    );
+  }
+
+  signupInstagram(input: InstagramSignupInput): Promise<CreatedDevice> {
+    return httpClient.post<InstagramSignupInput, CreatedDevice>(
+      "/instagram/signup",
+      input,
       { timeout: 120_000 },
     );
   }

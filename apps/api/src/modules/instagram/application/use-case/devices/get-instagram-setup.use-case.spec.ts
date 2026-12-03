@@ -20,6 +20,22 @@ describe("GetInstagramSetupUseCase", () => {
         "live_comments",
         "mentions",
       ]),
+      login: null,
+    });
+  });
+
+  it("gives what the login with Facebook needs once its configuration is set", () => {
+    const sut = new GetInstagramSetupUseCase(
+      mockAppConfig({
+        INSTAGRAM_ENABLED: true,
+        META_APP_ID: "123",
+        META_INSTAGRAM_SIGNUP_CONFIG_ID: "1949862066422674",
+      }),
+    );
+    expect(sut.execute().login).toEqual({
+      appId: "123",
+      configId: "1949862066422674",
+      graphVersion: "v27.0",
     });
   });
 

@@ -10,6 +10,7 @@ import type {
   MetaBusinessProfile,
   MetaDownload,
   MetaHealth,
+  MetaLoginGrant,
   MetaPhoneNumber,
   MetaRecipient,
   MetaSendResult,
@@ -71,6 +72,8 @@ const tokenSchema = z.object({
       .default([]),
   }),
 });
+
+const exchangeSchema = z.object({ access_token: z.string().min(1) });
 
 const phoneSchema = z.object({
   id,
@@ -180,6 +183,25 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
         ),
       ),
     };
+  }
+
+  async exchangeLogin(grant: MetaLoginGrant): Promise<string> {
+    // The secret goes in the URL, as Meta wants it, which nothing here logs.
+    const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
+    const { access_token } = await this.call(exchangeSchema, appToken, {
+      path: "oauth/access_token",
+      query: {
+        client_id: env.META_APP_ID ?? "",
+        client_secret: env.META_APP_SECRET ?? "",
+        ...("code" in grant
+          ? { code: grant.code }
+          : {
+              grant_type: "fb_exchange_token",
+              fb_exchange_token: grant.accessToken,
+            }),
+      },
+    });
+    return access_token;
   }
 
   async listPhoneNumbers(

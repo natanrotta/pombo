@@ -1,9 +1,15 @@
-import type { InstagramInteractionsByIdsRequestDTO } from "@pingo/shared-types";
+import type {
+  InstagramInteractionsByIdsRequestDTO,
+  InstagramSignupRequestDTO,
+  ListSignupInstagramAccountsRequestDTO,
+} from "@pingo/shared-types";
 import type { z } from "zod";
 import {
   InstagramInteractionsByIdsDTOSchema,
   InstagramPostParamSchema,
+  InstagramSignupDTOSchema,
   ListInstagramInteractionsDTOSchema,
+  ListSignupInstagramAccountsDTOSchema,
   RegisterInstagramDeviceDTOSchema,
   ReplyInstagramInteractionDTOSchema,
   SendInstagramMessageDTOSchema,
@@ -168,5 +174,39 @@ describe("Instagram DTOs", () => {
         InstagramPostParamSchema.safeParse({ id: CHAT, mediaId }).success,
       ).toBe(false);
     }
+  });
+});
+
+describe("Instagram signup DTOs", () => {
+  const login = "EAAG".padEnd(200, "x");
+
+  it("take the account and the token of the login", () => {
+    const valid = {
+      name: "IG",
+      instagramId: "17841400000000001",
+      accessToken: login,
+    };
+    expect(InstagramSignupDTOSchema.parse(valid)).toEqual(valid);
+    expect(
+      InstagramSignupDTOSchema.safeParse({ ...valid, instagramId: "abc" })
+        .success,
+    ).toBe(false);
+    expect(
+      InstagramSignupDTOSchema.safeParse({ ...valid, accessToken: "short" })
+        .success,
+    ).toBe(false);
+    expect(
+      ListSignupInstagramAccountsDTOSchema.safeParse({ accessToken: login })
+        .success,
+    ).toBe(true);
+  });
+
+  it("match the shared contract", () => {
+    expectTypeOf<
+      z.input<typeof InstagramSignupDTOSchema>
+    >().toEqualTypeOf<InstagramSignupRequestDTO>();
+    expectTypeOf<
+      z.input<typeof ListSignupInstagramAccountsDTOSchema>
+    >().toEqualTypeOf<ListSignupInstagramAccountsRequestDTO>();
   });
 });

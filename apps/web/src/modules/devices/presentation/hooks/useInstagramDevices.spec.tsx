@@ -55,6 +55,7 @@ describe("useInstagramSetup", () => {
       callbackUrl: "https://x/api/instagram/webhook",
       verifyToken: "v",
       fields: ["messages"],
+      login: null,
     });
     const { result, rerender } = renderHook(
       ({ enabled }) => useInstagramSetup(enabled),

@@ -1,9 +1,13 @@
 import type { z } from "zod";
 import type {
+  ListSignupNumbersRequestDTO,
+  OfficialSignupRequestDTO,
   RegisterOfficialDeviceRequestDTO,
   UpdateOfficialCredentialsRequestDTO,
 } from "@pingo/shared-types";
 import {
+  ListSignupNumbersDTOSchema,
+  OfficialSignupDTOSchema,
   RegisterOfficialDeviceDTOSchema,
   UpdateOfficialCredentialsDTOSchema,
 } from "./official-device.dto";
@@ -76,6 +80,49 @@ describe("UpdateOfficialCredentialsDTOSchema", () => {
   });
 });
 
+describe("OfficialSignupDTOSchema", () => {
+  const number = { name: "Loja", businessId: "100200", phoneId: "300400" };
+  const grant = "x".repeat(40);
+
+  it("takes a code or a user's token, never both or none", () => {
+    expect(
+      OfficialSignupDTOSchema.safeParse({ ...number, code: grant }).success,
+    ).toBe(true);
+    expect(
+      OfficialSignupDTOSchema.safeParse({ ...number, accessToken: grant })
+        .success,
+    ).toBe(true);
+    expect(
+      OfficialSignupDTOSchema.safeParse({
+        ...number,
+        code: grant,
+        accessToken: grant,
+      }).success,
+    ).toBe(false);
+    expect(OfficialSignupDTOSchema.safeParse(number).success).toBe(false);
+  });
+
+  it("refuses ids that are not Meta's", () => {
+    expect(
+      OfficialSignupDTOSchema.safeParse({
+        ...number,
+        phoneId: "abc",
+        code: grant,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("the list of numbers needs a token without spaces", () => {
+    expect(
+      ListSignupNumbersDTOSchema.safeParse({ accessToken: grant }).success,
+    ).toBe(true);
+    expect(
+      ListSignupNumbersDTOSchema.safeParse({ accessToken: "a b".repeat(10) })
+        .success,
+    ).toBe(false);
+  });
+});
+
 describe("official device DTOs ↔ @pingo/shared-types", () => {
   it("accept exactly the bodies the shared contract declares", () => {
     // Type-level — enforced by `yarn type-check`.
@@ -85,5 +132,11 @@ describe("official device DTOs ↔ @pingo/shared-types", () => {
     expectTypeOf<
       z.input<typeof UpdateOfficialCredentialsDTOSchema>
     >().toEqualTypeOf<UpdateOfficialCredentialsRequestDTO>();
+    expectTypeOf<
+      z.input<typeof ListSignupNumbersDTOSchema>
+    >().toEqualTypeOf<ListSignupNumbersRequestDTO>();
+    expectTypeOf<
+      z.input<typeof OfficialSignupDTOSchema>
+    >().toEqualTypeOf<OfficialSignupRequestDTO>();
   });
 });

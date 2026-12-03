@@ -3,7 +3,10 @@ import { repositories } from "@/core/di/repositories";
 import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
-import type { RegisterInstagramDeviceInput } from "@/modules/devices/domain/entities/Device";
+import type {
+  InstagramSignupInput,
+  RegisterInstagramDeviceInput,
+} from "@/modules/devices/domain/entities/Device";
 import { isInstagramOutcomeUnknown } from "@/modules/devices/presentation/utils/instagramDeviceForm";
 
 /** What Meta's console needs for Instagram, and whether this server has it. */
@@ -29,6 +32,35 @@ export function useRegisterInstagramDevice() {
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),
     onError: (error) => {
       // Whoever registers says what to do when nobody knows the outcome.
+      if (!isInstagramOutcomeUnknown(error)) handleError(error);
+    },
+  });
+}
+
+/** The accounts that a login with Facebook reaches. */
+export function useListSignupInstagramAccounts() {
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (accessToken: string) =>
+      repositories.devices.listSignupInstagramAccounts(accessToken),
+    // It carries the login's token.
+    gcTime: 0,
+    onError: (error) => handleError(error),
+  });
+}
+
+/** An account of a login with Facebook. */
+export function useSignupInstagramDevice() {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (input: InstagramSignupInput) =>
+      repositories.devices.signupInstagram(input),
+    // It carries the login and the webhook secret: do not keep them.
+    gcTime: 0,
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),
+    onError: (error) => {
       if (!isInstagramOutcomeUnknown(error)) handleError(error);
     },
   });
