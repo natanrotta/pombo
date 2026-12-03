@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { CHANNEL_MEDIA } from "@pingo/shared-types";
 import {
+  acceptOfChannel,
   acceptOfSend,
   checkChannelFile,
   fileLimitsOf,
   formatLimit,
   mediaRuleOf,
+  sendTypeOfFile,
 } from "./channelFile";
 
 const KB = 1024;
 const MB = 1024 * KB;
 const file = (name: string, type: string, size = 10) => ({ name, type, size });
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 describe("checkChannelFile", () => {
   it("takes a GIF as an image on Instagram, and as a video elsewhere", () => {
@@ -109,4 +113,37 @@ it("says the formats and the size before a file is chosen", () => {
   });
   expect(fileLimitsOf("text", "WHATSAPP")).toBeNull();
   expect(formatLimit(16 * MB)).toBe("16 MB");
+});
+
+describe("sendTypeOfFile", () => {
+  it("sends a file as the first kind the channel takes it as", () => {
+    expect(sendTypeOfFile(file("a.png", "image/png"), "WHATSAPP")).toBe(
+      "image",
+    );
+    expect(sendTypeOfFile(file("a.pdf", "application/pdf"), "WHATSAPP")).toBe(
+      "document",
+    );
+    // A WebP is taken as an image first: the image comes before the sticker.
+    expect(sendTypeOfFile(file("a.webp", "image/webp"), "WHATSAPP")).toBe(
+      "image",
+    );
+    expect(sendTypeOfFile(file("a.mp3", "audio/mpeg"), "WHATSAPP")).toBe(
+      "audio",
+    );
+  });
+
+  it("finds no kind for a file the channel does not send", () => {
+    expect(sendTypeOfFile(file("a.docx", DOCX_MIME), "INSTAGRAM")).toBeNull();
+    expect(
+      sendTypeOfFile(file("a.exe", "application/x-msdownload"), "WHATSAPP"),
+    ).toBeNull();
+  });
+});
+
+describe("acceptOfChannel", () => {
+  it("offers every file the channel sends, and only those", () => {
+    const accept = acceptOfChannel("INSTAGRAM").split(",");
+    expect(accept).toContain("image/png");
+    expect(accept).not.toContain(DOCX_MIME);
+  });
 });

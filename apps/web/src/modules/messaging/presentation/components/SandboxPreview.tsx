@@ -9,7 +9,7 @@ import type { BubbleMessage } from "@/shared/components/chat/bubbleKind";
 import { messageErrorText } from "@/modules/official";
 import type { SentMessage } from "@/modules/messaging/domain/entities/Message";
 import type { SandboxItem } from "@/modules/messaging/presentation/hooks/useSandbox";
-import { useSentMessages } from "@/modules/messaging/presentation/hooks/useSandboxSend";
+import { useSentMessages } from "@/modules/messaging/presentation/hooks/useChannelSend";
 
 /** Still waiting for its turn, or being typed. */
 const QUEUED: ReadonlySet<MessageStatus> = new Set<MessageStatus>([

@@ -12,11 +12,11 @@ import type {
   SandboxSendType,
   UploadedMedia,
 } from "@/modules/messaging/domain/entities/Message";
-import { useSandboxFile } from "@/modules/messaging/presentation/hooks/useSandboxFile";
+import { useChannelFile } from "@/modules/messaging/presentation/hooks/useChannelFile";
 import {
-  useSandboxSend,
-  type SandboxSendArgs,
-} from "@/modules/messaging/presentation/hooks/useSandboxSend";
+  useChannelSend,
+  type ChannelSendArgs,
+} from "@/modules/messaging/presentation/hooks/useChannelSend";
 import {
   buildMessage,
   buildRecipient,
@@ -66,14 +66,14 @@ export const MAX_PREVIEW_ITEMS = 20;
 
 /** A send that had no answer, kept to be asked again with the same key. */
 interface Unanswered {
-  args: SandboxSendArgs;
+  args: ChannelSendArgs;
   /** Its content, without the key: the same content is the same send. */
   request: string;
   index: number;
   total: number;
 }
 
-const requestOf = ({ idempotencyKey: _key, ...request }: SandboxSendArgs) =>
+const requestOf = ({ idempotencyKey: _key, ...request }: ChannelSendArgs) =>
   JSON.stringify(request);
 
 /** Only a rate limit waits: a 429 that is a limit of the account (new
@@ -108,7 +108,7 @@ export function useSandbox(
 ) {
   const { t } = useTranslation("sandbox");
   const channel = device.type;
-  const { mutateAsync: send } = useSandboxSend();
+  const { mutateAsync: send } = useChannelSend();
 
   const form = useFormState<SandboxForm>(
     initialType && initialType !== "text"
@@ -125,7 +125,7 @@ export function useSandbox(
   const handleMedia = useCallback((media: UploadedMedia | null) => {
     if (media) setFileMissing(false);
   }, []);
-  const file = useSandboxFile(formData.type, channel, handleMedia);
+  const file = useChannelFile(formData.type, channel, handleMedia);
 
   const [items, setItems] = useState<SandboxItem[]>([]);
   const [isSending, setIsSending] = useState(false);
@@ -201,7 +201,7 @@ export function useSandbox(
       const idempotencyKey = newIdempotencyKey();
       if (formData.type === "template") {
         if (!formData.template) return null;
-        const args: SandboxSendArgs = {
+        const args: ChannelSendArgs = {
           deviceId: device.id,
           idempotencyKey,
           template: {
@@ -213,7 +213,7 @@ export function useSandbox(
       }
       const message = buildMessage(formData, file.media, index, total);
       if (!message) return null;
-      const args: SandboxSendArgs = {
+      const args: ChannelSendArgs = {
         deviceId: device.id,
         idempotencyKey,
         input: { to: buildRecipient(formData), message },
@@ -256,7 +256,7 @@ export function useSandbox(
    */
   const planOf = useCallback(
     (total: number) => {
-      const burst: { args: SandboxSendArgs; preview: PreviewContent }[] = [];
+      const burst: { args: ChannelSendArgs; preview: PreviewContent }[] = [];
       for (let index = 1; index <= total; index++) {
         const next = argsOf(index, total);
         if (!next) return [];

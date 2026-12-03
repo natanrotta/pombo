@@ -6,10 +6,7 @@ import type {
   ChannelSendType,
   MediaUploadDTO,
   MessageStatus,
-  MessageStatusResponseDTO,
-  SendChatMessageRequestDTO,
   SendDeviceMessageRequestDTO,
-  SendMessageResponseDTO,
   SentMessageDTO,
   SentMessageResponseDTO,
 } from "@pingo/shared-types";
@@ -20,13 +17,6 @@ export type {
   MessageStatus,
   MessageType,
 } from "@pingo/shared-types";
-
-/** A message to a conversation of the inbox. */
-export type SendChatInput = SendChatMessageRequestDTO;
-/** `202` means accepted, NOT delivered. */
-export type SendMessageResult = SendMessageResponseDTO;
-/** `GET /messages/:id` — the authoritative, pollable status. */
-export type MessageStatusResult = MessageStatusResponseDTO;
 
 /** A send of any channel: `POST /devices/:id/messages`. */
 export type SendDeviceMessageInput = SendDeviceMessageRequestDTO;

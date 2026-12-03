@@ -24,24 +24,32 @@ afterEach(() => {
 describe("useMessagingWindow", () => {
   it("counts down by itself and closes on time", () => {
     const { result } = render(at(2 * MINUTE + 500));
-    expect(result.current).toEqual({
+    expect(result.current).toMatchObject({
       state: "open",
+      band: "expiring",
       minutesLeft: 2,
-      isExpiring: true,
     });
     advance(501);
     expect(result.current.minutesLeft).toBe(1);
     advance(MINUTE);
     expect(result.current).toMatchObject({ state: "open", minutesLeft: 0 });
     advance(MINUTE);
-    expect(result.current.state).toBe("closed");
+    expect(result.current).toMatchObject({ state: "closed", band: "closed" });
   });
 
-  it("warns in the last hour, with no request in between", () => {
-    const { result } = render(at(60 * MINUTE + 1));
-    expect(result.current.isExpiring).toBe(false);
+  // Retargeted on purpose (E23): one warning in the last hour became the
+  // prototype's four bands.
+  it("goes through the four bands, with no request in between", () => {
+    const HOUR = 60 * MINUTE;
+    const { result } = render(at(8 * HOUR + 1));
+    expect(result.current.band).toBe("open");
+    expect(result.current.fraction).toBeCloseTo(8 / 24);
     advance(MINUTE);
-    expect(result.current.isExpiring).toBe(true);
+    expect(result.current.band).toBe("ending");
+    advance(6 * HOUR);
+    expect(result.current.band).toBe("expiring");
+    advance(2 * HOUR);
+    expect(result.current).toMatchObject({ band: "closed", fraction: 0 });
   });
 
   it("follows the clock of the server, not the one of the browser", () => {
@@ -65,7 +73,10 @@ describe("useMessagingWindow", () => {
   });
 
   it("tells a closed window from one that never opened", () => {
-    expect(render(null).result.current.state).toBe("never");
+    expect(render(null).result.current).toMatchObject({
+      state: "never",
+      band: "closed",
+    });
     expect(render(at(-1)).result.current.state).toBe("closed");
   });
 });

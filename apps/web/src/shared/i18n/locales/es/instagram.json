@@ -1,9 +1,4 @@
 {
-  "kind": {
-    "COMMENT": "Comentario",
-    "LIVE_COMMENT": "Comentario en vivo",
-    "MENTION": "Mención"
-  },
   "hidden": "Oculto",
   "unknownUser": "Persona sin @",
   "replies": "Respuestas",
@@ -21,18 +16,8 @@
     "replyPublic": "Responder en público",
     "replyPrivate": "Responder en privado",
     "hide": "Ocultar",
-    "show": "Mostrar",
-    "send": "Enviar"
+    "show": "Mostrar"
   },
-  "replyTitle": {
-    "PUBLIC": "Responder en público",
-    "PRIVATE": "Responder en privado"
-  },
-  "replyHelp": {
-    "PUBLIC": "Quien ve la publicación ve la respuesta a {{username}}.",
-    "PRIVATE": "Va como mensaje directo a {{username}}. Solo una vez por comentario, hasta 7 días después."
-  },
-  "replyLabel": "Respuesta",
   "counter": {
     "bytes": "{{used}}/{{max}} bytes",
     "characters": "{{used}}/{{max}} caracteres"

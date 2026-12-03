@@ -1,25 +1,9 @@
 import type {
   InstagramInteraction,
-  InstagramMedia,
   ReplyInteractionInput,
-  SendInstagramInput,
-  SendInstagramResult,
-  UploadOptions,
 } from "@/modules/instagram/domain/entities/Instagram";
 
 export interface InstagramRepository {
-  /** A repeated key returns the first message instead of sending another. */
-  send(
-    deviceId: string,
-    input: SendInstagramInput,
-    idempotencyKey: string,
-  ): Promise<SendInstagramResult>;
-  uploadImage(
-    deviceId: string,
-    file: File,
-    mimeType: string,
-    options: UploadOptions,
-  ): Promise<InstagramMedia>;
   /** The ones of the device among `ids`; the others are left out. */
   getInteractions(
     deviceId: string,

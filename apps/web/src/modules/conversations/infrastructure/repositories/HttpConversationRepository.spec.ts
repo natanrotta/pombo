@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makeChat } from "@/test/factories";
+import { ErrorCodes } from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
+import { makeChat, makeMessage } from "@/test/factories";
 
 const http = vi.hoisted(() => ({
   get: vi.fn(),
@@ -43,23 +45,35 @@ describe("HttpConversationRepository", () => {
     ]);
   });
 
-  it("downloads a file through the route of the type of the chat", async () => {
-    await repository.downloadMedia(unofficial, "m1");
-    await repository.downloadMedia(official, "m1");
-    await repository.downloadMedia(instagram, "m1");
-    expect(http.get.mock.calls.map(([url]) => url as unknown)).toEqual([
-      "/devices/d1/chats/media/m1",
-      "/official/devices/o1/media/m1",
-      "/instagram/devices/i1/media/m1",
-    ]);
-  });
-
   it("reads the messages of both types by the id of the chat", async () => {
     await repository.listMessages("o1", "c2", "before");
     expect(http.post.mock.lastCall?.slice(0, 2)).toEqual([
       "/devices/o1/chats/messages",
       { chatId: "c2", limit: 20, before: "before" },
     ]);
+  });
+
+  it("reads one message as the page around it, of one message", async () => {
+    const message = makeMessage({ id: "m1", chatId: "c2" });
+    http.post.mockResolvedValueOnce({ messages: [message] });
+    await expect(repository.findMessage("o1", "c2", "m1")).resolves.toEqual(
+      message,
+    );
+    expect(http.post.mock.lastCall?.slice(0, 2)).toEqual([
+      "/devices/o1/chats/messages",
+      { chatId: "c2", around: "m1", limit: 1 },
+    ]);
+  });
+
+  it("tells a message that is gone apart from a failure", async () => {
+    http.post.mockRejectedValueOnce(
+      new AppError("Message not found", ErrorCodes.MESSAGE_NOT_FOUND, 404),
+    );
+    await expect(repository.findMessage("o1", "c2", "m1")).resolves.toBeNull();
+    http.post.mockRejectedValueOnce(new AppError("Down", "UNKNOWN_ERROR", 503));
+    await expect(repository.findMessage("o1", "c2", "m1")).rejects.toThrow(
+      "Down",
+    );
   });
 
   const ALL = { tab: "all", deviceIds: [], channel: null, search: "" } as const;

@@ -264,7 +264,12 @@ export function ChatBubble({
         </chakra.span>
       ) : null}
       {quote && kind !== "deleted" ? <BubbleQuote {...quote} /> : null}
-      <BubbleBody kind={kind} message={message} mediaSrc={mediaSrc} />
+      <BubbleBody
+        kind={kind}
+        message={message}
+        mediaSrc={mediaSrc}
+        isFormatted={channel !== undefined && channel !== "INSTAGRAM"}
+      />
       {meta(false)}
       <BubbleReactions reactions={reactions} fromMe={fromMe} />
     </chakra.div>

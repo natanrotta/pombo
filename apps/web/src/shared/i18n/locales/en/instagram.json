@@ -1,9 +1,4 @@
 {
-  "kind": {
-    "COMMENT": "Comment",
-    "LIVE_COMMENT": "Live comment",
-    "MENTION": "Mention"
-  },
   "hidden": "Hidden",
   "unknownUser": "Person with no @",
   "replies": "Replies",
@@ -21,18 +16,8 @@
     "replyPublic": "Reply in public",
     "replyPrivate": "Reply in private",
     "hide": "Hide",
-    "show": "Show",
-    "send": "Send"
+    "show": "Show"
   },
-  "replyTitle": {
-    "PUBLIC": "Reply in public",
-    "PRIVATE": "Reply in private"
-  },
-  "replyHelp": {
-    "PUBLIC": "Whoever sees the post sees the reply to {{username}}.",
-    "PRIVATE": "It goes as a direct message to {{username}}. Only once per comment, up to 7 days after it."
-  },
-  "replyLabel": "Reply",
   "counter": {
     "bytes": "{{used}}/{{max}} bytes",
     "characters": "{{used}}/{{max}} characters"

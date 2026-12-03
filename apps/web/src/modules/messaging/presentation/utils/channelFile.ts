@@ -1,7 +1,9 @@
 import {
   CHANNEL_MEDIA,
+  MEDIA_KINDS,
   fileKindOfSend,
   type DeviceType,
+  type MediaKind,
   type MediaRule,
 } from "@pingo/shared-types";
 import {
@@ -42,6 +44,27 @@ export function checkChannelFile(
   }
   return { mimeType };
 }
+
+/** What a file is sent as on this channel when nobody chose a type (the
+ *  composer of a conversation): the first kind the channel takes it as, an
+ *  image before a sticker. `null` when it takes it as none. */
+export function sendTypeOfFile(
+  file: Pick<File, "name" | "type">,
+  channel: DeviceType,
+): MediaKind | null {
+  const mimeType = mimeTypeOf(file);
+  return (
+    MEDIA_KINDS.find((kind) =>
+      CHANNEL_MEDIA[channel][kind]?.mimeTypes.includes(mimeType),
+    ) ?? null
+  );
+}
+
+/** The `accept` of a file picker of any file the channel sends. */
+export const acceptOfChannel = (channel: DeviceType): string =>
+  acceptOfTypes(
+    Object.values(CHANNEL_MEDIA[channel]).flatMap((rule) => rule.mimeTypes),
+  );
 
 /** The `accept` of the file picker of this type. */
 export const acceptOfSend = (

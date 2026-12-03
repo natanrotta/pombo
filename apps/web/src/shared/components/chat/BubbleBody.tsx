@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { chakra, Icon } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,16 +12,69 @@ import { BubbleDocument } from "./BubbleDocument";
 import { BubbleLocation } from "./BubbleLocation";
 import { BubbleMedia } from "./BubbleMedia";
 import { MEDIA_KINDS, type BubbleKind, type BubbleMessage } from "./bubbleKind";
+import { parseWhatsAppText, type TextNode } from "./whatsAppText";
 
 interface BubbleBodyProps {
   kind: BubbleKind;
   message: BubbleMessage;
   mediaSrc?: string;
+  /** WhatsApp's `*bold*`, `~strike~` and code apply; Instagram has none, so
+   *  its `*` and `_` are only characters. */
+  isFormatted?: boolean;
 }
+
+/** The marks as elements around text nodes, never as markup. */
+const renderNodes = (nodes: TextNode[]): ReactNode[] =>
+  nodes.map((node, index) => {
+    if (typeof node === "string") return node;
+    const children = renderNodes(node.children);
+    // The text of a message never changes, so its order is a stable key.
+    switch (node.mark) {
+      case "bold":
+        return (
+          <chakra.strong key={index} fontWeight="700">
+            {children}
+          </chakra.strong>
+        );
+      case "italic":
+        // Emphasis for a screen reader; the interface never slants text.
+        return (
+          <chakra.em key={index} fontStyle="normal">
+            {children}
+          </chakra.em>
+        );
+      case "strike":
+        return (
+          <chakra.s key={index} textDecoration="line-through">
+            {children}
+          </chakra.s>
+        );
+      case "code":
+        return (
+          <chakra.code
+            key={index}
+            textStyle="mono"
+            fontSize="xs"
+            px="1"
+            borderRadius="xs"
+            bg="bg.muted"
+            whiteSpace="pre-wrap"
+            wordBreak="break-word"
+          >
+            {children}
+          </chakra.code>
+        );
+    }
+  });
 
 /** What goes inside the bubble, by kind: the file, the place, the cards or
  *  the text. The frame, the quote and the corner belong to `ChatBubble`. */
-export function BubbleBody({ kind, message, mediaSrc }: BubbleBodyProps) {
+export function BubbleBody({
+  kind,
+  message,
+  mediaSrc,
+  isFormatted = false,
+}: BubbleBodyProps) {
   const { t } = useTranslation("common");
   const content = message.content ?? {};
   const text = content.text ? (
@@ -28,7 +82,9 @@ export function BubbleBody({ kind, message, mediaSrc }: BubbleBodyProps) {
       whiteSpace="pre-wrap"
       px={MEDIA_KINDS.has(kind) ? "7px" : undefined}
     >
-      {content.text}
+      {isFormatted
+        ? renderNodes(parseWhatsAppText(content.text))
+        : content.text}
     </chakra.span>
   ) : null;
 

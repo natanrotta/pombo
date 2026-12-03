@@ -17,7 +17,7 @@ import {
   refreshInboxHeads,
   type InboxListPage,
 } from "@/modules/conversations/presentation/hooks/inboxQueries";
-import { usePrefetchChatMessages } from "@/modules/conversations/presentation/hooks/useConversations";
+import { usePrefetchChatMessages } from "@/modules/conversations/presentation/hooks/useChatMessages";
 import {
   trimInbox,
   type InboxCache,

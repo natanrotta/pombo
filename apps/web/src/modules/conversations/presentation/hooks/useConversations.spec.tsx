@@ -1,31 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { ErrorCodes } from "@pingo/shared-types";
-import { AppError } from "@/core/errors/AppError";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { makeChat } from "@/test/factories";
 import { fakeLiveEvents } from "@/test/liveEvents";
 
 const conversations = vi.hoisted(() => ({
   findInboxChats: vi.fn(),
   getSummary: vi.fn(),
-  listMessages: vi.fn(),
   markRead: vi.fn(),
 }));
 vi.mock("@/core/di/repositories", () => ({
   repositories: { conversations },
 }));
-vi.mock("@/core/query/useErrorHandler", () => ({
-  useErrorHandler: () => ({ handleError: vi.fn() }),
-}));
 
-const {
-  useChatMessages,
-  useInboxSummary,
-  useMarkChatRead,
-  usePrefetchChatMessages,
-  useRefreshChatMessages,
-} = await import("./useConversations");
+const { useAutoMarkRead, useInboxSummary, useMarkChatRead } =
+  await import("./useConversations");
 
 function wrapper(live = fakeLiveEvents()) {
   const client = new QueryClient({
@@ -138,143 +128,99 @@ describe("useInboxSummary", () => {
   });
 });
 
-describe("useChatMessages", () => {
-  const message = (id: string, minute: number) => ({
-    id,
-    sentAt: new Date(Date.UTC(2026, 0, 1, 12, minute)).toISOString(),
+describe("useAutoMarkRead", () => {
+  const unread = makeChat({
+    unreadCount: 2,
+    lastMessageAt: "2026-01-01T12:00:00Z",
+  });
+  const later = (minute: number) => ({
+    ...unread,
+    unreadCount: 1,
+    lastMessageAt: `2026-01-01T12:${String(minute).padStart(2, "0")}:00Z`,
   });
 
-  const clock = {
-    windowClosesAt: null,
-    serverTime: "2026-01-01T12:00:00.000Z",
-  };
+  function setup(isOnScreen = true) {
+    return renderHook(
+      ({ chat, isOnScreen: onScreen }) => useAutoMarkRead(chat, onScreen),
+      {
+        wrapper: wrapper(),
+        initialProps: { chat: unread, isOnScreen },
+      },
+    );
+  }
 
-  it("stops asking while it is paused, and knows the clock of the server", async () => {
+  beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const now = Date.now();
-    conversations.listMessages.mockImplementation(() =>
-      Promise.resolve({
-        messages: [message("1", 1)],
-        nextBefore: null,
-        windowClosesAt: "2026-01-02T12:00:00.000Z",
-        // One hour ahead of this computer.
-        serverTime: new Date(Date.now() + 3_600_000).toISOString(),
-      }),
-    );
-    const { result, rerender } = renderHook(
-      ({ isPaused }) => useChatMessages("d1", "c1", isPaused),
-      { wrapper: wrapper(), initialProps: { isPaused: true } },
-    );
-    await waitFor(() => expect(result.current.messages).toHaveLength(1));
-    expect(result.current.windowClosesAt).toBe("2026-01-02T12:00:00.000Z");
-    expect(result.current.clockOffset).toBeGreaterThan(3_590_000);
-    expect(result.current.clockOffset).toBeLessThan(3_610_000);
-    expect(result.current.updatedAt).toBeGreaterThanOrEqual(now);
+    conversations.markRead.mockResolvedValue({ read: 1 });
+    conversations.findInboxChats.mockResolvedValue([]);
+  });
 
-    await act(() => vi.advanceTimersByTimeAsync(20_000));
-    expect(conversations.listMessages).toHaveBeenCalledTimes(1);
-    rerender({ isPaused: false });
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
-    expect(conversations.listMessages).toHaveBeenCalledTimes(2);
+  afterEach(() => {
     vi.useRealTimers();
   });
 
-  it.each([
-    ["stops for good", ErrorCodes.CHAT_NOT_FOUND, true, 2],
-    ["keeps trying after a 404 of a proxy", "UNKNOWN_ERROR", false, 4],
-  ])("%s", async (_name, code, isGone, calls) => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      conversations.listMessages
-        .mockResolvedValueOnce({
-          messages: [message("1", 1)],
-          nextBefore: null,
-          ...clock,
-        })
-        .mockRejectedValue(new AppError("x", code, 404));
-      const { result } = renderHook(() => useChatMessages("d1", "c1"), {
-        wrapper: wrapper(),
-      });
-      await waitFor(() => expect(result.current.messages).toHaveLength(1));
-      for (let poll = 0; poll < 3; poll += 1) {
-        await act(() => vi.advanceTimersByTimeAsync(4_100));
-      }
-      expect(result.current.isGone).toBe(isGone);
-      expect(conversations.listMessages).toHaveBeenCalledTimes(calls);
-    } finally {
-      vi.useRealTimers();
+  it("marks what is unread once it stayed a moment on screen, and again for what comes after", async () => {
+    const { rerender } = setup(false);
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(conversations.markRead).not.toHaveBeenCalled();
+
+    rerender({ chat: unread, isOnScreen: true });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(conversations.markRead).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(conversations.markRead).toHaveBeenCalledTimes(1);
+
+    rerender({ chat: { ...unread }, isOnScreen: true });
+    rerender({ chat: { ...unread, unreadCount: 0 }, isOnScreen: true });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(conversations.markRead).toHaveBeenCalledTimes(1);
+
+    rerender({ chat: later(5), isOnScreen: true });
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(conversations.markRead).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads nothing when the chat is left, or scrolled away from, before the moment passes", async () => {
+    const { rerender, unmount } = setup();
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    rerender({ chat: unread, isOnScreen: false });
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(conversations.markRead).not.toHaveBeenCalled();
+
+    rerender({ chat: unread, isOnScreen: true });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(conversations.markRead).not.toHaveBeenCalled();
+  });
+
+  it("marks at most once every few seconds while messages keep coming, the newest then", async () => {
+    const { rerender } = setup();
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect(conversations.markRead).toHaveBeenCalledTimes(1);
+
+    for (const minute of [1, 2, 3, 4]) {
+      rerender({ chat: later(minute), isOnScreen: true });
+      await act(() => vi.advanceTimersByTimeAsync(500));
     }
+    expect(conversations.markRead).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1_500));
+    expect(conversations.markRead).toHaveBeenCalledTimes(2);
+    expect(conversations.markRead).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lastMessageAt: "2026-01-01T12:04:00Z" }),
+    );
   });
 
-  it("loads older pages once, and a poll asks only for the newest one", async () => {
-    conversations.listMessages
-      .mockResolvedValueOnce({
-        messages: [message("3", 3), message("2", 2)],
-        nextBefore: "pos2",
-        ...clock,
-      })
-      .mockResolvedValueOnce({
-        messages: [message("1", 1)],
-        nextBefore: null,
-        ...clock,
-      })
-      .mockResolvedValueOnce({
-        messages: [message("4", 4), message("3", 3)],
-        nextBefore: "pos3",
-        ...clock,
-      });
-    const { result } = renderHook(
-      () => ({
-        chat: useChatMessages("d1", "c1"),
-        refresh: useRefreshChatMessages("c1"),
-      }),
-      { wrapper: wrapper() },
-    );
-    await waitFor(() => expect(result.current.chat.hasOlder).toBe(true));
-    expect(conversations.listMessages).toHaveBeenCalledTimes(1);
+  it("tries a mark that failed again", async () => {
+    conversations.markRead.mockRejectedValueOnce(new Error("offline"));
+    const { rerender } = setup();
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect(conversations.markRead).toHaveBeenCalledTimes(1);
 
-    act(() => result.current.chat.loadOlder());
-    await waitFor(() => expect(result.current.chat.hasOlder).toBe(false));
-    await act(() => result.current.refresh());
-
-    await waitFor(() =>
-      expect(result.current.chat.messages.map(({ id }) => id)).toEqual([
-        "1",
-        "2",
-        "3",
-        "4",
-      ]),
-    );
-    expect(
-      conversations.listMessages.mock.calls.map((call) => call[2] as unknown),
-    ).toEqual([null, "pos2", null]);
-  });
-
-  it("is warmed by a prefetch, so it opens with its messages", async () => {
-    conversations.listMessages.mockResolvedValue({
-      messages: [message("1", 1)],
-      nextBefore: null,
-      ...clock,
-    });
-    const shared = wrapper();
-    const warm = renderHook(() => usePrefetchChatMessages(), {
-      wrapper: shared,
-    });
-    act(() => warm.result.current({ id: "c1", deviceId: "d1" }));
-    await waitFor(() =>
-      expect(conversations.listMessages).toHaveBeenCalledWith(
-        "d1",
-        "c1",
-        null,
-        expect.any(AbortSignal),
-      ),
-    );
-    await act(() => Promise.resolve());
-
-    const { result } = renderHook(() => useChatMessages("d1", "c1", true), {
-      wrapper: shared,
-    });
-    expect(result.current.messages).toHaveLength(1);
-    expect(conversations.listMessages).toHaveBeenCalledTimes(1);
+    // The same unread, seen again after a moment away.
+    rerender({ chat: unread, isOnScreen: false });
+    rerender({ chat: unread, isOnScreen: true });
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(conversations.markRead).toHaveBeenCalledTimes(2);
   });
 });

@@ -229,6 +229,34 @@ describe("ChatBubble", () => {
     expect(bubble()).toHaveAttribute("data-kind", "text");
   });
 
+  it("draws WhatsApp's formatting as elements, with no slant and no markup", () => {
+    renderWithProviders(
+      <ChatBubble
+        message={message({
+          content: { text: "*Pix* _hoje_ ~ontem~ ```<b>x</b>```" },
+        })}
+        channel="WHATSAPP_OFFICIAL"
+      />,
+    );
+    expect(screen.getByText("Pix").tagName).toBe("STRONG");
+    const emphasis = screen.getByText("hoje");
+    expect(emphasis.tagName).toBe("EM");
+    expect(getComputedStyle(emphasis).fontStyle).not.toBe("italic");
+    expect(screen.getByText("ontem").tagName).toBe("S");
+    expect(screen.getByText("<b>x</b>").tagName).toBe("CODE");
+    expect(bubble().querySelector("b")).toBeNull();
+  });
+
+  it("leaves Instagram's stars and underscores as they were written", () => {
+    renderWithProviders(
+      <ChatBubble
+        message={message({ content: { text: "*Pix* _hoje_" } })}
+        channel="INSTAGRAM"
+      />,
+    );
+    expect(screen.getByText("*Pix* _hoje_")).toBeInTheDocument();
+  });
+
   it("names a message it cannot show", () => {
     renderWithProviders(
       <ChatBubble

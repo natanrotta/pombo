@@ -8,6 +8,7 @@ import { AppError } from "@/core/errors/AppError";
 import {
   makeChat,
   makeInstagramDevice,
+  makeMessage,
   makeWhatsAppDevice,
 } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
@@ -23,7 +24,7 @@ const repositories = vi.hoisted(() => ({
     listMessages: vi.fn(),
   },
   devices: { list: vi.fn() },
-  messaging: { sendToChat: vi.fn(), getStatus: vi.fn() },
+  messaging: { send: vi.fn(), getSent: vi.fn() },
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories }));
 
@@ -100,13 +101,14 @@ beforeEach(() => {
     (_filter: InboxFilter, ids: string[]) =>
       Promise.resolve(CHATS.filter(({ id }) => ids.includes(id))),
   );
+  // One message, so the conversation shows its log.
   conversations.listMessages.mockResolvedValue({
-    messages: [],
+    messages: [makeMessage({ id: "m1", content: { text: "Olá" } })],
     nextBefore: null,
     windowClosesAt: null,
     serverTime: new Date().toISOString(),
   });
-  messaging.sendToChat.mockReturnValue(new Promise(() => undefined));
+  messaging.send.mockReturnValue(new Promise(() => undefined));
 });
 
 describe("InboxPage", () => {
@@ -217,12 +219,20 @@ describe("InboxPage", () => {
       ]),
     );
 
+    // Retargeted on purpose (E23): the composer is "Mensagem", and every
+    // channel sends through the unified route.
     await userEvent.type(
-      screen.getByRole("textbox", { name: "Responder" }),
+      screen.getByRole("textbox", { name: "Mensagem" }),
       "oi{Enter}",
     );
     await waitFor(() =>
-      expect(messaging.sendToChat.mock.lastCall?.[0]).toBe("support"),
+      expect(messaging.send.mock.lastCall?.slice(0, 2)).toEqual([
+        "support",
+        {
+          to: { chatId: "chat-support" },
+          message: { type: "text", text: "oi" },
+        },
+      ]),
     );
   });
 
@@ -257,6 +267,9 @@ describe("InboxPage", () => {
     conversations.listMessages.mockRejectedValue(
       new AppError("x", ErrorCodes.CHAT_NOT_FOUND, 404),
     );
+    // Retargeted on purpose (E23): the conversation is not polled any more;
+    // coming back to the page reads it again.
+    window.dispatchEvent(new Event("focus"));
     expect(
       await screen.findByText(
         "Esta conversa não existe mais",

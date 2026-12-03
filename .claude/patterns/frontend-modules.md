@@ -107,7 +107,7 @@ Optional, each only when its trigger happens:
 | Path | Exists only when... | Today |
 |---|---|---|
 | `domain/schemas.ts` | the module validates a form with Zod | `auth` |
-| `presentation/context/` | a provider shares session or UI state; the definition and the provider live together (`F-H27`) | `auth` |
+| `presentation/context/` | a provider shares session or UI state; the definition and the provider live together (`F-H27`) | `auth`, `conversations` (the inbox's pending sends) |
 | `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `conversations`, `devices`, `instagram`, `messaging`, `official`, `templates` |
 
 A module may have **only `presentation/`** when it owns no data and has no repository: `settings`
@@ -183,7 +183,7 @@ Instagram professional account, through Meta's Graph API):
 - **What each type can do is in one map**, `DEVICE_CAPABILITIES`
   (`devices/presentation/utils/deviceCapabilities.ts`), with `devicePhase()` and `canSendNow()`. Ask
   it instead of comparing `type`. Only two things compare it: code that needs the fields of one
-  type, which narrows the union once at its root (`DeviceDetailPage`, `ChatThread`, the create
+  type, which narrows the union once at its root (`DeviceDetailPage`, `ChatConversation`, the create
   flow's form, `deviceDisplay`, `deviceAlerts`, `useInstagramAccounts`); a repository that picks
   the route (`HttpDeviceRepository`, `HttpConversationRepository`). A behaviour
   that is not a field of the type (can it send, does it upload, which webhooks) goes in the map.
@@ -192,9 +192,10 @@ Instagram professional account, through Meta's Graph API):
 - **`official`** is a leaf. It owns the official sends, their status, the upload of files, and the
   texts of Meta's errors (`messageErrorText`, `accountErrorText`; namespace `official`).
 - **`instagram`** owns the Instagram calls (`HttpInstagramRepository`: sends, uploads, the state of
-  comments and mentions, the pictures of posts) and the reply and hide flows (`InteractionReplyModal`,
-  namespace `instagram`). There is no comments page: a comment, a mention or a share is a message, and
-  the Instagram thread of the inbox (`conversations`, `InstagramPostBubble`) draws it with these.
+  comments and mentions, the pictures of posts) and the reply and hide mutations (`useReplyInteraction`,
+  `useHideInteraction`; namespace `instagram`). There is no comments page: a comment, a mention or a
+  share is a message, and the inbox's conversation (`conversations`: `MessageRow`, `InteractionActions`,
+  `ConversationComposer`) draws it as a card and answers it from the composer, in public or in the Direct.
 - **`templates`** owns the page, the import and `TemplatePicker`, which the inbox and the Sandbox tab use.
 - **`shared/components/ui/DeviceTypeIcon`** is the only icon of a type. It always has a name, and its
   seal means "official API", never Meta's verification of the business.

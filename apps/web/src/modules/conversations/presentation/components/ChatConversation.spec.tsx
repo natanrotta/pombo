@@ -1,0 +1,331 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { VirtuosoMockContext } from "react-virtuoso";
+import { ErrorCodes } from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
+import {
+  makeChat,
+  makeInstagramDevice,
+  makeInteraction,
+  makeMessage,
+  makeOfficialDevice,
+  makeWhatsAppDevice,
+} from "@/test/factories";
+import { renderWithProviders } from "@/test/render";
+
+const repositories = vi.hoisted(() => ({
+  conversations: {
+    listMessages: vi.fn(),
+    findMessage: vi.fn(),
+    markRead: vi.fn(),
+    findInboxChats: vi.fn(),
+  },
+  messaging: { send: vi.fn(), getSent: vi.fn(), uploadMedia: vi.fn() },
+  official: { send: vi.fn() },
+  instagram: {
+    getInteractions: vi.fn(),
+    reply: vi.fn(),
+    hide: vi.fn(),
+    previewPost: vi.fn(),
+    previewMessage: vi.fn(),
+  },
+}));
+vi.mock("@/core/di/repositories", () => ({ repositories }));
+
+const { ChatConversation } = await import("./ChatConversation");
+const { ChatSendsProvider } =
+  await import("@/modules/conversations/presentation/context/ChatSendsProvider");
+const { conversations, messaging, instagram } = repositories;
+
+const page = (
+  messages: ReturnType<typeof makeMessage>[],
+  windowClosesAt: string | null = null,
+) => ({
+  messages,
+  nextBefore: null,
+  nextAfter: null,
+  windowClosesAt,
+  serverTime: new Date().toISOString(),
+});
+
+const renderConversation = (ui: ReactElement) =>
+  renderWithProviders(
+    <VirtuosoMockContext.Provider
+      value={{ viewportHeight: 600, itemHeight: 60 }}
+    >
+      <ChatSendsProvider>{ui}</ChatSendsProvider>
+    </VirtuosoMockContext.Provider>,
+  );
+
+const props = {
+  chatUpdatedAt: 0,
+  now: Date.now(),
+  onBack: () => undefined,
+};
+
+const field = () => screen.getByRole("textbox", { name: "Mensagem" });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  conversations.markRead.mockResolvedValue({ read: 1 });
+  conversations.findInboxChats.mockResolvedValue([]);
+  conversations.listMessages.mockResolvedValue(
+    page([makeMessage({ id: "m1", content: { text: "Olá" } })]),
+  );
+});
+
+describe("ChatConversation", () => {
+  it("shows what is written at once, and keeps its line when the chat has it", async () => {
+    messaging.send.mockResolvedValue({ messageId: "srv1", status: "PENDING" });
+    renderConversation(
+      <ChatConversation
+        device={makeWhatsAppDevice({ id: "d1" })}
+        chat={makeChat({ id: "c1", deviceId: "d1" })}
+        {...props}
+      />,
+    );
+    await screen.findByText("Olá");
+    conversations.listMessages.mockResolvedValue(
+      page([
+        makeMessage({
+          id: "srv1",
+          fromMe: true,
+          status: "SERVER_ACK",
+          sentAt: new Date().toISOString(),
+          content: { text: "tudo bem?" },
+        }),
+        makeMessage({ id: "m1", content: { text: "Olá" } }),
+      ]),
+    );
+    await userEvent.type(field(), "tudo bem?{Enter}");
+    expect(await screen.findByText("tudo bem?")).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(conversations.listMessages).toHaveBeenCalledTimes(2),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText("tudo bem?")).toHaveLength(1),
+    );
+  });
+
+  it("offers to try a refused send again, or to discard it", async () => {
+    messaging.send.mockRejectedValue(
+      new AppError("Fora do ar", ErrorCodes.VALIDATION_ERROR, 400),
+    );
+    renderConversation(
+      <ChatConversation
+        device={makeWhatsAppDevice({ id: "d1" })}
+        chat={makeChat({ id: "c1", deviceId: "d1" })}
+        {...props}
+      />,
+    );
+    await screen.findByText("Olá");
+    await userEvent.type(field(), "oi{Enter}");
+    const failure = await screen.findByText(
+      "Não enviada · o servidor recusou. Tente de novo ou descarte",
+    );
+    expect(failure).toBeInTheDocument();
+
+    // jsdom never scrolls, so Virtuoso keeps its lines `visibility: hidden`
+    // while it waits to reach the newest one: they are queried as hidden.
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Tentar novamente",
+        hidden: true,
+      }),
+    );
+    await waitFor(() => expect(messaging.send).toHaveBeenCalledTimes(2));
+    const keys = messaging.send.mock.calls.map((call) => call[2] as string);
+    expect(keys[0]).toBe(keys[1]);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Descartar", hidden: true }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("oi")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("still shows a refused send, with its retry, after another chat was open", async () => {
+    messaging.send.mockRejectedValue(
+      new AppError("Fora do ar", ErrorCodes.VALIDATION_ERROR, 400),
+    );
+    const device = makeWhatsAppDevice({ id: "d1" });
+    const first = makeChat({ id: "c1", deviceId: "d1" });
+    const other = makeChat({ id: "c2", deviceId: "d1" });
+    const view = (chat: typeof first) => (
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 600, itemHeight: 60 }}
+      >
+        <ChatSendsProvider>
+          <ChatConversation
+            key={chat.id}
+            device={device}
+            chat={chat}
+            {...props}
+          />
+        </ChatSendsProvider>
+      </VirtuosoMockContext.Provider>
+    );
+    const { rerender } = renderWithProviders(view(first));
+    await screen.findByText("Olá");
+    await userEvent.type(field(), "oi{Enter}");
+    await screen.findByText(/o servidor recusou/);
+
+    rerender(view(other));
+    await waitFor(() =>
+      expect(screen.queryByText(/o servidor recusou/)).not.toBeInTheDocument(),
+    );
+    rerender(view(first));
+    expect(await screen.findByText(/o servidor recusou/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", {
+        name: "Tentar novamente",
+        hidden: true,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Descartar", hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it("asks for a model, not a retry, when the window closed under a send", async () => {
+    const closesAt = new Date(Date.now() + 60 * 60_000).toISOString();
+    conversations.listMessages.mockResolvedValue(
+      page([makeMessage({ id: "m1", content: { text: "Olá" } })], closesAt),
+    );
+    messaging.send.mockRejectedValue(
+      new AppError("Fechou", ErrorCodes.WINDOW_CLOSED, 422),
+    );
+    renderConversation(
+      <ChatConversation
+        device={makeOfficialDevice({ id: "d1" })}
+        chat={makeChat({
+          id: "c1",
+          deviceId: "d1",
+          type: "WHATSAPP_OFFICIAL",
+          windowClosesAt: closesAt,
+        })}
+        {...props}
+      />,
+    );
+    await screen.findByText("Olá");
+    await userEvent.type(field(), "oi{Enter}");
+    expect(
+      await screen.findByText(/Escolha um modelo para retomar/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Tentar novamente", hidden: true }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("marks what is unread as read while it is on screen", async () => {
+    renderConversation(
+      <ChatConversation
+        device={makeWhatsAppDevice({ id: "d1" })}
+        chat={makeChat({ id: "c1", deviceId: "d1", unreadCount: 3 })}
+        {...props}
+      />,
+    );
+    await waitFor(() =>
+      expect(conversations.markRead).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  it("shows the 24 h window of an official chat, and its details", async () => {
+    const closesAt = new Date(Date.now() + 90 * 60_000).toISOString();
+    conversations.listMessages.mockResolvedValue(
+      page([makeMessage({ id: "m1", content: { text: "Olá" } })], closesAt),
+    );
+    renderConversation(
+      <ChatConversation
+        device={makeOfficialDevice({ id: "d1", name: "Vendas" })}
+        chat={makeChat({
+          id: "c1",
+          deviceId: "d1",
+          type: "WHATSAPP_OFFICIAL",
+          name: "Ana",
+          phone: "5548999999999",
+          windowClosesAt: closesAt,
+        })}
+        {...props}
+      />,
+    );
+    await screen.findByText("Olá");
+    const indicator = screen.getByTitle(
+      "Janela de 24 h para responder com texto livre",
+    );
+    expect(indicator).toHaveAttribute("data-band", "expiring");
+    expect(
+      within(indicator).getByText("Janela termina em"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Modelos" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Detalhes" }));
+    const details = await screen.findByRole("dialog");
+    expect(within(details).getByText("Vendas")).toBeInTheDocument();
+    expect(within(details).getByText("Abrir dispositivo")).toBeInTheDocument();
+  });
+
+  it("has no window on a QR code number", async () => {
+    renderConversation(
+      <ChatConversation
+        device={makeWhatsAppDevice({ id: "d1" })}
+        chat={makeChat({ id: "c1", deviceId: "d1" })}
+        {...props}
+      />,
+    );
+    await screen.findByText("Olá");
+    expect(
+      screen.queryByTitle("Janela de 24 h para responder com texto livre"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("answers an Instagram comment from its card, in the Direct", async () => {
+    const interaction = makeInteraction({ id: "ix1", deviceId: "i1" });
+    instagram.getInteractions.mockResolvedValue([interaction]);
+    instagram.previewPost.mockRejectedValue(new Error("gone"));
+    instagram.reply.mockResolvedValue(interaction);
+    conversations.listMessages.mockResolvedValue(
+      page([
+        makeMessage({
+          id: "m1",
+          type: "comment",
+          content: {
+            text: "Quanto custa?",
+            instagram: {
+              post: { interactionId: "ix1", mediaId: "m-100" },
+            },
+          } as never,
+        }),
+      ]),
+    );
+    renderConversation(
+      <ChatConversation
+        device={makeInstagramDevice({ id: "i1" })}
+        chat={makeChat({
+          id: "c1",
+          deviceId: "i1",
+          type: "INSTAGRAM",
+          lastInboundAt: null,
+          windowClosesAt: null,
+        })}
+        {...props}
+      />,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Responder no privado" }),
+    );
+    expect(screen.getByRole("radio", { name: /No Direct/ })).toBeChecked();
+    await userEvent.type(field(), "Te chamei{Enter}");
+    await waitFor(() =>
+      expect(instagram.reply).toHaveBeenCalledWith(
+        interaction,
+        { kind: "PRIVATE", text: "Te chamei" },
+        expect.any(String),
+      ),
+    );
+  });
+});

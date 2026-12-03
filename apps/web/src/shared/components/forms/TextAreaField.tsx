@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, type Ref } from "react";
 import { Textarea, type TextareaProps } from "@chakra-ui/react";
 import { Field } from "@/components/ui/field";
 
@@ -9,6 +9,8 @@ interface TextAreaFieldProps extends Omit<TextareaProps, "onChange" | "value"> {
   /** Optional helper copy rendered under the textarea when no error is present. */
   helperText?: string;
   onChange: (value: string) => void;
+  /** The field itself: to focus it, or to write where its cursor is. */
+  ref?: Ref<HTMLTextAreaElement>;
 }
 
 function TextAreaFieldComponent({
@@ -17,6 +19,7 @@ function TextAreaFieldComponent({
   error,
   helperText,
   onChange,
+  ref,
   ...props
 }: TextAreaFieldProps) {
   return (
@@ -27,6 +30,7 @@ function TextAreaFieldComponent({
       helperText={error ? undefined : helperText}
     >
       <Textarea
+        ref={ref}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         {...props}

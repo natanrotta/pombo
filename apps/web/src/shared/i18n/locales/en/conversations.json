@@ -28,7 +28,6 @@
   },
   "noMessages": "No messages",
   "thread": "Messages with {{name}}",
-  "loadOlder": "Load older messages",
   "unreadable": "This message could not be read.",
   "noDevice": {
     "title": "No devices yet",
@@ -51,45 +50,6 @@
     "title": "It could not be loaded",
     "description": "We will try again in a moment."
   },
-  "markRead": {
-    "action": "Mark as read",
-    "done_one": "{{count}} message marked as read.",
-    "done_other": "{{count}} messages marked as read."
-  },
-  "media": {
-    "open": "Open",
-    "download": "Download file"
-  },
-  "reactions": {
-    "label": "Reactions",
-    "chip": "{{emoji}}: {{names}}",
-    "you": "You",
-    "someone": "Someone"
-  },
-  "reply": {
-    "label": "Reply",
-    "placeholder": "Write a message...",
-    "send": "Send message",
-    "queued": "This number is offline. The message waits in the queue and goes out when it is back, unless it expires first.",
-    "blocked": "This number cannot send now. See why, and what to do, on the device page.",
-    "notSent": "It was not sent.",
-    "retry": "Try again",
-    "attach": "Attach a file",
-    "caption": "Caption (optional)",
-    "noCaption": "An audio is sent with no caption.",
-    "captionTooLong": "A caption can have up to {{max}} characters.",
-    "locked": "Only a template can be sent now.",
-    "discard": "Discard",
-    "sendTemplate": "Send template",
-    "unknown": "No answer from the server: we do not know yet whether it was sent. Checking does not send it twice.",
-    "check": "Check",
-    "tooManyBytes": "The message is over the limit of {{max}} bytes. Emojis and accents take more than one.",
-    "lockedInstagram": "You can only answer within the 24 h window.",
-    "imageAlone": "The image goes alone. Write the text afterwards.",
-    "attachImage": "Attach image",
-    "bytes": "{{used}}/{{max}} bytes",
-    "publicOnly": "This chat only has comments and mentions. Answer them there; once the person writes in a direct message, the chat takes messages."
-  },
   "type": {
     "text": "Text",
     "image": "Image",
@@ -111,48 +71,11 @@
   "unknownContact": "Unidentified contact",
   "unread_one": "{{count}} unread message",
   "unread_other": "{{count}} unread messages",
-  "template": "Template: {{name}}",
   "unsupportedOfficial": "This kind of message is not supported yet.",
-  "window": {
-    "open": "Window open: {{time}}",
-    "hours": "{{hours}}h {{minutes}}min left",
-    "minutes": "{{minutes}} min left",
-    "lessThanMinute": "less than 1 min left",
-    "closedTitle": "Only a template can be sent",
-    "closed": "The 24-hour window has closed. It opens again when the person writes.",
-    "never": "This person has not written to this number yet. The 24-hour window opens when they write.",
-    "noTemplate": {
-      "title": "You cannot answer now",
-      "closed": "More than 24 h have passed since the person's last message. The window opens again when they write.",
-      "never": "This person has not written to this account yet. The 24 h window opens when they write."
-    }
-  },
   "gone": {
     "title": "This conversation no longer exists",
     "description": "It may have been joined to another conversation with the same person, or erased. Look for it in the list.",
     "action": "Back to the list"
-  },
-  "deleted": "Message deleted by the person.",
-  "edited": "Edited",
-  "instagramContext": {
-    "story_mention": "Mentioned the account in a story",
-    "story_reply": "Replied to a story",
-    "share": "Shared a post",
-    "ad": "Came from an ad"
-  },
-  "post": {
-    "commented": "Commented on your post",
-    "commentedLive": "Commented on your live",
-    "commentedReel": "Commented on your reel",
-    "mentioned": "Mentioned you in a post",
-    "mentionedComment": "Mentioned you in a comment",
-    "mentionedStory": "Mentioned you in a story",
-    "shared": "Shared a post",
-    "ourComment": "Your public reply",
-    "openPost": "Open on Instagram",
-    "loading": "Loading the post's picture",
-    "unavailable": "Meta no longer shows this picture.",
-    "picture": "Post picture"
   },
   "noMatch": {
     "title": "No conversations match these filters.",
@@ -172,5 +95,83 @@
     "mention": "Story mention",
     "posts": "Comments and mentions"
   },
-  "channelOf": "{{channel}} · {{device}}"
+  "channelOf": "{{channel}} · {{device}}",
+  "window": {
+    "caption": "24 h window",
+    "endsIn": "Window ends in",
+    "closedCaption": "Window closed",
+    "closed": "Closed",
+    "hint": "24 h window to answer with free text"
+  },
+  "timeline": {
+    "loadingOlder": "Loading earlier messages",
+    "olderError": "Could not load the earlier messages.",
+    "newMessages_one": "{{count}} new message",
+    "newMessages_other": "{{count}} new messages",
+    "toEnd": "Go to the latest message"
+  },
+  "send": {
+    "unknown": "no answer from the server. Trying again does not send it twice",
+    "notDelivered": "the channel did not deliver it",
+    "refused": "the server refused it. Try again or discard it",
+    "rateLimited": "too many sends right now. Try again in a moment",
+    "windowClosed": {
+      "template": "the 24-hour window closed. Choose a template to resume",
+      "direct": "the 24-hour window closed. Reply on the comment or wait for the person to write"
+    },
+    "discard": "Discard"
+  },
+  "composer": {
+    "label": "Message",
+    "placeholder": {
+      "default": "Write a message",
+      "group": "Message the group",
+      "public": "Reply to the comment in public",
+      "direct": "Send a message in Direct",
+      "privateReply": "Reply in Direct"
+    },
+    "attach": "Attach",
+    "emoji": "Emoji",
+    "templates": "Templates",
+    "hint": "Enter sends · Shift+Enter breaks the line",
+    "send": "Send",
+    "uploading": "Uploading the file",
+    "removeFile": "Remove file",
+    "sendTemplate": "Send template",
+    "blocked": "This number cannot send now. See why, and what to do, on the device page.",
+    "queued": "This number is offline. The message waits in the queue and goes out when it is back, unless it expires first."
+  },
+  "closed": {
+    "template": "The 24 h window has closed. Send a template to pick up again.",
+    "never": "This person has not written to this number yet. Send a template to start.",
+    "chooseTemplate": "Choose template",
+    "instagram": "The 24 h window has closed. It opens again when the person writes in Direct.",
+    "publicOnly": "This chat only has comments and mentions, and none can be answered any more. Once the person writes in Direct, the chat takes messages."
+  },
+  "replyMode": {
+    "label": "How to reply",
+    "public": "In public",
+    "direct": "In Direct",
+    "publicHint": "Shows as a reply under the comment",
+    "directHint": "Only the person sees it",
+    "replyingTo": "Replying to {{name}}",
+    "cancel": "Cancel the reply to the comment",
+    "lost": "This answer can no longer go there. Choose where to answer before sending."
+  },
+  "details": {
+    "title": "Details",
+    "channel": "Channel",
+    "channelGroup": "{{channel}} · group",
+    "device": "Device",
+    "window": "24 h window",
+    "windowLeft": "{{hours}}h {{minutes}}m left",
+    "notApplicable": "Does not apply",
+    "waiting": "Waiting",
+    "waitingFor": "For {{time}}",
+    "notWaiting": "No",
+    "openDevice": "Open device",
+    "sandbox": "Test a send in the sandbox",
+    "copy": "Copy contact",
+    "copied": "Contact copied"
+  }
 }

@@ -1,9 +1,15 @@
-import type { InboxPageDTO, InboxQueryDTO } from "@pingo/shared-types";
+import {
+  ErrorCodes,
+  type InboxPageDTO,
+  type InboxQueryDTO,
+} from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
 import { apiUrl } from "@/core/http/apiUrl";
 import { httpClient } from "@/core/http/httpClient";
 import type { ConversationRepository } from "@/modules/conversations/domain/repositories/ConversationRepository";
 import type {
   Chat,
+  ChatMessage,
   ChatMessagesPage,
   ChatRef,
   InboxFilter,
@@ -103,6 +109,31 @@ export class HttpConversationRepository implements ConversationRepository {
     );
   }
 
+  async findMessage(
+    deviceId: string,
+    chatId: string,
+    messageId: string,
+    signal?: AbortSignal,
+  ): Promise<ChatMessage | null> {
+    try {
+      // The page around a message, of one message: that one.
+      const page = await httpClient.post<never, ChatMessagesPage>(
+        `/devices/${deviceId}/chats/messages`,
+        { chatId, around: messageId, limit: 1 },
+        { signal },
+      );
+      return page.messages.find(({ id }) => id === messageId) ?? null;
+    } catch (error) {
+      if (
+        error instanceof AppError &&
+        error.code === ErrorCodes.MESSAGE_NOT_FOUND
+      ) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
   markRead({ id, deviceId, type, jid }: ChatRef): Promise<MarkChatReadResult> {
     return type === "WHATSAPP"
       ? httpClient.post<never, MarkChatReadResult>(
@@ -113,18 +144,5 @@ export class HttpConversationRepository implements ConversationRepository {
           `${META_PREFIX[type]}/devices/${deviceId}/chats/read`,
           { chatId: id },
         );
-  }
-
-  downloadMedia(
-    { deviceId, type }: Pick<ChatRef, "deviceId" | "type">,
-    messageId: string,
-  ): Promise<Blob> {
-    return httpClient.get<never, Blob>(
-      type === "WHATSAPP"
-        ? `/devices/${deviceId}/chats/media/${messageId}`
-        : `${META_PREFIX[type]}/devices/${deviceId}/media/${messageId}`,
-      // WhatsApp can take longer than a normal request to deliver a file.
-      { responseType: "blob", timeout: 90_000 },
-    );
   }
 }

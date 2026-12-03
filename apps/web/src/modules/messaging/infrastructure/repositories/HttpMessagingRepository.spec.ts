@@ -50,13 +50,3 @@ it("uploads a file as its own body, with its name", async () => {
   config.onUploadProgress({});
   expect(onProgress.mock.calls).toEqual([[0.5], [0]]);
 });
-
-it("sends a reply to a chat of the inbox", async () => {
-  await repository.sendToChat("d1", { chatJid: "9@lid", text: "oi" }, "k");
-
-  expect(post).toHaveBeenCalledWith(
-    "/devices/d1/messages/chat",
-    { chatJid: "9@lid", text: "oi" },
-    { headers: { "Idempotency-Key": "k" } },
-  );
-});

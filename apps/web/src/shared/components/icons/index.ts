@@ -16,6 +16,7 @@ import {
   CircleAlert,
   TriangleAlert,
   AlignLeft,
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -98,6 +99,7 @@ import {
   Minus,
   Moon,
   Package,
+  PanelRight,
   PanelsTopLeft,
   Paperclip,
   Pause,
@@ -183,6 +185,7 @@ export const FiActivity = lucide(Activity, "FiActivity");
 export const FiAlertCircle = lucide(CircleAlert, "FiAlertCircle");
 export const FiAlertTriangle = lucide(TriangleAlert, "FiAlertTriangle");
 export const FiAlignLeft = lucide(AlignLeft, "FiAlignLeft");
+export const FiArrowDown = lucide(ArrowDown, "FiArrowDown");
 export const FiArrowLeft = lucide(ArrowLeft, "FiArrowLeft");
 export const FiArrowRight = lucide(ArrowRight, "FiArrowRight");
 export const FiArrowUp = lucide(ArrowUp, "FiArrowUp");
@@ -241,6 +244,7 @@ export const FiInfo = lucide(Info, "FiInfo");
 export const FiItalic = lucide(Italic, "FiItalic");
 export const FiKey = lucide(KeyRound, "FiKey");
 export const FiLayout = lucide(PanelsTopLeft, "FiLayout");
+export const FiSidebar = lucide(PanelRight, "FiSidebar");
 export const FiLink = lucide(Link, "FiLink");
 export const FiList = lucide(List, "FiList");
 export const FiLoader = lucide(Loader, "FiLoader");

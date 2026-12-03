@@ -11,6 +11,7 @@ import {
 import { ActionMenu } from "@/shared/components/ui/ActionMenu";
 import { ChatAvatar } from "@/shared/components/ui/ChatAvatar";
 import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
+import { EmojiPicker } from "@/shared/components/ui/EmojiPicker";
 import { AppDrawer } from "@/shared/components/ui/AppDrawer";
 import { CopyField } from "@/shared/components/ui/CopyField";
 import { CountBadge } from "@/shared/components/ui/CountBadge";
@@ -237,10 +238,36 @@ function ChatAvatars() {
         <ChatAvatar name={null} channel="WHATSAPP_OFFICIAL" />
         <ChatAvatar name="Ana Souza" size="sm" />
         <ChatAvatar name="Família" isGroup size="sm" />
+        <ChatAvatar name="Ana Souza" size="lg" channel="INSTAGRAM" />
       </Flex>
       <Panel title="Carregando conversas">
         <ChatListSkeleton rows={3} />
       </Panel>
+    </Stack>
+  );
+}
+
+/** The emoji button of a composer: a grid of common emojis, by keyboard
+ *  too; and how it looks disabled. */
+function EmojiPickers() {
+  const [picked, setPicked] = useState("");
+  return (
+    <Stack gap={3}>
+      <StyleguideLabel>Seletor de emoji</StyleguideLabel>
+      <Flex gap={3} align="center">
+        <EmojiPicker
+          label="Emoji"
+          onSelect={(emoji) => setPicked(picked + emoji)}
+        />
+        <EmojiPicker
+          label="Emoji (desativado)"
+          onSelect={() => undefined}
+          isDisabled
+        />
+        <Text fontSize="sm" color="text.secondary" minH="5">
+          {picked}
+        </Text>
+      </Flex>
     </Stack>
   );
 }
@@ -401,6 +428,7 @@ export function ComponentsSection() {
       <Stack gap={8}>
         <PillsAndTags />
         <ChatAvatars />
+        <EmojiPickers />
         <Switches />
         <FieldsAndValues />
         <HeaderFilters />

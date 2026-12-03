@@ -7,7 +7,7 @@ import { ProgressBar } from "@/shared/components/ui/ProgressBar";
 import { formatFileSize } from "@/shared/utils/fileType";
 import { FilePicker } from "@/modules/official";
 import type { SandboxSendType } from "@/modules/messaging/domain/entities/Message";
-import type { SandboxFile } from "@/modules/messaging/presentation/hooks/useSandboxFile";
+import type { ChannelFile } from "@/modules/messaging/presentation/hooks/useChannelFile";
 import {
   acceptOfSend,
   fileLimitsOf,
@@ -17,7 +17,7 @@ interface SandboxFileFieldProps {
   type: SandboxSendType;
   channel: DeviceType;
   icon: IconType;
-  file: SandboxFile;
+  file: ChannelFile;
   /** Sent without a file. */
   isMissing: boolean;
 }

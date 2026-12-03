@@ -1,45 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import {
-  queryOptions,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-} from "@tanstack/react-query";
-import { ErrorCodes } from "@pingo/shared-types";
-import { AppError } from "@/core/errors/AppError";
+import { useCallback, useEffect, useRef } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { repositories } from "@/core/di/repositories";
 import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
-import { useErrorHandler } from "@/core/query/useErrorHandler";
 import { useLiveEvents } from "@/shared/hooks/useLiveEvents";
 import {
   clearInboxUnread,
   refreshInboxChats,
 } from "@/modules/conversations/presentation/hooks/inboxQueries";
-import { mergeRecentMessages } from "@/modules/conversations/presentation/utils/mergeRecentMessages";
 import type {
   Chat,
-  ChatMessagesPage,
   ChatRef,
 } from "@/modules/conversations/domain/entities/Conversation";
 
 /** Events come in bursts (a message, then its status): one read for all. */
 const SUMMARY_LIVE_DELAY_MS = 1_000;
-const MESSAGES_POLL_INTERVAL_MS = 4_000;
-
-const GONE_CODES = new Set<string>([
-  ErrorCodes.CHAT_NOT_FOUND,
-  ErrorCodes.DEVICE_NOT_FOUND,
-]);
-
-/** The API says that the conversation does not exist. Not any 404: one from a
- *  proxy, during a deploy, says nothing about it. */
-const isGone = (error: unknown): boolean =>
-  error instanceof AppError &&
-  error.statusCode === 404 &&
-  GONE_CODES.has(error.code);
 
 /** Whether a chat of any device of the account has a message not read: the
  *  dot on the menu. Read again when the live stream says that a message came
@@ -86,149 +61,11 @@ export function useInboxSummary() {
   });
 }
 
-/** The newest page of a conversation, added to what was loaded of it. The
- *  conversation and its prefetch share it, so both read the same way. */
-const recentMessagesOptions = (
-  queryClient: QueryClient,
-  deviceId: string,
-  chatId: string,
-) => {
-  const queryKey = queryKeys.conversations.messages(chatId);
-  return queryOptions({
-    queryKey,
-    queryFn: async ({ signal }) => {
-      const latest = await repositories.conversations.listMessages(
-        deviceId,
-        chatId,
-        null,
-        signal,
-      );
-      return mergeRecentMessages(
-        queryClient.getQueryData<ChatMessagesPage>(queryKey),
-        latest,
-      );
-    },
-    staleTime: STALE_TIMES.volatile,
-  });
-};
-
-/** Warms a conversation before it opens: the row under the pointer or the
- *  keyboard, and the top of the list while the browser is idle. */
-export function usePrefetchChatMessages() {
-  const queryClient = useQueryClient();
-  return useCallback(
-    (chat: Pick<Chat, "id" | "deviceId">) =>
-      void queryClient.prefetchQuery(
-        recentMessagesOptions(queryClient, chat.deviceId, chat.id),
-      ),
-    [queryClient],
-  );
-}
-
-/**
- * A conversation in reading order. It opens with the newest page; `loadOlder`
- * adds one page at a time.
- *
- * The two parts are apart on purpose. Only the newest page is polled and added
- * to the recent messages, so the cost of a poll does not grow with what was
- * loaded. The older pages are loaded once, start where the recent messages end,
- * and are forgotten when the conversation closes. So what changes outside the
- * newest page (a status, or a message that arrives very late) shows up only when
- * the conversation opens again.
- *
- * @param isPaused stops the polling, while a load could show a message that is
- *   also on screen as a pending reply (see `useOfficialReplies`).
- */
-export function useChatMessages(
-  deviceId: string,
-  chatId: string,
-  isPaused = false,
-) {
-  const queryClient = useQueryClient();
-  const recent = useQuery({
-    ...recentMessagesOptions(queryClient, deviceId, chatId),
-    refetchInterval: ({ state }) =>
-      isPaused || isGone(state.error) ? false : MESSAGES_POLL_INTERVAL_MS,
-  });
-
-  const start = recent.data?.nextBefore ?? null;
-  const older = useInfiniteQuery({
-    queryKey: queryKeys.conversations.olderMessages(chatId, start),
-    queryFn: ({ pageParam, signal }) =>
-      repositories.conversations.listMessages(
-        deviceId,
-        chatId,
-        pageParam,
-        signal,
-      ),
-    initialPageParam: start,
-    getNextPageParam: (page) => page.nextBefore,
-    // Only `loadOlder` asks for a page, the first one included.
-    enabled: false,
-    gcTime: 0,
-  });
-
-  const { fetchNextPage } = older;
-  const loadOlder = useCallback(() => void fetchNextPage(), [fetchNextPage]);
-  // Not `recent.data`: it also has the clock, which changes with each poll.
-  const recentMessages = recent.data?.messages;
-  const messages = useMemo(
-    () =>
-      [
-        ...(recentMessages ?? []),
-        ...(older.data?.pages.flatMap((page) => page.messages) ?? []),
-      ].reverse(),
-    [recentMessages, older.data],
-  );
-
-  return {
-    messages,
-    isLoading: recent.isLoading,
-    isError: recent.isError,
-    isGone: isGone(recent.error),
-    hasOlder: older.data ? older.hasNextPage : start !== null,
-    isLoadingOlder: older.isFetching,
-    isOlderError: older.isError,
-    loadOlder,
-    windowClosesAt: recent.data?.windowClosesAt ?? null,
-    /** When this was loaded, by the clock of the browser; 0 until then. */
-    updatedAt: recent.dataUpdatedAt,
-    /** How much the server's clock is ahead of the browser's. */
-    clockOffset: recent.data
-      ? Date.parse(recent.data.serverTime) - recent.dataUpdatedAt
-      : 0,
-  };
-}
-
-export type ChatMessagesState = ReturnType<typeof useChatMessages>;
-
-/** Loads a conversation now, when the caller knows it changed, and its line in
- *  the list. Waits only for the conversation. */
-export function useRefreshChatMessages(chatId: string) {
-  const queryClient = useQueryClient();
-  return useCallback(() => {
-    void refreshInboxChats(queryClient, [chatId]);
-    return queryClient.invalidateQueries({
-      queryKey: queryKeys.conversations.messages(chatId),
-    });
-  }, [queryClient, chatId]);
-}
-
-/** Drops a load of the conversation that is on its way. */
-export function useCancelChatMessages(chatId: string) {
-  const queryClient = useQueryClient();
-  return useCallback(
-    () =>
-      queryClient.cancelQueries({
-        queryKey: queryKeys.conversations.messages(chatId),
-      }),
-    [queryClient, chatId],
-  );
-}
-
+/** Sends the read receipts of a conversation. It runs by itself while the
+ *  conversation is on screen (`useAutoMarkRead`), so a failure says nothing:
+ *  it is tried again when the conversation changes or opens again. */
 export function useMarkChatRead() {
   const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (chat: ChatRef) => repositories.conversations.markRead(chat),
     // Its line in the lists at once, then as the API has it (out of the
@@ -240,15 +77,69 @@ export function useMarkChatRead() {
         queryKey: queryKeys.conversations.summary(),
       });
     },
-    onError: (error) => handleError(error),
   });
 }
 
-export function useDownloadMedia(chat: Pick<ChatRef, "deviceId" | "type">) {
-  const { handleError } = useErrorHandler();
-  return useMutation({
-    mutationFn: (messageId: string) =>
-      repositories.conversations.downloadMedia(chat, messageId),
-    onError: (error) => handleError(error),
+/** On screen this long before it counts as seen: a chat passed through with
+ *  the arrows is not read. */
+const READ_DWELL_MS = 800;
+/** While messages keep coming, one mark at most this often. */
+const READ_EVERY_MS = 3_000;
+
+/**
+ * Marks the conversation as read while its newest messages are on screen:
+ * once they have been there a moment (`READ_DWELL_MS`), and again for what
+ * comes after, no more often than `READ_EVERY_MS` (the newest unread is marked
+ * then). A page in another tab, minimized, or scrolled up to older messages
+ * reads nothing. A mark that fails is tried again on the next change.
+ */
+export function useAutoMarkRead(
+  chat: Pick<
+    Chat,
+    "id" | "deviceId" | "type" | "jid" | "unreadCount" | "lastMessageAt"
+  >,
+  isOnScreen: boolean,
+) {
+  const { mutate } = useMarkChatRead();
+  /** What was unread when it was marked: the same unread is marked once. */
+  const marked = useRef<string | null>(null);
+  const markedAt = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const unread =
+    chat.unreadCount > 0 ? `${chat.id}:${chat.lastMessageAt ?? ""}` : null;
+  // The mark reads the newest of these when it fires.
+  const latest = useRef({ chat, unread, isOnScreen });
+  useEffect(() => {
+    latest.current = { chat, unread, isOnScreen };
   });
+
+  useEffect(() => {
+    if (!isOnScreen) {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      return;
+    }
+    // One scheduled is enough: it marks whatever is newest then.
+    if (unread === null || marked.current === unread || timer.current) return;
+    const wait = Math.max(
+      READ_DWELL_MS,
+      markedAt.current + READ_EVERY_MS - Date.now(),
+    );
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      const now = latest.current;
+      if (!now.isOnScreen || now.unread === null) return;
+      if (marked.current === now.unread) return;
+      const mark = now.unread;
+      marked.current = mark;
+      markedAt.current = Date.now();
+      mutate(now.chat, {
+        onError: () => {
+          if (marked.current === mark) marked.current = null;
+        },
+      });
+    }, wait);
+  }, [isOnScreen, unread, mutate]);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
 }

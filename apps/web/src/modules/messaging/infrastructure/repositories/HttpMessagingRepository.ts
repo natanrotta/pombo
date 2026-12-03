@@ -1,10 +1,7 @@
 import { httpClient } from "@/core/http/httpClient";
 import type { MessagingRepository } from "@/modules/messaging/domain/repositories/MessagingRepository";
 import type {
-  MessageStatusResult,
-  SendChatInput,
   SendDeviceMessageInput,
-  SendMessageResult,
   SentMessage,
   SentMessageAck,
   UploadOptions,
@@ -14,18 +11,6 @@ import type {
 // The httpClient response interceptor unwraps `{ ok, data }` → each call
 // resolves to the inner `data` directly.
 export class HttpMessagingRepository implements MessagingRepository {
-  sendToChat(
-    deviceId: string,
-    input: SendChatInput,
-    idempotencyKey: string,
-  ): Promise<SendMessageResult> {
-    return httpClient.post<SendChatInput, SendMessageResult>(
-      `/devices/${deviceId}/messages/chat`,
-      input,
-      { headers: { "Idempotency-Key": idempotencyKey } },
-    );
-  }
-
   send(
     deviceId: string,
     input: SendDeviceMessageInput,
@@ -65,15 +50,5 @@ export class HttpMessagingRepository implements MessagingRepository {
       },
       onUploadProgress: ({ progress }) => onProgress(progress ?? 0),
     });
-  }
-
-  getStatus(
-    messageId: string,
-    signal?: AbortSignal,
-  ): Promise<MessageStatusResult> {
-    return httpClient.get<never, MessageStatusResult>(
-      `/messages/${messageId}`,
-      { signal },
-    );
   }
 }

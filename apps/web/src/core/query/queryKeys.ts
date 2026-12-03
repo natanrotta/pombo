@@ -51,9 +51,7 @@ export const queryKeys = {
   },
   messaging: {
     all: ["messaging"] as const,
-    messageStatus: (id: string) =>
-      [...queryKeys.messaging.all, "message-status", id] as const,
-    /** A send of the Sandbox, of any channel, polled until it settles. */
+    /** A send of any channel, polled until it settles. */
     sentMessage: (deviceId: string, messageId: string) =>
       [...queryKeys.messaging.all, "sent", deviceId, messageId] as const,
     /** The conversations an Instagram Sandbox can write to. */
@@ -87,17 +85,9 @@ export const queryKeys = {
       [...queryKeys.conversations.chatsById(), chatId] as const,
     /** The unread chats of the account: the dot on the menu. */
     summary: () => [...queryKeys.conversations.all, "summary"] as const,
-    /** The newest messages of a conversation, which are polled. */
+    /** The messages of a conversation, a page at a time from the newest.
+     *  Never polled: the live stream patches it. */
     messages: (chatId: string) =>
       [...queryKeys.conversations.all, "messages", chatId] as const,
-    /** What is older than the position `before`. Never polled, so it is not
-     *  under `messages`. */
-    olderMessages: (chatId: string, before: string | null) =>
-      [
-        ...queryKeys.conversations.all,
-        "older-messages",
-        chatId,
-        before,
-      ] as const,
   },
 } as const;

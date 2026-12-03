@@ -1,5 +1,6 @@
 import type {
   Chat,
+  ChatMessage,
   ChatMessagesPage,
   ChatRef,
   InboxFilter,
@@ -33,11 +34,14 @@ export interface ConversationRepository {
     before: string | null,
     signal?: AbortSignal,
   ): Promise<ChatMessagesPage>;
+  /** One message of the chat, as it is now; `null` when it is gone (deleted
+   *  for this account, or cleaned up). */
+  findMessage(
+    deviceId: string,
+    chatId: string,
+    messageId: string,
+    signal?: AbortSignal,
+  ): Promise<ChatMessage | null>;
   /** Sends the read receipts of the conversation. */
   markRead(chat: ChatRef): Promise<MarkChatReadResult>;
-  /** Fetches the file from WhatsApp. */
-  downloadMedia(
-    chat: Pick<ChatRef, "deviceId" | "type">,
-    messageId: string,
-  ): Promise<Blob>;
 }

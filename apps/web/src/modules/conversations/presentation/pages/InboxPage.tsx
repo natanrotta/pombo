@@ -16,10 +16,11 @@ import {
 } from "@/shared/constants/layout";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { useDevicesList } from "@/modules/devices";
+import { ChatConversation } from "@/modules/conversations/presentation/components/ChatConversation";
+import { ChatSendsProvider } from "@/modules/conversations/presentation/context/ChatSendsProvider";
 import { ChatListView } from "@/modules/conversations/presentation/components/ChatListView";
-import { ChatThread } from "@/modules/conversations/presentation/components/ChatThread";
 import { InboxFilterMenu } from "@/modules/conversations/presentation/components/InboxFilterMenu";
-import { usePrefetchChatMessages } from "@/modules/conversations/presentation/hooks/useConversations";
+import { usePrefetchChatMessages } from "@/modules/conversations/presentation/hooks/useChatMessages";
 import {
   useInboxChat,
   useInboxChats,
@@ -180,119 +181,124 @@ export function InboxPage() {
   };
 
   return (
-    <Flex
-      // The inbox bleeds to the panel's edges and fills what is left of it
-      // (the shell's content is a growing flex column); a zero basis keeps the
-      // chats from stretching it, so each side scrolls inside.
-      flexGrow={1}
-      flexBasis="0px"
-      minH="420px"
-      mx={PAGE_GUTTER_X_BLEED}
-      mt={PAGE_GUTTER_TOP_BLEED}
-      mb={-6}
-      overflow="hidden"
-    >
+    <ChatSendsProvider>
       <Flex
-        as="section"
-        aria-labelledby={TITLE_ID}
-        direction="column"
-        display={{ base: openChatNow ? "none" : "flex", lg: "flex" }}
-        w={{ base: "full", lg: "340px" }}
-        flexShrink={0}
-        minH={0}
-        borderRightWidth={{ lg: "1px" }}
-        borderColor="border.subtle"
+        // The inbox bleeds to the panel's edges and fills what is left of it
+        // (the shell's content is a growing flex column); a zero basis keeps the
+        // chats from stretching it, so each side scrolls inside.
+        flexGrow={1}
+        flexBasis="0px"
+        minH="420px"
+        mx={PAGE_GUTTER_X_BLEED}
+        mt={PAGE_GUTTER_TOP_BLEED}
+        mb={-6}
+        overflow="hidden"
       >
-        <Flex align="center" wrap="wrap" rowGap={3} px={4} pt="18px" pb="1.5">
-          <Heading
-            as="h1"
-            id={TITLE_ID}
-            flex="1"
-            textStyle="title"
-            color="text.primary"
-          >
-            {t("title")}
-          </Heading>
-          <InboxFilterMenu
-            channel={filter.channel}
-            onChannelChange={filters.setChannel}
-            devices={devices}
-            deviceIds={filter.deviceIds}
-            onToggleDevice={filters.toggleDevice}
-            onClear={filters.clear}
-          />
-          <Box flexBasis="100%">
-            <FilterBar
-              size="sm"
-              searchValue={filters.search}
-              onSearchChange={filters.setSearch}
-              searchPlaceholder={t("searchPlaceholder")}
-              searchLabel={t("searchLabel")}
-            />
-          </Box>
-        </Flex>
-        <PageTabs
-          items={tabs}
-          value={filter.tab}
-          onChange={(value) => filters.setTab(value as InboxTab)}
-          ariaLabel={t("tabs.label")}
-          px={4}
-        />
-        {filter.channel || chosenDevices.length > 0 ? (
-          <Flex gap="1.5" wrap="wrap" px={3} pt="2.5" data-cy="inbox-tags">
-            {filter.channel ? (
-              <Tag
-                icon={<DeviceTypeIcon type={filter.channel} boxSize={3} />}
-                onRemove={() => filters.setChannel(null)}
-              >
-                {tc(`deviceType.${filter.channel}`)}
-              </Tag>
-            ) : null}
-            {chosenDevices.map((device) => (
-              <Tag
-                key={device.id}
-                icon={<DeviceTypeIcon type={device.type} boxSize={3} />}
-                onRemove={() => filters.toggleDevice(device.id)}
-              >
-                {device.name}
-              </Tag>
-            ))}
-          </Flex>
-        ) : null}
         <Flex
+          as="section"
+          aria-labelledby={TITLE_ID}
           direction="column"
-          flex="1"
+          display={{ base: openChatNow ? "none" : "flex", lg: "flex" }}
+          w={{ base: "full", lg: "340px" }}
+          flexShrink={0}
           minH={0}
-          opacity={inbox.isPlaceholderData ? 0.6 : 1}
-          transition="opacity 150ms ease"
+          borderRightWidth={{ lg: "1px" }}
+          borderColor="border.subtle"
         >
-          {renderList()}
+          <Flex align="center" wrap="wrap" rowGap={3} px={4} pt="18px" pb="1.5">
+            <Heading
+              as="h1"
+              id={TITLE_ID}
+              flex="1"
+              textStyle="title"
+              color="text.primary"
+            >
+              {t("title")}
+            </Heading>
+            <InboxFilterMenu
+              channel={filter.channel}
+              onChannelChange={filters.setChannel}
+              devices={devices}
+              deviceIds={filter.deviceIds}
+              onToggleDevice={filters.toggleDevice}
+              onClear={filters.clear}
+            />
+            <Box flexBasis="100%">
+              <FilterBar
+                size="sm"
+                searchValue={filters.search}
+                onSearchChange={filters.setSearch}
+                searchPlaceholder={t("searchPlaceholder")}
+                searchLabel={t("searchLabel")}
+              />
+            </Box>
+          </Flex>
+          <PageTabs
+            items={tabs}
+            value={filter.tab}
+            onChange={(value) => filters.setTab(value as InboxTab)}
+            ariaLabel={t("tabs.label")}
+            px={4}
+          />
+          {filter.channel || chosenDevices.length > 0 ? (
+            <Flex gap="1.5" wrap="wrap" px={3} pt="2.5" data-cy="inbox-tags">
+              {filter.channel ? (
+                <Tag
+                  icon={<DeviceTypeIcon type={filter.channel} boxSize={3} />}
+                  onRemove={() => filters.setChannel(null)}
+                >
+                  {tc(`deviceType.${filter.channel}`)}
+                </Tag>
+              ) : null}
+              {chosenDevices.map((device) => (
+                <Tag
+                  key={device.id}
+                  icon={<DeviceTypeIcon type={device.type} boxSize={3} />}
+                  onRemove={() => filters.toggleDevice(device.id)}
+                >
+                  {device.name}
+                </Tag>
+              ))}
+            </Flex>
+          ) : null}
+          <Flex
+            direction="column"
+            flex="1"
+            minH={0}
+            opacity={inbox.isPlaceholderData ? 0.6 : 1}
+            transition="opacity 150ms ease"
+          >
+            {renderList()}
+          </Flex>
         </Flex>
-      </Flex>
 
-      <Box
-        display={{ base: openChatNow ? "block" : "none", lg: "block" }}
-        flex="1"
-        minW={0}
-      >
-        {openChatNow && openDevice ? (
-          <ChatThread
-            key={openChatNow.id}
-            device={openDevice}
-            chat={openChatNow}
-            chatUpdatedAt={
-              listedChat ? inbox.updatedAt : linkedChat.dataUpdatedAt
-            }
-            onBack={closeChat}
-          />
-        ) : (
-          <EmptyState
-            icon={FiInbox}
-            title={t("nothingOpen.title")}
-            description={t("nothingOpen.description")}
-          />
-        )}
-      </Box>
-    </Flex>
+        <Box
+          display={{ base: openChatNow ? "block" : "none", lg: "block" }}
+          flex="1"
+          minW={0}
+        >
+          {openChatNow && openDevice ? (
+            <ChatConversation
+              key={openChatNow.id}
+              device={openDevice}
+              chat={openChatNow}
+              chatUpdatedAt={
+                listedChat ? inbox.updatedAt : linkedChat.dataUpdatedAt
+              }
+              now={now}
+              onBack={closeChat}
+            />
+          ) : (
+            <Flex h="full" align="center" justify="center" bg="chat.bg">
+              <EmptyState
+                icon={FiInbox}
+                title={t("nothingOpen.title")}
+                description={t("nothingOpen.description")}
+              />
+            </Flex>
+          )}
+        </Box>
+      </Flex>
+    </ChatSendsProvider>
   );
 }

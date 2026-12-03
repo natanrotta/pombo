@@ -8,8 +8,10 @@ import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 const SIZES = {
   /** The header of a conversation. */
   sm: { box: "28px", fontSize: "2xs", glyph: 3.5, badge: 3 },
-  /** A line of the list, the details drawer. */
+  /** A line of the list. */
   md: { box: "9", fontSize: "xs", glyph: 4, badge: 3.5 },
+  /** The top of the details drawer. */
+  lg: { box: "52px", fontSize: "md", glyph: 5, badge: 4.5 },
 } as const;
 
 interface ChatAvatarProps {

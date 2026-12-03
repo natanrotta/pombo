@@ -1,13 +1,25 @@
 export type {
+  ChannelMessageRequest,
   MessageType,
   MessageStatus,
-  SendMessageResult,
-  MessageStatusResult,
+  SentMessage,
+  UploadedMedia,
 } from "@/modules/messaging/domain/entities/Message";
-export {
-  useSendMessage,
-  useMessageStatus,
-  type SendMessageArgs,
-} from "@/modules/messaging/presentation/hooks/useSendMessage";
 export { MessageStatusIcon } from "@/modules/messaging/presentation/components/MessageStatusIcon";
 export { DeviceSandbox } from "@/modules/messaging/presentation/components/DeviceSandbox";
+export {
+  useChannelSend,
+  useSentMessages,
+  type ChannelSendArgs,
+  type FollowedSend,
+} from "@/modules/messaging/presentation/hooks/useChannelSend";
+export {
+  useChannelFile,
+  type ChannelFile,
+} from "@/modules/messaging/presentation/hooks/useChannelFile";
+export { acceptOfChannel } from "@/modules/messaging/presentation/utils/channelFile";
+export {
+  previewOf,
+  templatePreviewOf,
+  type PreviewContent,
+} from "@/modules/messaging/presentation/utils/sandboxPreview";

@@ -28,7 +28,6 @@
   },
   "noMessages": "Sin mensajes",
   "thread": "Mensajes con {{name}}",
-  "loadOlder": "Cargar mensajes anteriores",
   "unreadable": "No se pudo leer este mensaje.",
   "noDevice": {
     "title": "Aún no hay dispositivos",
@@ -51,45 +50,6 @@
     "title": "No se pudo cargar",
     "description": "Lo intentaremos de nuevo en un momento."
   },
-  "markRead": {
-    "action": "Marcar como leída",
-    "done_one": "{{count}} mensaje marcado como leído.",
-    "done_other": "{{count}} mensajes marcados como leídos."
-  },
-  "media": {
-    "open": "Abrir",
-    "download": "Descargar archivo"
-  },
-  "reactions": {
-    "label": "Reacciones",
-    "chip": "{{emoji}}: {{names}}",
-    "you": "Tú",
-    "someone": "Alguien"
-  },
-  "reply": {
-    "label": "Responder",
-    "placeholder": "Escribe un mensaje...",
-    "send": "Enviar mensaje",
-    "queued": "El número no tiene conexión. El mensaje espera en la cola y sale cuando vuelva, si no vence antes.",
-    "blocked": "Este número no puede enviar ahora. Consulta el motivo y qué hacer en la página del dispositivo.",
-    "notSent": "No se envió.",
-    "retry": "Intentar de nuevo",
-    "attach": "Adjuntar archivo",
-    "caption": "Leyenda (opcional)",
-    "noCaption": "Un audio se envía sin leyenda.",
-    "captionTooLong": "La leyenda puede tener hasta {{max}} caracteres.",
-    "locked": "Ahora solo se puede enviar una plantilla.",
-    "discard": "Descartar",
-    "sendTemplate": "Enviar plantilla",
-    "unknown": "Sin respuesta del servidor: aún no sabemos si se envió. Verificar no lo envía dos veces.",
-    "check": "Verificar",
-    "tooManyBytes": "El mensaje supera el límite de {{max}} bytes. Los emojis y los acentos ocupan más de uno.",
-    "lockedInstagram": "Solo es posible responder dentro de la ventana de 24 h.",
-    "imageAlone": "La imagen va sola. Escribe el texto después.",
-    "attachImage": "Adjuntar imagen",
-    "bytes": "{{used}}/{{max}} bytes",
-    "publicOnly": "Esta conversación solo tiene comentarios y menciones. Respóndelos ahí; cuando la persona escriba por mensaje directo, la conversación acepta mensajes."
-  },
   "type": {
     "text": "Texto",
     "image": "Imagen",
@@ -111,48 +71,11 @@
   "unknownContact": "Contacto sin identificar",
   "unread_one": "{{count}} mensaje sin leer",
   "unread_other": "{{count}} mensajes sin leer",
-  "template": "Plantilla: {{name}}",
   "unsupportedOfficial": "Este tipo de mensaje aún no es compatible.",
-  "window": {
-    "open": "Ventana abierta: {{time}}",
-    "hours": "quedan {{hours}}h {{minutes}}min",
-    "minutes": "quedan {{minutes}} min",
-    "lessThanMinute": "queda menos de 1 min",
-    "closedTitle": "Solo se puede enviar una plantilla",
-    "closed": "La ventana de 24 h se cerró. Se abre de nuevo cuando la persona escriba.",
-    "never": "Esta persona aún no escribió a este número. La ventana de 24 h se abre cuando escriba.",
-    "noTemplate": {
-      "title": "No es posible responder ahora",
-      "closed": "Pasaron más de 24 h desde el último mensaje de la persona. La ventana se abre de nuevo cuando escriba.",
-      "never": "Esta persona todavía no escribió a esta cuenta. La ventana de 24 h se abre cuando escriba."
-    }
-  },
   "gone": {
     "title": "Esta conversación ya no existe",
     "description": "Puede haberse unido a otra conversación de la misma persona, o haberse borrado. Búscala en la lista.",
     "action": "Volver a la lista"
-  },
-  "deleted": "Mensaje eliminado por la persona.",
-  "edited": "Editado",
-  "instagramContext": {
-    "story_mention": "Mencionó la cuenta en una historia",
-    "story_reply": "Respondió a una historia",
-    "share": "Compartió una publicación",
-    "ad": "Vino de un anuncio"
-  },
-  "post": {
-    "commented": "Comentó en tu publicación",
-    "commentedLive": "Comentó en tu directo",
-    "commentedReel": "Comentó en tu reel",
-    "mentioned": "Te mencionó en una publicación",
-    "mentionedComment": "Te mencionó en un comentario",
-    "mentionedStory": "Te mencionó en una historia",
-    "shared": "Compartió una publicación",
-    "ourComment": "Tu respuesta pública",
-    "openPost": "Abrir en Instagram",
-    "loading": "Cargando la imagen de la publicación",
-    "unavailable": "Meta ya no muestra esta imagen.",
-    "picture": "Imagen de la publicación"
   },
   "noMatch": {
     "title": "Ninguna conversación con estos filtros.",
@@ -172,5 +95,83 @@
     "mention": "Mención en una historia",
     "posts": "Comentarios y menciones"
   },
-  "channelOf": "{{channel}} · {{device}}"
+  "channelOf": "{{channel}} · {{device}}",
+  "window": {
+    "caption": "Ventana de 24 h",
+    "endsIn": "La ventana termina en",
+    "closedCaption": "Ventana cerrada",
+    "closed": "Cerrada",
+    "hint": "Ventana de 24 h para responder con texto libre"
+  },
+  "timeline": {
+    "loadingOlder": "Cargando mensajes anteriores",
+    "olderError": "No se pudieron cargar los mensajes anteriores.",
+    "newMessages_one": "{{count}} mensaje nuevo",
+    "newMessages_other": "{{count}} mensajes nuevos",
+    "toEnd": "Ir al mensaje más reciente"
+  },
+  "send": {
+    "unknown": "sin respuesta del servidor. Intentar de nuevo no lo envía dos veces",
+    "notDelivered": "el canal no lo entregó",
+    "refused": "el servidor lo rechazó. Inténtalo de nuevo o descártalo",
+    "rateLimited": "demasiados envíos ahora. Inténtalo de nuevo en un momento",
+    "windowClosed": {
+      "template": "la ventana de 24 h se cerró. Elige una plantilla para retomar",
+      "direct": "la ventana de 24 h se cerró. Responde en el comentario o espera a que la persona escriba"
+    },
+    "discard": "Descartar"
+  },
+  "composer": {
+    "label": "Mensaje",
+    "placeholder": {
+      "default": "Escribe un mensaje",
+      "group": "Mensaje para el grupo",
+      "public": "Responder al comentario en público",
+      "direct": "Enviar mensaje por Direct",
+      "privateReply": "Responder por Direct"
+    },
+    "attach": "Adjuntar",
+    "emoji": "Emoji",
+    "templates": "Plantillas",
+    "hint": "Enter envía · Shift+Enter salta de línea",
+    "send": "Enviar",
+    "uploading": "Subiendo el archivo",
+    "removeFile": "Quitar archivo",
+    "sendTemplate": "Enviar plantilla",
+    "blocked": "Este número no puede enviar ahora. Consulta el motivo y qué hacer en la página del dispositivo.",
+    "queued": "El número no tiene conexión. El mensaje espera en la cola y sale cuando vuelva, si no vence antes."
+  },
+  "closed": {
+    "template": "La ventana de 24 h se cerró. Envía una plantilla para retomar.",
+    "never": "Esta persona aún no escribió a este número. Envía una plantilla para empezar.",
+    "chooseTemplate": "Elegir plantilla",
+    "instagram": "La ventana de 24 h se cerró. Se abre de nuevo cuando la persona escriba por Direct.",
+    "publicOnly": "Esta conversación solo tiene comentarios y menciones, y ya no se puede responder a ninguno. Cuando la persona escriba por Direct, la conversación acepta mensajes."
+  },
+  "replyMode": {
+    "label": "Cómo responder",
+    "public": "En público",
+    "direct": "Por Direct",
+    "publicHint": "Aparece como respuesta debajo del comentario",
+    "directHint": "Solo la persona lo ve",
+    "replyingTo": "Respondiendo a {{name}}",
+    "cancel": "Cancelar la respuesta al comentario",
+    "lost": "Esta respuesta ya no puede ir por ahí. Elige dónde responder antes de enviar."
+  },
+  "details": {
+    "title": "Detalles",
+    "channel": "Canal",
+    "channelGroup": "{{channel}} · grupo",
+    "device": "Dispositivo",
+    "window": "Ventana de 24 h",
+    "windowLeft": "Quedan {{hours}}h {{minutes}}m",
+    "notApplicable": "No aplica",
+    "waiting": "Esperando",
+    "waitingFor": "Hace {{time}}",
+    "notWaiting": "No",
+    "openDevice": "Abrir dispositivo",
+    "sandbox": "Probar un envío en el sandbox",
+    "copy": "Copiar contacto",
+    "copied": "Contacto copiado"
+  }
 }

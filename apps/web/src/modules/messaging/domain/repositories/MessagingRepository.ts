@@ -1,8 +1,5 @@
 import type {
-  MessageStatusResult,
-  SendChatInput,
   SendDeviceMessageInput,
-  SendMessageResult,
   SentMessage,
   SentMessageAck,
   UploadOptions,
@@ -10,12 +7,6 @@ import type {
 } from "@/modules/messaging/domain/entities/Message";
 
 export interface MessagingRepository {
-  /** A repeated key returns the first message instead of sending another. */
-  sendToChat(
-    deviceId: string,
-    input: SendChatInput,
-    idempotencyKey: string,
-  ): Promise<SendMessageResult>;
   /** A send of any channel. A repeated key returns the first one. */
   send(
     deviceId: string,
@@ -34,8 +25,4 @@ export interface MessagingRepository {
     mimeType: string,
     options: UploadOptions,
   ): Promise<UploadedMedia>;
-  getStatus(
-    messageId: string,
-    signal?: AbortSignal,
-  ): Promise<MessageStatusResult>;
 }
