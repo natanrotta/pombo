@@ -205,13 +205,13 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
   }
 
   async listGrantedAccounts(token: string): Promise<string[]> {
-    const read = (path: string) =>
+    const read = (path: string): Promise<string[]> =>
       this.call(idsSchema, token, {
         path,
         query: { fields: "id", limit: String(PAGE_SIZE) },
       })
         .then(({ data }) => data.map((account) => account.id))
-        .catch((error: unknown) => {
+        .catch((error: unknown): string[] => {
           if (
             error instanceof MetaApiError &&
             error.metaCode !== null &&
