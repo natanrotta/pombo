@@ -70,6 +70,7 @@ describe("loginWithFacebook", () => {
     });
     expect(sdk.login.mock.calls[0]?.[1]).toMatchObject({
       config_id: "456",
+      response_type: "code",
       extras: { sessionInfoVersion: "3" },
     });
   });
@@ -102,6 +103,10 @@ describe("loginWithFacebook", () => {
     await expect(
       loginWithFacebook(sdk, { configId: "789", whatsapp: false }),
     ).resolves.toBeNull();
-    expect(sdk.login.mock.calls[0]?.[1]).toEqual({ config_id: "789" });
+    expect(sdk.login.mock.calls[0]?.[1]).toEqual({
+      config_id: "789",
+      response_type: "code",
+      override_default_response_type: true,
+    });
   });
 });

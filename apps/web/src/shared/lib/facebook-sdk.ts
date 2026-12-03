@@ -160,6 +160,10 @@ export function loginWithFacebook(
       },
       {
         config_id: configId,
+        // A "System user" configuration only allows the code flow: the SDK
+        // asks for a token by default, and Meta refuses it.
+        response_type: "code",
+        override_default_response_type: true,
         ...(whatsapp && {
           extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
         }),
