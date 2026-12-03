@@ -10,8 +10,9 @@ import type {
   OfficialDevice,
   OfficialSetup,
   OfficialSignupInput,
-  SignupInstagramAccounts,
-  SignupNumbers,
+  OfficialTokenInput,
+  SignupInstagramAccount,
+  SignupNumber,
   UpdateDeviceWebhooksInput,
   DeviceQr,
   DeviceGroup,
@@ -74,16 +75,21 @@ export interface DeviceRepository {
 
   getOfficialSetup(signal?: AbortSignal): Promise<OfficialSetup>;
   /** The numbers that a login with Facebook reaches. */
-  listSignupNumbers(code: string): Promise<SignupNumbers>;
+  listSignupNumbers(accessToken: string): Promise<SignupNumber[]>;
   /** A number of a login with Facebook (embedded signup). */
   signupOfficial(input: OfficialSignupInput): Promise<CreatedDevice>;
   /** Also for the other devices of the same WhatsApp Business Account. */
-  updateOfficialToken(id: string, token: string): Promise<OfficialDevice>;
+  updateOfficialToken(
+    id: string,
+    input: OfficialTokenInput,
+  ): Promise<OfficialDevice>;
 
   getInstagramSetup(signal?: AbortSignal): Promise<InstagramSetup>;
   updateInstagramToken(id: string, token: string): Promise<InstagramDevice>;
   /** The accounts that a login with Facebook reaches. */
-  listSignupInstagramAccounts(code: string): Promise<SignupInstagramAccounts>;
+  listSignupInstagramAccounts(
+    accessToken: string,
+  ): Promise<SignupInstagramAccount[]>;
   /** An account of a login with Facebook. */
   signupInstagram(input: InstagramSignupInput): Promise<CreatedDevice>;
   /** An account of Instagram's own login (no Facebook Page). */

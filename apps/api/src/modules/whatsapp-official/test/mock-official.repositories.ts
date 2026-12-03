@@ -17,6 +17,9 @@ export const mockOfficialAccountsRepository = () => ({
   updateToken: vi
     .fn<IOfficialAccountsRepository["updateToken"]>()
     .mockResolvedValue(undefined),
+  renewTokenInternal: vi
+    .fn<IOfficialAccountsRepository["renewTokenInternal"]>()
+    .mockResolvedValue(true),
   delete: vi
     .fn<IOfficialAccountsRepository["delete"]>()
     .mockResolvedValue(false),

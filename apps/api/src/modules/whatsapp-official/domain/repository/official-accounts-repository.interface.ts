@@ -23,6 +23,10 @@ export interface OfficialCredentials {
   status: OfficialDeviceStatus;
   /** Null when it was sealed with another key. */
   token: string | null;
+  /** Null when it does not expire. */
+  tokenExpiresAt: Date | null;
+  /** When the token was saved, renewed, or last tried to. */
+  tokenCheckedAt: Date;
 }
 
 /** A WABA of the account, and its devices. */
@@ -91,6 +95,14 @@ export interface IOfficialAccountsRepository {
   ): Promise<void>;
   /** It works again: as it was before the problem. */
   recoverInternal(deviceId: string): Promise<void>;
+  /** A token that Meta renewed or, with `null`, an attempt that gave none:
+   *  either way the next attempt waits. False when the token changed since
+   *  `readAt`, and then nothing is saved. */
+  renewTokenInternal(
+    officialAccountId: string,
+    renewed: { token: string; expiresAt: Date | null } | null,
+    readAt: Date,
+  ): Promise<boolean>;
   /** The devices that use the same token. */
   listSiblingsInternal(deviceId: string): Promise<string[]>;
   /** Meta called about this number: the webhook works. */

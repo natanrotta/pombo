@@ -231,6 +231,49 @@ describe.skipIf(noTestDatabase)("PrismaOfficialAccountsRepository", () => {
     expect((await official(blocked)).status).toBe("BLOCKED");
   });
 
+  it("a renewed token is saved once, and an attempt without one only waits", async () => {
+    const deviceId = await register();
+    const read = await sut.findCredentialsInternal(deviceId);
+    const expiresAt = new Date("2030-01-01");
+
+    expect(
+      await sut.renewTokenInternal(
+        read!.officialAccountId,
+        { token: "renewed", expiresAt },
+        read!.tokenCheckedAt,
+      ),
+    ).toBe(true);
+    const renewed = await sut.findCredentialsInternal(deviceId);
+    expect(renewed).toMatchObject({
+      token: "renewed",
+      tokenExpiresAt: expiresAt,
+    });
+    // Whoever read the old one lost the race: nothing is overwritten.
+    expect(
+      await sut.renewTokenInternal(
+        read!.officialAccountId,
+        { token: "late", expiresAt: null },
+        read!.tokenCheckedAt,
+      ),
+    ).toBe(false);
+
+    expect(
+      await sut.renewTokenInternal(
+        read!.officialAccountId,
+        null,
+        renewed!.tokenCheckedAt,
+      ),
+    ).toBe(true);
+    const waited = await sut.findCredentialsInternal(deviceId);
+    expect(waited).toMatchObject({
+      token: "renewed",
+      tokenExpiresAt: expiresAt,
+    });
+    expect(waited!.tokenCheckedAt.getTime()).toBeGreaterThanOrEqual(
+      renewed!.tokenCheckedAt.getTime(),
+    );
+  });
+
   it("each device is checked once per interval, or when asked", async () => {
     const deviceId = await register();
     const later = new Date(Date.now() + 60 * 60 * 1000);

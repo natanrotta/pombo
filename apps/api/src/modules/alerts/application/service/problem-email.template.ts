@@ -76,7 +76,7 @@ const COPY: Record<
     title: "O token da Meta não funciona mais",
     what: "A Meta recusou o token da API oficial, porque ele expirou, foi revogado ou perdeu permissões. O número não envia mensagens.",
     action:
-      "Gere um novo token no aplicativo do Pingo, no console da Meta, e atualize-o na tela do dispositivo.",
+      'Abra o dispositivo e, em Credenciais, clique em "Entrar de novo com a Meta" com a mesma conta que o conectou. Também vale colar um token novo.',
   },
   official_blocked: {
     title: "A Meta bloqueou os envios deste número",
@@ -101,6 +101,12 @@ const COPY: Record<
     what: "A Meta não deixa esta conta usar as mensagens pela API. Isso também acontece quando o acesso às mensagens está desligado no Instagram.",
     action:
       'No app do Instagram, em Configurações > Mensagens > Ferramentas conectadas, ligue "Permitir acesso às mensagens". Depois, veja o estado da conta no console da Meta.',
+  },
+  token_expiring: {
+    title: "O token da Meta está perto de vencer",
+    what: "O Pingo não conseguiu renovar este token com a Meta. Quando ele vencer, o dispositivo para de enviar e de receber mensagens.",
+    action:
+      'Abra o dispositivo e troque o token em Credenciais. Um número da API oficial tem o botão "Entrar de novo com a Meta", para a mesma conta que o conectou; uma conta do Instagram recebe um token novo colado.',
   },
   queue_down: {
     title: "O Redis das filas está fora do ar",
@@ -197,6 +203,10 @@ export function renderProblemEmail(vars: ProblemEmailVars): {
       : kind === "outreach_paused"
         ? session?.outreachPausedUntil
         : null;
+  const expiresAt =
+    kind === "token_expiring" && device && device.type !== "WHATSAPP"
+      ? device.tokenExpiresAt
+      : null;
   const details: [string, string][] = [
     ...(device
       ? ([
@@ -217,6 +227,12 @@ export function renderProblemEmail(vars: ProblemEmailVars): {
       : []),
     ...(until && !resolvedAt
       ? ([["Termina em", dateTime.format(new Date(until))]] as [
+          string,
+          string,
+        ][])
+      : []),
+    ...(expiresAt && !resolvedAt
+      ? ([["Vence em", dateTime.format(new Date(expiresAt))]] as [
           string,
           string,
         ][])

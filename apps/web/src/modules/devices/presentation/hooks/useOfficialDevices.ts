@@ -3,7 +3,10 @@ import { repositories } from "@/core/di/repositories";
 import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
-import type { OfficialSignupInput } from "@/modules/devices/domain/entities/Device";
+import type {
+  OfficialSignupInput,
+  OfficialTokenInput,
+} from "@/modules/devices/domain/entities/Device";
 import { isOutcomeUnknown } from "@/modules/devices/presentation/utils/officialDeviceForm";
 
 /** What Meta's console needs from this server, and whether it has a Meta app. */
@@ -20,8 +23,9 @@ export function useOfficialSetup(enabled = true) {
 export function useListSignupNumbers() {
   const { handleError } = useErrorHandler();
   return useMutation({
-    mutationFn: (code: string) => repositories.devices.listSignupNumbers(code),
-    // It carries the login's code.
+    mutationFn: (accessToken: string) =>
+      repositories.devices.listSignupNumbers(accessToken),
+    // It carries the login's token.
     gcTime: 0,
     onError: (error) => handleError(error),
   });
@@ -48,9 +52,9 @@ export function useUpdateOfficialToken(id: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   return useMutation({
-    mutationFn: (token: string) =>
-      repositories.devices.updateOfficialToken(id, token),
-    // It carries Meta's token: do not keep it.
+    mutationFn: (input: OfficialTokenInput) =>
+      repositories.devices.updateOfficialToken(id, input),
+    // It carries Meta's token, or a login: do not keep it.
     gcTime: 0,
     onSuccess: (device) => {
       queryClient.setQueryData(queryKeys.devices.detail(id), device);

@@ -23,9 +23,9 @@ export function useInstagramSetup(enabled = true) {
 export function useListSignupInstagramAccounts() {
   const { handleError } = useErrorHandler();
   return useMutation({
-    mutationFn: (code: string) =>
-      repositories.devices.listSignupInstagramAccounts(code),
-    // It carries the login's code.
+    mutationFn: (accessToken: string) =>
+      repositories.devices.listSignupInstagramAccounts(accessToken),
+    // It carries the login's token.
     gcTime: 0,
     onError: (error) => handleError(error),
   });

@@ -11,7 +11,7 @@ const SCRIPT_ID = "facebook-jssdk";
 const FACEBOOK_ORIGIN = /^https:\/\/([\w-]+\.)*facebook\.com$/;
 
 interface FacebookAuthResponse {
-  code?: string;
+  accessToken?: string;
 }
 
 interface FacebookLoginResponse {
@@ -52,9 +52,9 @@ export interface WhatsAppSignupSession {
 }
 
 export interface FacebookLoginResult {
-  /** The code of a configuration of system user's token: the API turns it
-   *  into a token that does not expire. Works once. */
-  code: string;
+  /** The user's token of the login (configuration of "User access token"): it
+   *  lasts an hour or two, and the API exchanges it for one of 60 days. */
+  accessToken: string;
   whatsapp: WhatsAppSignupSession | null;
 }
 
@@ -135,10 +135,9 @@ function readSignupSession(event: MessageEvent): WhatsAppSignupSession | null {
 }
 
 /**
- * Opens Meta's login with a configuration of system user's token, which
- * answers with a code. Resolves to null when the person closed it. `whatsapp`
- * asks for the embedded signup of WhatsApp, whose window also says which
- * account and number the person picked.
+ * Opens Meta's login with a configuration. Resolves to null when the person
+ * closed it. `whatsapp` asks for the embedded signup of WhatsApp, whose window
+ * also says which account and number the person picked.
  */
 export function loginWithFacebook(
   sdk: FacebookSdk,
@@ -155,15 +154,11 @@ export function loginWithFacebook(
       (response) => {
         // The message comes before the login answers, in the same window.
         window.removeEventListener("message", listen);
-        const code = asString(response.authResponse?.code);
-        resolve(code ? { code, whatsapp: session } : null);
+        const accessToken = asString(response.authResponse?.accessToken);
+        resolve(accessToken ? { accessToken, whatsapp: session } : null);
       },
       {
         config_id: configId,
-        // A "System user" configuration only allows the code flow: the SDK
-        // asks for a token by default, and Meta refuses it.
-        response_type: "code",
-        override_default_response_type: true,
         ...(whatsapp && {
           extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
         }),

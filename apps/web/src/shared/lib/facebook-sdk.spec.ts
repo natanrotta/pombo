@@ -53,24 +53,23 @@ describe("loadFacebookSdk", () => {
 });
 
 describe("loginWithFacebook", () => {
-  it("gives the code and the number the embedded signup picked", async () => {
+  it("gives the user's token and the number the embedded signup picked", async () => {
     const sdk = fakeSdk(() => {
       post("https://www.facebook.com", {
         type: "WA_EMBEDDED_SIGNUP",
         event: "FINISH",
         data: { waba_id: "100", phone_number_id: "200" },
       });
-      return { authResponse: { code: "the-code" } };
+      return { authResponse: { accessToken: "user-token" } };
     });
     await expect(
       loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
     ).resolves.toEqual({
-      code: "the-code",
+      accessToken: "user-token",
       whatsapp: { businessId: "100", phoneId: "200" },
     });
     expect(sdk.login.mock.calls[0]?.[1]).toMatchObject({
       config_id: "456",
-      response_type: "code",
       extras: { sessionInfoVersion: "3" },
     });
   });
@@ -82,20 +81,14 @@ describe("loginWithFacebook", () => {
         event: "FINISH",
         data: { waba_id: "1", phone_number_id: "2" },
       });
-      return { authResponse: { code: "the-code" } };
+      return { authResponse: { accessToken: "user-token" } };
     });
     await expect(
       loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
-    ).resolves.toEqual({ code: "the-code", whatsapp: null });
-  });
-
-  it("is null without a code: closed, or a configuration of user's token", async () => {
-    const sdk = fakeSdk(() => ({
-      authResponse: { accessToken: "user-token" },
-    }));
-    await expect(
-      loginWithFacebook(sdk, { configId: "789", whatsapp: false }),
-    ).resolves.toBeNull();
+    ).resolves.toEqual({
+      accessToken: "user-token",
+      whatsapp: null,
+    });
   });
 
   it("asks nothing of WhatsApp for Instagram, and is null when closed", async () => {
@@ -103,10 +96,6 @@ describe("loginWithFacebook", () => {
     await expect(
       loginWithFacebook(sdk, { configId: "789", whatsapp: false }),
     ).resolves.toBeNull();
-    expect(sdk.login.mock.calls[0]?.[1]).toEqual({
-      config_id: "789",
-      response_type: "code",
-      override_default_response_type: true,
-    });
+    expect(sdk.login.mock.calls[0]?.[1]).toEqual({ config_id: "789" });
   });
 });

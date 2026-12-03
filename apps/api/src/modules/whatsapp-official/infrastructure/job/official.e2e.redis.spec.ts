@@ -307,7 +307,9 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
       await expect(
         container
           .resolve(UpdateOfficialCredentialsUseCase)
-          .execute(accountId, "user", deviceId, "other-app-token-123456"),
+          .execute(accountId, "user", deviceId, {
+            token: "other-app-token-123456",
+          }),
       ).rejects.toMatchObject({ code: "OFFICIAL_TOKEN_INVALID" });
     });
 
@@ -479,7 +481,9 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
       );
       const device = await container
         .resolve(UpdateOfficialCredentialsUseCase)
-        .execute(accountId, "user", deviceId, "another-token-of-our-app");
+        .execute(accountId, "user", deviceId, {
+          token: "another-token-of-our-app",
+        });
       expect(device.status).toBe("ACTIVE");
       expect(JSON.stringify(device)).not.toContain("token-of");
     }, 15_000);

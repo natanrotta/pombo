@@ -99,12 +99,6 @@ export const ErrorCodes = {
   OFFICIAL_ALREADY_REGISTERED: "OFFICIAL_ALREADY_REGISTERED",
   /** Meta did not answer, or failed. */
   META_UNAVAILABLE: "META_UNAVAILABLE",
-  /** The login with Facebook kept for the signup expired: log in again. */
-  SIGNUP_SESSION_EXPIRED: "SIGNUP_SESSION_EXPIRED",
-  /** The login with Facebook did not give the channel's permissions: its
-   *  configuration at Meta does not ask for them, or a later login replaced
-   *  them. */
-  SIGNUP_PERMISSIONS_MISSING: "SIGNUP_PERMISSIONS_MISSING",
   /** This Pingo has no Instagram: `INSTAGRAM_ENABLED` is off. */
   INSTAGRAM_DISABLED: "INSTAGRAM_DISABLED",
   /** Meta does not accept the token, or it does not reach this account. */

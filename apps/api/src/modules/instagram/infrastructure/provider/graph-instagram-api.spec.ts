@@ -162,11 +162,12 @@ describe("GraphInstagramApi", () => {
       expect(instagram.received).toEqual([]);
     });
 
-    it("the login's code becomes a system user's token, whose Pages name the accounts", async () => {
+    it("Facebook's token lasts 60 days, and its Pages name the accounts", async () => {
       facebook.answer(200, { access_token: "long-fb" });
-      expect(await sut.exchangeLogin("the-code")).toBe("long-fb");
-      expect(facebook.received[0]!.query.get("code")).toBe("the-code");
-      expect(facebook.received[0]!.query.get("fb_exchange_token")).toBeNull();
+      expect(await sut.exchangeLogin("short-fb")).toBe("long-fb");
+      expect(facebook.received[0]!.query.get("fb_exchange_token")).toBe(
+        "short-fb",
+      );
 
       facebook.answer(200, {
         data: [
@@ -177,53 +178,9 @@ describe("GraphInstagramApi", () => {
           { name: "Sem Instagram" },
         ],
       });
-      facebook.answer(200, { data: [] });
       expect(await sut.listLoginAccounts("long-fb")).toEqual([
         { instagramId: IG, username: "loja", pageName: "Loja" },
       ]);
-    });
-
-    it("lists the accounts given to the system user itself, with no Page", async () => {
-      facebook.answer(200, {
-        data: [
-          {
-            name: "Loja",
-            instagram_business_account: { id: IG },
-          },
-        ],
-      });
-      facebook.answer(200, {
-        data: [
-          { id: IG, username: "loja" },
-          { id: "17841400000000009", username: "sem.pagina" },
-        ],
-      });
-      expect(await sut.listLoginAccounts("long-fb")).toEqual([
-        { instagramId: IG, username: "loja", pageName: "Loja" },
-        {
-          instagramId: "17841400000000009",
-          username: "sem.pagina",
-          pageName: null,
-        },
-      ]);
-    });
-
-    it("reads the permissions of a login's token, asking as the app", async () => {
-      facebook.answer(200, {
-        data: { scopes: ["instagram_basic", "pages_show_list"] },
-      });
-      expect(await sut.loginScopes("long-fb")).toEqual([
-        "instagram_basic",
-        "pages_show_list",
-      ]);
-      expect(facebook.received[0]).toMatchObject({
-        path: "/v27.0/debug_token",
-        authorization: "Bearer 1234567890|the-app-secret",
-      });
-      expect(facebook.received[0]!.query.get("input_token")).toBe("long-fb");
-
-      facebook.answer(200, { data: {} });
-      expect(await sut.loginScopes("long-fb")).toEqual([]);
     });
   });
 

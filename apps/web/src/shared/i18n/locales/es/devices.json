@@ -473,7 +473,11 @@
     },
     "CREDENTIALS_INVALID": {
       "title": "Pingo perdió el acceso a Meta",
-      "description": "Pega un token nuevo en Credenciales, en esta página. Hasta entonces, no se envía nada."
+      "description": "En Credenciales, en esta página, entra de nuevo con Meta o pega un token nuevo. Hasta entonces, no se envía nada."
+    },
+    "tokenExpiring": {
+      "title": "El token de Meta vence el {{date}}",
+      "description": "Pingo no pudo renovar este token con Meta. Cámbialo en Credenciales, en esta página, antes de esa fecha (un número de la API oficial puede entrar de nuevo con Meta): después, no se envía ni se recibe nada."
     },
     "BLOCKED": {
       "title": "Meta bloqueó los envíos de este número",
@@ -606,6 +610,8 @@
     "newToken": "Nuevo token de acceso",
     "save": "Cambiar token",
     "saved": "Token cambiado.",
+    "relogin": "Entrar de nuevo con Meta",
+    "renewed": "Token renovado.",
     "placeholder": "Pega un nuevo token para cambiarlo",
     "scope": {
       "WHATSAPP_OFFICIAL": "Vale para todos los números de la misma cuenta de WhatsApp Business.",
@@ -615,6 +621,7 @@
       "invalid": "Token inválido",
       "expired": "Token vencido",
       "validUntil": "Token válido hasta {{date}}",
+      "expiresSoon": "El token vence el {{date}}",
       "neverExpires": "Token válido · no vence"
     }
   },

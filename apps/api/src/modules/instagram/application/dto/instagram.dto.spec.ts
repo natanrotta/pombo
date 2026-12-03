@@ -12,6 +12,7 @@ import {
   InstagramSignupDTOSchema,
   ListInstagramInteractionsDTOSchema,
   ListSignupInstagramAccountsDTOSchema,
+  RegisterInstagramDeviceDTOSchema,
   ReplyInstagramInteractionDTOSchema,
   SendInstagramMessageDTOSchema,
 } from "./instagram.dto";
@@ -19,6 +20,25 @@ import {
 const CHAT = "3f1c2f0e-0000-4000-8000-000000000001";
 
 describe("Instagram DTOs", () => {
+  it("registers with a name, the account's id and a token", () => {
+    const valid = {
+      name: "Cuidda",
+      instagramId: "17841473733036743",
+      token: "EAAB".padEnd(40, "x"),
+    };
+    expect(RegisterInstagramDeviceDTOSchema.parse(valid)).toEqual(valid);
+    for (const wrong of [
+      { ...valid, instagramId: "@cuidda.demo" },
+      { ...valid, token: "short" },
+      { ...valid, token: "has a space".padEnd(40, "x") },
+      { ...valid, extra: true },
+    ]) {
+      expect(RegisterInstagramDeviceDTOSchema.safeParse(wrong).success).toBe(
+        false,
+      );
+    }
+  });
+
   it("counts a text in bytes, as Meta does", () => {
     const send = (text: string) =>
       SendInstagramMessageDTOSchema.safeParse({
@@ -162,11 +182,11 @@ describe("Instagram DTOs", () => {
 describe("Instagram signup DTOs", () => {
   const login = "EAAG".padEnd(200, "x");
 
-  it("take the account and the signupId of the listing", () => {
+  it("take the account and the token of the login", () => {
     const valid = {
       name: "IG",
       instagramId: "17841400000000001",
-      signupId: "4b0e5c1e-8f9a-4d3b-9c2e-1a2b3c4d5e6f",
+      accessToken: login,
     };
     expect(InstagramSignupDTOSchema.parse(valid)).toEqual(valid);
     expect(
@@ -174,27 +194,13 @@ describe("Instagram signup DTOs", () => {
         .success,
     ).toBe(false);
     expect(
-      InstagramSignupDTOSchema.safeParse({ ...valid, signupId: "short" })
-        .success,
-    ).toBe(false);
-    expect(
-      InstagramSignupDTOSchema.safeParse({ ...valid, accessToken: login })
-        .success,
-    ).toBe(false);
-  });
-
-  it("the listing takes the login's code, without spaces", () => {
-    expect(
-      ListSignupInstagramAccountsDTOSchema.safeParse({ code: login }).success,
-    ).toBe(true);
-    expect(
-      ListSignupInstagramAccountsDTOSchema.safeParse({ code: "a b".repeat(10) })
+      InstagramSignupDTOSchema.safeParse({ ...valid, accessToken: "short" })
         .success,
     ).toBe(false);
     expect(
       ListSignupInstagramAccountsDTOSchema.safeParse({ accessToken: login })
         .success,
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("match the shared contract", () => {

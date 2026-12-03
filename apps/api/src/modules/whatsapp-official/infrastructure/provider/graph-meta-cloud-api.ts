@@ -72,7 +72,6 @@ const tokenSchema = z.object({
   }),
 });
 
-const idsSchema = z.object({ data: z.array(z.object({ id })) });
 const exchangeSchema = z.object({ access_token: z.string().min(1) });
 
 const phoneSchema = z.object({
@@ -185,7 +184,7 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
     };
   }
 
-  async exchangeLogin(code: string): Promise<string> {
+  async exchangeLogin(accessToken: string): Promise<string> {
     // The secret goes in the URL, as Meta wants it, which nothing here logs.
     const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
     const { access_token } = await this.call(exchangeSchema, appToken, {
@@ -193,18 +192,11 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
       query: {
         client_id: env.META_APP_ID ?? "",
         client_secret: env.META_APP_SECRET ?? "",
-        code,
+        grant_type: "fb_exchange_token",
+        fb_exchange_token: accessToken,
       },
     });
     return access_token;
-  }
-
-  async listGrantedAccounts(token: string): Promise<string[]> {
-    const { data } = await this.call(idsSchema, token, {
-      path: "me/assigned_whatsapp_business_accounts",
-      query: { fields: "id", limit: String(PAGE_SIZE) },
-    });
-    return [...new Set(data.map((account) => account.id))];
   }
 
   async listPhoneNumbers(

@@ -23,8 +23,9 @@ function setup() {
     official,
     logger,
   );
-  const execute = () => sut.execute("account-1", "user-1", "device-1", TOKEN);
-  return { ...context, devices, execute };
+  const execute = () =>
+    sut.execute("account-1", "user-1", "device-1", { token: TOKEN });
+  return { ...context, devices, sut, execute };
 }
 
 describe("UpdateOfficialCredentialsUseCase", () => {
@@ -51,6 +52,50 @@ describe("UpdateOfficialCredentialsUseCase", () => {
       null,
     );
     expect(device).toMatchObject({ id: "device-1", type: "WHATSAPP_OFFICIAL" });
+  });
+
+  it("a new login becomes the token of 60 days, checked the same way", async () => {
+    const { sut, accounts, meta, devices } = setup();
+    devices.seedOfficial({ id: "device-1", accountId: "account-1" });
+    const expiresAt = new Date("2026-05-01");
+    meta.answer("inspectToken", {
+      isValid: true,
+      appId: "app-1",
+      expiresAt,
+      scopes: [],
+      targets: {},
+    });
+
+    await sut.execute("account-1", "user-1", "device-1", {
+      accessToken: "short-lived-login-token",
+    });
+
+    expect(meta.calls.map(({ method }) => method)).toEqual([
+      "exchangeLogin",
+      "inspectToken",
+      "subscribe",
+    ]);
+    expect(meta.callsTo("exchangeLogin")).toEqual([
+      ["short-lived-login-token"],
+    ]);
+    expect(accounts.updateToken).toHaveBeenCalledExactlyOnceWith(
+      "account-1",
+      "official-account-1",
+      "long-lived-token-0123456789",
+      expiresAt,
+    );
+  });
+
+  it("keeps the old one when Meta refuses the login", async () => {
+    const { sut, accounts, meta } = setup();
+    meta.answer("exchangeLogin", new MetaApiError(190, null));
+    await expect(
+      sut.execute("account-1", "user-1", "device-1", {
+        accessToken: "short-lived-login-token",
+      }),
+    ).rejects.toMatchObject({ code: ErrorCodes.OFFICIAL_TOKEN_INVALID });
+    expect(accounts.updateToken).not.toHaveBeenCalled();
+    expect(accounts.setStatusInternal).not.toHaveBeenCalled();
   });
 
   it("never shows the token", async () => {

@@ -18,10 +18,9 @@ import type {
   InstagramSignupRequestDTO,
   MetaLoginDTO,
   OfficialSignupRequestDTO,
+  UpdateOfficialCredentialsRequestDTO,
   SignupInstagramAccountDTO,
-  SignupInstagramAccountsDTO,
   SignupNumberDTO,
-  SignupNumbersDTO,
   OfficialDeviceDTO,
   OfficialSetupDTO,
   PairingCodeResponseDTO,
@@ -65,13 +64,11 @@ export type InstagramSetup = InstagramSetupDTO;
 export type MetaLogin = MetaLoginDTO;
 /** A number that a login with Facebook reaches. */
 export type SignupNumber = SignupNumberDTO;
-/** The numbers of a login, and the id the API keeps the login under. */
-export type SignupNumbers = SignupNumbersDTO;
 export type OfficialSignupInput = OfficialSignupRequestDTO;
+/** A new token for a number: typed by hand, or of a new login with Facebook. */
+export type OfficialTokenInput = UpdateOfficialCredentialsRequestDTO;
 /** A professional account that a login with Facebook reaches. */
 export type SignupInstagramAccount = SignupInstagramAccountDTO;
-/** The accounts of a login, and the id the API keeps the login under. */
-export type SignupInstagramAccounts = SignupInstagramAccountsDTO;
 export type InstagramSignupInput = InstagramSignupRequestDTO;
 /** What the web needs to open Instagram's own login. */
 export type InstagramLogin = InstagramLoginDTO;

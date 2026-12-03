@@ -38,6 +38,12 @@ const devices = vi.hoisted(() => ({
   uploadAvatar: vi.fn(),
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
+const facebook = vi.hoisted(() => ({
+  loadFacebookSdk: vi.fn(),
+  loadedFacebookSdk: vi.fn(),
+  loginWithFacebook: vi.fn(),
+}));
+vi.mock("@/shared/lib/facebook-sdk", () => facebook);
 // It needs a data router, which the test one is not.
 vi.mock("@/shared/hooks/useUnsavedChangesGuard", () => ({
   useUnsavedChangesGuard: vi.fn(),
@@ -962,7 +968,6 @@ describe("a device of Meta's APIs", () => {
     render(makeOfficialDevice());
     await panel("device-credentials");
     expect(screen.queryByText("verify-me")).not.toBeInTheDocument();
-    expect(devices.getOfficialSetup).not.toHaveBeenCalled();
   });
 
   it("says what to do when the token was refused", async () => {
@@ -1062,12 +1067,110 @@ describe("the credentials", () => {
       expect(credentials.queryByLabelText("Novo token de acesso")).toBeNull(),
     );
     expect(toggle()).toHaveTextContent("Trocar token");
-    expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", token);
+    expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", { token });
     expect(devices.updateInstagramToken).not.toHaveBeenCalled();
     expect(showSuccess).toHaveBeenCalledWith("Token trocado.");
     await waitFor(() =>
       expect(queryClient.getMutationCache().getAll()).toHaveLength(0),
     );
+  });
+
+  describe("a new login with Meta", () => {
+    const LOGIN = { appId: "123", configId: "456", graphVersion: "v27.0" };
+    const relogin = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[data-cy="credentials-relogin"]',
+      );
+    const withLogin = () => {
+      devices.getOfficialSetup.mockResolvedValue({
+        enabled: true,
+        callbackUrl: "https://api.pingo.test/webhook",
+        verifyToken: "verify-me",
+        fields: ["messages"],
+        login: LOGIN,
+      });
+      facebook.loadFacebookSdk.mockResolvedValue({});
+      facebook.loadedFacebookSdk.mockReturnValue({});
+    };
+
+    it("renews the token of a number, and keeps nothing of the login", async () => {
+      withLogin();
+      facebook.loginWithFacebook.mockResolvedValue({
+        accessToken: "user-token",
+        whatsapp: null,
+      });
+      devices.updateOfficialToken.mockResolvedValue(makeOfficialDevice());
+      const { queryClient } = render(makeOfficialDevice());
+      await panel("device-credentials");
+      await waitFor(() => expect(relogin()).toBeEnabled());
+      expect(relogin()).toHaveTextContent("Entrar de novo com a Meta");
+
+      await userEvent.click(relogin()!);
+      await waitFor(() =>
+        expect(showSuccess).toHaveBeenCalledWith("Token renovado."),
+      );
+      expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
+        {},
+        { configId: "456", whatsapp: true },
+      );
+      expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", {
+        accessToken: "user-token",
+      });
+      await waitFor(() =>
+        expect(queryClient.getMutationCache().getAll()).toHaveLength(0),
+      );
+    });
+
+    it("changes nothing when Meta's window is closed", async () => {
+      withLogin();
+      facebook.loginWithFacebook.mockResolvedValue(null);
+      render(makeOfficialDevice());
+      await panel("device-credentials");
+      await waitFor(() => expect(relogin()).toBeEnabled());
+      await userEvent.click(relogin()!);
+      await waitFor(() => expect(relogin()).toBeEnabled());
+      expect(devices.updateOfficialToken).not.toHaveBeenCalled();
+    });
+
+    it("says so when Meta's login cannot be loaded", async () => {
+      withLogin();
+      facebook.loadFacebookSdk.mockRejectedValue(new Error("blocked"));
+      render(makeOfficialDevice());
+      const credentials = await panel("device-credentials");
+      expect(
+        await credentials.findByText(/Não foi possível carregar o login/),
+      ).toBeVisible();
+      expect(relogin()).toBeDisabled();
+    });
+
+    it.each([
+      ["a server with no login configured", () => makeOfficialDevice()],
+      [
+        "an Instagram account",
+        () => {
+          withLogin();
+          return makeInstagramDevice();
+        },
+      ],
+    ])("is not offered to %s", async (_, make) => {
+      render(make());
+      await panel("device-credentials");
+      expect(relogin()).toBeNull();
+    });
+  });
+
+  it("warns of a token that is close to its end", async () => {
+    const soon = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+    render(makeOfficialDevice({ tokenExpiresAt: soon }));
+    const credentials = await panel("device-credentials");
+    expect(
+      credentials.getByText(`Token vence em ${formatDateTime(soon)}`),
+    ).toHaveAttribute("data-tone", "warning");
+    expect(
+      await screen.findByText(
+        `O token da Meta vence em ${formatDateTime(soon)}`,
+      ),
+    ).toBeVisible();
   });
 
   it("an Instagram account replaces its own token", async () => {

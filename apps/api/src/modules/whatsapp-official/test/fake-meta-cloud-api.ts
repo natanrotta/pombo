@@ -38,9 +38,6 @@ export class FakeMetaCloudApi implements IMetaCloudApi {
   exchangeLogin: IMetaCloudApi["exchangeLogin"] = (...args) =>
     this.reply("exchangeLogin", args, "long-lived-token-0123456789");
 
-  listGrantedAccounts: IMetaCloudApi["listGrantedAccounts"] = (...args) =>
-    this.reply("listGrantedAccounts", args, []);
-
   listPhoneNumbers: IMetaCloudApi["listPhoneNumbers"] = (...args) =>
     this.reply("listPhoneNumbers", args, [
       {

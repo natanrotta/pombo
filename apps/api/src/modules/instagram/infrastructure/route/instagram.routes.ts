@@ -14,6 +14,7 @@ import {
   InstagramSignupDTOSchema,
   ListSignupInstagramAccountsDTOSchema,
   MarkInstagramChatReadDTOSchema,
+  RegisterInstagramDeviceDTOSchema,
   ReplyInstagramInteractionDTOSchema,
   UpdateInstagramCredentialsDTOSchema,
 } from "@modules/instagram/application/dto/instagram.dto";
@@ -28,6 +29,13 @@ instagramRoutes.use(authMiddleware());
 instagramRoutes.get(
   "/setup",
   asyncHandler(controller.getSetup.bind(controller)),
+);
+
+instagramRoutes.post(
+  "/devices",
+  credentialsRateLimit,
+  validateRequest({ body: RegisterInstagramDeviceDTOSchema }),
+  asyncHandler(controller.register.bind(controller)),
 );
 
 // The login with Facebook: the accounts it reaches, then one of them as a

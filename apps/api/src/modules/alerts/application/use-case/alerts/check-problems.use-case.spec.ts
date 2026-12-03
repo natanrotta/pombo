@@ -162,6 +162,21 @@ describe("CheckProblemsUseCase", () => {
       },
     );
 
+    it("a token near its end is an early sign, of Instagram too", async () => {
+      const { sut, alerts, devices } = setup();
+      const soon = new Date(START.getTime() + 10 * 24 * 60 * 60_000);
+      const later = new Date(START.getTime() + 40 * 24 * 60 * 60_000);
+      const official = devices.seedOfficial({ tokenExpiresAt: soon });
+      const instagram = devices.seedInstagram({ tokenExpiresAt: soon });
+      const fine = devices.seedOfficial({ tokenExpiresAt: later });
+      await sut.execute();
+      expect(alerts.open.mock.calls.map(([alert]) => alert)).toMatchObject([
+        { key: `token:${official.id}`, kind: "token_expiring", urgent: true },
+        { key: `token:${instagram.id}`, kind: "token_expiring" },
+      ]);
+      expect(alerts.discard).toHaveBeenCalledWith([`token:${fine.id}`]);
+    });
+
     it("a red quality is an early sign", async () => {
       const { sut, alerts, devices } = setup();
       const { id } = devices.seedOfficial({ qualityRating: "RED" });

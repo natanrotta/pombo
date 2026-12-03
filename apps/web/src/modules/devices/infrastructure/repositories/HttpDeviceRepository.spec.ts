@@ -37,27 +37,46 @@ it("replaces an Instagram token and reads its setup on its own routes", async ()
   expect(http.get.mock.calls[0][0]).toBe("/instagram/setup");
 });
 
+it("replaces the token of a number with one typed or with a new login", async () => {
+  const repository = new HttpDeviceRepository();
+  await repository.updateOfficialToken("o1", { token: "n".repeat(30) });
+  await repository.updateOfficialToken("o1", { accessToken: "user-token" });
+
+  expect(http.patch.mock.calls).toEqual([
+    [
+      "/official/devices/o1/credentials",
+      { token: "n".repeat(30) },
+      { timeout: 60_000 },
+    ],
+    [
+      "/official/devices/o1/credentials",
+      { accessToken: "user-token" },
+      { timeout: 60_000 },
+    ],
+  ]);
+});
+
 it("calls the routes of the login with Facebook", async () => {
   const repository = new HttpDeviceRepository();
   const official = {
     name: "Loja",
-    code: "c".repeat(30),
+    accessToken: "a".repeat(30),
     businessId: "100200",
     phoneId: "300400",
   };
   const instagram = {
     name: "IG",
     instagramId: "17841400000000001",
-    signupId: "s-1",
+    accessToken: "a".repeat(30),
   };
-  await repository.listSignupNumbers("the-code");
+  await repository.listSignupNumbers("user-token");
   await repository.signupOfficial(official);
-  await repository.listSignupInstagramAccounts("the-code");
+  await repository.listSignupInstagramAccounts("user-token");
   await repository.signupInstagram(instagram);
 
   expect(http.post).toHaveBeenCalledWith(
     "/official/signup/numbers",
-    { code: "the-code" },
+    { accessToken: "user-token" },
     { timeout: 60_000 },
   );
   expect(http.post).toHaveBeenCalledWith("/official/signup", official, {
@@ -65,7 +84,7 @@ it("calls the routes of the login with Facebook", async () => {
   });
   expect(http.post).toHaveBeenCalledWith(
     "/instagram/signup/accounts",
-    { code: "the-code" },
+    { accessToken: "user-token" },
     { timeout: 60_000 },
   );
   expect(http.post).toHaveBeenCalledWith("/instagram/signup", instagram, {

@@ -12,8 +12,9 @@ import type {
   OfficialDevice,
   OfficialSetup,
   OfficialSignupInput,
-  SignupInstagramAccounts,
-  SignupNumbers,
+  OfficialTokenInput,
+  SignupInstagramAccount,
+  SignupNumber,
   RenameDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
@@ -165,10 +166,10 @@ export class HttpDeviceRepository implements DeviceRepository {
     return httpClient.get<never, OfficialSetup>("/official/setup", { signal });
   }
 
-  listSignupNumbers(code: string): Promise<SignupNumbers> {
-    return httpClient.post<{ code: string }, SignupNumbers>(
+  listSignupNumbers(accessToken: string): Promise<SignupNumber[]> {
+    return httpClient.post<{ accessToken: string }, SignupNumber[]>(
       "/official/signup/numbers",
-      { code },
+      { accessToken },
       { timeout: 60_000 },
     );
   }
@@ -183,10 +184,15 @@ export class HttpDeviceRepository implements DeviceRepository {
     );
   }
 
-  updateOfficialToken(id: string, token: string): Promise<OfficialDevice> {
-    return httpClient.patch<{ token: string }, OfficialDevice>(
+  updateOfficialToken(
+    id: string,
+    input: OfficialTokenInput,
+  ): Promise<OfficialDevice> {
+    return httpClient.patch<OfficialTokenInput, OfficialDevice>(
       `/official/devices/${id}/credentials`,
-      { token },
+      input,
+      // A login is exchanged first, and then Meta is asked several things.
+      { timeout: 60_000 },
     );
   }
 
@@ -196,10 +202,12 @@ export class HttpDeviceRepository implements DeviceRepository {
     });
   }
 
-  listSignupInstagramAccounts(code: string): Promise<SignupInstagramAccounts> {
-    return httpClient.post<{ code: string }, SignupInstagramAccounts>(
+  listSignupInstagramAccounts(
+    accessToken: string,
+  ): Promise<SignupInstagramAccount[]> {
+    return httpClient.post<{ accessToken: string }, SignupInstagramAccount[]>(
       "/instagram/signup/accounts",
-      { code },
+      { accessToken },
       { timeout: 60_000 },
     );
   }

@@ -88,7 +88,7 @@ const logInWithFacebook = async () => {
   await userEvent.click(login);
 };
 const PICKED = {
-  code: "the-code",
+  accessToken: "user-token",
   whatsapp: { businessId: "100100", phoneId: "200200" },
 };
 /** "Gerar QR Code": only a QR number has a form. */
@@ -148,34 +148,31 @@ describe("CreateDeviceModal", () => {
       );
       expect(devices.signupOfficial).toHaveBeenCalledWith({
         name: "WhatsApp",
-        code: "the-code",
+        accessToken: "user-token",
         businessId: "100100",
         phoneId: "200200",
       });
     });
 
-    it("lists the numbers of the login, and connects the one picked with the kept login", async () => {
+    it("lists the numbers of a user's token, and connects the one picked", async () => {
       facebook.loginWithFacebook.mockResolvedValue({
-        code: "the-code",
+        accessToken: "user-token",
         whatsapp: null,
       });
-      devices.listSignupNumbers.mockResolvedValue({
-        signupId: "s-1",
-        numbers: [
-          {
-            businessId: "1",
-            phoneId: "11",
-            displayPhoneNumber: "+55 11 1111",
-            verifiedName: "Loja A",
-          },
-          {
-            businessId: "2",
-            phoneId: "22",
-            displayPhoneNumber: "+55 11 2222",
-            verifiedName: null,
-          },
-        ],
-      });
+      devices.listSignupNumbers.mockResolvedValue([
+        {
+          businessId: "1",
+          phoneId: "11",
+          displayPhoneNumber: "+55 11 1111",
+          verifiedName: "Loja A",
+        },
+        {
+          businessId: "2",
+          phoneId: "22",
+          displayPhoneNumber: "+55 11 2222",
+          verifiedName: null,
+        },
+      ]);
       devices.signupOfficial.mockResolvedValue(CREATED);
       render();
       await chooseOfficial();
@@ -183,10 +180,10 @@ describe("CreateDeviceModal", () => {
       await userEvent.click(await button(/\+55 11 2222/));
 
       await expectSecret();
-      expect(devices.listSignupNumbers).toHaveBeenCalledWith("the-code");
+      expect(devices.listSignupNumbers).toHaveBeenCalledWith("user-token");
       expect(devices.signupOfficial).toHaveBeenCalledWith({
         name: "+55 11 2222",
-        signupId: "s-1",
+        accessToken: "user-token",
         businessId: "2",
         phoneId: "22",
       });
@@ -194,19 +191,16 @@ describe("CreateDeviceModal", () => {
 
     it("connects the only Instagram account of the login, named after it", async () => {
       facebook.loginWithFacebook.mockResolvedValue({
-        code: "the-code",
+        accessToken: "user-token",
         whatsapp: null,
       });
-      devices.listSignupInstagramAccounts.mockResolvedValue({
-        signupId: "s-1",
-        accounts: [
-          {
-            instagramId: "17841400000000001",
-            username: "loja",
-            pageName: "Loja",
-          },
-        ],
-      });
+      devices.listSignupInstagramAccounts.mockResolvedValue([
+        {
+          instagramId: "17841400000000001",
+          username: "loja",
+          pageName: "Loja",
+        },
+      ]);
       devices.signupInstagram.mockResolvedValue(CREATED);
       render();
       const option = await button(/^Instagram/);
@@ -222,7 +216,7 @@ describe("CreateDeviceModal", () => {
       expect(devices.signupInstagram).toHaveBeenCalledWith({
         name: "loja",
         instagramId: "17841400000000001",
-        signupId: "s-1",
+        accessToken: "user-token",
       });
     });
 
@@ -280,13 +274,10 @@ describe("CreateDeviceModal", () => {
 
     it("says so when the login reaches nothing", async () => {
       facebook.loginWithFacebook.mockResolvedValue({
-        code: "the-code",
+        accessToken: "user-token",
         whatsapp: null,
       });
-      devices.listSignupInstagramAccounts.mockResolvedValue({
-        signupId: "s-1",
-        accounts: [],
-      });
+      devices.listSignupInstagramAccounts.mockResolvedValue([]);
       render();
       const option = await button(/^Instagram/);
       await waitFor(() => expect(option).toBeEnabled());

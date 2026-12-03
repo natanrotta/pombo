@@ -294,6 +294,31 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
     }
   }
 
+  async renewTokenInternal(
+    officialAccountId: string,
+    renewed: { token: string; expiresAt: Date | null } | null,
+    readAt: Date,
+  ): Promise<boolean> {
+    try {
+      const { count } = await prisma.whatsapp_official_account.updateMany({
+        where: { id: officialAccountId, token_checked_at: readAt },
+        data: {
+          ...(renewed && {
+            token_encrypted: this.cipher.seal(
+              tokenContext(officialAccountId),
+              renewed.token,
+            ),
+            token_expires_at: renewed.expiresAt,
+          }),
+          token_checked_at: new Date(),
+        },
+      });
+      return count > 0;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async listSiblingsInternal(deviceId: string): Promise<string[]> {
     try {
       const rows = await prisma.device_whatsapp_official.findMany({
@@ -419,6 +444,8 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
         tokenContext(account.id),
         account.token_encrypted,
       ),
+      tokenExpiresAt: account.token_expires_at,
+      tokenCheckedAt: account.token_checked_at,
     };
   }
 

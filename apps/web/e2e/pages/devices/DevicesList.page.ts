@@ -133,7 +133,7 @@ export class DevicesListPage {
    * back `authResponse` at once: the e2e browser cannot sign in to Facebook.
    */
   async stubFacebookLogin(
-    authResponse: { code: string } | null,
+    authResponse: { accessToken: string } | null,
   ): Promise<void> {
     const answer = JSON.stringify({ authResponse });
     await this.page.route("https://connect.facebook.net/**", (route) =>

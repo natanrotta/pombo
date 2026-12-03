@@ -480,27 +480,6 @@ describe("GraphMetaCloudApi", () => {
     });
   });
 
-  describe("listGrantedAccounts", () => {
-    it("reads the accounts shared with the system user", async () => {
-      meta.answer(200, { data: [{ id: "100" }, { id: 100 }, { id: "101" }] });
-
-      await expect(sut.listGrantedAccounts(TOKEN)).resolves.toEqual([
-        "100",
-        "101",
-      ]);
-      expect(meta.received.map(({ path }) => path)).toEqual([
-        "/v27.0/me/assigned_whatsapp_business_accounts",
-      ]);
-    });
-
-    it("fails when Meta refuses", async () => {
-      meta.answer(400, { error: { code: 190 } });
-      await expect(sut.listGrantedAccounts(TOKEN)).rejects.toBeInstanceOf(
-        MetaApiError,
-      );
-    });
-  });
-
   describe("listPhoneNumbers", () => {
     const phone = (id: unknown) => ({
       id,

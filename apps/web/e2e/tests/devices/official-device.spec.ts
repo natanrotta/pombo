@@ -22,8 +22,7 @@ const SETUP = {
   login: { appId: "e2e-app", configId: "e2e-config", graphVersion: "v27.0" },
 };
 /** Not real, but the API would accept how they look. */
-const LOGIN_CODE = "fake-e2e-login-code-0001";
-const SIGNUP_ID = "0e2e0000-0000-4000-8000-0000000051d0";
+const LOGIN_TOKEN = "fake-e2e-login-token-0001";
 const NEW_TOKEN = "fake-e2e-meta-token-0002";
 
 async function mockSetup(page: Page, overrides: Partial<typeof SETUP> = {}) {
@@ -41,9 +40,7 @@ async function mockDevice(
     route.fulfill({ json: { ok: true, data: device } }),
   );
   await page.route(`**/api/devices/${DEVICE.id}/webhook-deliveries`, (route) =>
-    route.fulfill({
-      json: { ok: true, data: { signupId: SIGNUP_ID, accounts: [] } },
-    }),
+    route.fulfill({ json: { ok: true, data: [] } }),
   );
   return device;
 }
@@ -60,22 +57,19 @@ test.describe("Official Device Registration", () => {
   }) => {
     await mockSetup(page);
     await mockDevice(page, { status: "PENDING_WEBHOOK", firstWebhookAt: null });
-    await listPage.stubFacebookLogin({ code: LOGIN_CODE });
+    await listPage.stubFacebookLogin({ accessToken: LOGIN_TOKEN });
     await page.route("**/api/official/signup/numbers", (route) =>
       route.fulfill({
         json: {
           ok: true,
-          data: {
-            signupId: SIGNUP_ID,
-            numbers: [
-              {
-                businessId: DEVICE.wabaId,
-                phoneId: DEVICE.phoneNumberId,
-                displayPhoneNumber: "+55 11 99999-0000",
-                verifiedName: DEVICE.name,
-              },
-            ],
-          },
+          data: [
+            {
+              businessId: DEVICE.wabaId,
+              phoneId: DEVICE.phoneNumberId,
+              displayPhoneNumber: "+55 11 99999-0000",
+              verifiedName: DEVICE.name,
+            },
+          ],
         },
       }),
     );
@@ -100,7 +94,7 @@ test.describe("Official Device Registration", () => {
     await expect(listPage.nextSteps).toBeVisible();
     expect(body).toEqual({
       name: DEVICE.name,
-      signupId: SIGNUP_ID,
+      accessToken: LOGIN_TOKEN,
       businessId: DEVICE.wabaId,
       phoneId: DEVICE.phoneNumberId,
     });

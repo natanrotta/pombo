@@ -45,7 +45,7 @@ beforeEach(() => {
 const INPUT = {
   name: "Loja",
   instagramId: "1784140000",
-  signupId: "s-1",
+  accessToken: "t".repeat(30),
 };
 
 describe("useInstagramSetup", () => {

@@ -2,6 +2,7 @@ import {
   type InstagramDeviceDTO,
   type OfficialDeviceDTO,
   PHONE_SILENT_DAYS,
+  TOKEN_EXPIRING_DAYS,
   type WhatsAppDeviceDTO,
 } from "@pingo/shared-types";
 
@@ -22,6 +23,7 @@ export const PROBLEM_KINDS = [
   "official_quality",
   "instagram_credentials",
   "instagram_blocked",
+  "token_expiring",
   "connector_down",
   "database_down",
   "queue_down",
@@ -138,6 +140,19 @@ export function officialProblem({
       return null;
   }
 }
+
+/** The token still works, and soon it will not: Pingo could not renew it. One
+ *  that is already refused is another problem, told by itself. */
+export const isTokenExpiring = (
+  {
+    status,
+    tokenExpiresAt,
+  }: Pick<OfficialDeviceDTO | InstagramDeviceDTO, "status" | "tokenExpiresAt">,
+  now: number,
+): boolean =>
+  status !== "CREDENTIALS_INVALID" &&
+  tokenExpiresAt !== null &&
+  Date.parse(tokenExpiresAt) - now <= TOKEN_EXPIRING_DAYS * 24 * 60 * 60 * 1000;
 
 /** Nobody takes its jobs, or they take too long. */
 export const isQueueStalled = (

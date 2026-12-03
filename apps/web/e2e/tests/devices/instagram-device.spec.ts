@@ -23,8 +23,7 @@ const SETUP = {
   instagramLogin: null,
 };
 /** Not real, but the API would accept how they look. */
-const LOGIN_CODE = "fake-e2e-login-code-0001";
-const SIGNUP_ID = "0e2e0000-0000-4000-8000-0000000051d0";
+const LOGIN_TOKEN = "fake-e2e-login-token-0001";
 const NEW_TOKEN = "fake-e2e-instagram-token-0002";
 
 async function mockSetup(page: Page, overrides: Partial<typeof SETUP> = {}) {
@@ -42,9 +41,7 @@ async function mockDevice(
     route.fulfill({ json: { ok: true, data: device } }),
   );
   await page.route(`**/api/devices/${DEVICE.id}/webhook-deliveries`, (route) =>
-    route.fulfill({
-      json: { ok: true, data: { signupId: SIGNUP_ID, accounts: [] } },
-    }),
+    route.fulfill({ json: { ok: true, data: [] } }),
   );
   return device;
 }
@@ -61,21 +58,18 @@ test.describe("Instagram Device Registration", () => {
   }) => {
     await mockSetup(page);
     await mockDevice(page, { status: "PENDING_WEBHOOK", firstWebhookAt: null });
-    await listPage.stubFacebookLogin({ code: LOGIN_CODE });
+    await listPage.stubFacebookLogin({ accessToken: LOGIN_TOKEN });
     await page.route("**/api/instagram/signup/accounts", (route) =>
       route.fulfill({
         json: {
           ok: true,
-          data: {
-            signupId: SIGNUP_ID,
-            accounts: [
-              {
-                instagramId: DEVICE.instagramId,
-                username: "loja",
-                pageName: "Loja",
-              },
-            ],
-          },
+          data: [
+            {
+              instagramId: DEVICE.instagramId,
+              username: "loja",
+              pageName: "Loja",
+            },
+          ],
         },
       }),
     );
@@ -101,7 +95,7 @@ test.describe("Instagram Device Registration", () => {
     expect(body).toEqual({
       name: "loja",
       instagramId: DEVICE.instagramId,
-      signupId: SIGNUP_ID,
+      accessToken: LOGIN_TOKEN,
     });
 
     await listPage.goToDeviceFromSecret();
@@ -114,11 +108,9 @@ test.describe("Instagram Device Registration", () => {
     page,
   }) => {
     await mockSetup(page);
-    await listPage.stubFacebookLogin({ code: LOGIN_CODE });
+    await listPage.stubFacebookLogin({ accessToken: LOGIN_TOKEN });
     await page.route("**/api/instagram/signup/accounts", (route) =>
-      route.fulfill({
-        json: { ok: true, data: { signupId: SIGNUP_ID, accounts: [] } },
-      }),
+      route.fulfill({ json: { ok: true, data: [] } }),
     );
     let created = 0;
     await page.route("**/api/instagram/signup", (route) => {

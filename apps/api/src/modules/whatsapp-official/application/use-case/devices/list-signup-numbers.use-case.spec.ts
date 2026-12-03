@@ -3,28 +3,18 @@ import { MetaApiError } from "@modules/whatsapp-official/domain/value-object/met
 import { makeOfficialContext } from "@modules/whatsapp-official/test/official.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { AppConfig } from "@shared/provider/app-config.interface";
-import { SealedSession } from "@shared/util/sealed-session";
-import { fakeContentCipher, InMemoryCacheProvider } from "@test/mocks";
-import {
-  ListSignupNumbersUseCase,
-  OFFICIAL_SIGNUP_SESSION,
-} from "./list-signup-numbers.use-case";
+import { ListSignupNumbersUseCase } from "./list-signup-numbers.use-case";
 
 function setup(config: Partial<AppConfig> = {}) {
   const context = makeOfficialContext(config);
   const { meta, official, logger } = context;
-  const cache = new InMemoryCacheProvider();
-  const cipher = fakeContentCipher();
   const sut = new ListSignupNumbersUseCase(
     meta,
     new MetaTokenService(meta, context.config, logger),
     official,
     context.config,
-    cache,
-    cipher,
   );
-  const sessions = new SealedSession(cache, cipher, OFFICIAL_SIGNUP_SESSION);
-  return { ...context, sut, sessions };
+  return { ...context, sut };
 }
 
 const token = (targets: Record<string, string[]>, appId = "app-1") => ({
@@ -37,7 +27,7 @@ const token = (targets: Record<string, string[]>, appId = "app-1") => ({
 
 describe("ListSignupNumbersUseCase", () => {
   it("lists the numbers of every account the login reaches", async () => {
-    const { sut, meta, sessions } = setup();
+    const { sut, meta } = setup();
     meta.answer(
       "inspectToken",
       token({ whatsapp_business_management: ["100", "101"] }),
@@ -62,9 +52,7 @@ describe("ListSignupNumbersUseCase", () => {
       ],
     );
 
-    const result = await sut.execute("account-1", { code: "the-code" });
-    expect(meta.callsTo("exchangeLogin")).toEqual([["the-code"]]);
-    expect(result.numbers).toEqual([
+    await expect(sut.execute("user-token-0123456789")).resolves.toEqual([
       {
         businessId: "100",
         phoneId: "200",
@@ -79,70 +67,22 @@ describe("ListSignupNumbersUseCase", () => {
       },
     ]);
     expect(meta.callsTo("listPhoneNumbers")).toEqual([
-      ["long-lived-token-0123456789", "100"],
-      ["long-lived-token-0123456789", "101"],
+      ["user-token-0123456789", "100"],
+      ["user-token-0123456789", "101"],
     ]);
-    // The token stays in the API, sealed for this account.
-    expect(JSON.stringify(result)).not.toContain("long-lived");
-    await expect(sessions.read("account-1", result.signupId)).resolves.toBe(
-      "long-lived-token-0123456789",
-    );
   });
 
-  it("asks Meta for the accounts when the token names none (a system user's)", async () => {
+  it("has nothing when the token names no account", async () => {
     const { sut, meta } = setup();
     meta.answer("inspectToken", token({}));
-    meta.answer("listGrantedAccounts", ["300"]);
-
-    const result = await sut.execute("account-1", { code: "the-code" });
-    expect(meta.callsTo("listGrantedAccounts")).toEqual([
-      ["long-lived-token-0123456789"],
-    ]);
-    expect(meta.callsTo("listPhoneNumbers")).toEqual([
-      ["long-lived-token-0123456789", "300"],
-    ]);
-    expect(result.numbers).toHaveLength(1);
-  });
-
-  it("does not ask Meta when the token names the accounts", async () => {
-    const { sut, meta } = setup();
-    meta.answer(
-      "inspectToken",
-      token({ whatsapp_business_management: ["100"] }),
-    );
-    await sut.execute("account-1", { code: "the-code" });
-    expect(meta.callsTo("listGrantedAccounts")).toEqual([]);
-  });
-
-  it("has nothing when the login shared no account", async () => {
-    const { sut, meta } = setup();
-    meta.answer("inspectToken", token({}));
-    await expect(
-      sut.execute("account-1", { code: "the-code" }),
-    ).resolves.toMatchObject({ numbers: [] });
+    await expect(sut.execute("user-token")).resolves.toEqual([]);
     expect(meta.callsTo("listPhoneNumbers")).toEqual([]);
-  });
-
-  it("says so when the login did not give WhatsApp's permissions", async () => {
-    const { sut, meta } = setup();
-    meta.answer("inspectToken", {
-      ...token({}),
-      scopes: ["instagram_basic", "instagram_manage_messages"],
-    });
-    await expect(
-      sut.execute("account-1", { code: "the-code" }),
-    ).rejects.toMatchObject({
-      code: ErrorCodes.SIGNUP_PERMISSIONS_MISSING,
-    });
-    expect(meta.callsTo("listGrantedAccounts")).toEqual([]);
   });
 
   it("refuses a token of another app", async () => {
     const { sut, meta } = setup();
     meta.answer("inspectToken", token({}, "other-app"));
-    await expect(
-      sut.execute("account-1", { code: "the-code" }),
-    ).rejects.toMatchObject({
+    await expect(sut.execute("user-token")).rejects.toMatchObject({
       code: ErrorCodes.OFFICIAL_TOKEN_INVALID,
     });
   });
@@ -150,18 +90,14 @@ describe("ListSignupNumbersUseCase", () => {
   it("says the token is not valid when Meta refuses it", async () => {
     const { sut, meta } = setup();
     meta.answer("inspectToken", new MetaApiError(190, null));
-    await expect(
-      sut.execute("account-1", { code: "the-code" }),
-    ).rejects.toMatchObject({
+    await expect(sut.execute("user-token")).rejects.toMatchObject({
       code: ErrorCodes.OFFICIAL_TOKEN_INVALID,
     });
   });
 
   it("does nothing while the official API is off", async () => {
     const { sut, meta } = setup({ WHATSAPP_OFFICIAL_ENABLED: false });
-    await expect(
-      sut.execute("account-1", { code: "the-code" }),
-    ).rejects.toMatchObject({
+    await expect(sut.execute("user-token")).rejects.toMatchObject({
       code: ErrorCodes.OFFICIAL_DISABLED,
     });
     expect(meta.calls).toEqual([]);

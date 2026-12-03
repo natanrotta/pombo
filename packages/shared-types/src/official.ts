@@ -25,11 +25,22 @@ export const OFFICIAL_DEVICE_STATUSES = [
 
 export type OfficialDeviceStatus = (typeof OFFICIAL_DEVICE_STATUSES)[number];
 
-/** `PATCH /official/devices/:id/credentials` body. The devices of one WABA share
- *  the token. */
-export interface UpdateOfficialCredentialsRequestDTO {
+/** `POST /official/devices` body. Everything but the name comes from Meta's
+ *  console. */
+export interface RegisterOfficialDeviceRequestDTO {
+  name: string;
   token: string;
+  /** The id of the WhatsApp Business Account (WABA), and not the one of the
+   *  business portfolio. */
+  businessId: string;
+  phoneId: string;
 }
+
+/** `PATCH /official/devices/:id/credentials` body: a token typed by hand, or
+ *  the user's token of a new login with Facebook. The devices of one WABA
+ *  share the token. */
+export type UpdateOfficialCredentialsRequestDTO =
+  { token: string } | { accessToken: string };
 
 /** What the Facebook SDK needs to open the login of Meta's app ("Facebook
  *  Login for Business") with one of its configurations. */
@@ -52,17 +63,9 @@ export interface OfficialSetupDTO {
   login: MetaLoginDTO | null;
 }
 
-/** `POST /official/signup/numbers` body: the login's code, of a configuration
- *  of system-user token (which does not expire). */
+/** `POST /official/signup/numbers` body. */
 export interface ListSignupNumbersRequestDTO {
-  code: string;
-}
-
-/** `POST /official/signup/numbers`: the numbers, and the login kept by the API
- *  for a few minutes under `signupId`, to connect the one picked. */
-export interface SignupNumbersDTO {
-  signupId: string;
-  numbers: SignupNumberDTO[];
+  accessToken: string;
 }
 
 /** A number that the person's login reaches. */
@@ -74,11 +77,14 @@ export interface SignupNumberDTO {
   verifiedName: string | null;
 }
 
-/** `POST /official/signup` body: the number, with the login's code (the
- *  embedded signup said which number) or the `signupId` of the listing. */
-export type OfficialSignupRequestDTO =
-  | { name: string; code: string; businessId: string; phoneId: string }
-  | { name: string; signupId: string; businessId: string; phoneId: string };
+/** `POST /official/signup` body: the number, with the user's token that the
+ *  login gave. Pingo exchanges it for one of 60 days. */
+export interface OfficialSignupRequestDTO {
+  name: string;
+  accessToken: string;
+  businessId: string;
+  phoneId: string;
+}
 
 // Limits of Meta.
 export const OFFICIAL_TEXT_MAX = 4096;

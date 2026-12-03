@@ -168,13 +168,6 @@ export const mockInstagramGraphApi = () => ({
       instagramId: "17841400000000002",
       username: "loja.semfacebook",
     }),
-  loginScopes: vi
-    .fn<IInstagramGraphApi["loginScopes"]>()
-    .mockResolvedValue([
-      "instagram_basic",
-      "instagram_manage_messages",
-      "pages_show_list",
-    ]),
   listLoginAccounts: vi
     .fn<IInstagramGraphApi["listLoginAccounts"]>()
     .mockResolvedValue([

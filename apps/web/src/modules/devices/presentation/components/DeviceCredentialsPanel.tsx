@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Box, Button, chakra, Flex } from "@chakra-ui/react";
+import { Box, Button, chakra, Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { FiKey } from "@/shared/components/icons";
 import { SecretField } from "@/shared/components/forms/SecretField";
@@ -10,7 +10,12 @@ import { useNotify } from "@/shared/hooks/useNotify";
 import { formatDateTime } from "@/shared/utils/date";
 import { ToneTile } from "@/shared/components/ui/ToneTile";
 import { useUpdateInstagramToken } from "@/modules/devices/presentation/hooks/useInstagramDevices";
-import { useUpdateOfficialToken } from "@/modules/devices/presentation/hooks/useOfficialDevices";
+import { useMetaRelogin } from "@/modules/devices/presentation/hooks/useMetaRelogin";
+import {
+  useOfficialSetup,
+  useUpdateOfficialToken,
+} from "@/modules/devices/presentation/hooks/useOfficialDevices";
+import { isTokenExpiring } from "@/modules/devices/presentation/utils/deviceAlerts";
 import { validateToken } from "@/modules/devices/presentation/utils/officialDeviceForm";
 import type { MetaDevice } from "@/modules/devices/domain/entities/Device";
 
@@ -21,8 +26,10 @@ interface DeviceCredentialsPanelProps {
 }
 
 /**
- * Credenciais of a device of Meta's APIs: whether its token still works, and a
- * field to replace it. The current token never reaches the browser; the new one
+ * Credenciais of a device of Meta's APIs: whether its token still works (and
+ * for how long), and how to replace it. A number of the official API gets a new
+ * one from a new login with Meta, as when it was connected; any device takes
+ * one typed by hand. The current token never reaches the browser; the new one
  * is masked while typed and leaves the field (and the mutation cache) once
  * saved.
  */
@@ -33,7 +40,10 @@ export function DeviceCredentialsPanel({
   const { showSuccess } = useNotify();
   const official = useUpdateOfficialToken(device.id);
   const instagram = useUpdateInstagramToken(device.id);
-  const update = device.type === "INSTAGRAM" ? instagram : official;
+  const isOfficial = device.type === "WHATSAPP_OFFICIAL";
+  const update = isOfficial ? official : instagram;
+  const setup = useOfficialSetup(isOfficial);
+  const relogin = useMetaRelogin(setup.data?.login ?? null);
   const { t: tc } = useTranslation("common");
   const form = useFormState<{ token: string }>({ token: "" }, validators);
   // The field shows only once "Trocar token" is pressed.
@@ -44,7 +54,8 @@ export function DeviceCredentialsPanel({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!form.validate()) return;
-    update.mutate(form.formData.token.trim(), {
+    const token = form.formData.token.trim();
+    const options = {
       onSuccess: () => {
         form.reset({ token: "" });
         setIsReplacing(false);
@@ -52,7 +63,23 @@ export function DeviceCredentialsPanel({
       },
       // It also holds the token. The field keeps it, to be corrected.
       onSettled: () => update.reset(),
-    });
+    };
+    if (isOfficial) official.mutate({ token }, options);
+    else instagram.mutate(token, options);
+  };
+
+  /** Runs in the click: Meta's window only opens from one. */
+  const handleRelogin = async () => {
+    const accessToken = await relogin.start();
+    if (!accessToken) return;
+    official.mutate(
+      { accessToken },
+      {
+        onSuccess: () => showSuccess(t("credentials.renewed")),
+        // It also holds the login.
+        onSettled: () => official.reset(),
+      },
+    );
   };
 
   return (
@@ -74,19 +101,37 @@ export function DeviceCredentialsPanel({
       }
       description={t(`credentials.scope.${device.type}`)}
       actions={
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            if (isReplacing) form.reset({ token: "" });
-            setIsReplacing(!isReplacing);
-          }}
-          data-cy="credentials-toggle"
-        >
-          {isReplacing ? tc("actions.cancel") : t("credentials.save")}
-        </Button>
+        <Flex gap="2" wrap="wrap" justify="flex-end">
+          {isOfficial && relogin.isAvailable ? (
+            <Button
+              size="sm"
+              onClick={() => void handleRelogin()}
+              disabled={!relogin.isReady || isReplacing}
+              loading={relogin.isLoggingIn || official.isPending}
+              data-cy="credentials-relogin"
+            >
+              {t("credentials.relogin")}
+            </Button>
+          ) : null}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (isReplacing) form.reset({ token: "" });
+              setIsReplacing(!isReplacing);
+            }}
+            data-cy="credentials-toggle"
+          >
+            {isReplacing ? tc("actions.cancel") : t("credentials.save")}
+          </Button>
+        </Flex>
       }
     >
+      {relogin.isUnavailable ? (
+        <Text px="4" py="3" fontSize="sm" color="status.error.fg" role="alert">
+          {t("create.signup.problem.sdkUnavailable")}
+        </Text>
+      ) : null}
       {isReplacing ? (
         <chakra.form onSubmit={handleSubmit} noValidate px="4" py="3.5">
           <Flex
@@ -128,12 +173,12 @@ export function DeviceCredentialsPanel({
 }
 
 type TokenHealth = {
-  key: "invalid" | "expired" | "validUntil" | "neverExpires";
-  tone: "success" | "error";
+  key: "invalid" | "expired" | "expiresSoon" | "validUntil" | "neverExpires";
+  tone: "success" | "warning" | "error";
 };
 
-/** What can be said of the token: Meta refused it, it expired, or it works
- *  (until a date, or for good). */
+/** What can be said of the token: Meta refused it, it expired, it is about to
+ *  (and was not renewed), or it works (until a date, or for good). */
 function tokenHealth(device: MetaDevice, now: number): TokenHealth {
   if (device.status === "CREDENTIALS_INVALID") {
     return { key: "invalid", tone: "error" };
@@ -141,7 +186,10 @@ function tokenHealth(device: MetaDevice, now: number): TokenHealth {
   if (device.tokenExpiresAt === null) {
     return { key: "neverExpires", tone: "success" };
   }
-  return Date.parse(device.tokenExpiresAt) <= now
-    ? { key: "expired", tone: "error" }
+  if (Date.parse(device.tokenExpiresAt) <= now) {
+    return { key: "expired", tone: "error" };
+  }
+  return isTokenExpiring(device, now)
+    ? { key: "expiresSoon", tone: "warning" }
     : { key: "validUntil", tone: "success" };
 }

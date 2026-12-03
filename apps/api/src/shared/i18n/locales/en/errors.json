@@ -77,8 +77,6 @@
   "OFFICIAL_PHONE_NOT_FOUND": "This number does not belong to the given WhatsApp account",
   "OFFICIAL_ALREADY_REGISTERED": "This number or WhatsApp account is already in use",
   "META_UNAVAILABLE": "Meta did not respond. Try again in a moment",
-  "SIGNUP_SESSION_EXPIRED": "The login with Meta expired. Log in again to connect.",
-  "SIGNUP_PERMISSIONS_MISSING": "The login with Meta did not give this channel's permissions. Check the login configuration (Facebook Login for Business) in the Meta app and log in again.",
   "INSTAGRAM_DISABLED": "Instagram is not configured on this Pingo.",
   "INSTAGRAM_TOKEN_INVALID": "Meta does not accept this token for this Instagram account.",
   "INSTAGRAM_ALREADY_REGISTERED": "This Instagram account is already in use.",

@@ -10,6 +10,7 @@ import {
   isOutreachPaused,
   isPhoneSilent,
   isQueueStalled,
+  isTokenExpiring,
   officialProblem,
   type ProblemKind,
 } from "@modules/alerts/domain/value-object/problem";
@@ -54,6 +55,7 @@ const qualityKey = (id: string) => `quality:${id}`;
 const connectionKey = (id: string) => `connection:${id}`;
 const phoneKey = (id: string) => `phone:${id}`;
 const outreachKey = (id: string) => `outreach:${id}`;
+const tokenKey = (id: string) => `token:${id}`;
 
 /**
  * Compares how things are now with the open problems, and e-mails the operator
@@ -165,6 +167,13 @@ export class CheckProblemsUseCase {
     ) {
       await this.alerts.resolve(connectionKey(id), now);
     }
+    await this.checkSign(
+      tokenKey(id),
+      id,
+      "token_expiring",
+      isTokenExpiring(json, now.getTime()),
+      now,
+    );
     if (json.type === "INSTAGRAM") return;
     await this.checkSign(
       qualityKey(id),
@@ -274,7 +283,11 @@ export class CheckProblemsUseCase {
   private async checkSign(
     key: string,
     deviceId: string,
-    kind: "phone_silent" | "outreach_paused" | "official_quality",
+    kind:
+      | "phone_silent"
+      | "outreach_paused"
+      | "official_quality"
+      | "token_expiring",
     isOn: boolean,
     now: Date,
   ): Promise<void> {

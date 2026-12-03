@@ -6,6 +6,7 @@ import {
   InstagramLoginSignupUseCase,
   InstagramSignupUseCase,
   ListSignupInstagramAccountsUseCase,
+  RegisterInstagramDeviceUseCase,
   UpdateInstagramCredentialsUseCase,
 } from "@modules/instagram/application/use-case/devices";
 import {
@@ -59,19 +60,31 @@ describe("InstagramController", () => {
     execute.mockReset().mockResolvedValue(data);
   });
 
+  it("registers for the caller's account and user", async () => {
+    const body = { name: "IG", instagramId: "178", token: "t" };
+    const { req, res, response } = setup({ body });
+    await controller.register(req, response);
+    expect(container.resolve).toHaveBeenCalledWith(
+      RegisterInstagramDeviceUseCase,
+    );
+    expect(execute).toHaveBeenCalledWith("account-1", "user-1", body);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+  });
+
   it("lists the accounts of a login with Facebook", async () => {
-    const { req, res, response } = setup({ body: { code: "the-code" } });
+    const { req, res, response } = setup({ body: { accessToken: "user" } });
     await controller.listSignupAccounts(req, response);
     expect(container.resolve).toHaveBeenCalledWith(
       ListSignupInstagramAccountsUseCase,
     );
-    expect(execute).toHaveBeenCalledWith("account-1", { code: "the-code" });
+    expect(execute).toHaveBeenCalledWith("user");
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });
 
   it("connects an account of a login for the caller", async () => {
-    const body = { name: "IG", instagramId: "178", signupId: "s-1" };
+    const body = { name: "IG", instagramId: "178", accessToken: "user" };
     const { req, res, response } = setup({ body });
     await controller.signup(req, response);
     expect(container.resolve).toHaveBeenCalledWith(InstagramSignupUseCase);

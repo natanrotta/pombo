@@ -3,6 +3,7 @@ import { makeDevice } from "@modules/devices/test/device.factory";
 import {
   connectionState,
   isOutreachPaused,
+  isTokenExpiring,
   isPhoneSilent,
   type ProblemKind,
 } from "./problem";
@@ -93,6 +94,24 @@ describe("the early signs", () => {
       false,
       false,
     ]);
+  });
+
+  it("a token is expiring 14 days before its end, while Meta still takes it", () => {
+    const expiring = (
+      tokenExpiresAt: Date | null,
+      status: "ACTIVE" | "CREDENTIALS_INVALID" = "ACTIVE",
+    ) =>
+      isTokenExpiring(
+        { status, tokenExpiresAt: tokenExpiresAt?.toISOString() ?? null },
+        now,
+      );
+    expect([
+      expiring(at(15)),
+      expiring(at(13)),
+      expiring(at(-1)),
+      expiring(null),
+      expiring(at(13), "CREDENTIALS_INVALID"),
+    ]).toEqual([false, true, true, false, false]);
   });
 
   it("first contacts are paused until the pause ends", () => {

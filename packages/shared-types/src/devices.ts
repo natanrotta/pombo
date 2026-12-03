@@ -38,6 +38,11 @@ export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
  *  life: WhatsApp unlinks the device after about 14. */
 export const PHONE_SILENT_DAYS = 10;
 
+/** A token of Meta that expires is worth a warning this many days before its
+ *  end. Pingo renews it every week, so one this close was not renewed: only a
+ *  new login with Meta keeps the device working. */
+export const TOKEN_EXPIRING_DAYS = 14;
+
 /**
  * Every webhook of a device, one per kind of event. The API's queue, DTO and
  * repository build on this list, so a hook added here exists everywhere.
