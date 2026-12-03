@@ -324,6 +324,78 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInteractionsRepository", () => {
       expect(await chatsOf()).toHaveLength(1);
     });
 
+    // Meta gives a comment's author the same id as the person's direct
+    // messages (seen in a real test): the chat of the direct messages, which
+    // Meta's profile never named, is theirs.
+    const contactOf = async (chatId: string) => {
+      const chat = await prisma.chat.findUniqueOrThrow({
+        where: { id: chatId },
+      });
+      return prisma.contact.findUniqueOrThrow({
+        where: { id: chat.contact_id! },
+      });
+    };
+
+    it("a comment whose author is the person of a chat goes to it, which learns the username", async () => {
+      const { chatId } = await inbox.saveMessage(target, instagramMessage());
+      await sut.save(target, comment({ authorId: "998877" }));
+      const chats = await chatsOf();
+      expect(chats.map(({ id }) => id)).toEqual([chatId]);
+      expect(chats[0]).toMatchObject({ igsid: "998877", username: "ana" });
+      expect(
+        (await messagesOf(chatId)).map(({ content_type }) => content_type),
+      ).toEqual(["text", "comment"]);
+      expect(await interactionOf("c1")).toMatchObject({ chatId });
+      expect(await contactOf(chatId)).toMatchObject({
+        igsid: "998877",
+        username: "ana",
+      });
+    });
+
+    it("a comment by the person's id joins the chat of their earlier comments into the one of their direct messages", async () => {
+      // Before: the comment went by username alone, to a chat of its own.
+      await sut.save(target, comment());
+      const { chatId } = await inbox.saveMessage(target, instagramMessage());
+      expect(await chatsOf()).toHaveLength(2);
+      await sut.save(target, comment({ commentId: "c2", authorId: "998877" }));
+      const chats = await chatsOf();
+      expect(chats.map(({ id }) => id)).toEqual([chatId]);
+      expect(
+        (await messagesOf(chatId)).map(({ wa_message_id }) => wa_message_id),
+      ).toEqual(["comment:c1", "m1", "comment:c2"]);
+      expect(await contactOf(chatId)).toMatchObject({ username: "ana" });
+      expect(
+        await prisma.contact.count({ where: { device_id: target.deviceId } }),
+      ).toBe(1);
+    });
+
+    it("a direct message after a comment by the same id joins its chat, with no profile to ask", async () => {
+      await sut.save(target, comment({ authorId: "998877" }));
+      const [byUsername] = await chatsOf();
+      const saved = await inbox.saveMessage(target, instagramMessage());
+      expect(saved.needsProfile).toBe(false);
+      const chats = await chatsOf();
+      expect(chats.map(({ id }) => id)).toEqual([saved.chatId]);
+      expect(saved.chatId).not.toBe(byUsername!.id);
+      expect(chats[0]).toMatchObject({ igsid: "998877", username: "ana" });
+      expect(await interactionOf("c1")).toMatchObject({ chatId: saved.chatId });
+      expect(await contactOf(saved.chatId)).toMatchObject({ username: "ana" });
+    });
+
+    it("a comment by another id stays apart from the chat of direct messages", async () => {
+      const { chatId } = await inbox.saveMessage(target, instagramMessage());
+      await sut.save(target, comment({ authorId: "a1" }));
+      expect(await chatsOf()).toHaveLength(2);
+      expect(
+        await prisma.chat.findUniqueOrThrow({ where: { id: chatId } }),
+      ).toMatchObject({ username: null });
+      // Nor does a later direct message take that username.
+      expect(
+        (await inbox.saveMessage(target, instagramMessage({ mid: "m2" })))
+          .needsProfile,
+      ).toBe(true);
+    });
+
     it("a live username chat merged into a deleted chat of direct messages leaves it live", async () => {
       const { chatId } = await inbox.saveMessage(target, instagramMessage());
       await prisma.chat.update({

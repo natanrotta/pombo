@@ -323,11 +323,48 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       where: { chat_id: chatId, type: "OUTBOUND" },
     });
     expect(sent).toHaveLength(1);
+    // Instagram never says "delivered": accepted by Meta, it is.
     expect(sent[0]).toMatchObject({
       id: message.id,
-      status: "SERVER_ACK",
+      status: "DELIVERY_ACK",
       source: "api",
     });
+    expect(sent[0]!.delivered_at).not.toBeNull();
+  });
+
+  it("a send that the person saw before its result came stays READ", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const { message } = await outbox.enqueue({
+      accountId: target.accountId,
+      deviceId: target.deviceId,
+      chatId,
+      idempotencyKey: "key-read-first",
+      requestHash: "h",
+      source: "api",
+      sentByUserId: null,
+      outgoing: { kind: "text", text: "olá" },
+      contentType: "text",
+      content: { text: "olá" },
+      replyToMessageId: null,
+      expiresAt: new Date(Date.now() + 3600_000),
+      now: new Date(),
+    });
+    const claimed = await outbox.claimNext(
+      chatId,
+      new Date(),
+      new Date(Date.now() + 60_000),
+    );
+    await outbox.markUncertain(message.id, target.deviceId);
+    await sut.saveReceipt(target, {
+      peer: "998877",
+      status: "READ",
+      mids: [],
+      watermark: new Date(Date.now() + 1_000),
+    });
+    await outbox.complete(claimed!, "out-read-first");
+    expect(
+      await prisma.message.findUniqueOrThrow({ where: { id: message.id } }),
+    ).toMatchObject({ status: "READ", wa_message_id: "out-read-first" });
   });
 
   it("an echo whose id differs from the send's takes over the message Pingo sent", async () => {
@@ -466,7 +503,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     expect(
       await prisma.message.findUniqueOrThrow({ where: { id: message.id } }),
     ).toMatchObject({
-      status: "SERVER_ACK",
+      status: "DELIVERY_ACK",
       wa_message_id: "out-2",
     });
     await sut.saveMessage(
@@ -480,6 +517,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     ).toMatchObject({
       type: "OUTBOUND",
       source: "phone",
+      status: "DELIVERY_ACK",
     });
   });
 
@@ -500,6 +538,12 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
         instagramMessage({ mid, isEcho: true, occurredAt: at(second) }),
       );
     }
+    // An echo is delivered already (Instagram sends no delivery); these are
+    // only sent, to follow Messenger's receipts should Instagram send them.
+    await prisma.message.updateMany({
+      where: { chat_id: chatId, type: "OUTBOUND" },
+      data: { status: "SERVER_ACK", delivered_at: null },
+    });
     const statuses = async () =>
       Object.fromEntries(
         (

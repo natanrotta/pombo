@@ -267,7 +267,12 @@ export class PrismaInstagramInteractionsRepository implements IInstagramInteract
         let chatId: string | null = null;
         let messageId: string | null = null;
         if (data.username !== null) {
-          chatId = await resolveUsernameChat(tx, target, data.username);
+          chatId = await resolveUsernameChat(
+            tx,
+            target,
+            data.username,
+            data.authorId,
+          );
           const message = await savePostMessage(tx, target, chatId, {
             type,
             waMessageId,

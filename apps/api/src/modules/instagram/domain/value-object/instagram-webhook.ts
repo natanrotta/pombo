@@ -139,6 +139,8 @@ const attachmentSchema = z.object({
   payload: z
     .object({
       url: z.string().nullish(),
+      /** A sticker of Instagram's own. */
+      sticker_id: id.nullish(),
       ig_post_media_id: id.nullish(),
       reel_video_id: id.nullish(),
       /** The caption of a shared post or reel. */
@@ -171,7 +173,9 @@ const eventSchema = z.object({
     .object({
       mid: z.string(),
       text,
-      attachments: z.array(attachmentSchema).nullish(),
+      /** Each one is read alone: one of a shape never seen is unsupported,
+       *  and the message is still kept. */
+      attachments: z.array(z.unknown()).nullish(),
       is_echo: z.boolean().nullish(),
       is_deleted: z.boolean().nullish(),
       is_unsupported: z.boolean().nullish(),
@@ -231,7 +235,8 @@ const mentionSchema = z.object({
   comment_id: pathId.nullish(),
 });
 
-/** What each kind of file is in the chat. A GIF is an image that plays (P5). */
+/** What each kind of file is in the chat. A GIF the person sends is not one
+ *  of them: see `unshownFile`. */
 const MEDIA: Record<string, StoredMessageType> = {
   image: "image",
   animated_image: "image",
@@ -262,11 +267,48 @@ const isGif = (type: string, url: string | null): boolean => {
   if (type === "animated_image") return true;
   if (type !== "image" || url === null) return false;
   try {
-    return new URL(url).pathname.toLowerCase().endsWith(".gif");
+    const { hostname, pathname } = new URL(url);
+    return (
+      pathname.toLowerCase().endsWith(".gif") || hostname.endsWith("giphy.com")
+    );
   } catch {
     return false;
   }
 };
+
+/** Giphy names a sticker in the id of its file: base64 of `…&ct=s`. */
+const isGiphySticker = (url: string | null): boolean => {
+  if (url === null) return false;
+  try {
+    const { hostname, pathname } = new URL(url);
+    if (!hostname.endsWith("giphy.com")) return false;
+    const giphyId = pathname.split("/").find((step) => step.startsWith("v1."));
+    if (!giphyId) return false;
+    const decoded = Buffer.from(giphyId.slice(3), "base64").toString("utf8");
+    return new URLSearchParams(decoded).get("ct") === "s";
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Why a file the person sent cannot be shown, or null when it can. A GIF or a
+ * sticker comes from Giphy (or as Instagram's own `sticker_id`), whose files
+ * Pingo does not fetch; a file without its URL (a photo seen once) has nothing
+ * to show. Each is kept as unsupported, so the person's message is never lost.
+ */
+function unshownFile(
+  type: string,
+  payload: { url?: string | null; sticker_id?: string | null } | null,
+): string | null {
+  const url = payload?.url ?? null;
+  if (type === "sticker" || payload?.sticker_id || isGiphySticker(url)) {
+    return "sticker";
+  }
+  if (isGif(type, url)) return "gif";
+  if (url === null) return type;
+  return null;
+}
 
 /** Meta's ids of posts are numbers: anything else is no post. */
 const postIdOf = (value: string | null | undefined): string | undefined =>
@@ -429,7 +471,14 @@ function readEvent(
         replyToMid: message.reply_to?.mid ?? null,
         parts: message.is_deleted
           ? []
-          : quoting(readParts(message, occurredAt), message.reply_to?.mid),
+          : quoting(
+              readParts(
+                message,
+                occurredAt,
+                fromAccount || message.is_echo === true,
+              ),
+              message.reply_to?.mid,
+            ),
         occurredAt,
         raw: value,
       },
@@ -497,7 +546,7 @@ function readPostback(
 /** A template that the account sent through another tool, as its echo has
  *  it. Only the button template is understood. */
 function readTemplate(
-  payload: NonNullable<z.infer<typeof attachmentSchema>["payload"]>,
+  payload: NonNullable<Attachment["payload"]>,
 ): StoredContent | null {
   if (payload.template_type !== "button") return null;
   return {
@@ -513,9 +562,30 @@ function readTemplate(
   };
 }
 
+/** Something the person sent that Pingo does not show: it keeps its place,
+ *  with what Meta said it is. */
+const unsupportedPart = (
+  base: Pick<InstagramMessagePart, "mid" | "occurredAt">,
+  kind: string,
+  text: string | undefined,
+): InstagramMessagePart => ({
+  ...base,
+  mediaUrl: null,
+  type: "unsupported",
+  content: {
+    unsupported: { kind },
+    ...(text === undefined ? {} : { text }),
+  },
+});
+
+type Attachment = z.infer<typeof attachmentSchema>;
+
+/** `isEcho`: the account sent it, maybe through Pingo, whose row of a GIF is
+ *  a file that its echo must match. */
 function readParts(
   message: EventMessage,
   occurredAt: Date,
+  isEcho: boolean,
 ): InstagramMessagePart[] {
   const story = message.reply_to?.story;
   const context: InstagramContext | null = story
@@ -537,21 +607,14 @@ function readParts(
   const midOf = (index: number): string =>
     index === 0 ? message.mid : `${message.mid}#${index}`;
 
+  const attachments = (message.attachments ?? []).map(
+    (raw): Attachment | null => attachmentSchema.safeParse(raw).data ?? null,
+  );
   if (message.is_unsupported) {
-    return [
-      {
-        mid: message.mid,
-        type: "unsupported",
-        content: {
-          unsupported: { kind: "unsupported" },
-          ...(caption === undefined ? {} : { text: caption }),
-        },
-        mediaUrl: null,
-        occurredAt,
-      },
-    ];
+    // Meta names no more of it than the type of its first file, at best.
+    const kind = attachments[0]?.type ?? "unsupported";
+    return [unsupportedPart({ mid: message.mid, occurredAt }, kind, caption)];
   }
-  const attachments = message.attachments ?? [];
   if (message.quick_reply) {
     // Its title is the text, and its payload names it.
     const { payload } = message.quick_reply;
@@ -574,25 +637,43 @@ function readParts(
     ];
   }
   if (attachments.length === 0) {
+    // Neither a text nor a file: a shape that Meta has not told about.
+    if (caption === undefined) {
+      return [
+        unsupportedPart({ mid: message.mid, occurredAt }, "unknown", undefined),
+      ];
+    }
     return [
       {
         mid: message.mid,
         type: "text",
-        content: { text: caption ?? "", ...about },
+        content: { text: caption, ...about },
         mediaUrl: null,
         occurredAt,
       },
     ];
   }
   return attachments.map((attachment, index): InstagramMessagePart => {
-    const url = attachment.payload?.url ?? null;
     const text = index === 0 ? caption : undefined;
+    if (attachment === null) {
+      return unsupportedPart(
+        { mid: midOf(index), occurredAt: at(index) },
+        "unknown",
+        text,
+      );
+    }
+    const url = attachment.payload?.url ?? null;
     const media = MEDIA[attachment.type];
     const base = {
       mid: midOf(index),
       occurredAt: at(index),
       mediaUrl: url,
     };
+    const unshown =
+      isEcho || !(media || attachment.type === "sticker")
+        ? null
+        : unshownFile(attachment.type, attachment.payload ?? null);
+    if (unshown !== null) return unsupportedPart(base, unshown, text);
     if (media) {
       return {
         ...base,
@@ -659,15 +740,7 @@ function readParts(
         },
       };
     }
-    // A sticker, an ephemeral file or something new: nothing to show of it.
-    return {
-      ...base,
-      mediaUrl: null,
-      type: "unsupported",
-      content: {
-        unsupported: { kind: attachment.type },
-        ...(text === undefined ? {} : { text }),
-      },
-    };
+    // A photo seen once (`ephemeral`) or something new: nothing to show of it.
+    return unsupportedPart(base, attachment.type, text);
   });
 }

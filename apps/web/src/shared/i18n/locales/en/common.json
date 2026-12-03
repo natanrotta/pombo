@@ -106,6 +106,12 @@
     "failed": "Not sent",
     "unsupported": "Unsupported message",
     "unsupportedKind": "Unsupported message ({{kind}})",
+    "unsupportedKinds": {
+      "gif": "GIF",
+      "sticker": "Sticker",
+      "ephemeral": "View-once photo",
+      "unknown": "Content"
+    },
     "location": "Location",
     "liveLocation": "Live location",
     "openMap": "Open in maps",

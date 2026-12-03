@@ -15,6 +15,7 @@ import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import type { Prisma } from "@generated/prisma/client";
+import { statusesBefore } from "@modules/conversations/domain/value-object/status-order";
 import type {
   InstagramOutgoing,
   InstagramReactionOutgoing,
@@ -326,12 +327,24 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
           });
           return;
         }
+        if (count > 0) {
+          // Instagram never says "delivered", only "seen": Meta accepting it
+          // is as far as it goes before that. Never back from a receipt that
+          // came first (an uncertain send that the person already saw).
+          await tx.message.updateMany({
+            where: {
+              id: row.message_id,
+              OR: [
+                { status: null },
+                { status: { in: statusesBefore("DELIVERY_ACK") } },
+              ],
+            },
+            data: { status: "DELIVERY_ACK", delivered_at: new Date() },
+          });
+        }
         const message = await tx.message.update({
           where: { id: row.message_id },
-          data: {
-            ...(mid !== null && { wa_message_id: mid }),
-            ...(count > 0 && { status: "SERVER_ACK" }),
-          },
+          data: { ...(mid !== null && { wa_message_id: mid }) },
         });
         await appendDeviceEvent(tx, deviceId, "message.sent", {
           messageId: id,

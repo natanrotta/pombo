@@ -186,8 +186,6 @@ describe("readInstagramWebhook", () => {
 
   it.each([
     ["image", "https://x.fbcdn.net/a.jpg", "image", {}],
-    ["animated_image", "https://x.fbcdn.net/a", "image", { gif: true }],
-    ["image", "https://x.fbcdn.net/a.gif?x=1", "image", { gif: true }],
     ["video", "https://x.fbcdn.net/v", "video", {}],
     ["audio", "https://x.fbcdn.net/a", "audio", {}],
     ["file", "https://x.fbcdn.net/f", "document", {}],
@@ -197,6 +195,128 @@ describe("readInstagramWebhook", () => {
         type: stored,
         content: { media },
         mediaUrl: url,
+      }),
+    ]);
+  });
+
+  // Real payloads of a local test: a GIF and a sticker picked in Instagram's
+  // keyboard come from Giphy, whose id names which one it is (`ct=g`, `ct=s`).
+  const GIPHY_GIF =
+    "https://media3.giphy.com/media/v1.Y2lkPTIwMmUwMjFmYXk0ZTNoYWNnY3N2MzNpN2g2MWh0MHR5bjU0bzA4azNqZ2Z2enZrOCZlcD12MV9naWZzX2dpZklkJmN0PWc/dbTGd68lcfeSI7vWxG/200.gif";
+  const GIPHY_STICKER =
+    "https://media3.giphy.com/media/v1.Y2lkPTIwMmUwMjFmdWVhanRpOWxyMmI4aDVma2Y4cGt5a3hqdHMwMmN2b2R2cGJnZ3ludyZlcD12MV9naWZzX2dpZklkJmN0PXM/eAot8Ldr85y3peseC3/200.gif";
+
+  it.each([
+    ["a GIF of Giphy", attachment("image", { url: GIPHY_GIF }), "gif"],
+    [
+      "a sticker of Giphy",
+      attachment("image", { url: GIPHY_STICKER }),
+      "sticker",
+    ],
+    [
+      "an animated image",
+      attachment("animated_image", { url: "https://x.fbcdn.net/a" }),
+      "gif",
+    ],
+    [
+      "an image whose file is a GIF",
+      attachment("image", { url: "https://x.fbcdn.net/a.gif?x=1" }),
+      "gif",
+    ],
+    [
+      "an image with Instagram's sticker id",
+      attachment("image", {
+        url: "https://x.fbcdn.net/s.png",
+        sticker_id: 369239263222822,
+      }),
+      "sticker",
+    ],
+    [
+      "a sticker",
+      attachment("sticker", { url: "https://x.fbcdn.net/s" }),
+      "sticker",
+    ],
+    // A photo seen once, as it came in the test: no payload at all.
+    [
+      "a photo seen once",
+      message({ attachments: [{ type: "ephemeral" }] }),
+      "ephemeral",
+    ],
+    [
+      "an image without its file",
+      message({ attachments: [{ type: "image", payload: {} }] }),
+      "image",
+    ],
+    [
+      "an attachment of a shape never seen",
+      message({ attachments: [{ url: "x" }] }),
+      "unknown",
+    ],
+    [
+      "a message Meta flags as unsupported",
+      message({ is_unsupported: true }),
+      "unsupported",
+    ],
+    [
+      "an unsupported message with a file",
+      message({ is_unsupported: true, attachments: [{ type: "ephemeral" }] }),
+      "ephemeral",
+    ],
+    ["a message with neither text nor file", message({}), "unknown"],
+  ])("%s the person sent is kept as unsupported", (_, raw, kind) => {
+    expect(partsOf(raw)).toEqual([
+      expect.objectContaining({
+        mid: "m1",
+        type: "unsupported",
+        content: { unsupported: { kind } },
+        mediaUrl: null,
+      }),
+    ]);
+  });
+
+  it("an unsupported file keeps its caption and the files around it", () => {
+    expect(
+      partsOf(
+        message({
+          text: "olha",
+          attachments: [
+            { type: "image", payload: { url: GIPHY_STICKER } },
+            { type: "image", payload: { url: "https://x.fbcdn.net/a.jpg" } },
+          ],
+        }),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        mid: "m1",
+        type: "unsupported",
+        content: { unsupported: { kind: "sticker" }, text: "olha" },
+      }),
+      expect.objectContaining({
+        mid: "m1#1",
+        type: "image",
+        content: { media: {} },
+      }),
+    ]);
+  });
+
+  it("the echo of a GIF the account sent is its file, as Pingo saved the send", () => {
+    expect(
+      partsOf(
+        message(
+          {
+            is_echo: true,
+            attachments: [
+              { type: "animated_image", payload: { url: GIPHY_GIF } },
+            ],
+          },
+          ACCOUNT,
+        ),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        type: "image",
+        content: { media: { gif: true } },
+        mediaUrl: GIPHY_GIF,
       }),
     ]);
   });

@@ -31,6 +31,7 @@ import {
   lockUsername,
   postMessageId,
   resolveChat,
+  resolvePersonChat,
   savePostMessage,
 } from "./instagram-chat.transaction";
 
@@ -180,7 +181,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
   ): Promise<{ outcome: InboxOutcome; chatId: string; needsProfile: boolean }> {
     try {
       return await prisma.$transaction(async (tx) => {
-        const chat = await resolveChat(tx, target, message.peer);
+        const chat = await resolvePersonChat(tx, target, message.peer);
         const outcome = message.isDeleted
           ? await this.delete(tx, target.deviceId, chat.id, message)
           : message.isEcho
@@ -334,12 +335,13 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
         const [saved] = await tx.$queryRaw<{ id: string; is_new: boolean }[]>`
           INSERT INTO message
             (id, account_id, device_id, chat_id, type, content_type, content,
-             wa_message_id, source, sent_by_user_id, status, occurred_at)
+             wa_message_id, source, sent_by_user_id, status, delivered_at,
+             occurred_at)
           VALUES
             (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId}, 'OUTBOUND',
              'text', ${JSON.stringify({ text: message.text })}, ${message.mid},
              ${message.source}::message_source, ${message.sentByUserId},
-             'SERVER_ACK', ${message.occurredAt})
+             'DELIVERY_ACK', ${message.occurredAt}, ${message.occurredAt})
           ON CONFLICT (chat_id, wa_message_id) DO UPDATE SET
             source = EXCLUDED.source, sent_by_user_id = EXCLUDED.sent_by_user_id
           RETURNING id, (xmax = 0) AS is_new`;
@@ -627,7 +629,19 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
       });
       await tx.message.update({
         where: { id: ours.id },
-        data: { wa_message_id: message.mid, status: "SERVER_ACK" },
+        data: { wa_message_id: message.mid },
+      });
+      // Instagram never says "delivered": its echo is as far as it goes
+      // before the person sees it. Never back from a "seen" that came first.
+      await tx.message.updateMany({
+        where: {
+          id: ours.id,
+          OR: [
+            { status: null },
+            { status: { in: statusesBefore("DELIVERY_ACK") } },
+          ],
+        },
+        data: { status: "DELIVERY_ACK", delivered_at: message.occurredAt },
       });
       await appendDeviceEvent(tx, target.deviceId, "message.status", {
         outboxId: ours.id,
@@ -694,7 +708,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
         INSERT INTO message
           (id, account_id, device_id, chat_id, type, content_type, content, raw,
            has_media, wa_message_id, reply_to_message_id, source, status,
-           occurred_at)
+           delivered_at, occurred_at)
         VALUES
           (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId},
            ${source === null ? "INBOUND" : "OUTBOUND"}::message_direction,
@@ -703,7 +717,8 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
            (SELECT id FROM message
             WHERE chat_id = ${chatId} AND wa_message_id = ${message.replyToMid}),
            ${source}::message_source,
-           ${source === null ? null : "SERVER_ACK"}::message_status,
+           ${source === null ? null : "DELIVERY_ACK"}::message_status,
+           ${source === null ? null : part.occurredAt}::timestamp,
            ${part.occurredAt})
         ON CONFLICT (chat_id, wa_message_id) DO NOTHING
         RETURNING id`;

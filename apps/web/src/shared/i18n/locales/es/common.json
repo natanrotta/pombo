@@ -106,6 +106,12 @@
     "failed": "No enviado",
     "unsupported": "Mensaje no compatible",
     "unsupportedKind": "Mensaje no compatible ({{kind}})",
+    "unsupportedKinds": {
+      "gif": "GIF",
+      "sticker": "Sticker",
+      "ephemeral": "Foto de visualización única",
+      "unknown": "Contenido"
+    },
     "location": "Ubicación",
     "liveLocation": "Ubicación en tiempo real",
     "openMap": "Abrir en el mapa",

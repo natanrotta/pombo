@@ -209,7 +209,11 @@ export function BubbleBody({
             <FiHelpCircle />
           </Icon>
           {content.unsupported?.kind
-            ? t("chat.unsupportedKind", { kind: content.unsupported.kind })
+            ? t("chat.unsupportedKind", {
+                kind: t(`chat.unsupportedKinds.${content.unsupported.kind}`, {
+                  defaultValue: content.unsupported.kind,
+                }),
+              })
             : t("chat.unsupported")}
         </chakra.span>
       );

@@ -121,18 +121,81 @@ export async function lockUsername(
 }
 
 /**
- * The chat of whoever wrote a comment or a mention, locked: the one of their
- * direct messages when it has their username, or else the one that only has
- * the username, created the first time. Meta gives a comment's author an id
- * that is not the one of the direct messages, so the username is what joins
- * them.
+ * The chat of a person's direct messages, as `resolveChat`. When that chat
+ * does not know their username yet (Meta did not give their profile: a token
+ * without the Page, a limit), a comment of theirs may: Meta gives a comment's
+ * author the same id as the direct messages. Then the chat takes that username,
+ * and the chat of their comments and mentions joins it.
+ */
+export async function resolvePersonChat(
+  tx: Tx,
+  target: Pick<InstagramTarget, "accountId" | "deviceId">,
+  igsid: string,
+): Promise<{ id: string; needsProfile: boolean }> {
+  const { deviceId } = target;
+  const [known] = await tx.$queryRaw<{ username: string | null }[]>`
+    SELECT username FROM chat WHERE device_id = ${deviceId} AND igsid = ${igsid}`;
+  const commented = known?.username
+    ? null
+    : await usernameOfAuthor(tx, deviceId, igsid);
+  // The username first, as every transaction that may merge.
+  if (commented !== null) await lockUsername(tx, deviceId, commented);
+  const chat = await resolveChat(tx, target, igsid);
+  if (commented === null || !chat.needsProfile) return chat;
+  await adoptUsernameChat(tx, deviceId, chat.id, commented);
+  await tx.$executeRaw`
+    UPDATE chat SET username = COALESCE(username, ${commented})
+    WHERE id = ${chat.id}`;
+  return { id: chat.id, needsProfile: false };
+}
+
+/** The username of the newest comment of a person, by the id Meta gave its
+ *  author. */
+async function usernameOfAuthor(
+  tx: Tx,
+  deviceId: string,
+  authorId: string,
+): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ username: string }[]>`
+    SELECT username FROM instagram_interaction
+    WHERE device_id = ${deviceId} AND author_id = ${authorId}
+      AND username IS NOT NULL AND NOT is_ours
+    ORDER BY occurred_at DESC, id
+    LIMIT 1`;
+  return row?.username ?? null;
+}
+
+/**
+ * The chat of whoever wrote a comment or a mention, locked. The one of their
+ * direct messages when Meta gave the author the same id as there (it does, for
+ * an Instagram-scoped id): it learns the username, and the chat that only had
+ * it joins. Else the chat of direct messages that has their username, or else
+ * the one that only has the username, created the first time.
  */
 export async function resolveUsernameChat(
   tx: Tx,
   { accountId, deviceId }: Pick<InstagramTarget, "accountId" | "deviceId">,
   username: string,
+  authorId: string | null = null,
 ): Promise<string> {
   await lockUsername(tx, deviceId, username);
+  if (authorId !== null) {
+    const [person] = await tx.$queryRaw<
+      { id: string; username: string | null }[]
+    >`
+      SELECT id, username FROM chat
+      WHERE device_id = ${deviceId} AND type = 'INSTAGRAM' AND igsid = ${authorId}
+      FOR UPDATE`;
+    if (person) {
+      if (person.username?.toLowerCase() !== username.toLowerCase()) {
+        // New to the chat, or the person changed it: Meta's comment is now.
+        await adoptUsernameChat(tx, deviceId, person.id, username);
+        await tx.$executeRaw`
+          UPDATE chat SET username = ${username} WHERE id = ${person.id}`;
+      }
+      return person.id;
+    }
+  }
   const [found] = await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM chat
     WHERE device_id = ${deviceId} AND type = 'INSTAGRAM'
