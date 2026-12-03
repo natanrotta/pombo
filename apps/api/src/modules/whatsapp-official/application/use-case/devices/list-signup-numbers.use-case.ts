@@ -21,7 +21,8 @@ export const OFFICIAL_SIGNUP_SESSION = "official-signup";
 /**
  * The numbers that a login with Facebook reaches, for the person to pick one
  * when the login itself did not say which. Only the accounts that the person
- * chose in Meta's window: the token names them. The code becomes a system
+ * shared in Meta's window: the token names them, or (a system user's token)
+ * Meta lists them. The code becomes a system
  * user's token, which does not expire, and it stays here, sealed, under
  * `signupId`: the browser never holds it.
  */
@@ -68,7 +69,16 @@ export class ListSignupNumbersUseCase {
         ErrorCodes.OFFICIAL_TOKEN_INVALID,
       );
     }
-    const wabaIds = (info.targets[MANAGEMENT] ?? []).slice(0, MAX_ACCOUNTS);
+    // A system user's token names no account: they are asked of Meta.
+    const named = info.targets[MANAGEMENT] ?? [];
+    const granted = named.length
+      ? named
+      : await this.meta
+          .listGrantedAccounts(token)
+          .catch((error: unknown): never => {
+            throw this.tokens.translate(error, "inspect");
+          });
+    const wabaIds = granted.slice(0, MAX_ACCOUNTS);
     const numbers: SignupNumberDTO[] = [];
     for (const businessId of wabaIds) {
       const phones = await this.meta

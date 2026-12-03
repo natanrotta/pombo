@@ -89,7 +89,32 @@ describe("ListSignupNumbersUseCase", () => {
     );
   });
 
-  it("has nothing when the token names no account", async () => {
+  it("asks Meta for the accounts when the token names none (a system user's)", async () => {
+    const { sut, meta } = setup();
+    meta.answer("inspectToken", token({}));
+    meta.answer("listGrantedAccounts", ["300"]);
+
+    const result = await sut.execute("account-1", { code: "the-code" });
+    expect(meta.callsTo("listGrantedAccounts")).toEqual([
+      ["long-lived-token-0123456789"],
+    ]);
+    expect(meta.callsTo("listPhoneNumbers")).toEqual([
+      ["long-lived-token-0123456789", "300"],
+    ]);
+    expect(result.numbers).toHaveLength(1);
+  });
+
+  it("does not ask Meta when the token names the accounts", async () => {
+    const { sut, meta } = setup();
+    meta.answer(
+      "inspectToken",
+      token({ whatsapp_business_management: ["100"] }),
+    );
+    await sut.execute("account-1", { code: "the-code" });
+    expect(meta.callsTo("listGrantedAccounts")).toEqual([]);
+  });
+
+  it("has nothing when the login shared no account", async () => {
     const { sut, meta } = setup();
     meta.answer("inspectToken", token({}));
     await expect(

@@ -84,6 +84,11 @@ export interface IMetaCloudApi {
   /** The code of the login with Facebook for the token of its configuration:
    *  a system user's, which does not expire. Works once. */
   exchangeLogin(code: string): Promise<string>;
+  /** The WhatsApp Business accounts a system user's token reaches: its token
+   *  names no account (no `target_ids`), so they are asked of the system user
+   *  (the accounts assigned to it) and of the business that logged in (the
+   *  ones it owns or manages, when the token may read them). */
+  listGrantedAccounts(token: string): Promise<string[]>;
   listPhoneNumbers(token: string, wabaId: string): Promise<MetaPhoneNumber[]>;
   /** From then on, Meta calls our webhook about this account. */
   subscribe(token: string, wabaId: string): Promise<void>;
