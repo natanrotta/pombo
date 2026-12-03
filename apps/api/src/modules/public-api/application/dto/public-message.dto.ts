@@ -1,41 +1,64 @@
 import { z } from "zod";
-import { chatJidField } from "@modules/conversations/application/dto/conversation.dto";
 import {
-  imageBody,
-  audioBody,
-  videoBody,
-  documentBody,
-  textField,
+  chatJidField,
+  DeleteChatMessageQuerySchema,
+  ReactChatMessageDTOSchema,
+  ListChatMessagesDTOSchema,
+  ListMessagesDTOSchema,
+  SearchMessagesDTOSchema,
+} from "@modules/conversations/application/dto/conversation.dto";
+import {
+  ChannelMessageSchema,
+  ChannelRecipientSchema,
 } from "@modules/messaging/application/dto/message.dto";
 
-// E.164: an optional leading +, a non-zero first digit, 8–15 digits total.
-const E164 = /^\+?[1-9]\d{7,14}$/;
+const chatId = z.string().uuid();
 
-const phone = z
-  .string()
-  .trim()
-  .regex(E164, "phone must be in E.164 format (e.g. 5548999999999)");
+/** A chat of the device, by Pingo's id or, on WhatsApp, by its jid. */
+const chatTarget = z.union([
+  z.object({ chatId }).strict(),
+  z.object({ chatJid: chatJidField }).strict(),
+]);
 
-export const SendTextPublicDTOSchema = z.object({ phone, message: textField });
+export const SendPublicMessageDTOSchema = z
+  .object({
+    to: ChannelRecipientSchema,
+    message: ChannelMessageSchema,
+    /** A message of the same chat, to quote. */
+    replyToMessageId: z.string().uuid().optional(),
+    /** The newest message the caller read: nothing is sent when the chat has
+     *  a newer one (`CHAT_CHANGED`). */
+    lastMessageId: z.string().uuid().optional(),
+  })
+  .strict();
 
-/** An answer in a conversation, addressed by its chat id. */
-export const SendChatPublicDTOSchema = z.object({
-  chatJid: chatJidField,
-  message: textField,
-  quotedMessageId: z.string().uuid().optional(),
+export const ReactPublicDTOSchema = ReactChatMessageDTOSchema;
+
+export const DeleteMessageQuerySchema = DeleteChatMessageQuerySchema;
+
+export const MarkChatReadPublicDTOSchema = chatTarget;
+
+export const ListChatMessagesPublicDTOSchema = z.union([
+  ListMessagesDTOSchema,
+  ListChatMessagesDTOSchema,
+]);
+
+export const SearchMessagesPublicDTOSchema = SearchMessagesDTOSchema.extend({
+  chatId: chatId.optional(),
+}).refine((body) => !(body.chatId && body.chatJid), {
+  message: "Give chatId or chatJid, not both",
 });
-
-// Rich sends share the internal payload shapes — only the phone rule differs
-// (E.164 on the public surface).
-export const SendImagePublicDTOSchema = z.object({ phone, ...imageBody });
-export const SendAudioPublicDTOSchema = z.object({ phone, ...audioBody });
-export const SendVideoPublicDTOSchema = z.object({ phone, ...videoBody });
-export const SendDocumentPublicDTOSchema = z.object({ phone, ...documentBody });
 
 export const PublicDeviceIdParamSchema = z.object({
   deviceId: z.string().uuid(),
 });
 
-export const PublicMediaParamSchema = PublicDeviceIdParamSchema.extend({
+export const PublicMessageParamSchema = PublicDeviceIdParamSchema.extend({
   messageId: z.string().uuid(),
 });
+
+export const PublicInteractionParamSchema = PublicDeviceIdParamSchema.extend({
+  interactionId: z.string().uuid(),
+});
+
+export type SendPublicMessageDTO = z.infer<typeof SendPublicMessageDTOSchema>;

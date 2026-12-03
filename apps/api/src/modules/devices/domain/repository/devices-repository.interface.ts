@@ -68,6 +68,9 @@ export interface IDevicesRepository {
     id: string,
     webhooks: UpdateDeviceWebhooksData,
   ): Promise<AnyDevice>;
+  /** Any type. Raises `DEVICE_NAME_TAKEN` when another device of the account
+   *  has the name. */
+  rename(accountId: string, id: string, name: string): Promise<AnyDevice>;
   delete(accountId: string, id: string): Promise<void>;
   /** The newest `limit` status changes; empty for another account's device. */
   listConnectionLog(

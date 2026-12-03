@@ -71,10 +71,10 @@ Classify before coding.
 
 | Feature Type | Backend Pattern | Frontend Hooks | Key Components |
 |---|---|---|---|
-| Simple CRUD | One use case per operation | the module's hooks (`useDevicesList`, `useDeviceDetail`, one mutation hook per action) + `useDetailPageController` when editable | `PageHeader`, `FilterBar`, `EntityCard`, `SectionCard` |
+| Simple CRUD | One use case per operation | the module's hooks (`useDevicesList`, `useDeviceDetail`, one mutation hook per action) + `useFormState` and a `SaveButton` when editable | `PageHeader`, `FilterBar`, `Panel` + `DataTable`, `SectionCard` |
 | With a sub-resource | Sub-resource route (`GET /devices/:id/groups`) | Above + one query key per sub-resource | `SectionCard` per sub-resource, `SelectField` pickers |
-| Read-only metrics | Aggregation use case, no writes | a module hook wrapping `useQuery` | `StatTiles`, `SectionCard` |
-| Async / live status | Persisted row + status endpoint (the outbox) | Polling via `refetchInterval` (`useDeviceQr`, `useMessageStatus`) | `StatusBadge`, progress indicators |
+| Read-only metrics | Aggregation use case, no writes | a module hook wrapping `useQuery` | `SectionCard` |
+| Async / live status | Persisted row + status endpoint (the outbox) | Polling via `refetchInterval` (`useDeviceQr`, `useSentMessages`) | `StatusBadge`, progress indicators |
 | Depends on the live WhatsApp socket | Gateway port; `503` while the device is offline | `staleTime: STALE_TIMES.volatile` + `retry: false` + its own `isError` state | `EmptyState` / placeholder that names the real cause |
 
 ---
@@ -141,7 +141,7 @@ Follow `.claude/patterns/frontend.md` § "Adding a New CRUD Module — Order of 
 
 1. Entity → 2. Repo interface → 3. HTTP repo → 4. DI registration → 5. Query keys → 6. Module hooks → 7. List page → 8. Create modal → 9. Detail page → 10. Route paths → 11. Router → 12. i18n → 13. Sidebar nav → 14. Barrel
 
-**Hook decision:** pick from `.claude/patterns/frontend.md` § "Hooks — Decision Tree (Reuse First)" (the module's own hook, `useDetailPageController`, `useAutoSave`, `useFormState`, RHF + Zod, …).
+**Hook decision:** pick from `.claude/patterns/frontend.md` § "Hooks — Decision Tree (Reuse First)" (the module's own hook, `useFormState`, `useUnsavedChangesGuard`, RHF + Zod, …).
 
 ### Phase 4 — Integration Verification
 
@@ -151,7 +151,7 @@ Walk these checks **before** invoking `/finish-task`:
 2. **ErrorCode coverage** — every backend ErrorCode has translations in 3 locales AND is handled in frontend (AppError → `useNotify().showError()`)
 3. **Query invalidation** — every mutation invalidates the correct keys (see section 5)
 4. **Auth** — `httpClient` sends the session cookies (`withCredentials`), the `X-CSRF-Token` header and `Accept-Language`; never add them by hand and never store a token in JS
-5. **Auto-save wiring** — editable detail page has `useDetailPageController` connected with `onSave`
+5. **Save wiring** — each editable panel has its `useFormState`, a `SaveButton` enabled only when dirty, and `useUnsavedChangesGuard(isDirty)`
 6. **Create flow** — modal (`AppModal`) + `useFormState` or RHF; invalidates `list()` on success
 7. **Loading states** — skeletons (not bare spinners) during data load; a `503` from a live-socket endpoint is its own error state, not an empty list
 8. **Empty states** — `<EmptyState>` when list has zero items
@@ -162,14 +162,12 @@ Walk these checks **before** invoking `/finish-task`:
 
 ## 3 — End-to-End Data Flow Traces
 
-### Write (auto-save edit)
+### Write (an editable panel)
 
 ```
-User edits a field (reference: modules/settings/presentation/components/ProfileTab.tsx)
-  → handleFieldChange(key, value)
-  → useDetailPageController updates localData, isDirty=true
-  → after 1500ms inactivity, useAutoSave triggers onSave(localData)
-  → onSave maps localData → Update<Entity>Input → the module's mutation
+User edits a field (reference: modules/devices/presentation/components/WaitingChatsPanel.tsx)
+  → useFormState's setField(key, value) → isDirty=true (useUnsavedChangesGuard now guards leaving)
+  → the user presses SaveButton → validate() → the module's mutation with Update<Entity>Input
   → Http<Entity>Repository → httpClient
   → Axios interceptor adds X-CSRF-Token + Accept-Language (the session rides the httpOnly cookie)
   → Express: csrf → authMiddleware → validateRequest(body) → controller
@@ -179,7 +177,7 @@ User edits a field (reference: modules/settings/presentation/components/ProfileT
   → controller: res.status(200).json({ ok: true, data })
   → Axios interceptor unwraps → returns data
   → mutation onSuccess: setQueryData / invalidate the narrow keys
-  → showAutoSaved() → brief toast
+  → showSuccess(...) → brief toast
 ```
 
 ### Read (list with a search filter)
@@ -193,7 +191,7 @@ useDevicesList()
   → Express: authMiddleware → controller → use case
   → repository.<list>(accountId): where { account_id, deleted_at: null } → Device[]
   → res.status(200).json({ ok: true, data })
-  → Axios unwraps → TanStack Query caches → the page renders the EntityCard grid
+  → Axios unwraps → TanStack Query caches → the page renders the DataTable
 ```
 
 ---
@@ -247,7 +245,7 @@ Frontend mutation
 ### New message variant (the outbox)
 
 - **Backend:** extend the one send use case (`OutgoingMessage` + `toContent`) and the connector (`apps/connector/internal/outbox/build.go`) together, never add a parallel flow: `.claude/patterns/backend.md` § "Use Case" and `connector.md`
-- **Frontend:** `MESSAGE_TYPES` and the per-type request DTOs come from `@pingo/shared-types`; the sandbox composer (`modules/messaging`) is the reference
+- **Frontend:** the types of each channel come from `CHANNEL_CAPABILITIES` and the request from `ChannelMessageRequest` (`@pingo/shared-types`); the device's Sandbox tab (`modules/messaging`, `DeviceSandbox` + `utils/sandboxForm.ts`) is the reference
 
 ### Bulk Operations
 
@@ -257,7 +255,7 @@ Frontend mutation
 ### File Uploads
 
 - **Backend:** Multer middleware (`upload.middleware.ts`) + `IStorageProvider` (S3); limits and MIME types come from `packages/shared-types/src/uploads.ts`
-- **Frontend:** reference `ProfileAvatarCard`; the `httpClient` interceptor drops `Content-Type` for `FormData`
+- **Frontend:** reference `ProfilePhoto` (`modules/settings`); the `httpClient` interceptor drops `Content-Type` for `FormData`
 
 ---
 

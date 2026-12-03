@@ -4,7 +4,9 @@ import {
   CreatePasswordResetTokenData,
   PasswordResetToken,
 } from "@modules/auth/domain/repository/password-reset-token-repository.interface";
+import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { password_reset_token as PrismaPasswordResetToken } from "@generated/prisma/client";
 
 @injectable()
@@ -58,5 +60,18 @@ export class PrismaPasswordResetTokenRepository implements IPasswordResetTokenRe
     await prisma.password_reset_token.deleteMany({
       where: { user_id: userId, used_at: null },
     });
+  }
+
+  async purgeExpired(before: Date): Promise<number> {
+    try {
+      return await deleteInBatches((limit) =>
+        prisma.password_reset_token.deleteMany({
+          where: { expires_at: { lt: before } },
+          limit,
+        }),
+      );
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
   }
 }

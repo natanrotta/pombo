@@ -6,10 +6,12 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  CopyObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
   IStorageProvider,
+  SignedUrlOptions,
   UploadResult,
   ExternalDependencyHealth,
 } from "@shared/provider";
@@ -41,8 +43,14 @@ export class S3StorageProvider implements IStorageProvider {
     });
   }
 
+  isConfigured(): boolean {
+    return Boolean(
+      this.bucket && env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY,
+    );
+  }
+
   async checkHealth(): Promise<ExternalDependencyHealth> {
-    if (!this.bucket || !env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY) {
+    if (!this.isConfigured()) {
       return { configured: false, reachable: false };
     }
     try {
@@ -86,6 +94,51 @@ export class S3StorageProvider implements IStorageProvider {
     } catch (error) {
       throw new InternalError(
         "Failed to upload file",
+        error,
+        ErrorCodes.FILE_UPLOAD_FAILED,
+      );
+    }
+  }
+
+  async uploadStream(
+    body: Readable,
+    key: string,
+    mimeType: string,
+    sizeBytes: number,
+  ): Promise<void> {
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: body,
+          ContentType: mimeType,
+          ContentLength: sizeBytes,
+        }),
+      );
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new InternalError(
+        "Failed to upload file",
+        error,
+        ErrorCodes.FILE_UPLOAD_FAILED,
+      );
+    }
+  }
+
+  async copy(fromKey: string, toKey: string): Promise<void> {
+    try {
+      await this.client.send(
+        new CopyObjectCommand({
+          Bucket: this.bucket,
+          // The source is `bucket/key`, each part of the key URL-encoded.
+          CopySource: `${this.bucket}/${fromKey.split("/").map(encodeURIComponent).join("/")}`,
+          Key: toKey,
+        }),
+      );
+    } catch (error) {
+      throw new InternalError(
+        "Failed to copy file",
         error,
         ErrorCodes.FILE_UPLOAD_FAILED,
       );
@@ -138,10 +191,20 @@ export class S3StorageProvider implements IStorageProvider {
     }
   }
 
-  async getSignedUrl(key: string, expiresInSeconds = 3600): Promise<string> {
+  async getSignedUrl(
+    key: string,
+    expiresInSeconds = 3600,
+    { disposition, fileName, contentType }: SignedUrlOptions = {},
+  ): Promise<string> {
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
+      ...(disposition && {
+        ResponseContentDisposition: fileName
+          ? `${disposition}; filename*=UTF-8''${encodeURIComponent(fileName)}`
+          : disposition,
+      }),
+      ...(contentType && { ResponseContentType: contentType }),
     });
 
     return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });

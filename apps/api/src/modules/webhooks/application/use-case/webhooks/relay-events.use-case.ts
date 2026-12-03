@@ -1,5 +1,5 @@
 import { inject, injectable } from "tsyringe";
-import type { DeviceStatus, DeviceWebhooks } from "@pingo/shared-types";
+import type { DeviceStatus, DeviceWebhookHook } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
@@ -31,18 +31,16 @@ const MAX_EVENTS = 100;
 const MAX_BATCHES = 10;
 const PREVIEW_LENGTH = 160;
 
-const HOOKS: Record<WebhookType, keyof DeviceWebhooks> = {
+const HOOKS: Record<WebhookType, DeviceWebhookHook> = {
   "device.connected": "onConnect",
   "device.disconnected": "onDisconnect",
   "device.logged_out": "onDisconnect",
   "device.stopped": "onDisconnect",
-  "device.alert": "onAlert",
   "message.received": "onReceive",
   "message.sent": "onSend",
   "message.reaction": "onReceive",
   "message.status": "onMessageStatus",
   "chats.waiting": "onWaiting",
-  "device.official_status": "onAlert",
   "message.updated": "onReceive",
   "comment.received": "onComment",
   "mention.received": "onMention",
@@ -178,8 +176,12 @@ export class RelayEventsUseCase {
       }
     }
     const [chats, messages] = await Promise.all([
-      this.conversations.findChatsById(device.id, [...chatIds]),
-      this.conversations.findMessages(device.id, [...messageIds]),
+      this.conversations.findChatsById(device.accountId, device.id, [
+        ...chatIds,
+      ]),
+      this.conversations.findMessages(device.accountId, device.id, [
+        ...messageIds,
+      ]),
     ]);
     return {
       chats: new Map(chats.map((chat) => [chat.id, chat])),
@@ -203,10 +205,10 @@ export class RelayEventsUseCase {
       case "session.status":
         return sessionContent(event.payload);
 
-      case "device.alert": {
-        const { kind, reason = null, until = null } = event.payload;
-        return { type: "device.alert", data: { kind, reason, until } };
-      }
+      // No webhook: they stay in the event log, read with `get_updates`.
+      case "device.alert":
+      case "official.status":
+        return null;
 
       case "chats.waiting":
         return { type: "chats.waiting", data: event.payload };
@@ -232,13 +234,14 @@ export class RelayEventsUseCase {
             };
       }
 
-      case "official.status": {
-        const { status, reason = null } = event.payload;
-        return { type: "device.official_status", data: { status, reason } };
-      }
-
       case "message.status": {
-        const { outboxId, status, reason = null, error } = event.payload;
+        const {
+          outboxId,
+          status,
+          reason = null,
+          error,
+          messageType,
+        } = event.payload;
         return {
           type: "message.status",
           data: {
@@ -246,6 +249,7 @@ export class RelayEventsUseCase {
             status,
             reason,
             ...(error && { error }),
+            ...(messageType && { messageType }),
           },
         };
       }
@@ -305,7 +309,7 @@ export class RelayEventsUseCase {
 }
 
 /** A reaction goes where the messages of its side go. */
-const hookOf = (content: Content): keyof DeviceWebhooks =>
+const hookOf = (content: Content): DeviceWebhookHook =>
   content.type === "message.reaction" && content.data.fromMe
     ? "onSend"
     : HOOKS[content.type];

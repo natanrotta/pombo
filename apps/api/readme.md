@@ -45,49 +45,36 @@ Path aliases: `@modules/*`, `@core/*`, `@shared/*`, `@test/*`, `@generated/*`.
 | **messaging** | One send use case for every surface (idempotency, recipient, first-contact limit) and the message status. The connector does the sending and sets its pace. |
 | **instagram** | Instagram professional accounts as devices: an id and a token typed in the dashboard (graph.facebook.com or graph.instagram.com, whichever accepts it), the signed webhook (`/api/webhooks/instagram`: DMs, edits, reactions, comments, live comments, mentions), its own send queue (text, and images through S3), and the comments and mentions: each one is also a message (`comment`, `mention`) of the chat of who wrote it, found by @username (a person who never wrote in a direct message has a chat with only the username, merged into their direct-message chat once its profile says the username), linked to its interaction (`instagram_interaction.message_id`); they count as unread and as the last message, but neither open the 24 h window nor wait for an answer. They are answered in the post (our answer is a message of that chat too) or once in private, and hidden. A post shared in a direct message is a `share`. The dashboard reads the state of the ones on screen (`POST /instagram/devices/:id/interactions/by-ids`) and the pictures through allowlisted proxies (`GET /instagram/devices/:id/posts/:mediaId/preview`, `GET /instagram/devices/:id/media/:messageId/preview`). |
 | **replies** | The chats that wait for an answer, of every type of device (an official or Instagram one has no groups, and its own rules). Every 30 s it checks the devices with an `onWaiting` URL, and calls it once (`chats.waiting`) when enough chats have new messages or one waited too long. Agents read them with the MCP tool `whatsapp_waiting_chats`, which reserves them for 10 minutes. |
-| **webhooks** | Delivery of the events to customer URLs: HMAC-SHA256 signed (`X-Signature` over `<X-Timestamp>.<body>`; `onReceive` and `onWaiting` can also carry the Standard Webhooks headers, with a secret created by their receiver, as OpenBot routines need), a durable queue in Postgres, retries, failed deliveries kept for a resend. |
+| **webhooks** | Delivery of the events to customer URLs: HMAC-SHA256 signed (`X-Signature` over `<X-Timestamp>.<body>`; `onReceive` and `onWaiting` can also carry the Standard Webhooks headers, with a secret created by their receiver, for receivers that require them), a durable queue in Postgres, retries, failed deliveries kept for a resend. |
 | **public-api** | The token surfaces, with one guard and a rate limit per token: REST (`/api/v1`, with `/api/v1/official` and `/api/v1/instagram` for those types) and MCP (`/api/mcp`, thirteen tools: an official number only sends text there, an Instagram account text or an image, and two tools read and answer its comments and mentions, which also say their chat). |
 
 ## Endpoints
 
+The routes are read from the code: each module mounts its own router, and `src/core/http/app.ts` +
+`src/core/http/routes/index.ts` say where.
+
 ```
 GET  /healthz                        liveness — plain "ok", no DB
-GET  /api/health                     { ok, version, uptimeSeconds, gateway? } — version stamped by CI
+GET  /api/health                     { ok, version, uptimeSeconds, gateway?, queues? } — version stamped by CI
 
-/api/auth       POST /sign-up · /sign-in · /google · /refresh · /sign-out
-                POST /password/request-reset · /password/reset
-                POST /email-verification/send · /email-verification/verify
-                GET /me · PUT /profile · PUT /profile/avatar · DELETE /account
-/api/dev        GET /users · POST /impersonate   (local quick login: NODE_ENV=local + DEV_QUICK_LOGIN_ENABLED=true)
-/api/account    GET /api-tokens · POST /api-tokens · DELETE /api-tokens/:id
-/api/devices    POST / · GET / · GET /:id · GET /:id/qr · GET /:id/groups
-                PATCH /:id/webhooks · GET /:id/connection-log
-                POST /:id/connect · /:id/disconnect · /:id/unlink · /:id/pairing-code · DELETE /:id
-                POST /:id/chats/{list,messages,read} · GET /:id/chats/media/:messageId
-                GET /:id/webhook-deliveries · POST /:id/webhook-deliveries/:deliveryId/resend
-/api            POST /devices/:id/messages[/chat|/group|/image|/audio|/video|/document]
-                GET /messages/queue · GET /messages/:id
-/api/v1         GET /devices · GET /devices/:deviceId/updates · GET /messages/:id
-                POST /devices/:deviceId/chats/{list,messages,search,read} · GET /devices/:deviceId/chats/media/:messageId
-                POST /devices/:deviceId/send-{text,chat,image,audio,video,document}
-/api/mcp        MCP over Streamable HTTP, stateless (protocol 2026-07-28, and clients of the 2025 versions)
+/api/auth, /api/dev, /api/account    session, profile, local quick login, API tokens and usage
+/api/devices, /api/official, /api/instagram   the devices of each type, their webhooks, templates, comments
+/api/chats, /api/devices/:id/chats   the inbox: lists, messages, read, reactions, delete
+/api                                 POST /devices/:id/messages (the dashboard's single send, any channel)
+                                     GET /devices/:id/messages/:messageId · POST /media · GET /media/:id
+/api/events/live                     the dashboard's live stream (SSE)
+/api/webhooks/{whatsapp-official,instagram}   Meta's signed webhooks (raw body, no session)
+/api/v1                              the public REST API (`pgo_` token), `src/modules/public-api`
+/api/mcp                             MCP over Streamable HTTP, stateless
 ```
 
 Session routes use cookies + CSRF; `/api/v1` and `/api/mcp` use a `pgo_` token (Bearer) and no CSRF. Reads that take a phone, a chat or a search are POSTs, so none of it ends up in a URL.
 
 ## Database
 
-Prisma against PostgreSQL. Models: `account`, `api_token`, `user`, `password_reset_token`, `email_verification_pin`, `device`, `device_connection_log`, `device_event_stream`, `device_event`, `chat`, `message`, `message_reaction`, `outbox_message`, `webhook_delivery`, `reply_notice`. The connector uses the same database and keeps the WhatsApp session keys (secrets) in its own schema, `whatsmeow`, which Prisma does not manage.
+Prisma against PostgreSQL. The models are in `prisma/schema.prisma`; every change is a new migration in `prisma/migrations`. The connector uses the same database and keeps the WhatsApp session keys (secrets) in its own schema, `whatsmeow`, which Prisma does not manage.
 
 The client is generated to `src/generated/prisma` (git-ignored) by `prisma generate` (runs on `postinstall`). In the container, `prisma migrate deploy` runs on boot (`docker-entrypoint.sh`, skip with `RUN_MIGRATIONS=false`).
-
-### Deploying the reactions release
-
-The release that turns reactions into events (migrations `20261202120000`–`20261202120300`) needs a backup first
-(`make backup-now`: `20261202120100_message_reactions` cannot be undone in place) and **the connector replaced right
-after the API** (the old one writes reactions as messages). It is **breaking for customers**: a reaction now raises
-`message.reaction` on their webhooks, never `message.received` / `message.sent` with the type `reaction`. Steps in
-[`infra/RUNBOOK.md`](../../infra/RUNBOOK.md) ("Release notes that change how to deploy").
 
 ## Environment
 

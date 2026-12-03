@@ -1,12 +1,18 @@
 import type { z } from "zod";
-import { WAITING_LIMITS, type WaitingSettings } from "@pingo/shared-types";
+import {
+  DEVICE_WEBHOOK_HOOKS,
+  WAITING_LIMITS,
+  type WaitingSettings,
+} from "@pingo/shared-types";
 import type {
   RegisterDeviceRequestDTO,
+  RenameDeviceRequestDTO,
   RequestPairingCodeRequestDTO,
   UpdateDeviceWebhooksRequestDTO,
 } from "@pingo/shared-types";
 import {
   RegisterDeviceDTOSchema,
+  RenameDeviceDTOSchema,
   RequestPairingCodeDTOSchema,
   UpdateDeviceWebhooksDTOSchema,
 } from "./device.dto";
@@ -32,16 +38,67 @@ describe("device DTOs", () => {
     });
   });
 
+  describe("RenameDeviceDTOSchema", () => {
+    it("accepts and trims a name", () => {
+      expect(RenameDeviceDTOSchema.parse({ name: "  Loja  " })).toEqual({
+        name: "Loja",
+      });
+    });
+
+    it.each(["", "   ", "x".repeat(101)])("rejects %j", (name) => {
+      expect(RenameDeviceDTOSchema.safeParse({ name }).success).toBe(false);
+    });
+
+    it("accepts 100 characters", () => {
+      const name = "x".repeat(100);
+      expect(RenameDeviceDTOSchema.parse({ name }).name).toBe(name);
+    });
+
+    it("rejects any other key", () => {
+      expect(
+        RenameDeviceDTOSchema.safeParse({ name: "Loja", status: "CONNECTED" })
+          .success,
+      ).toBe(false);
+    });
+  });
+
   describe("UpdateDeviceWebhooksDTOSchema", () => {
-    it("accepts http(s) URLs for any hook", () => {
+    it("accepts https URLs for any hook, trimmed", () => {
       const parsed = UpdateDeviceWebhooksDTOSchema.parse({
         onConnect: "https://hook/connect",
-        onSend: "http://hook/send",
-        onAlert: "https://hook/alert",
+        onSend: " HTTPS://hook/send ",
+        onMention: "https://hook/mention",
       });
-      expect(parsed.onAlert).toBe("https://hook/alert");
+      expect(parsed.onMention).toBe("https://hook/mention");
       expect(parsed.onConnect).toBe("https://hook/connect");
-      expect(parsed.onSend).toBe("http://hook/send");
+      expect(parsed.onSend).toBe("HTTPS://hook/send");
+    });
+
+    it("rejects a plain http URL: webhooks only travel over https", () => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.safeParse({ onSend: "http://hook/send" })
+          .success,
+      ).toBe(false);
+    });
+
+    it.each([
+      "https://hook.example.com:22/x",
+      "https://hook.example.com:80/x",
+      "https://hook.example.com:1023/x",
+    ])("refuses %s: a service port under 1024", (url) => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.safeParse({ onSend: url }).success,
+      ).toBe(false);
+    });
+
+    it.each([
+      "https://hook.example.com:443/x",
+      "https://hook.example.com:1024/x",
+      "https://hook.example.com:8443/x",
+    ])("accepts %s", (url) => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.safeParse({ onSend: url }).success,
+      ).toBe(true);
     });
 
     it("accepts null to clear a hook and an empty object", () => {
@@ -51,7 +108,7 @@ describe("device DTOs", () => {
       expect(UpdateDeviceWebhooksDTOSchema.parse({})).toEqual({});
     });
 
-    it("rejects a non-url and a non-http(s) scheme", () => {
+    it("rejects a non-url and a non-https scheme", () => {
       expect(() =>
         UpdateDeviceWebhooksDTOSchema.parse({ onConnect: "not-a-url" }),
       ).toThrow();
@@ -62,10 +119,23 @@ describe("device DTOs", () => {
       ).toThrow();
     });
 
+    it.each(DEVICE_WEBHOOK_HOOKS)("accepts a URL for %s", (hook) => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.parse({ [hook]: "https://hook/x" }),
+      ).toEqual({ [hook]: "https://hook/x" });
+    });
+
     it("rejects unknown keys (strict)", () => {
       expect(() =>
         UpdateDeviceWebhooksDTOSchema.parse({ onWhatever: "https://x" }),
       ).toThrow();
+    });
+
+    it("rejects the removed onAlert", () => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.safeParse({ onAlert: "https://x" })
+          .success,
+      ).toBe(false);
     });
   });
 });
@@ -116,6 +186,13 @@ describe("waiting", () => {
     },
   );
 
+  it("allows at most 100 chats, 2 hours and 50 messages", () => {
+    expect(
+      isValid({ maxChats: 100, maxWaitMinutes: 120, messagesPerChat: 50 }),
+    ).toBe(true);
+    expect(isValid({ maxWaitMinutes: 121 })).toBe(false);
+  });
+
   it("is optional, and has no other settings", () => {
     expect(isValid(undefined)).toBe(true);
     expect(isValid({})).toBe(true);
@@ -144,6 +221,9 @@ describe("device request DTOs ↔ @pingo/shared-types", () => {
     expectTypeOf<
       z.input<typeof RegisterDeviceDTOSchema>
     >().toEqualTypeOf<RegisterDeviceRequestDTO>();
+    expectTypeOf<
+      z.input<typeof RenameDeviceDTOSchema>
+    >().toEqualTypeOf<RenameDeviceRequestDTO>();
     expectTypeOf<
       z.input<typeof UpdateDeviceWebhooksDTOSchema>
     >().toEqualTypeOf<UpdateDeviceWebhooksRequestDTO>();

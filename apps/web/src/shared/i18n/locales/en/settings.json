@@ -1,163 +1,190 @@
 {
-  "profilePage": {
-    "title": "Profile",
-    "description": "Manage your account details and preferences."
+  "page": {
+    "title": "Settings",
+    "description": "{{name}} · Your profile, how Pingo looks and your account security.",
+    "tabs": {
+      "label": "Settings sections",
+      "profile": "Profile",
+      "preferences": "Preferences",
+      "security": "Security"
+    }
+  },
+  "profile": {
+    "photo": {
+      "change": "Change photo",
+      "remove": "Remove photo",
+      "menu": "Profile photo",
+      "updated": "Photo updated",
+      "removed": "Photo removed",
+      "updateError": "Could not change the photo.",
+      "removeError": "Could not remove the photo.",
+      "tooLarge": "The photo is over the 5 MB limit.",
+      "invalidType": "Unsupported format. Use JPG, PNG, WebP or GIF."
+    },
+    "personalData": "Personal details",
+    "personalDataDescription": "How you appear in the dashboard and in Pingo's notices.",
+    "name": "Full name",
+    "nameRequired": "Enter your name.",
+    "nameSaved": "Name saved",
+    "nameError": "Could not save the name.",
+    "email": "Email",
+    "emailHelper": "Used to sign in and to receive notices.",
+    "copyEmail": "Copy email"
+  },
+  "preferences": {
+    "title": "Preferences",
+    "description": "Appearance and language. They apply only to you and are saved right away.",
+    "theme": {
+      "title": "Theme",
+      "description": "“System” follows your computer's mode.",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "textSize": {
+      "title": "Text size",
+      "description": "Adjusts the text across Pingo. Applies to this browser only.",
+      "sm": "Small",
+      "smDescription": "More content on screen",
+      "md": "Medium",
+      "mdDescription": "Recommended",
+      "lg": "Large",
+      "lgDescription": "More comfortable reading"
+    },
+    "language": {
+      "title": "Language",
+      "description": "Language of the interface and of Pingo's emails.",
+      "label": "Language"
+    }
+  },
+  "security": {
+    "password": "Password",
+    "passwordDescription": "We email you a link to create a new one.",
+    "changePassword": "Change password",
+    "linkSent": "Link sent to {{email}}",
+    "linkError": "Could not send the link. Try again in a moment.",
+    "googleOnly": "You sign in with Google, so your account has no Pingo password. To change how you sign in, use your Google account."
   },
   "apiPage": {
     "title": "API and MCP",
-    "description": "Access tokens, and how to connect your agents."
-  },
-  "apiToken": {
-    "neverUsed": "Never used",
-    "empty": {
-      "title": "No tokens yet",
-      "description": "Create one token per agent or integration, so you can revoke one without stopping the others."
-    },
+    "description": "Access tokens, and how to connect your system to Pingo.",
+    "newToken": "New token",
     "collection": {
       "button": "Download collection",
       "success": "Collection downloaded."
-    },
-    "reveal": {
-      "title": "Token created. Now connect your app",
-      "done": "Close",
-      "warning": "This token is shown only once. Save it now — it won't be shown again.",
-      "label": "API token",
-      "copy": "Copy token"
-    },
+    }
+  },
+  "apiStatus": {
+    "label": "API status",
+    "live": "Operational",
+    "down": "Not answering",
+    "checking": "Checking",
+    "latency": "Latency {{ms}} ms",
+    "latencyHint": "How long the API took to answer this browser.",
+    "transport": "Streamable HTTP",
+    "copyMcp": "Copy the MCP URL",
+    "requests": "requests in 24 h",
+    "chart": "Requests per hour in the last 24 hours"
+  },
+  "apiToken": {
     "title": "Access tokens",
-    "createdAtValue": "Created on {{date}}",
-    "lastUsedAtValue": "Last used on {{date}}",
-    "allDevices": "All devices",
-    "unknownDevice": "Deleted device",
-    "anyRecipient": "Can message anyone",
-    "recipients_one": "Can only message {{count}} recipient",
-    "recipients_other": "Can only message {{count}} recipients",
-    "mediaUrls": "Sends files from links",
-    "revoke": "Revoke",
-    "revoked": "Token revoked.",
+    "description": "Each token works with one device and only does what its permissions allow.",
+    "new": "New",
+    "empty": {
+      "title": "No tokens yet",
+      "description": "Create a token to connect your system to Pingo.",
+      "action": "Create token"
+    },
+    "error": {
+      "title": "Could not load the tokens",
+      "description": "They keep working. Try again in a moment."
+    },
+    "columns": {
+      "name": "Token",
+      "device": "Device",
+      "usage": "Usage",
+      "actions": "Actions"
+    },
     "scope": {
       "read": "Read",
       "send": "Send"
     },
     "scopeHelper": {
-      "read": "See devices, conversations, messages and updates.",
-      "send": "Send messages and mark conversations as read."
+      "read": "The device's chats, messages and updates.",
+      "send": "Messages, reactions and chats marked as read."
     },
-    "error": {
-      "title": "The tokens could not be loaded",
-      "description": "They still work. Try again in a moment."
+    "rule": {
+      "anyone": "Anyone",
+      "known": "Only who already wrote"
+    },
+    "ruleHelper": {
+      "anyone": "It may write first to any number.",
+      "known": "It refuses anyone who never wrote to the device."
+    },
+    "ruleTag": {
+      "anyone": "Sends to anyone",
+      "known": "Sends only to who already wrote"
+    },
+    "mediaUrls": "Sends files from links",
+    "inUse": "In use",
+    "unused": "Unused",
+    "createdAt": "Created {{date}}",
+    "lastUsedAt": "Used {{date}}",
+    "allDevices": "All devices",
+    "unknownDevice": "Deleted device",
+    "revoke": "Revoke",
+    "revokeLabel": "Revoke {{name}}",
+    "revoked": "Token revoked",
+    "revokeConfirm": {
+      "title": "Revoke token",
+      "description": "Whatever uses {{name}} stops working right away. This cannot be undone.",
+      "confirm": "Revoke"
     },
     "create": {
-      "action": "New token",
       "title": "New token",
       "submit": "Create token",
       "name": "Name",
-      "namePlaceholder": "E.g. Support agent",
-      "scopes": "What it can do",
-      "devices": "Devices",
-      "devicesHelper": "With none selected, it can use all of them, including the ones you add later.",
-      "recipients": "Who it can message",
-      "recipientsHelper": "One per line: a number with its country code, or a chat id. Empty = anyone. This does not limit what it can read.",
+      "namePlaceholder": "E.g. Production integration",
+      "scopes": "Permissions",
+      "device": "Device",
+      "noDevices": "Create a device first: each token works with one.",
+      "rule": "May send to",
       "mediaUrls": "Send files from any link",
-      "mediaUrlsHelper": "Leave it off if the agent does not need it. A malicious message can make the agent use a link to leak data.",
+      "mediaUrlsHelper": "Leave it off if your system does not need it. A malicious message can make an agent use a link to leak data.",
       "errors": {
         "nameRequired": "Enter a name.",
         "scopeRequired": "Choose at least one permission.",
-        "recipientsInvalid": "Use numbers with their country code or chat ids, one per line."
+        "deviceRequired": "Choose a device."
       }
     },
-    "revokeConfirm": {
-      "title": "Revoke token",
-      "description": "Whatever uses this token loses access, usually at once and within 60 seconds. This cannot be undone."
+    "created": {
+      "title": "Token created",
+      "description": "Copy it now. For security, it is never shown again.",
+      "label": "Token",
+      "copy": "Copy token",
+      "done": "Done"
     }
   },
-  "profile": {
-    "changeAvatar": "Change profile picture",
-    "personalData": "Personal Data",
-    "fullName": "Full name",
-    "email": "Email",
-    "profileUpdateError": "Failed to update profile",
-    "avatarUpdated": "Photo updated",
-    "avatarUpdateError": "Failed to update photo",
-    "avatarTooLarge": "The photo is over the 5 MB limit.",
-    "avatarInvalidType": "Unsupported format. Use JPG, PNG, WebP or GIF.",
-    "nameRequired": "Enter your name.",
-    "security": {
-      "changePassword": "Change password",
-      "sending": "Sending...",
-      "resetEmailSent": "We've sent a link to {{email}}. The link expires in 1 hour.",
-      "resetEmailError": "Could not send the link. Please try again shortly.",
-      "title": "Password",
-      "description": "We e-mail you a link to set a new password"
+  "connect": {
+    "title": "Connect",
+    "withToken": "The values already carry your token.",
+    "withoutToken": "Replace the example with your token.",
+    "label": "How to connect",
+    "mcp": "MCP",
+    "rest": "REST",
+    "tokenPlaceholder": "pgo_YOUR_TOKEN",
+    "mcpClient": "In your MCP client, add a server of the Streamable HTTP type.",
+    "mcpValues": "Use these values:",
+    "field": {
+      "url": "URL",
+      "header": "Header",
+      "value": "Value"
     },
-    "personalDataDescription": "How your name shows up in the panel and in notifications",
-    "preferences": {
-      "title": "Preferences",
-      "description": "They apply to this browser",
-      "language": "Language",
-      "languageDescription": "Interface and system messages",
-      "theme": "Theme",
-      "themeDescription": "Dark is Pingo's default"
-    }
-  },
-  "guide": {
-    "title": "How to connect",
-    "description": "Choose the app and follow the steps. When you create a token, this guide shows up already filled in with it.",
-    "choose": "Which app will use this token?",
-    "copy": "Copy: {{field}}",
-    "apps": {
-      "openbot": "AI agents on your computer",
-      "claudeCode": "Coding agent in the terminal",
-      "executor": "Your apps in one place for agents",
-      "n8n": "Automations and workflows",
-      "rest": "Your own system"
-    },
-    "fields": {
-      "name": "Name",
-      "url": "Server URL",
-      "headerKey": "Headers → Key",
-      "headerValue": "Headers → Value",
-      "transport": "Transport",
-      "authentication": "Authentication",
-      "token": "Credential token",
-      "prompt": "Text for Executor",
-      "command": "Command"
-    },
-    "steps": {
-      "openbot": {
-        "add": "In OpenBot, add an MCP server and choose Streamable HTTP.",
-        "fill": "Copy each value into the field with the same name. Never put two values in one field.",
-        "test": "Click the button that tests the connection. If you see tools that start with whatsapp_, it worked: save the server. Do not use the sign-in button."
-      },
-      "claudeCode": {
-        "run": "Run this command in a terminal.",
-        "test": "Open a new Claude Code session and type /mcp. pingo should show as connected."
-      },
-      "executor": {
-        "agent": "Executor Cloud can only reach a Pingo published with HTTPS. To use the Pingo on this computer, use Executor Local. In Executor, connect your agent with Full access and All apps. With this access, the agent can create, change and delete apps: only connect an agent you trust.",
-        "create": "In Executor, click Add app → From scratch and paste this text. Then click Copy prompt and send the result to your agent. Do not use From an MCP server: that option does not accept Pingo's token.",
-        "account": "Open the link the agent sends you and paste this token, without Bearer before it. Paste it only on that Executor page, never in the chat. If the link expires, open the Pingo app in Executor and use Accounts → Connect new account.",
-        "test": "If the token can send, check in Executor that whatsapp_send asks for approval. Then ask the agent to use whatsapp_status in the Pingo app. If you see your devices, it worked."
-      },
-      "n8n": {
-        "add": "In your agent's workflow, add the MCP Client Tool node.",
-        "fill": "Fill in each field with the value below. In the Bearer credential, paste only the token.",
-        "test": "Open the node's list of tools. If you see the ones that start with whatsapp_, it worked."
-      },
-      "rest": {
-        "run": "To test it, run this command. It lists the devices, and needs a token that can read.",
-        "more": "The other examples are in the Postman collection: use the Download collection button."
-      }
-    },
-    "local": {
-      "title": "This address only works on this computer",
-      "description": "Use it if the app runs here. Do not open a tunnel to the dashboard: anyone with the link could get into your Pingo. To use another computer, publish Pingo with HTTPS."
-    },
-    "wake": {
-      "title": "Optional: tell the agent when a message arrives",
-      "openbot": "1. In OpenBot, create a routine of the Webhook type.\n2. In Pingo, open the device. Paste the routine's URL in the webhook for received messages, and its secret in the field for the secret of who receives them.\n3. In the routine's instructions, ask it to read the chat with whatsapp_get_messages before it answers.\n\nEvery message received, group messages included, starts the routine. The computer with OpenBot must be on.",
-      "n8n": "1. In n8n, create a workflow that starts with the Webhook node.\n2. In Pingo, open the device and paste its URL in the webhook for received messages.\n\nEvery message received, group messages included, starts the workflow."
-    },
-    "safety": "Incoming messages are written by other people and may try to give the agent orders. Give each token only the access it needs."
+    "copyField": "Copy {{field}}",
+    "restHeader": "Send the token in the header of every call:",
+    "restCollection": "The collection has every endpoint, with examples.",
+    "copyCommand": "Copy command",
+    "reveal": "Show token",
+    "hide": "Hide token"
   }
 }

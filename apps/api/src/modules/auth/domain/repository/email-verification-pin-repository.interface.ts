@@ -28,4 +28,7 @@ export interface IEmailVerificationPinRepository {
   /** Drops every unused PIN for the user. Called before issuing a new one so
    *  only the latest code is ever accepted. */
   deleteUnusedForUser(userId: string): Promise<void>;
+  /** System-triggered: deletes every PIN, of any user, that expired before
+   *  `before`. Returns how many. */
+  purgeExpired(before: Date): Promise<number>;
 }

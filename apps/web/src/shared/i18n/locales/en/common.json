@@ -11,39 +11,22 @@
     "send": "Send",
     "retry": "Try again",
     "reload": "Reload page",
-    "actions": "Actions"
-  },
-  "status": {
-    "active": "Active",
-    "inactive": "Inactive",
-    "loading": "Loading...",
-    "saving": "Saving...",
-    "noResults": "No results found",
-    "error": "Error",
-    "empty": "No items yet",
-    "pending": "Pending"
+    "actions": "Actions",
+    "copy": "Copy",
+    "copyFailed": "Could not copy"
   },
   "nav": {
     "devices": "Devices",
-    "sandbox": "Sandbox",
-    "profile": "Profile",
-    "api": "API",
+    "settings": "Settings",
+    "api": "API & MCP",
     "inbox": "Inbox",
-    "templates": "Templates"
+    "templates": "Templates",
+    "withUnread": "{{label}}, with unread messages"
   },
   "notFound": {
     "title": "Page not found",
     "description": "The page you are looking for doesn't exist or has been moved.",
     "backHome": "Back to home"
-  },
-  "age": {
-    "year_one": "{{count}} year",
-    "year_other": "{{count}} years",
-    "month_one": "{{count}} month",
-    "month_other": "{{count}} months",
-    "day_one": "{{count}} day",
-    "day_other": "{{count}} days",
-    "and": "and"
   },
   "errors": {
     "networkError": "Connection error with the server.",
@@ -69,14 +52,14 @@
     "searchPlaceholder": "Search..."
   },
   "notify": {
-    "autoSaved": "Saved automatically",
     "defaultError": "An unexpected error occurred",
     "errorTitle": "Error",
     "retryIn": "Wait {{time}}."
   },
   "layout": {
-    "openMenu": "Open menu",
-    "mainNavigation": "Main navigation"
+    "mainNavigation": "Main navigation",
+    "account": "Your account",
+    "language": "Language"
   },
   "forms": {
     "showPassword": "Show password",
@@ -96,5 +79,117 @@
     "WHATSAPP": "WhatsApp",
     "WHATSAPP_OFFICIAL": "Official API",
     "INSTAGRAM": "Instagram"
+  },
+  "tag": {
+    "remove": "Remove {{name}}"
+  },
+  "table": {
+    "selected": "Selected"
+  },
+  "secret": {
+    "show": "Show value",
+    "hide": "Hide value"
+  },
+  "chat": {
+    "you": "You",
+    "deleted": "This message was deleted",
+    "deletedForMe": "You deleted this message",
+    "edited": "Edited",
+    "status": {
+      "pending": "Sending",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "played": "Played",
+      "failed": "Not sent"
+    },
+    "failed": "Not sent",
+    "unsupported": "Unsupported message",
+    "unsupportedKind": "Unsupported message ({{kind}})",
+    "location": "Location",
+    "liveLocation": "Live location",
+    "openMap": "Open in maps",
+    "contacts_one": "{{count}} contact",
+    "contacts_other": "{{count}} contacts",
+    "unnamedContact": "Unnamed contact",
+    "template": "Template",
+    "gif": "GIF",
+    "playGif": "Play GIF: {{name}}",
+    "voice": "Voice message",
+    "audio": "Audio",
+    "image": "Image",
+    "video": "Video",
+    "sticker": "Sticker",
+    "document": "Document",
+    "download": "Download {{name}}",
+    "heart": "Heart",
+    "reactions": "Reactions: {{list}}",
+    "replyChoice": "Chose",
+    "openLink": "Open {{title}}",
+    "instagram": {
+      "comment": "Comment on a post",
+      "mention": "Mentioned you",
+      "storyMention": "Story mention",
+      "storyMentionBody": "{{who}} mentioned you",
+      "storyReply": "Replied to your story",
+      "share": "Shared a post",
+      "shareReel": "Shared a reel",
+      "shareStory": "Shared a story",
+      "open": "Open on Instagram",
+      "viewStory": "View story",
+      "untitledPost": "Post without a caption"
+    },
+    "mediaState": {
+      "ready": "Media ready",
+      "preparing": "Preparing the media…",
+      "failed": "Couldn't load",
+      "unavailable": "Media unavailable"
+    },
+    "viewer": {
+      "download": "Download",
+      "openImage": "Enlarge image",
+      "openGif": "Enlarge GIF",
+      "playVideo": "Play video",
+      "openSticker": "Enlarge sticker",
+      "named": "{{action}}: {{name}}"
+    },
+    "playSticker": "Play sticker",
+    "audioPositionValue": "{{position}} of {{length}}",
+    "quoteOpen": {
+      "named": "Go to {{author}}'s message: {{text}}",
+      "own": "Go to your message: {{text}}",
+      "unnamed": "Go to the quoted message: {{text}}"
+    },
+    "quoteMissing": "Earlier message not loaded",
+    "listEmpty": "List with no options",
+    "player": {
+      "voice": {
+        "play": "Play voice message",
+        "pause": "Pause voice message",
+        "position": "Position in the voice message"
+      },
+      "audio": {
+        "play": "Play audio",
+        "pause": "Pause audio",
+        "position": "Position in the audio"
+      }
+    },
+    "actions": {
+      "label": "Message actions",
+      "react": "React",
+      "reactions": "Reactions",
+      "reply": "Reply",
+      "more": "More actions",
+      "copy": "Copy text",
+      "deleteForEveryone": "Delete for everyone",
+      "deleteForMe": "Delete for me"
+    },
+    "reply": {
+      "to": "Replying to {{name}}",
+      "toYou": "Replying to yourself",
+      "toMessage": "Replying to a message",
+      "cancel": "Cancel reply"
+    },
+    "deleting": "Deleting…"
   }
 }

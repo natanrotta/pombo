@@ -4,13 +4,21 @@ import type {
   MessageStatus,
   MetaErrorReason,
   StoredContent,
+  StoredMessageType,
 } from "@pingo/shared-types";
-import type { InstagramOutgoing } from "../provider/instagram-graph-api.interface";
+import type {
+  InstagramOutgoing,
+  InstagramReactionOutgoing,
+} from "../provider/instagram-graph-api.interface";
 
+/** A send: a message of the chat, with the same id, or a reaction, which is
+ *  no message. */
 export interface InstagramOutboxMessage {
   id: string;
   deviceId: string;
   chatId: string;
+  /** No message of the chat has its id: it shows on its target once sent. */
+  isReaction: boolean;
   requestHash: string;
   status: MessageStatus;
   error: MessageErrorDTO | null;
@@ -26,14 +34,28 @@ export interface EnqueueInstagramData {
   requestHash: string;
   source: MessageSource;
   sentByUserId: string | null;
-  outgoing: InstagramOutgoing;
+  outgoing: Exclude<InstagramOutgoing, InstagramReactionOutgoing>;
+  /** The type the chat stores it as. */
+  contentType: StoredMessageType;
   content: StoredContent;
+  /** The upload whose file it sends: its `message_media` copies it. */
+  mediaUploadId?: string | null | undefined;
   replyToMessageId: string | null;
   expiresAt: Date;
   now: Date;
 }
 
-/** A message that this worker, and no other, has to send. */
+export interface EnqueueInstagramReactionData {
+  deviceId: string;
+  chatId: string;
+  idempotencyKey: string;
+  requestHash: string;
+  reaction: InstagramReactionOutgoing;
+  expiresAt: Date;
+  now: Date;
+}
+
+/** A message or a reaction that this worker, and no other, has to send. */
 export interface ClaimedInstagramMessage {
   id: string;
   deviceId: string;
@@ -54,8 +76,9 @@ export interface InstagramSendError {
 }
 
 /**
- * The send queue of the Instagram devices, and the messages it sends: each row
- * and its message have the same id, and always change together.
+ * The send queue of the Instagram devices, and the messages it sends: a row
+ * and its message have the same id, and always change together. A reaction's
+ * row has no message: it holds the reaction, shown on its target once sent.
  */
 export interface IInstagramOutboxRepository {
   // ── Tenant-scoped ───────────────────────────────────────────────────────
@@ -75,6 +98,11 @@ export interface IInstagramOutboxRepository {
   enqueue(
     data: EnqueueInstagramData,
   ): Promise<{ message: InstagramOutboxMessage; isNew: boolean }>;
+  /** A reaction's place in the queue, with no message: the chat neither moves
+   *  nor shows it until Meta takes it. As `enqueue` for the key. */
+  enqueueReaction(
+    data: EnqueueInstagramReactionData,
+  ): Promise<{ message: InstagramOutboxMessage; isNew: boolean }>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** Takes the oldest message of a chat, if it is due and none is being sent.
@@ -86,8 +114,9 @@ export interface IInstagramOutboxRepository {
   ): Promise<ClaimedInstagramMessage | null>;
   /** When the oldest one can be tried; null when nothing waits. */
   nextAttemptAt(chatId: string): Promise<Date | null>;
-  /** Meta accepted it. Its echo may have come first. */
-  complete(message: ClaimedInstagramMessage, mid: string): Promise<void>;
+  /** Meta accepted it. Its echo may have come first. A reaction has no `mid`:
+   *  from then on its target shows it, as ours. */
+  complete(message: ClaimedInstagramMessage, mid: string | null): Promise<void>;
   /** It certainly did not leave. */
   reschedule(id: string, at: Date): Promise<void>;
   fail(
@@ -102,6 +131,6 @@ export interface IInstagramOutboxRepository {
   settleStale(now: Date): Promise<void>;
   /** The chats with something due before `before`, the longest wait first. */
   listOverdue(before: Date, limit: number): Promise<string[]>;
-  /** Purges the ones that are over. The messages have their own purge. */
+  /** Purges the ones that are over. The messages are kept for good. */
   purge(before: Date): Promise<number>;
 }

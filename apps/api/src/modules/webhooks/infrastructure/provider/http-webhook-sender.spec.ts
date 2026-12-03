@@ -1,4 +1,4 @@
-import { HttpWebhookSender } from "./http-webhook-sender";
+import { HttpWebhookSender, webhookDispatcher } from "./http-webhook-sender";
 import { signWebhook } from "./hmac-signer";
 import { makeWebhookDelivery } from "@modules/webhooks/test/webhook-delivery.factory";
 import { mockAppConfig } from "@test/mocks";
@@ -16,9 +16,12 @@ describe("HttpWebhookSender", () => {
   const fetchMock = vi.fn<typeof fetch>();
   const sut = new HttpWebhookSender(mockAppConfig());
   const event = makeWebhookDelivery().event!;
-  const send = (receiverSecret: string | null = null) =>
+  const send = (
+    receiverSecret: string | null = null,
+    url = "https://customer.example/hook",
+  ) =>
     sut.send({
-      url: "https://customer.example/hook",
+      url,
       secret: "s",
       receiverSecret,
       event,
@@ -110,6 +113,41 @@ describe("HttpWebhookSender", () => {
     answer(200);
     expect((await send()).ok).toBe(true);
     expect(assertSafeOutboundUrl).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    "https://customer.example:22/hook",
+    "https://customer.example:80/hook",
+    "https://customer.example:1023/hook",
+    "http://customer.example/hook",
+  ])(
+    "refuses %s: a service port under 1024, without resolving it",
+    async (url) => {
+      expect(await send(null, url)).toEqual({
+        ok: false,
+        retryable: false,
+        statusCode: null,
+        error: "blocked_url",
+      });
+      expect(assertSafeOutboundUrl).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    "https://customer.example:443/hook",
+    "https://customer.example:8443/hook",
+  ])("posts to %s", async (url) => {
+    answer(200);
+    expect((await send(null, url)).ok).toBe(true);
+  });
+
+  it("connects through the agent that checks the address it connects to", async () => {
+    answer(200);
+    await send();
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({
+      dispatcher: webhookDispatcher,
+    });
   });
 
   it("tells a timeout from a network error, and never throws", async () => {

@@ -52,10 +52,13 @@ export function mockCacheProvider(): MockOf<ICacheProvider> & {
 
 export function mockStorageProvider(): MockOf<IStorageProvider> {
   return {
+    isConfigured: vi.fn().mockReturnValue(true),
     checkHealth: vi
       .fn()
       .mockResolvedValue({ configured: true, reachable: true }),
     upload: vi.fn(),
+    uploadStream: vi.fn(),
+    copy: vi.fn(),
     delete: vi.fn(),
     getSignedUrl: vi.fn(),
     getBuffer: vi.fn(),
@@ -134,7 +137,6 @@ export function mockAppConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     WHATSAPP_ENABLED: false,
     CONNECTOR_URL: "http://connector.test",
     CONNECTOR_TOKEN: "connector-token",
-    MESSAGE_RETENTION_DAYS: 7,
     PROCESS_ROLE: "all",
     OUTBOX_TTL_HOURS: 24,
     FIRST_CONTACTS_PER_DAY: 5,

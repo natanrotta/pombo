@@ -1,5 +1,8 @@
 import { z } from "zod";
-import type { DeviceWebhooks } from "@pingo/shared-types";
+import {
+  DEVICE_WEBHOOK_HOOKS,
+  type DeviceWebhookHook,
+} from "@pingo/shared-types";
 import type { QueueDefinition } from "@shared/provider/queue-provider.interface";
 
 export interface DeviceEventsWork {
@@ -8,7 +11,7 @@ export interface DeviceEventsWork {
 
 export interface DeliveryWork {
   deviceId: string;
-  hook: keyof DeviceWebhooks;
+  hook: DeviceWebhookHook;
 }
 
 /** "This device has new events", of either type. */
@@ -28,15 +31,9 @@ export const WEBHOOK_DELIVERY_QUEUE: QueueDefinition<DeliveryWork> = {
   name: "webhook-delivery",
   schema: z.object({
     deviceId: z.string(),
-    hook: z.enum([
-      "onConnect",
-      "onDisconnect",
-      "onReceive",
-      "onMessageStatus",
-      "onSend",
-      "onAlert",
-      "onWaiting",
-    ]),
+    // Every hook: a job the schema refuses is never delivered, and the sweep
+    // announces it again forever.
+    hook: z.enum(DEVICE_WEBHOOK_HOOKS),
   }),
   key: ({ deviceId, hook }) => `${deviceId}-${hook}`,
   mode: "wake",

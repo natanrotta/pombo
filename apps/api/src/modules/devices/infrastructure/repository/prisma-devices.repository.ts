@@ -1,5 +1,9 @@
 import { injectable } from "tsyringe";
-import type { ConnectionLogEntryDTO, DeviceType } from "@pingo/shared-types";
+import {
+  type ConnectionLogEntryDTO,
+  DEVICE_WEBHOOK_HOOKS,
+  type DeviceType,
+} from "@pingo/shared-types";
 import {
   type BaseDeviceProps,
   Device,
@@ -33,20 +37,15 @@ const WITH_DETAILS = {
 
 type DeviceRow = Prisma.deviceGetPayload<{ include: typeof WITH_DETAILS }>;
 
-const HOOKS = [
-  "onConnect",
-  "onDisconnect",
-  "onReceive",
-  "onMessageStatus",
-  "onSend",
-  "onAlert",
-  "onWaiting",
-  "onComment",
-  "onMention",
-] as const satisfies (keyof DeviceWebhooks)[];
-
 const notFound = (): NotFoundError =>
   new NotFoundError("Device not found", undefined, ErrorCodes.DEVICE_NOT_FOUND);
+
+const nameTaken = (): ConflictError =>
+  new ConflictError(
+    "A device with this name already exists",
+    undefined,
+    ErrorCodes.DEVICE_NAME_TAKEN,
+  );
 
 @injectable()
 export class PrismaDevicesRepository implements IDevicesRepository {
@@ -58,7 +57,10 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       name: data.name,
       webhookSecret: data.signing_secret,
       webhooks: Object.fromEntries(
-        HOOKS.map((hook) => [hook, hooks.get(hook)?.url ?? null]),
+        DEVICE_WEBHOOK_HOOKS.map((hook) => [
+          hook,
+          hooks.get(hook)?.url ?? null,
+        ]),
       ) as unknown as DeviceWebhooks,
       sealedReceiveSecret: hooks.get("onReceive")?.secret_encrypted ?? null,
       sealedWaitingSecret: hooks.get("onWaiting")?.secret_encrypted ?? null,
@@ -270,13 +272,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       return this.toDevice(row);
     } catch (error) {
       // The DB @@unique(account_id, name) is the real idempotency guard.
-      if (this.isPrismaCode(error, "P2002")) {
-        throw new ConflictError(
-          "A device with this name already exists",
-          undefined,
-          ErrorCodes.DEVICE_NAME_TAKEN,
-        );
-      }
+      if (this.isPrismaCode(error, "P2002")) throw nameTaken();
       throw mapPrismaError(error);
     }
   }
@@ -307,7 +303,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
 
         // Only the keys the caller supplied are written (undefined = leave
         // unchanged; null clears).
-        for (const hook of HOOKS) {
+        for (const hook of DEVICE_WEBHOOK_HOOKS) {
           const url = webhooks[hook];
           const secret = secrets[hook];
           if (url === undefined && secret === undefined) continue;
@@ -362,6 +358,30 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       if (error instanceof NotFoundError) throw error;
       throw mapPrismaError(error);
     }
+  }
+
+  async rename(
+    accountId: string,
+    id: string,
+    name: string,
+  ): Promise<AnyDevice> {
+    try {
+      // Scoped (R1): another account's id changes nothing and is a 404.
+      const { count } = await prisma.device.updateMany({
+        where: { id, account_id: accountId },
+        data: { name },
+      });
+      if (count === 0) throw notFound();
+    } catch (error) {
+      if (error instanceof NotFoundError) throw error;
+      // The DB @@unique(account_id, name).
+      if (this.isPrismaCode(error, "P2002")) throw nameTaken();
+      throw mapPrismaError(error);
+    }
+    const device = await this.findOne({ id, account_id: accountId });
+    // Deleted between the two statements.
+    if (!device) throw notFound();
+    return device;
   }
 
   async listConnectionLog(

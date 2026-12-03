@@ -30,6 +30,40 @@ describe("AppModal", () => {
     expect(screen.getByText("corpo")).toBeInTheDocument();
   });
 
+  it("can show a glyph before the title and drop the footer", async () => {
+    renderWithProviders(
+      <AppModal
+        isOpen
+        onClose={vi.fn()}
+        title="Novo dispositivo"
+        titleIcon={<span data-testid="glyph" />}
+        hideFooter
+      >
+        <p>corpo</p>
+      </AppModal>,
+    );
+    expect(await screen.findByTestId("glyph")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /cancelar/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+  });
+
+  it("when not dismissible, ignores Esc and closes only from its buttons", async () => {
+    const onClose = vi.fn();
+    renderWithProviders(
+      <AppModal isOpen onClose={onClose} title="Segredo" isDismissible={false}>
+        <p>corpo</p>
+      </AppModal>,
+    );
+    await screen.findByText("corpo");
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("routes the footer cancel button to onClose", async () => {
     const onClose = vi.fn();
     renderWithProviders(
@@ -169,7 +203,7 @@ describe("ConfirmDialog", () => {
     const css = injectedCssFor(
       await screen.findByRole("button", { name: "Excluir" }),
     );
-    expect(css).toContain("background:var(--chakra-colors-red-600)");
+    expect(css).toContain("background:var(--chakra-colors-status-error-solid)");
     expect(css).not.toContain("background:var(--chakra-colors-bg-brand-solid)");
   });
 

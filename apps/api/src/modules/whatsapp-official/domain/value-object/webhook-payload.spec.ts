@@ -139,7 +139,7 @@ describe("readWebhook", () => {
           audio: { id: "1", mime_type: "audio/ogg; codecs=opus", voice: true },
         },
         {},
-        { media: { mimeType: "audio/ogg; codecs=opus" } },
+        { media: { mimeType: "audio/ogg; codecs=opus", voice: true } },
         "audio/ogg; codecs=opus",
       ],
       [
@@ -177,6 +177,26 @@ describe("readWebhook", () => {
         "image/webp",
       ],
       [
+        "a sticker that moves",
+        {
+          type: "sticker",
+          sticker: { id: "1", mime_type: "image/webp", animated: true },
+        },
+        {},
+        { media: { mimeType: "image/webp", animated: true } },
+        "image/webp",
+      ],
+      [
+        "an audio file, which is no voice message",
+        {
+          type: "audio",
+          audio: { id: "1", mime_type: "audio/mpeg", voice: false },
+        },
+        {},
+        { media: { mimeType: "audio/mpeg" } },
+        "audio/mpeg",
+      ],
+      [
         "a file whose type Meta does not say",
         { type: "image", image: { id: "1" } },
         {},
@@ -196,11 +216,11 @@ describe("readWebhook", () => {
     it.each([
       [
         { latitude: -23.5, longitude: -46.6, name: "Loja", address: "Rua 1" },
-        { latitude: -23.5, longitude: -46.6, name: "Loja" },
+        { latitude: -23.5, longitude: -46.6, name: "Loja", address: "Rua 1" },
       ],
       [
         { latitude: "-23.5", longitude: "-46.6", address: "Rua 1" },
-        { latitude: -23.5, longitude: -46.6, name: "Rua 1" },
+        { latitude: -23.5, longitude: -46.6, address: "Rua 1" },
       ],
       [
         { latitude: 0, longitude: 0 },
@@ -212,29 +232,38 @@ describe("readWebhook", () => {
       expect(message.content).toEqual({ location: expected });
     });
 
-    it("reads the names of the contacts", () => {
+    it("reads every contact card, with its phones", () => {
       const message = readOne({
         type: "contacts",
         contacts: [
-          { name: { formatted_name: "Bia" }, phones: [{ phone: "+55 11" }] },
+          {
+            name: { formatted_name: "Bia" },
+            phones: [{ phone: "+55 11", wa_id: "5511" }, { phone: "+1 2" }],
+          },
           { name: {} },
           { name: { formatted_name: "Caio" } },
         ],
       });
       expect(message.type).toBe("contact");
-      expect(message.content).toEqual({ contact: { name: "Bia, Caio" } });
+      expect(message.content).toEqual({
+        contacts: [
+          { name: "Bia", phones: ["5511", "+1 2"] },
+          {},
+          { name: "Caio" },
+        ],
+      });
     });
 
     it("reads a contact without a name", () => {
       const message = readOne({ type: "contacts", contacts: [{}] });
-      expect(message.content).toEqual({ contact: {} });
+      expect(message.content).toEqual({ contacts: [{}] });
     });
 
     it.each([
       [
         "the button of a template",
         { type: "button", button: { payload: "yes", text: "Sim" } },
-        "Sim",
+        { text: "Sim", reply: { kind: "button", id: "yes", title: "Sim" } },
       ],
       [
         "a button",
@@ -245,7 +274,10 @@ describe("readWebhook", () => {
             button_reply: { id: "1", title: "Confirmar" },
           },
         },
-        "Confirmar",
+        {
+          text: "Confirmar",
+          reply: { kind: "button", id: "1", title: "Confirmar" },
+        },
       ],
       [
         "an item of a list",
@@ -256,7 +288,7 @@ describe("readWebhook", () => {
             list_reply: { id: "1", title: "Plano A", description: "Mensal" },
           },
         },
-        "Plano A",
+        { text: "Plano A", reply: { kind: "list", id: "1", title: "Plano A" } },
       ],
       [
         "a form",
@@ -267,12 +299,12 @@ describe("readWebhook", () => {
             nfm_reply: { name: "flow", body: "Sent", response_json: "{}" },
           },
         },
-        "Sent",
+        { text: "Sent", reply: { kind: "flow", title: "Sent" } },
       ],
-    ])("reads %s", (_name, item, text) => {
+    ])("reads %s", (_name, item, content) => {
       const message = readOne(item);
       expect(message).toMatchObject({ type: "interactive", opensWindow: true });
-      expect(message.content).toEqual({ text });
+      expect(message.content).toEqual(content);
     });
 
     it("reads an interactive answer that is new", () => {
@@ -317,7 +349,7 @@ describe("readWebhook", () => {
       });
       expect(message).toMatchObject({
         type: "unsupported",
-        content: {},
+        content: { unsupported: { kind: "unsupported" } },
         opensWindow: true,
         error: {
           code: 131051,
@@ -334,7 +366,10 @@ describe("readWebhook", () => {
         expect(message).toMatchObject({
           type: "unsupported",
           media: null,
-          content: { quotedWaMessageId: "wamid.old" },
+          content: {
+            unsupported: { kind: type },
+            quotedWaMessageId: "wamid.old",
+          },
         });
       },
     );
@@ -359,6 +394,61 @@ describe("readWebhook", () => {
           readOne({ type: "text", text: { body: "x" }, context }),
         ).toMatchObject({ isForwarded: true, replyToWaMessageId: null });
       }
+    });
+  });
+
+  describe("an ad or a post that the person clicked (click-to-WhatsApp)", () => {
+    const referral = {
+      source_url: "https://fb.me/abc",
+      source_id: "120000000000000000",
+      source_type: "ad",
+      headline: "Corte com 20% off",
+      body: "Só nesta semana",
+      media_type: "image",
+      image_url: "https://scontent.test/expires.jpg",
+      ctwa_clid: "ARAkLkA",
+    };
+
+    it("is kept with the message, without the links that expire", () => {
+      const message = readOne({
+        type: "text",
+        text: { body: "Ainda vale?" },
+        referral,
+      });
+      expect(message.type).toBe("text");
+      expect(message.content).toEqual({
+        text: "Ainda vale?",
+        referral: {
+          sourceUrl: "https://fb.me/abc",
+          sourceId: "120000000000000000",
+          sourceType: "ad",
+          headline: "Corte com 20% off",
+          body: "Só nesta semana",
+          mediaType: "image",
+          ctwaClid: "ARAkLkA",
+        },
+      });
+    });
+
+    it("with any type of message, and only what Meta said", () => {
+      const message = readOne({
+        type: "image",
+        image: { id: "1", mime_type: "image/jpeg" },
+        referral: { source_type: "post", source_id: "9" },
+      });
+      expect(message.content).toEqual({
+        media: { mimeType: "image/jpeg" },
+        referral: { sourceType: "post", sourceId: "9" },
+      });
+    });
+
+    it("an empty one is nothing", () => {
+      const message = readOne({
+        type: "text",
+        text: { body: "oi" },
+        referral: {},
+      });
+      expect(message.content).toEqual({ text: "oi" });
     });
   });
 

@@ -17,7 +17,7 @@ export class AppError extends Error {
     message: string,
     code: ErrorCode | string = "UNKNOWN_ERROR",
     statusCode = 500,
-    details?: unknown
+    details?: unknown,
   ) {
     super(message);
     this.name = "AppError";
@@ -31,4 +31,17 @@ export class AppError extends Error {
  *  seconds when the response exposed a `Retry-After` header. */
 export function isRateLimitError(error: unknown): error is AppError {
   return error instanceof AppError && error.statusCode === 429;
+}
+
+/** The seconds a 429 asks to wait (`Retry-After`); null when it did not say,
+ *  or not as a positive number of seconds (the header may carry a date). */
+export function retryAfterSeconds(error: unknown): number | null {
+  if (!isRateLimitError(error)) return null;
+  const retryAfter = (error.details as { retryAfter?: unknown } | undefined)
+    ?.retryAfter;
+  return typeof retryAfter === "number" &&
+    Number.isFinite(retryAfter) &&
+    retryAfter > 0
+    ? Math.ceil(retryAfter)
+    : null;
 }

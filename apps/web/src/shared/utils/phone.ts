@@ -1,45 +1,10 @@
-import {
-  parsePhoneNumberFromString,
-  type CountryCode,
-} from "libphonenumber-js/min";
-
-import type { Phone } from "@/shared/types/phone";
+import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 
 /**
- * Single home for phone helpers. Two families live here on purpose:
- * - `formatPhone(Phone)` — display formatter for the structured Phone value
- *   the API returns (libphonenumber, international layout).
- * - `maskPhoneBr(string)` / `unformatPhone` / `formatPhoneDisplay` — the
- *   Brazilian input mask for phone inputs while the user types.
+ * Single home for phone helpers: the Brazilian input mask while the user types
+ * (`maskPhoneBr` / `unformatPhone` / `formatPhoneDisplay`) and the display of a
+ * number in its international layout (`formatFullPhone`, libphonenumber).
  */
-
-/**
- * Pretty-format an embedded Phone value for display (table rows, detail
- * pages, badges, etc.). Falls back to the raw `e164` if libphonenumber
- * cannot parse — never throws.
- *
- * Example:
- *   formatPhone({ countryCode: "BR", nationalNumber: "11999998888", e164: "+5511999998888" })
- *   → "+55 11 99999-8888"
- */
-export function formatPhone(phone: Phone | null | undefined): string {
-  if (!phone) return "";
-  const parsed = parsePhoneNumberFromString(
-    phone.e164,
-    phone.countryCode as CountryCode,
-  );
-  return parsed?.formatInternational() ?? phone.e164;
-}
-
-/** Unicode flag emoji from an ISO 3166-1 alpha-2 code. "BR" → 🇧🇷 */
-export function countryFlag(countryCode: string): string {
-  const base = 127397;
-  return countryCode
-    .toUpperCase()
-    .split("")
-    .map((c) => String.fromCodePoint(base + c.charCodeAt(0)))
-    .join("");
-}
 
 export function unformatPhone(value: string): string {
   return value.replace(/\D/g, "");

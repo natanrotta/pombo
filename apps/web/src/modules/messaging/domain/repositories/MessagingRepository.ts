@@ -1,47 +1,28 @@
 import type {
-  SendTextInput,
-  SendImageInput,
-  SendAudioInput,
-  SendVideoInput,
-  SendDocumentInput,
-  SendGroupInput,
-  SendChatInput,
-  SendMessageResult,
-  MessageStatusResult,
-  QueueSummary,
+  SendDeviceMessageInput,
+  SentMessage,
+  SentMessageAck,
+  UploadOptions,
+  UploadedMedia,
 } from "@/modules/messaging/domain/entities/Message";
 
 export interface MessagingRepository {
-  sendText(deviceId: string, input: SendTextInput): Promise<SendMessageResult>;
-  /** A repeated key returns the first message instead of sending another. */
-  sendToChat(
+  /** A send of any channel. A repeated key returns the first one. */
+  send(
     deviceId: string,
-    input: SendChatInput,
+    input: SendDeviceMessageInput,
     idempotencyKey: string,
-  ): Promise<SendMessageResult>;
-  sendGroupText(
+  ): Promise<SentMessageAck>;
+  /** Where a send of `send` (or of an official template) is. */
+  getSent(
     deviceId: string,
-    input: SendGroupInput,
-  ): Promise<SendMessageResult>;
-  sendImage(
-    deviceId: string,
-    input: SendImageInput,
-  ): Promise<SendMessageResult>;
-  sendAudio(
-    deviceId: string,
-    input: SendAudioInput,
-  ): Promise<SendMessageResult>;
-  sendVideo(
-    deviceId: string,
-    input: SendVideoInput,
-  ): Promise<SendMessageResult>;
-  sendDocument(
-    deviceId: string,
-    input: SendDocumentInput,
-  ): Promise<SendMessageResult>;
-  getStatus(
     messageId: string,
     signal?: AbortSignal,
-  ): Promise<MessageStatusResult>;
-  getQueueSummary(signal?: AbortSignal): Promise<QueueSummary>;
+  ): Promise<SentMessage>;
+  /** One file, for a send of any channel. */
+  uploadMedia(
+    file: File,
+    mimeType: string,
+    options: UploadOptions,
+  ): Promise<UploadedMedia>;
 }

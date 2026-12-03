@@ -30,7 +30,7 @@ describe("DismissWaitingChatUseCase", () => {
 
   beforeEach(() => {
     devices = new InMemoryDevicesRepository();
-    conversations = new InMemoryConversationsRepository();
+    conversations = new InMemoryConversationsRepository("a");
     replies = mockRepliesRepository();
     replies.dismiss.mockResolvedValue(2);
     sut = new DismissWaitingChatUseCase(devices, replies, conversations);

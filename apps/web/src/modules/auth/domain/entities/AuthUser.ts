@@ -11,6 +11,8 @@ export interface AuthUser {
    *  logged-in user reaching the app (the `/verify-email` gate flips it
    *  before a full session is issued). */
   emailVerified: boolean;
+  /** `false` for a Google-only account: there is no password to change. */
+  hasPassword: boolean;
   avatarUrl: string;
   language: string;
 }

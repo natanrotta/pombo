@@ -42,7 +42,6 @@ describe("UpdateDeviceWebhooksUseCase", () => {
       onReceive: null,
       onMessageStatus: null,
       onSend: "https://hook/send",
-      onAlert: null,
       onWaiting: null,
       onComment: null,
       onMention: null,
@@ -67,6 +66,41 @@ describe("UpdateDeviceWebhooksUseCase", () => {
 
     expect(result.webhooks.onConnect).toBeNull();
     expect(result.webhooks.onDisconnect).toBe("https://hook/disconnect");
+  });
+
+  it("saves the waiting notice without touching the other hooks", async () => {
+    const { id, sut } = await setup();
+    const others = {
+      onConnect: "https://hook/connect",
+      onDisconnect: "https://hook/disconnect",
+      onReceive: "https://hook/receive",
+      onMessageStatus: "https://hook/status",
+      onSend: "https://hook/send",
+    };
+    await sut.execute(ACCOUNT_A, id, others, "u");
+
+    // What the waiting panel sends: its URL and its limits, nothing else.
+    const result = await sut.execute(
+      ACCOUNT_A,
+      id,
+      {
+        onWaiting: "https://hook/waiting",
+        waiting: { maxChats: 100, maxWaitMinutes: 120, messagesPerChat: 50 },
+      },
+      "u",
+    );
+
+    expect(result.webhooks).toEqual({
+      ...others,
+      onWaiting: "https://hook/waiting",
+      onComment: null,
+      onMention: null,
+    });
+    expect(result.waiting).toEqual({
+      maxChats: 100,
+      maxWaitMinutes: 120,
+      messagesPerChat: 50,
+    });
   });
 
   it("leaves the webhookSecret untouched (spec §9.1 — secret intocado)", async () => {
@@ -160,6 +194,52 @@ describe("UpdateDeviceWebhooksUseCase", () => {
     expect((await devices.findByIdInternal(id))!.sealedReceiveSecret).toBe(
       cipher.seal(receiveSecretContext(id), "whsec_c2VjcmV0"),
     );
+  });
+
+  it("refuses a URL for a hook the type never calls, and saves nothing", async () => {
+    const { devices, sut } = await setup();
+    const { id } = devices.seedOfficial({ accountId: ACCOUNT_A });
+
+    await expect(
+      sut.execute(
+        ACCOUNT_A,
+        id,
+        { onReceive: "https://hook/r", onConnect: "https://hook/c" },
+        "u",
+      ),
+    ).rejects.toMatchObject({
+      code: ErrorCodes.WEBHOOK_NOT_AVAILABLE,
+      details: { hooks: ["onConnect"] },
+    });
+    expect((await devices.findByIdInternal(id))!.webhooks.onReceive).toBeNull();
+  });
+
+  it("lets a hook the type never calls be cleared", async () => {
+    const { devices, sut } = await setup();
+    const { id } = devices.seedOfficial({ accountId: ACCOUNT_A });
+
+    const result = await sut.execute(ACCOUNT_A, id, { onConnect: null }, "u");
+
+    expect(result.webhooks.onConnect).toBeNull();
+  });
+
+  it("takes comments and mentions only on Instagram", async () => {
+    const { devices, id: whatsapp, sut } = await setup();
+    const { id: instagram } = devices.seedInstagram({ accountId: ACCOUNT_A });
+
+    await expect(
+      sut.execute(ACCOUNT_A, whatsapp, { onComment: "https://hook/c" }, "u"),
+    ).rejects.toMatchObject({ code: ErrorCodes.WEBHOOK_NOT_AVAILABLE });
+    const result = await sut.execute(
+      ACCOUNT_A,
+      instagram,
+      { onComment: "https://hook/c", onMention: "https://hook/m" },
+      "u",
+    );
+    expect(result.webhooks).toMatchObject({
+      onComment: "https://hook/c",
+      onMention: "https://hook/m",
+    });
   });
 
   it("changes only the limits that were sent", async () => {

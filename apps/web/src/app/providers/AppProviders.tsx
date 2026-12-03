@@ -1,6 +1,7 @@
 import { Suspense, type PropsWithChildren } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { GoogleOAuthProvider } from "@react-oauth/google";
+import { MotionConfig } from "framer-motion";
 import { AuthProvider } from "@/modules/auth/presentation/context/AuthContext";
 import { queryClient } from "@/core/query/queryClient";
 import { COLOR_MODE_STORAGE_KEY } from "@/app/theme";
@@ -26,19 +27,23 @@ export function AppProviders({ children }: PropsWithChildren) {
     // `next-themes` (class strategy); `defaultTheme="system"` respects the OS on
     // the first visit, then the explicit choice persists under `storageKey` —
     // the same key the v2 color-mode boot script used, so returning users keep theirs.
+    // `MotionConfig reducedMotion="user"`: every framer-motion entrance drops its
+    // movement when the OS asks for reduced motion (the CSS side is in the theme).
     <ChakraUIProvider defaultTheme="system" storageKey={COLOR_MODE_STORAGE_KEY}>
-      <Toaster />
-      <QueryClientProvider client={queryClient}>
-        <GoogleOAuthProvider clientId={googleClientId}>
-          <AuthProvider>{children}</AuthProvider>
-        </GoogleOAuthProvider>
-        <Suspense>
-          <ReactQueryDevtools
-            initialIsOpen={false}
-            buttonPosition="bottom-right"
-          />
-        </Suspense>
-      </QueryClientProvider>
+      <MotionConfig reducedMotion="user">
+        <Toaster />
+        <QueryClientProvider client={queryClient}>
+          <GoogleOAuthProvider clientId={googleClientId}>
+            <AuthProvider>{children}</AuthProvider>
+          </GoogleOAuthProvider>
+          <Suspense>
+            <ReactQueryDevtools
+              initialIsOpen={false}
+              buttonPosition="bottom-right"
+            />
+          </Suspense>
+        </QueryClientProvider>
+      </MotionConfig>
     </ChakraUIProvider>
   );
 }

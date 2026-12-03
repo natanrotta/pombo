@@ -25,11 +25,10 @@ export const whatsAppSchema = z.object({
   MESSAGE_ENCRYPTION_KEY: z
     .string()
     .regex(ENCRYPTION_KEY, "MESSAGE_ENCRYPTION_KEY must be 32 bytes in base64"),
-  // Messages, events and deliveries older than this are purged. Below 3 days,
-  // WhatsApp's own resend requests could no longer be answered.
-  MESSAGE_RETENTION_DAYS: z.coerce.number().int().min(3).default(7),
-  // A message not sent within this time fails instead of arriving late.
-  OUTBOX_TTL_HOURS: positiveInt(24),
+  // A message not sent within this time fails instead of arriving late. At
+  // most 46: an upload sent at its last usable hour (24) must outlive the
+  // queue, and uploads are deleted after 72 (`UPLOAD_KEPT_HOURS`).
+  OUTBOX_TTL_HOURS: z.coerce.number().int().positive().max(46).default(24),
   // How many people who never wrote to a number it may message per day. It is
   // the main protection against a ban; 0 allows replies only.
   FIRST_CONTACTS_PER_DAY: z.coerce.number().int().nonnegative().default(5),

@@ -22,7 +22,8 @@ const PREVIEW_STALE_MS = 5 * 60_000;
 
 /**
  * What can still be done about the comments and mentions of the messages on
- * screen, by interaction id. The chat polls its messages; this follows it.
+ * screen, by interaction id. It is not polled: the conversation reads it
+ * again when an event changes its messages (`useChatInteractions`).
  */
 export function useInstagramInteractions(
   deviceId: string,

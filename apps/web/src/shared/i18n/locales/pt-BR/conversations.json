@@ -1,10 +1,25 @@
 {
   "title": "Conversas",
-  "description": "As mensagens dos seus números. Por padrão, ficam guardadas por 7 dias.",
-  "searchPlaceholder": "Buscar conversa...",
+  "searchPlaceholder": "Buscar",
+  "searchLabel": "Buscar conversa",
+  "list": "Conversas",
+  "tabs": {
+    "label": "Mostrar",
+    "all": "Todas",
+    "unread": "Não lidas",
+    "waiting": "Aguardando",
+    "posts": "Mídias",
+    "groups": "Grupos"
+  },
+  "filters": {
+    "open": "Filtros",
+    "openActive": "Filtros (com filtro ativo)",
+    "channel": "Canal",
+    "allChannels": "Todos os canais",
+    "device": "Dispositivo",
+    "clear": "Limpar filtros"
+  },
   "device": "Dispositivo",
-  "filterDevice": "Filtrar por dispositivo",
-  "allDevices": "Todos",
   "group": "Grupo",
   "you": "Você",
   "day": {
@@ -13,7 +28,6 @@
   },
   "noMessages": "Sem mensagens",
   "thread": "Mensagens com {{name}}",
-  "loadOlder": "Carregar mensagens anteriores",
   "unreadable": "Não foi possível ler esta mensagem.",
   "noDevice": {
     "title": "Nenhum dispositivo ainda",
@@ -23,10 +37,6 @@
   "empty": {
     "title": "Nenhuma conversa ainda",
     "description": "As conversas aparecem aqui quando chegam mensagens novas."
-  },
-  "noResults": {
-    "title": "Nenhum resultado",
-    "description": "Nenhuma conversa corresponde à busca."
   },
   "nothingOpen": {
     "title": "Escolha uma conversa",
@@ -39,45 +49,6 @@
   "error": {
     "title": "Não foi possível carregar",
     "description": "Tentaremos de novo em instantes."
-  },
-  "markRead": {
-    "action": "Marcar como lida",
-    "done_one": "{{count}} mensagem marcada como lida.",
-    "done_other": "{{count}} mensagens marcadas como lidas."
-  },
-  "media": {
-    "open": "Abrir",
-    "download": "Baixar arquivo"
-  },
-  "reactions": {
-    "label": "Reações",
-    "chip": "{{emoji}}: {{names}}",
-    "you": "Você",
-    "someone": "Alguém"
-  },
-  "reply": {
-    "label": "Responder",
-    "placeholder": "Escreva uma mensagem...",
-    "send": "Enviar mensagem",
-    "queued": "O número está sem conexão. A mensagem espera na fila e sai quando ele voltar, se o prazo não acabar antes.",
-    "blocked": "Este número não pode enviar agora. Veja o motivo e o que fazer na página do dispositivo.",
-    "notSent": "Não foi enviada.",
-    "retry": "Tentar de novo",
-    "attach": "Anexar arquivo",
-    "caption": "Legenda (opcional)",
-    "noCaption": "Um áudio é enviado sem legenda.",
-    "captionTooLong": "A legenda pode ter até {{max}} caracteres.",
-    "locked": "Só é possível enviar um modelo agora.",
-    "discard": "Descartar",
-    "sendTemplate": "Enviar modelo",
-    "unknown": "Sem resposta do servidor: ainda não sabemos se ela foi enviada. Verificar não envia duas vezes.",
-    "check": "Verificar",
-    "tooManyBytes": "A mensagem passa do limite de {{max}} bytes. Emojis e acentos ocupam mais de um.",
-    "lockedInstagram": "Só é possível responder dentro da janela de 24h.",
-    "imageAlone": "A imagem vai sozinha. Escreva o texto depois.",
-    "attachImage": "Anexar imagem",
-    "bytes": "{{used}}/{{max}} bytes",
-    "publicOnly": "Esta conversa só tem comentários e menções. Responda por eles; quando a pessoa escrever no direct, a conversa passa a aceitar mensagens."
   },
   "type": {
     "text": "Texto",
@@ -100,47 +71,131 @@
   "unknownContact": "Contato sem identificação",
   "unread_one": "{{count}} mensagem não lida",
   "unread_other": "{{count}} mensagens não lidas",
-  "template": "Modelo: {{name}}",
   "unsupportedOfficial": "Este tipo de mensagem ainda não é compatível.",
-  "window": {
-    "open": "Janela aberta: {{time}}",
-    "hours": "faltam {{hours}}h {{minutes}}min",
-    "minutes": "faltam {{minutes}} min",
-    "lessThanMinute": "falta menos de 1 min",
-    "closedTitle": "Só um modelo pode ser enviado",
-    "closed": "A janela de 24h fechou. Ela abre de novo quando a pessoa escrever.",
-    "never": "Esta pessoa ainda não escreveu para este número. A janela de 24h abre quando ela escrever.",
-    "noTemplate": {
-      "title": "Não é possível responder agora",
-      "closed": "Passaram mais de 24h desde a última mensagem da pessoa. A janela abre de novo quando ela escrever.",
-      "never": "Esta pessoa ainda não escreveu para esta conta. A janela de 24h abre quando ela escrever."
-    }
-  },
   "gone": {
     "title": "Esta conversa não existe mais",
     "description": "Ela pode ter sido unida a outra conversa da mesma pessoa, ou apagada. Procure na lista.",
     "action": "Voltar para a lista"
   },
-  "deleted": "Mensagem apagada pela pessoa.",
-  "edited": "Editada",
-  "instagramContext": {
-    "story_mention": "Mencionou a conta em um story",
-    "story_reply": "Respondeu a um story",
-    "share": "Compartilhou uma publicação",
-    "ad": "Veio de um anúncio"
+  "noMatch": {
+    "title": "Nenhuma conversa com esses filtros.",
+    "description": "Mude a aba, a busca ou os filtros para ver outras conversas."
   },
-  "post": {
-    "commented": "Comentou na sua publicação",
-    "commentedLive": "Comentou na sua live",
-    "commentedReel": "Comentou no seu reel",
-    "mentioned": "Mencionou você em uma publicação",
-    "mentionedComment": "Mencionou você em um comentário",
-    "mentionedStory": "Mencionou você em um story",
-    "shared": "Compartilhou uma publicação",
-    "ourComment": "Sua resposta pública",
-    "openPost": "Abrir no Instagram",
-    "loading": "Carregando a imagem da publicação",
-    "unavailable": "A Meta não mostra mais esta imagem.",
-    "picture": "Imagem da publicação"
+  "waiting": {
+    "label": "Aguardando resposta há {{time}}",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
+    "hours_one": "{{count}} h",
+    "hours_other": "{{count}} h",
+    "days_one": "{{count}} dia",
+    "days_other": "{{count}} dias"
+  },
+  "kind": {
+    "comment": "Comentário na publicação",
+    "mention": "Menção no story",
+    "posts": "Comentários e menções"
+  },
+  "channelOf": "{{channel}} · {{device}}",
+  "window": {
+    "caption": "Janela de 24 h",
+    "endsIn": "Janela termina em",
+    "closedCaption": "Janela fechada",
+    "closed": "Fechada",
+    "hint": "Janela de 24 h para responder com texto livre"
+  },
+  "timeline": {
+    "loadingOlder": "Carregando mensagens anteriores",
+    "olderError": "Não foi possível carregar as mensagens anteriores.",
+    "newMessages_one": "{{count}} nova mensagem",
+    "newMessages_other": "{{count}} novas mensagens",
+    "toEnd": "Ir para a mensagem mais recente"
+  },
+  "send": {
+    "unknown": "sem resposta do servidor. Tentar de novo não envia duas vezes",
+    "notDelivered": "o canal não entregou",
+    "refused": "o servidor recusou. Tente de novo ou descarte",
+    "rateLimited": "muitos envios agora. Tente de novo em instantes",
+    "windowClosed": {
+      "template": "a janela de 24 h fechou. Escolha um modelo para retomar",
+      "direct": "a janela de 24 h fechou. Responda pelo comentário ou espere a pessoa escrever"
+    },
+    "discard": "Descartar"
+  },
+  "composer": {
+    "label": "Mensagem",
+    "placeholder": {
+      "default": "Escreva uma mensagem",
+      "group": "Mensagem para o grupo",
+      "public": "Responder ao comentário em público",
+      "direct": "Enviar mensagem no Direct",
+      "privateReply": "Responder no Direct"
+    },
+    "attach": "Anexar",
+    "emoji": "Emoji",
+    "templates": "Modelos",
+    "hint": "Enter envia · Shift+Enter quebra linha",
+    "send": "Enviar",
+    "uploading": "Enviando o arquivo",
+    "removeFile": "Remover arquivo",
+    "sendTemplate": "Enviar modelo",
+    "blocked": "Este número não pode enviar agora. Veja o motivo e o que fazer na página do dispositivo.",
+    "queued": "O número está sem conexão. A mensagem espera na fila e sai quando ele voltar, se o prazo não acabar antes."
+  },
+  "closed": {
+    "template": "A janela de 24 h fechou. Envie um modelo para retomar.",
+    "never": "Esta pessoa ainda não escreveu para este número. Envie um modelo para começar.",
+    "chooseTemplate": "Escolher modelo",
+    "instagram": "A janela de 24 h fechou. Ela abre de novo quando a pessoa escrever no Direct.",
+    "publicOnly": "Esta conversa só tem comentários e menções, e nenhum pode mais ser respondido. Quando a pessoa escrever no Direct, a conversa passa a aceitar mensagens."
+  },
+  "replyMode": {
+    "label": "Como responder",
+    "public": "Em público",
+    "direct": "No Direct",
+    "publicHint": "Aparece como resposta embaixo do comentário",
+    "directHint": "Só a pessoa vê",
+    "replyingTo": "Respondendo a {{name}}",
+    "cancel": "Cancelar resposta ao comentário",
+    "lost": "Não dá mais para responder por aqui. Escolha onde responder antes de enviar."
+  },
+  "details": {
+    "title": "Detalhes",
+    "channel": "Canal",
+    "channelGroup": "{{channel}} · grupo",
+    "device": "Dispositivo",
+    "window": "Janela de 24 h",
+    "windowLeft": "{{hours}}h {{minutes}}m restantes",
+    "notApplicable": "Não se aplica",
+    "waiting": "Aguardando",
+    "waitingFor": "Há {{time}}",
+    "notWaiting": "Não",
+    "openDevice": "Abrir dispositivo",
+    "sandbox": "Testar envio no sandbox",
+    "copy": "Copiar contato",
+    "copied": "Contato copiado"
+  },
+  "actions": {
+    "copied": "Texto copiado",
+    "copyFailed": "Não foi possível copiar o texto.",
+    "deleted": "Mensagem apagada",
+    "delete": {
+      "title": "Apagar esta mensagem?",
+      "everyone": "Ela some para você e para {{name}}.",
+      "me": "Ela some só para a sua equipe no Pingo, com o arquivo. A pessoa continua vendo.",
+      "confirm": "Apagar"
+    },
+    "errors": {
+      "reactFailed": "Não foi possível reagir.",
+      "deleteFailed": "Não foi possível apagar a mensagem.",
+      "reactionNotDelivered": "A reação não chegou à pessoa.",
+      "notDeleted": "O WhatsApp não apagou a mensagem para todos.",
+      "noAnswer": "O servidor não respondeu. Tente de novo: a ação não se repete.",
+      "recipientNotKnown": "Só dá para agir nas conversas de quem já escreveu para este dispositivo.",
+      "notDeletable": "Só dá para apagar para todos uma mensagem sua das últimas 60 horas.",
+      "notReactable": "Esta mensagem não aceita reação.",
+      "windowClosed": "A janela de 24 h fechou.",
+      "notSupported": "Este canal não faz isso.",
+      "notFound": "A mensagem não existe mais."
+    }
   }
 }

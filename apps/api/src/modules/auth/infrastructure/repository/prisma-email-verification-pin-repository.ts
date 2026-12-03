@@ -4,6 +4,7 @@ import {
   CreateEmailVerificationPinData,
   EmailVerificationPin,
 } from "@modules/auth/domain/repository/email-verification-pin-repository.interface";
+import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { email_verification_pin as PrismaEmailVerificationPin } from "@generated/prisma/client";
@@ -93,6 +94,19 @@ export class PrismaEmailVerificationPinRepository implements IEmailVerificationP
       await prisma.email_verification_pin.deleteMany({
         where: { user_id: userId, used_at: null },
       });
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async purgeExpired(before: Date): Promise<number> {
+    try {
+      return await deleteInBatches((limit) =>
+        prisma.email_verification_pin.deleteMany({
+          where: { expires_at: { lt: before } },
+          limit,
+        }),
+      );
     } catch (error) {
       throw mapPrismaError(error);
     }

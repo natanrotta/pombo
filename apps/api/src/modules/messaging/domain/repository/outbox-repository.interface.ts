@@ -1,7 +1,4 @@
-import type {
-  MessageSource,
-  QueueSummaryResponseDTO,
-} from "@pingo/shared-types";
+import type { MessageSource } from "@pingo/shared-types";
 import { OutboxMessage } from "../entity/outbox-message.entity";
 import { type MessageType } from "../value-object/message-type";
 import type { OutgoingContent } from "../value-object/outgoing-content";
@@ -16,6 +13,8 @@ export interface EnqueueData {
   toJid: string;
   type: MessageType;
   content: OutgoingContent;
+  /** The upload whose file it sends (`content.media` is a link to it). */
+  mediaUploadId?: string | null | undefined;
   expiresAt: Date;
   /** Set when the recipient never wrote to this number: the send is refused if
    *  it would exceed this many different people since `since`. */
@@ -38,7 +37,11 @@ export type EnqueueResult =
 export interface IOutboxRepository {
   // ── Tenant-scoped ───────────────────────────────────────────────────────
   findById(accountId: string, id: string): Promise<OutboxMessage | null>;
-  summarize(accountId: string): Promise<QueueSummaryResponseDTO>;
+  /** The message the connector wrote for this send, once WhatsApp took it. */
+  findStored(
+    accountId: string,
+    id: string,
+  ): Promise<{ messageId: string; chatId: string } | null>;
 
   // ── The caller has resolved the device ──────────────────────────────────
   findByIdempotencyKey(

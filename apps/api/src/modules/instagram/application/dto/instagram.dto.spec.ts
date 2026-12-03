@@ -45,19 +45,70 @@ describe("Instagram DTOs", () => {
     expect(send("\uD83D")).toBe(false);
   });
 
-  it("an image is an upload of Pingo's or an https URL", () => {
+  it("an image is an https URL (an upload of `POST /media` is one)", () => {
     const send = (media: object) =>
       SendInstagramMessageDTOSchema.safeParse({
         chatId: CHAT,
         message: { type: "image", media },
       }).success;
-    expect(send({ mediaId: `${CHAT}.jpg` })).toBe(true);
     expect(send({ url: "https://example.com/a.png" })).toBe(true);
     for (const wrong of [
+      { mediaId: `${CHAT}.jpg` },
       { mediaId: "../etc/passwd" },
       { url: "http://example.com/a.png" },
       { url: "file:///etc/passwd" },
       { mediaId: `${CHAT}.jpg`, url: "https://example.com/a.png" },
+    ]) {
+      expect(send(wrong)).toBe(false);
+    }
+  });
+
+  it("sends every kind Instagram takes, within Meta's limits", () => {
+    const send = (message: object) =>
+      SendInstagramMessageDTOSchema.safeParse({ chatId: CHAT, message })
+        .success;
+    const url = "https://example.com/a";
+    const buttons = (count: number, title = "Opção") =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `b${index}`,
+        title: `${title}${index}`.slice(0, 20),
+      }));
+    for (const valid of [
+      { type: "gif", media: { url } },
+      { type: "video", media: { url } },
+      { type: "audio", media: { url } },
+      { type: "document", media: { url }, fileName: "a.pdf" },
+      { type: "heart" },
+      { type: "buttons", text: "Escolha", buttons: buttons(13) },
+      { type: "cta_url", text: "x".repeat(640), buttonText: "Ver", url },
+      { type: "reaction", messageId: CHAT, emoji: "❤️" },
+      { type: "reaction", messageId: CHAT, emoji: "" },
+    ]) {
+      expect(send(valid)).toBe(true);
+    }
+    for (const wrong of [
+      { type: "video", media: { url: "http://example.com/a" } },
+      { type: "video", media: { mediaId: `${CHAT}.jpg` } },
+      { type: "document", media: { url }, fileName: "x".repeat(241) },
+      { type: "heart", text: "oi" },
+      { type: "buttons", text: "Escolha", buttons: buttons(14) },
+      {
+        type: "buttons",
+        text: "Escolha",
+        buttons: [{ id: "a", title: "x".repeat(21) }],
+      },
+      { type: "buttons", text: "x".repeat(1001), buttons: buttons(1) },
+      { type: "cta_url", text: "x".repeat(641), buttonText: "Ver", url },
+      { type: "cta_url", text: "x", buttonText: "x".repeat(21), url },
+      {
+        type: "cta_url",
+        text: "x",
+        buttonText: "Ver",
+        url: "http://example.com",
+      },
+      { type: "reaction", messageId: "m1", emoji: "❤️" },
+      { type: "list", text: "x" },
+      { type: "sticker", media: { url } },
     ]) {
       expect(send(wrong)).toBe(false);
     }

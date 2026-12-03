@@ -35,8 +35,9 @@ func runCommand(args []string, out io.Writer) error {
 }
 
 // convertContent replaces the content that was stored encrypted, and only counts
-// it without `apply`. See "Remove the encryption of the messages", in
-// infra/RUNBOOK.md. What it prints never has content.
+// it without `apply`. Only a dump older than the rebuild has any: see
+// "Read the content of a message", in infra/RUNBOOK.md. What it prints never
+// has content.
 func convertContent(out io.Writer, apply bool) error {
 	databaseURL, key, err := config.LoadConversion()
 	if err != nil {

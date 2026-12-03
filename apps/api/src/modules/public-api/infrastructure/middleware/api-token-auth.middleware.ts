@@ -1,6 +1,9 @@
 import { Request, Response, NextFunction } from "express";
 import { container } from "tsyringe";
-import type { ApiTokenScope } from "@pingo/shared-types";
+import {
+  API_TOKEN_RECIPIENT_RULES,
+  type ApiTokenScope,
+} from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import {
   apiTokenCacheKey,
@@ -11,6 +14,7 @@ import {
   canUseDevice,
 } from "@modules/account/domain/entity/api-token.entity";
 import type { IApiTokenRepository } from "@modules/account/domain/repository/api-token-repository.interface";
+import type { ApiUsageRecorder } from "@modules/account/application/service/api-usage-recorder";
 import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
@@ -31,6 +35,9 @@ import { ErrorCodes } from "@shared/error/error-codes";
  * The result is cached in Redis by the token's hash. Revoking evicts it; if that
  * eviction fails, `CACHE_API_TOKEN_TTL_SECONDS` bounds how long the token
  * survives. `last_used_at` is written only on a miss, so it lags by that much.
+ *
+ * Every authenticated request adds one to the account's count of the hour (the
+ * API screen's "requests in 24 h"), in memory: `ApiUsageRecorder` writes it.
  */
 export function apiTokenAuthMiddleware() {
   const cache = container.resolve<ICacheProvider>(DI_TOKENS.CacheProvider);
@@ -39,12 +46,15 @@ export function apiTokenAuthMiddleware() {
   );
   const config = container.resolve<AppConfig>(DI_TOKENS.AppConfig);
   const logger = container.resolve<ILoggerProvider>(DI_TOKENS.LoggerProvider);
+  const usage = container.resolve<ApiUsageRecorder>(DI_TOKENS.ApiUsageRecorder);
 
   const authenticate = async (tokenHash: string): Promise<ApiAccess> => {
     const key = apiTokenCacheKey(tokenHash);
     // Every cache error counts as a miss.
     const cached = await cache.get<ApiAccess>(key).catch(() => null);
-    if (cached) return cached;
+    // An entry written before a limit existed is read again, never taken
+    // as "no limit".
+    if (cached && isComplete(cached)) return cached;
 
     const token = await repository.findActiveByHash(tokenHash);
     if (!token) throw invalidToken();
@@ -91,12 +101,20 @@ export function apiTokenAuthMiddleware() {
         );
       }
       req.apiAuth = await authenticate(hashApiToken(token));
+      // In memory: written in bulk by the `api-usage` job.
+      usage.record(req.apiAuth.accountId);
       next();
     } catch (error) {
       next(error);
     }
   };
 }
+
+/** Every limit that a cached access must carry to be trusted. */
+const isComplete = (access: ApiAccess): boolean =>
+  (API_TOKEN_RECIPIENT_RULES as readonly unknown[]).includes(
+    access.recipientRule,
+  );
 
 const invalidToken = (): UnauthorizedError =>
   new UnauthorizedError(

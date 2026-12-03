@@ -19,4 +19,7 @@ export interface IPasswordResetTokenRepository {
   markAsUsed(id: string): Promise<void>;
   invalidateAllForUser(userId: string): Promise<void>;
   deleteUnusedForUser(userId: string): Promise<void>;
+  /** System-triggered: deletes every token, of any user, that expired before
+   *  `before`. Returns how many. */
+  purgeExpired(before: Date): Promise<number>;
 }

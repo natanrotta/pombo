@@ -14,7 +14,7 @@
 
 ```
 apps/web/src/
-  main.tsx         boots the app (fonts, i18n, error reporter, stale-chunk listener), nothing else
+  main.tsx         boots the app (fonts, i18n, error reporter, stale-chunk listener, text size), nothing else
   app/             what joins modules: App, provider tree, router and guards, theme composition
   components/ui/   the vendored Chakra v3 snippets, not product code
   modules/         what Pingo does: one module per area, all at the same level
@@ -38,11 +38,16 @@ The folders of each area (add one only when none of these fits):
 | `app/` | `App.tsx`, `providers`, `router` (with `guards/`), `theme` |
 | `core/` | `di`, `errors`, `http`, `query` |
 | `shared/` | `components`, `constants`, `contexts`, `hooks`, `i18n`, `lib`, `types`, `utils` (plus `appVersion.ts`) |
-| `shared/components/` | `ui`, `forms`, `layout`, `skeletons`, `animations`, `icons` |
+| `shared/components/` | `ui`, `forms`, `chat`, `layout`, `skeletons`, `animations`, `icons` |
 
 `shared/components/ui` is the design system and `shared/components/forms` holds the fields; both
-render in the styleguide page (§ 2.4). `shared/components/layout` is the app shell (`AppShell`,
-`SidebarNav`, `MobileHeader`, `MobileBottomNav`, `navigation.ts`). `shared/components/icons` is the
+render in the styleguide page (§ 2.4). `shared/components/chat` is the message bubble of every kind
+(`ChatBubble` and its parts, `resolveBubbleKind`, and the actions beside it: `MessageActionBar`,
+`ReactionPicker`, `ReplyChip`), drawn from the `ChatMessageDTO` of
+`@pingo/shared-types`: the inbox, the sandbox and the template preview all show it, so it is shared
+from the start. It imports no module: what only a module knows (a file's URL, the text of an error
+reason, a retry) comes in as a prop. `shared/components/layout` is the app shell (`AppShell`,
+`ShellFrame`, `AppRail`, `MobileBottomNav`, `AccountMenu`, `navigation.ts`). `shared/components/icons` is the
 only icon source for product code. `shared/lib/error-reporter.ts` is the only file that imports the
 Bugsnag SDK. The look itself (palettes, semantic tokens, text styles, recipes) lives in
 `packages/theme`; `app/theme` only composes it.
@@ -103,11 +108,11 @@ Optional, each only when its trigger happens:
 | Path | Exists only when... | Today |
 |---|---|---|
 | `domain/schemas.ts` | the module validates a form with Zod | `auth` |
-| `presentation/context/` | a provider shares session or UI state; the definition and the provider live together (`F-H27`) | `auth` |
+| `presentation/context/` | a provider shares session or UI state; the definition and the provider live together (`F-H27`) | `auth`, `conversations` (the inbox's pending sends) |
 | `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `conversations`, `devices`, `instagram`, `messaging`, `official`, `templates` |
 
 A module may have **only `presentation/`** when it owns no data and has no repository: `settings`
-(the profile screen, over the session that `auth` owns). If it starts to own data, it gets `domain/`
+(the Configurações screen, over the session that `auth` owns). If it starts to own data, it gets `domain/`
 and `infrastructure/` first.
 
 Folders are plural, as above. No module `routes.tsx` (routes live in `app/router/AppRouter.tsx`), no
@@ -118,7 +123,7 @@ specs live in `apps/web/e2e/` (`e2e.md`).
 
 A module takes the name of the API module when it is the same area: `auth`, `account`, `devices`,
 `conversations`, `messaging`, `instagram`. `official`, `templates`, `settings` and `development` exist only in the web. The URL does not follow the module
-name (`/templates` is `templates`, `/sandbox` is `messaging`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
+name (`/templates` is `templates`, `/inbox` is `conversations`, `/api` is `account`, `/settings` is `settings`); `ROUTE_PATHS` is the
 authority.
 
 ### 2.4 `modules/development` (never ships)
@@ -149,12 +154,15 @@ quick login of the sign-in page. Three rules keep it out of production:
   `SignInPage`).
 - **`shared` imports no module and no `app/` file**, except the list below. `core` and `shared` may
   use each other for generic pieces (`AppError`, `useErrorHandler`, `useNotify`, i18n, storage
-  keys); keep those imports acyclic, file by file.
+  keys, the live stream: `shared/contexts/LiveEventsProvider` opens `core/http/eventStream`);
+  keep those imports acyclic, file by file.
 - **`components/ui` is a leaf**: it imports only `app/theme` (in `provider.tsx`) and the shared
   icons (in `toaster.tsx` and `menu.tsx`).
 - **No cycle between modules.** When A must show something of B and B already depends on A,
-  pass it as a prop or compose both in `app/`. A hook may read another module's repository from
-  `core/di` when it is the only owner of that query key (`useQueuedMessages`, in `devices`).
+  pass it as a prop or compose both in `app/`: the device's Sandbox tab is `messaging`'s
+  `DeviceSandbox`, which `AppRouter` hands to `DeviceDetailPage` as `renderSandbox`. A hook may read
+  another module's repository from `core/di` when it is the only owner of that query key (`templates`
+  reads `repositories.official`; the Sandbox sends a template through `repositories.official`).
 - **The modules of the devices go one way**: `official` ← `devices` ← `instagram` ← `templates` ← `messaging` ←
   `conversations` (each one may use any of the ones before it), and `account` → `devices`.
 
@@ -164,8 +172,8 @@ They exist today. Do not copy them, and do not add to the list:
 
 | Where | What it breaks |
 |---|---|
-| `shared/components/layout/{MobileHeader,SidebarUserMenu}.tsx`, `shared/components/ui/LanguageSelector.tsx` | `shared` reads `useAuth` from `@/modules/auth` (the shell shows the signed-in user; the selector saves the language) |
-| `shared/components/layout/{navigation.ts,SidebarUserMenu.tsx}` | `shared` reads `ROUTE_PATHS` from `app/router` |
+| `shared/components/layout/AccountMenu.tsx`, `shared/components/ui/LanguageSelector.tsx` | `shared` reads `useAuth` and `useChangeLanguage` from `@/modules/auth` (the shell shows the signed-in user; the language is saved on the profile) |
+| `shared/components/layout/{navigation.ts,AccountMenu.tsx}` | `shared` reads `ROUTE_PATHS` from `app/router` |
 | `auth/presentation/pages/SignInPage.tsx` | reaches into `modules/development` past its barrel: the lazy `import()` of § 2.4 |
 
 ### 3.2 The three types of device
@@ -176,19 +184,22 @@ Instagram professional account, through Meta's Graph API):
 - **What each type can do is in one map**, `DEVICE_CAPABILITIES`
   (`devices/presentation/utils/deviceCapabilities.ts`), with `devicePhase()` and `canSendNow()`. Ask
   it instead of comparing `type`. Only two things compare it: code that needs the fields of one
-  type, which narrows the union once at its root (`DeviceDetailPage`, `ChatThread`, the create
-  flow's form, `useDeviceSummary`, `deviceAlerts`, `useInstagramAccounts`); a repository that picks
+  type, which narrows the union once at its root (`DeviceDetailPage`, `ChatConversation`, the create
+  flow's form, `deviceDisplay`, `deviceAlerts`); a repository that picks
   the route (`HttpDeviceRepository`, `HttpConversationRepository`). A behaviour
   that is not a field of the type (can it send, does it upload, which webhooks) goes in the map.
 - **`devices`** owns every type: registration, credentials, webhooks and deletion. The setup
   checklist and the token section are shared (`SetupChecklist`, `TokenSection`); each type wraps them.
-- **`official`** is a leaf. It owns the official sends, their status, the upload of files, and the
-  texts of Meta's errors (`messageErrorText`, `accountErrorText`; namespace `official`).
-- **`instagram`** owns the Instagram calls (`HttpInstagramRepository`: sends, uploads, the state of
-  comments and mentions, the pictures of posts) and the reply and hide flows (`InteractionReplyModal`,
-  namespace `instagram`). There is no comments page: a comment, a mention or a share is a message, and
-  the Instagram thread of the inbox (`conversations`, `InstagramPostBubble`) draws it with these.
-- **`templates`** owns the page, the import and `TemplatePicker`, which the inbox and the sandbox use.
+- **`official`** is a leaf. It owns the template send of the inbox (`POST /official/devices/:id/messages`),
+  the upload of files to Meta, what a send's outcome means (`withOneRetry`, `hadNoAnswer`, `provesNotSent`,
+  `isMessageGone`) and the texts of Meta's errors (`messageErrorText`, `accountErrorText`; namespace
+  `official`). The status of a send is followed by `messaging` (`useSentMessages`).
+- **`instagram`** owns the Instagram calls (`HttpInstagramRepository`: the state of comments and
+  mentions, the pictures of posts; its sends go through the dashboard's single send) and the reply and hide mutations (`useReplyInteraction`,
+  `useHideInteraction`; namespace `instagram`). There is no comments page: a comment, a mention or a
+  share is a message, and the inbox's conversation (`conversations`: `MessageRow`, `InteractionActions`,
+  `ConversationComposer`) draws it as a card and answers it from the composer, in public or in the Direct.
+- **`templates`** owns the page, the import and `TemplatePicker`, which the inbox and the Sandbox tab use.
 - **`shared/components/ui/DeviceTypeIcon`** is the only icon of a type. It always has a name, and its
   seal means "official API", never Meta's verification of the business.
 
@@ -197,9 +208,10 @@ Instagram professional account, through Meta's Graph API):
 | Need | Where | Rule |
 |---|---|---|
 | Query, mutation, cache | `presentation/hooks` (or `shared/hooks` when truly cross-module) | `F-H29`: never inline in a page, component or context |
+| Live updates | `useLiveEvents` (`shared/hooks`) inside a `presentation/hooks` hook | one stream per session (`LiveEventsProvider`); never a second `EventSource`, never `refetchInterval` for what the stream already says (the only poll is the provider's fallback while the stream is down, through `onResync`); `usePageReturn` (`shared/hooks`) to catch up when the user comes back to the page |
 | Query keys | `core/query/queryKeys.ts` | no literal key arrays (`F-H2`, `F-H21`); `development` is the one exception (§ 2.4) |
 | Loading | `shared/components/skeletons` | no page-level `<Spinner>` (`F-H8`); a `size="xs"`/`"sm"` spinner may mark one busy item |
-| Entrance animation | `shared/components` (`PageTransition`, `PageHeader`, `SectionCard`, `EntityCard`, `EmptyState`) | a module gets it by using these; `AuthCard` is the one module file that imports framer-motion |
+| Entrance animation | `shared/components` (`PageTransition`, `PageHeader`, `SectionCard`, `EmptyState`) | a module gets it by using these; `AuthCard` is the one module file that imports framer-motion |
 | Ambient animation | `keyframes` in `app/theme/index.ts` | a loop means a live or pending state (`livePulse`, `statusBlink`) |
 | Web storage | `STORAGE_KEYS` in `shared/constants/storageKeys.ts` | no literal key in a module; a preference that survives sign-out is listed in `DEVICE_PREFERENCE_KEYS` |
 | Asset shared by the app | `apps/web/assets/`, through the `@assets` alias | Vite fingerprints it. `apps/web/public/` is only for a URL that must not change (see `frontend.md` § Styling System) |

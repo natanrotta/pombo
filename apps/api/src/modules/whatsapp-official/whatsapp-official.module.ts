@@ -1,4 +1,5 @@
 import type { DependencyContainer } from "tsyringe";
+import { OfficialChannel } from "@modules/whatsapp-official/application/service/official-channel.service";
 import { DI_TOKENS } from "@core/container/tokens";
 import { MetaTokenService } from "@modules/whatsapp-official/application/service/meta-token.service";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
@@ -46,4 +47,5 @@ export function registerWhatsAppOfficialModule(
   container.register(DI_TOKENS.StartTemplateSyncService, {
     useClass: StartTemplateSyncService,
   });
+  container.register(DI_TOKENS.Channel, { useClass: OfficialChannel });
 }

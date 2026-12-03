@@ -6,15 +6,8 @@ import {
   asyncHandler,
   authMiddleware,
 } from "@core/http/middlewares";
-import {
-  SendMessageDTOSchema,
-  SendChatMessageDTOSchema,
-  SendGroupMessageDTOSchema,
-  SendImageDTOSchema,
-  SendAudioDTOSchema,
-  SendVideoDTOSchema,
-  SendDocumentDTOSchema,
-} from "@modules/messaging/application/dto/message.dto";
+import { SendDeviceMessageDTOSchema } from "@modules/messaging/application/dto/message.dto";
+import { z } from "zod";
 import { UuidParamSchema } from "@shared/dto/common.dto";
 
 const messageRoutes = Router();
@@ -24,72 +17,28 @@ const messageController = container.resolve(MessageController);
 messageRoutes.use(authMiddleware());
 
 // The Idempotency-Key header is validated in the controller (validateRequest
-// covers params/query/body only). 202 = accepted + socket alive, NOT delivered.
+// covers params/query/body only). 202 = queued, NOT delivered. Any channel.
 messageRoutes.post(
   "/devices/:id/messages",
   validateRequest({
     params: UuidParamSchema,
-    body: SendMessageDTOSchema,
+    body: SendDeviceMessageDTOSchema,
   }),
   asyncHandler(messageController.send.bind(messageController)),
 );
 
-messageRoutes.post(
-  "/devices/:id/messages/chat",
-  validateRequest({
-    params: UuidParamSchema,
-    body: SendChatMessageDTOSchema,
-  }),
-  asyncHandler(messageController.sendToChat.bind(messageController)),
-);
-
-// Group text send — same params + Idempotency-Key contract as the text send
-// above, but the recipient is a group JID (`<id>@g.us`) instead of a phone.
-messageRoutes.post(
-  "/devices/:id/messages/group",
-  validateRequest({
-    params: UuidParamSchema,
-    body: SendGroupMessageDTOSchema,
-  }),
-  asyncHandler(messageController.sendToGroup.bind(messageController)),
-);
-
-// Rich sends — one route per type, each with its own body schema. Same params +
-// Idempotency-Key contract as the text send above.
-messageRoutes.post(
-  "/devices/:id/messages/image",
-  validateRequest({ params: UuidParamSchema, body: SendImageDTOSchema }),
-  asyncHandler(messageController.sendImage),
-);
-messageRoutes.post(
-  "/devices/:id/messages/audio",
-  validateRequest({ params: UuidParamSchema, body: SendAudioDTOSchema }),
-  asyncHandler(messageController.sendAudio),
-);
-messageRoutes.post(
-  "/devices/:id/messages/video",
-  validateRequest({ params: UuidParamSchema, body: SendVideoDTOSchema }),
-  asyncHandler(messageController.sendVideo),
-);
-messageRoutes.post(
-  "/devices/:id/messages/document",
-  validateRequest({
-    params: UuidParamSchema,
-    body: SendDocumentDTOSchema,
-  }),
-  asyncHandler(messageController.sendDocument),
-);
-
-// Declared before "/messages/:id" — otherwise it is parsed as an id.
 messageRoutes.get(
-  "/messages/queue",
-  asyncHandler(messageController.getQueueSummary.bind(messageController)),
+  "/devices/:id/messages/:messageId",
+  validateRequest({
+    params: UuidParamSchema.extend({ messageId: z.string().uuid() }),
+  }),
+  asyncHandler(messageController.getSent.bind(messageController)),
 );
 
-messageRoutes.get(
-  "/messages/:id",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(messageController.getStatus.bind(messageController)),
+// One upload for every device of the account: no device in the path.
+messageRoutes.post(
+  "/media",
+  asyncHandler(messageController.upload.bind(messageController)),
 );
 
 export { messageRoutes };

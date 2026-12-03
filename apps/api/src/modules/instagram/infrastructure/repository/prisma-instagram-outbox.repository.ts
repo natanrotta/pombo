@@ -7,15 +7,22 @@ import {
   metaErrorRule,
 } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
+import {
+  OWN_REACTOR,
+  saveMessageReaction,
+} from "@core/database/save-message-reaction";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { toMessageStatus } from "@core/database/prisma/message-status";
 import type { Prisma } from "@generated/prisma/client";
-import type { InstagramOutgoing } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
+import type {
+  InstagramOutgoing,
+  InstagramReactionOutgoing,
+} from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type {
   ClaimedInstagramMessage,
   EnqueueInstagramData,
+  EnqueueInstagramReactionData,
   IInstagramOutboxRepository,
   InstagramOutboxMessage,
   InstagramSendError,
@@ -26,7 +33,7 @@ import { parseJson } from "@shared/util/parse-json";
 import {
   closeWindow,
   lockChat,
-  lockChatOf,
+  lockFoundChat,
 } from "./instagram-chat.transaction";
 
 type Tx = Prisma.TransactionClient;
@@ -34,6 +41,13 @@ type Tx = Prisma.TransactionClient;
 const BATCH = 500;
 /** These are waiting, or being sent. */
 const OPEN: MessageStatus[] = ["PENDING", "SENDING"];
+
+/** How Instagram shows the one reaction it has. */
+const HEART = "❤️";
+
+/** What `message.status` adds for a row with no message. */
+const reactionStatus = (isReaction: boolean) =>
+  isReaction ? { messageType: "reaction" as const } : {};
 
 const toSendErrorDTO = ({
   code,
@@ -89,11 +103,12 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
             device_id: deviceId,
             chat_id: chatId,
             type: "OUTBOUND",
-            content_type: data.outgoing.image ? "image" : "text",
+            content_type: data.contentType,
             content: JSON.stringify(data.content),
             // What its row in the queue sends.
             raw: JSON.stringify(data.outgoing),
-            has_media: false,
+            // Only an upload's file is kept: it is copied from the upload.
+            has_media: Boolean(data.mediaUploadId),
             source: data.source,
             sent_by_user_id: data.sentByUserId,
             reply_to_message_id: data.replyToMessageId,
@@ -101,12 +116,18 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
             occurred_at: now,
           },
         });
+        // The trigger made its file's row, in this same transaction.
+        if (data.mediaUploadId) {
+          await tx.$executeRaw`
+            UPDATE message_media SET upload_id = ${data.mediaUploadId}
+            WHERE message_id = ${id}`;
+        }
         const added = await tx.$executeRaw`
           INSERT INTO instagram_outbox
-            (id, device_id, chat_id, idempotency_key, request_hash,
+            (id, message_id, device_id, chat_id, idempotency_key, request_hash,
              send_after, expires_at, created_at, updated_at)
           VALUES
-            (${id}, ${deviceId}, ${chatId}, ${idempotencyKey},
+            (${id}, ${id}, ${deviceId}, ${chatId}, ${idempotencyKey},
              ${data.requestHash}, ${now}, ${data.expiresAt}, ${now}, ${now})
           ON CONFLICT (device_id, idempotency_key) DO NOTHING`;
         // Undoes the message too.
@@ -119,6 +140,47 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
       if (!(error instanceof KeyInUseError)) throw mapPrismaError(error);
+    }
+    const message = await this.findByIdempotencyKey(deviceId, idempotencyKey);
+    if (!message) {
+      throw new NotFoundError(
+        "Message not found",
+        undefined,
+        ErrorCodes.MESSAGE_NOT_FOUND,
+      );
+    }
+    return { message, isNew: message.id === id };
+  }
+
+  async enqueueReaction(
+    data: EnqueueInstagramReactionData,
+  ): Promise<{ message: InstagramOutboxMessage; isNew: boolean }> {
+    const { deviceId, chatId, idempotencyKey, now } = data;
+    const id = randomUUID();
+    try {
+      await prisma.$transaction(async (tx) => {
+        if (!(await lockChat(tx, deviceId, chatId))) {
+          throw new NotFoundError(
+            "Chat not found",
+            undefined,
+            ErrorCodes.CHAT_NOT_FOUND,
+          );
+        }
+        // No message, and the chat does not move: the reaction shows on its
+        // target once Meta takes it.
+        await tx.$executeRaw`
+          INSERT INTO instagram_outbox
+            (id, reaction, device_id, chat_id, idempotency_key, request_hash,
+             send_after, expires_at, created_at, updated_at)
+          VALUES
+            (${id}, ${JSON.stringify(data.reaction)}, ${deviceId}, ${chatId},
+             ${idempotencyKey}, ${data.requestHash}, ${now}, ${data.expiresAt},
+             ${now}, ${now})
+          ON CONFLICT (device_id, idempotency_key) DO NOTHING`;
+      });
+    } catch (error) {
+      if (error instanceof NotFoundError) throw error;
+      throw mapPrismaError(error);
     }
     const message = await this.findByIdempotencyKey(deviceId, idempotencyKey);
     if (!message) {
@@ -168,7 +230,11 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
       // Whoever claims locks the chat, so nobody can take it meanwhile.
       const row = await findOldest(tx, chatId);
       if (row?.status === "SENDING" && row.lease_until! < now) {
-        await this.setUncertain(tx, row.id, chat.device_id);
+        await this.setUncertain(
+          tx,
+          { id: row.id, messageId: row.message_id },
+          chat.device_id,
+        );
         return "settled";
       }
       if (row?.status !== "PENDING" || row.send_after > now) return null;
@@ -181,19 +247,20 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
           lease_until: leaseUntil,
         },
       });
-      await tx.message.update({
-        where: { id: row.id },
-        data: { status: "SENDING" },
-      });
-      const { raw } = await tx.message.findUniqueOrThrow({
-        where: { id: row.id },
-        select: { raw: true },
-      });
+      let stored = row.reaction;
+      if (row.message_id !== null) {
+        const message = await tx.message.update({
+          where: { id: row.message_id },
+          data: { status: "SENDING" },
+          select: { raw: true },
+        });
+        stored = message.raw;
+      }
       return {
         id: row.id,
         deviceId: chat.device_id,
         chatId,
-        outgoing: raw === null ? null : parseJson<InstagramOutgoing>(raw),
+        outgoing: stored === null ? null : parseJson<InstagramOutgoing>(stored),
         attempts,
         expiresAt: row.expires_at,
         windowClosesAt: chat.close_window_at,
@@ -214,21 +281,55 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
 
   async complete(
     { id, deviceId }: ClaimedInstagramMessage,
-    mid: string,
+    mid: string | null,
   ): Promise<void> {
     try {
       await prisma.$transaction(async (tx) => {
-        const chatId = await lockChatOf(tx, deviceId, id);
+        const chatId = await lockChatOfRow(tx, deviceId, id);
         if (!chatId) return;
         // Its echo settles an uncertain one too, with the same id.
         const { count } = await tx.instagram_outbox.updateMany({
           where: { id, status: { in: ["SENDING", "UNCERTAIN"] } },
           data: { status: "SERVER_ACK", lease_until: null },
         });
-        const row = await tx.message.update({
+        const row = await tx.instagram_outbox.findUniqueOrThrow({
           where: { id },
+          select: {
+            message_id: true,
+            reaction: true,
+            chat: { select: { account_id: true } },
+          },
+        });
+        if (row.message_id === null) {
+          // Already settled (a repeated result, or it failed meanwhile): an
+          // older reaction must not overwrite what came after it.
+          if (count === 0) return;
+          const reaction =
+            row.reaction === null
+              ? null
+              : parseJson<InstagramReactionOutgoing>(row.reaction);
+          if (!reaction) return;
+          // Meta has it: from now on the target shows it, as ours. Meta tells
+          // no time, so it is now.
+          await saveMessageReaction(tx, {
+            accountId: row.chat.account_id,
+            deviceId,
+            chatId,
+            chatJid: null,
+            targetWaMessageId: reaction.mid,
+            reactor: OWN_REACTOR,
+            fromMe: true,
+            sender: null,
+            senderName: null,
+            emoji: reaction.react ? HEART : "",
+            occurredAt: new Date(),
+          });
+          return;
+        }
+        const message = await tx.message.update({
+          where: { id: row.message_id },
           data: {
-            wa_message_id: mid,
+            ...(mid !== null && { wa_message_id: mid }),
             ...(count > 0 && { status: "SERVER_ACK" }),
           },
         });
@@ -236,7 +337,7 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
           messageId: id,
           chatId,
           chatJid: null,
-          messageType: row.content_type,
+          messageType: message.content_type,
           origin: "pingo",
           outboxId: id,
         });
@@ -248,12 +349,16 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
 
   async reschedule(id: string, at: Date): Promise<void> {
     try {
-      await this.change(id, ["SENDING"], async (tx) => {
+      await this.change(id, ["SENDING"], async (tx, _chatId, messageId) => {
         await tx.instagram_outbox.update({
           where: { id },
           data: { status: "PENDING", send_after: at, lease_until: null },
         });
-        await tx.message.update({ where: { id }, data: { status: "PENDING" } });
+        if (messageId === null) return;
+        await tx.message.update({
+          where: { id: messageId },
+          data: { status: "PENDING" },
+        });
       });
     } catch (error) {
       throw mapPrismaError(error);
@@ -266,21 +371,22 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
     now: Date,
   ): Promise<void> {
     try {
-      await this.change(id, OPEN, async (tx, chatId) => {
+      await this.change(id, OPEN, async (tx, chatId, messageId) => {
+        const why = {
+          error_code: error.code,
+          error_reason: error.reason,
+          error_details: error.details,
+        };
         await tx.instagram_outbox.update({
           where: { id },
-          data: { status: "FAILED", lease_until: null },
+          data: { status: "FAILED", lease_until: null, ...why },
         });
-        await tx.message.update({
-          where: { id },
-          data: {
-            status: "FAILED",
-            failed_at: now,
-            error_code: error.code,
-            error_reason: error.reason,
-            error_details: error.details,
-          },
-        });
+        if (messageId !== null) {
+          await tx.message.update({
+            where: { id: messageId },
+            data: { status: "FAILED", failed_at: now, ...why },
+          });
+        }
         // Only when it was Meta who said so.
         if (error.reason === "reply_window_closed" && error.code !== null) {
           await closeWindow(tx, chatId, now);
@@ -290,6 +396,7 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
           status: "FAILED",
           reason: error.reason,
           error: toSendErrorDTO(error),
+          ...reactionStatus(messageId === null),
         });
       });
     } catch (cause) {
@@ -299,8 +406,8 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
 
   async markUncertain(id: string, deviceId: string): Promise<void> {
     try {
-      await this.change(id, ["SENDING"], (tx) =>
-        this.setUncertain(tx, id, deviceId),
+      await this.change(id, ["SENDING"], (tx, _chatId, messageId) =>
+        this.setUncertain(tx, { id, messageId }, deviceId),
       );
     } catch (error) {
       throw mapPrismaError(error);
@@ -366,39 +473,46 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
 
   private async setUncertain(
     tx: Tx,
-    id: string,
+    { id, messageId }: { id: string; messageId: string | null },
     deviceId: string,
   ): Promise<void> {
     await tx.instagram_outbox.update({
       where: { id },
       data: { status: "UNCERTAIN", lease_until: null },
     });
-    await tx.message.update({ where: { id }, data: { status: "UNCERTAIN" } });
+    if (messageId !== null) {
+      await tx.message.update({
+        where: { id: messageId },
+        data: { status: "UNCERTAIN" },
+      });
+    }
     await appendDeviceEvent(tx, deviceId, "message.status", {
       outboxId: id,
       status: "UNCERTAIN",
+      ...reactionStatus(messageId === null),
     });
   }
 
-  /** Runs `work` only if the message is still in one of these states. */
+  /** Runs `work` only if the row is still in one of these states.
+   *  `messageId` is null for a reaction. */
   private async change(
     id: string,
     from: MessageStatus[],
-    work: (tx: Tx, chatId: string) => Promise<void>,
+    work: (tx: Tx, chatId: string, messageId: string | null) => Promise<void>,
   ): Promise<void> {
     await prisma.$transaction(async (tx) => {
       const row = await tx.instagram_outbox.findUnique({
         where: { id },
         select: { device_id: true },
       });
-      const chatId = row && (await lockChatOf(tx, row.device_id, id));
+      const chatId = row && (await lockChatOfRow(tx, row.device_id, id));
       if (!chatId) return;
       // Read again, now that nobody else can change it.
       const current = await tx.instagram_outbox.findFirst({
         where: { id, status: { in: from } },
-        select: { id: true },
+        select: { message_id: true },
       });
-      if (current) await work(tx, chatId);
+      if (current) await work(tx, chatId, current.message_id);
     });
   }
 
@@ -408,25 +522,22 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
     try {
       const row = await prisma.instagram_outbox.findFirst({ where });
       if (!row) return null;
-      const message = await prisma.message.findUnique({
-        where: { id: row.id },
-        select: { error_code: true, error_reason: true, error_details: true },
-      });
       const reason = MESSAGE_ERROR_REASONS.find(
-        (known) => known === message?.error_reason,
+        (known) => known === row.error_reason,
       );
       return {
         id: row.id,
         deviceId: row.device_id,
         chatId: row.chat_id,
+        isReaction: row.message_id === null,
         requestHash: row.request_hash,
-        status: toMessageStatus(row.status),
+        status: row.status,
         error:
           row.status === "FAILED"
             ? toSendErrorDTO({
-                code: message?.error_code ?? null,
+                code: row.error_code,
                 reason: reason ?? "unknown_error",
-                details: message?.error_details ?? null,
+                details: row.error_details,
               })
             : null,
         createdAt: row.created_at,
@@ -440,6 +551,20 @@ export class PrismaInstagramOutboxRepository implements IInstagramOutboxReposito
 
 /** Only to undo a transaction. It never leaves this file. */
 class KeyInUseError extends ConflictError {}
+
+/** Locks the chat of a row of the queue and returns it. Null when the row is
+ *  gone. A merge moves the row with its chat. */
+function lockChatOfRow(
+  tx: Tx,
+  deviceId: string,
+  id: string,
+): Promise<string | null> {
+  return lockFoundChat(tx, deviceId, async () => {
+    const [row] = await tx.$queryRaw<{ chat_id: string }[]>`
+      SELECT chat_id FROM instagram_outbox WHERE id = ${id}`;
+    return row?.chat_id ?? null;
+  });
+}
 
 /** The one whose turn it is. The others wait for it. */
 function findOldest(db: Tx, chatId: string) {

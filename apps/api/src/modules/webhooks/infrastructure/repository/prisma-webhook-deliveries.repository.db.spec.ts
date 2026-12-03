@@ -249,8 +249,8 @@ describe.skipIf(noTestDatabase)(
         delivery(3, "onReceive", "message.received", minutes(-7)),
         delivery(4, "onSend", "message.sent", minutes(0)),
         // Late, but behind one that still waits for its retry.
-        delivery(5, "onAlert", "device.alert", minutes(5)),
-        delivery(6, "onAlert", "device.alert", minutes(-9)),
+        delivery(5, "onComment", "comment.received", minutes(5)),
+        delivery(6, "onComment", "comment.received", minutes(-9)),
       ]);
       expect(await overdue()).toEqual(["onReceive", "onMessageStatus"]);
       expect(await sut.listOverdue(minutes(-1), 1)).toHaveLength(1);

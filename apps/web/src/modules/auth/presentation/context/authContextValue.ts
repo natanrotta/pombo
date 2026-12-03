@@ -34,8 +34,11 @@ export interface AuthContextValue {
   refreshUser: () => Promise<AuthUser | null>;
   updateProfile: (input: UpdateProfileInput) => Promise<void>;
   uploadAvatar: (file: File) => Promise<void>;
+  removeAvatar: () => Promise<void>;
   requestPasswordReset: (input: RequestPasswordResetInput) => Promise<void>;
   resetPassword: (input: ResetPasswordInput) => Promise<void>;
 }
 
-export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+export const AuthContext = createContext<AuthContextValue | undefined>(
+  undefined,
+);

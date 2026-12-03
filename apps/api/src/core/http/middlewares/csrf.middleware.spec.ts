@@ -234,29 +234,4 @@ describe("csrfProtection", () => {
       },
     );
   });
-
-  describe("admin routes (Bearer-token auth, CSRF-exempt)", () => {
-    it("passes an authenticated /api/admin/* unsafe request without any CSRF cookie/header", () => {
-      const { req, res, next } = mockReqResNext({
-        method: "PATCH",
-        path: "/api/admin/feedback-reports/123/status",
-        authorization: "Bearer support-token",
-      });
-
-      csrfProtection(req, res, next);
-
-      expect(next).toHaveBeenCalledWith();
-    });
-
-    it("does not exempt a non-admin path that merely contains 'admin'", () => {
-      const { req, res, next } = mockReqResNext({
-        method: "POST",
-        path: "/api/accounts/admin-invite",
-        authorization: "Bearer token",
-        cookie: "csrf-abc",
-      });
-
-      expect(() => csrfProtection(req, res, next)).toThrow(ForbiddenError);
-    });
-  });
 });

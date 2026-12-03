@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 /**
- * B-C14 guard. The auth/scope middlewares are FACTORIES — `authMiddleware()`
+ * B-C14 guard. The auth middlewares are FACTORIES — `authMiddleware()`
  * returns the handler. Mounting the factory itself (`router.use(authMiddleware)`)
  * makes Express call it as the handler: it returns a function, never calls
  * `next()`, every request on that router hangs, and the guard is never applied.
@@ -15,15 +15,14 @@ const SRC = path.resolve(__dirname, "../../..");
 const FACTORIES = [
   "authMiddleware",
   "emailVerificationAuthMiddleware",
-  "rejectScopedTokens",
-  "requireScope",
-  "bearerFromQueryToken",
   "apiTokenAuthMiddleware",
+  "requireDevice",
 ] as const;
 
 const FACTORY_SOURCES = [
   "core/http/middlewares/auth.middleware.ts",
   "modules/public-api/infrastructure/middleware/api-token-auth.middleware.ts",
+  "modules/public-api/infrastructure/middleware/require-device.middleware.ts",
 ];
 
 function walk(dir: string, out: string[] = []): string[] {

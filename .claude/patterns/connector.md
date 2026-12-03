@@ -29,10 +29,8 @@ what official devices had stored encrypted.
 - The API is deployed first (it applies the migrations), and the running connector must keep
   working on the new schema. So a change is additive; what the old connector uses is removed in a
   later version.
-- Once, for the official WhatsApp, the schema started again from an empty database. The connector and the API of that
-  version only work with each other ("Reset the database", in `infra/RUNBOOK.md`). The rule above applies again since then.
-- Removing the encryption of the messages was one more exception: one planned stop, with all the parts updated
-  together ("Remove the encryption of the messages", in `infra/RUNBOOK.md`). The additive rule applies again since then.
+- The rebuild was the exception: it starts from empty databases, and its connector and API only work with each other
+  ("D) The rebuild: start on empty databases", in `infra/RUNBOOK.md`). The additive rule applies again since then.
 - The internal API is additive too: an API can run next to an older connector.
 
 ## 2. Rules for the session (the reason this service exists)
@@ -102,8 +100,8 @@ what official devices had stored encrypted.
 9. **A reaction is not a message.** It is a row of `message_reaction`, one per person and message
    it reacts to (by WhatsApp's id, so it may come before that message): the newest one wins, an
    older one that arrives late changes nothing. An empty emoji (a removal) keeps the row as a
-   tombstone, so a late older reaction cannot bring it back; every read skips tombstones and the
-   API's purge deletes them. On the same second (WhatsApp counts in seconds) a removal wins, and
+   tombstone, so a late older reaction cannot bring it back; every read skips tombstones, and
+   they are kept like the messages. On the same second (WhatsApp counts in seconds) a removal wins, and
    between two emojis the last to arrive does; a tombstone loses no tie. It is saved like a
    received message (with its chat, acknowledged after the commit), moves the chat up as a
    message did, but never becomes its preview. Only a change of the emoji people see adds the
@@ -126,7 +124,31 @@ what official devices had stored encrypted.
 12. **Bad timing must not become a reconnection.** A failed save makes the session reconnect. The
     trigger locks the chat after the message (when marking as read too), and the saves do the
     opposite. So `db.inTx` retries a deadlock, and also a chat whose new JID was taken meanwhile
-    (what runs inside it must be safe to repeat), and the API's purge never waits for a lock.
+    (what runs inside it must be safe to repeat).
+
+13. **Only the author changes a message.** An edit or a delete for everyone (`wa.ChangeOf`) is
+    saved like a received message, with the event `message.updated` (its `messageType` is what
+    the message was). `session.changeTarget` decides what it may touch: our phone changes ours,
+    and in a group, as admin, deletes anybody's; anyone else changes only what they wrote, and
+    in a group only a message whose `sender_jid` is theirs (by LID or phone). Only a text or a
+    caption is edited. A delete keeps the row, without its content or its file. An edit replaces
+    the text in Go (never with `jsonb_set`: rule 7), and an older edit that arrives late changes
+    nothing. Accepted limits: a change of a message that is not stored (yet) is acknowledged and
+    lost; a delete by another group admin is not applied (it cannot be told from a forgery); an
+    edit does not rewrite `raw`.
+14. **What Pingo does not show still arrives.** Anything `wa.Extract` does not know is a message
+    of type `unsupported`, with the name of what it was (`poll`, `live_location`, `event`, …).
+15. **The photos are paced too.** `POST /v1/sessions/{id}/avatar` waits its turn, one every 3 s
+    per number, and fetches the file only from WhatsApp's own servers. When WhatsApp says a photo
+    changed (`events.Picture`), the chat's `avatar_checked_at` is cleared, and the API's queue
+    `avatar-fetch` takes it first.
+16. **What the outbox sends:** a text, a file (image, video, audio, document; a sticker only as
+    WebP, a GIF only as MP4, by the bytes), a location, 1–10 contacts (the vCards are written
+    here), a reaction, and a delete for everyone. Only a text shows "typing…". A delete for
+    everyone is only of our own messages, not deleted yet, in the chat the row is addressed to.
+    It goes through the outbox, paced like any send, and is recorded as when our phone deletes
+    one (rule 13), with `message.updated`, in the transaction that completes the send. When it is
+    uncertain nothing is deleted here, as with an uncertain reaction.
 
 ## 4. Security
 

@@ -2,7 +2,6 @@ import { httpClient } from "@/core/http/httpClient";
 import type { OfficialRepository } from "@/modules/official/domain/repositories/OfficialRepository";
 import type {
   OfficialMedia,
-  OfficialMessageStatus,
   SendOfficialInput,
   SendOfficialResult,
   UploadOptions,
@@ -18,16 +17,6 @@ export class HttpOfficialRepository implements OfficialRepository {
       `/official/devices/${deviceId}/messages`,
       input,
       { headers: { "Idempotency-Key": idempotencyKey } },
-    );
-  }
-
-  getStatus(
-    messageId: string,
-    signal?: AbortSignal,
-  ): Promise<OfficialMessageStatus> {
-    return httpClient.get<never, OfficialMessageStatus>(
-      `/official/messages/${messageId}`,
-      { signal },
     );
   }
 

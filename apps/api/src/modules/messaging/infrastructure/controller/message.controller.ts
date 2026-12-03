@@ -1,15 +1,13 @@
 import { Request, Response } from "express";
 import { container } from "tsyringe";
-import type { MediaBody } from "@modules/messaging/application/dto/message.dto";
-import { toMediaMessage } from "@modules/messaging/application/dto/message.dto";
+import type { SentMessageResponseDTO } from "@pingo/shared-types";
+import { readUpload } from "@core/http/helpers/file-transfer";
 import {
-  GetMessageStatusUseCase,
-  GetQueueSummaryUseCase,
-  SendMessageUseCase,
-} from "@modules/messaging/application/use-case/messages";
-import type { SendRecipient } from "@modules/messaging/application/use-case/messages/send-message.use-case";
-import type { MediaMessageType } from "@modules/messaging/domain/value-object/message-type";
-import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
+  GetSentMessageUseCase,
+  SendChannelMessageUseCase,
+} from "@modules/conversations/application/use-case/channel-messages";
+import { UploadMediaUseCase } from "@modules/conversations/application/use-case/uploads";
+import type { SendDeviceMessageDTO } from "@modules/messaging/application/dto/message.dto";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -18,67 +16,57 @@ import { ErrorCodes } from "@shared/error/error-codes";
  * delivered.
  */
 export class MessageController {
+  /** A send of any device of the account, through its channel. The person at
+   *  the dashboard may send to anyone and name any file. */
   async send(req: Request, res: Response): Promise<Response> {
-    const { phone, text } = req.body;
-    return this.enqueue(req, res, { phone }, { type: "text", text });
-  }
-
-  async sendToChat(req: Request, res: Response): Promise<Response> {
-    const { chatJid, text, quotedMessageId } = req.body;
-    return this.enqueue(
-      req,
-      res,
-      { chatJid },
-      { type: "text", text, quotedMessageId },
-    );
-  }
-
-  async sendToGroup(req: Request, res: Response): Promise<Response> {
-    const { groupJid, text } = req.body;
-    return this.enqueue(
-      req,
-      res,
-      { chatJid: groupJid },
-      { type: "text", text },
-    );
-  }
-
-  sendImage = (req: Request, res: Response): Promise<Response> =>
-    this.sendMedia(req, res, "image");
-  sendAudio = (req: Request, res: Response): Promise<Response> =>
-    this.sendMedia(req, res, "audio");
-  sendVideo = (req: Request, res: Response): Promise<Response> =>
-    this.sendMedia(req, res, "video");
-  sendDocument = (req: Request, res: Response): Promise<Response> =>
-    this.sendMedia(req, res, "document");
-
-  private async sendMedia(
-    req: Request,
-    res: Response,
-    type: MediaMessageType,
-  ): Promise<Response> {
-    const { phone, ...body } = req.body as MediaBody & { phone: string };
-    return this.enqueue(req, res, { phone }, toMediaMessage(type, body));
-  }
-
-  private async enqueue(
-    req: Request,
-    res: Response,
-    recipient: SendRecipient,
-    message: OutgoingMessage,
-  ): Promise<Response> {
     const { id } = req.params as { id: string };
-    const idempotencyKey = this.requireIdempotencyKey(req);
-    const data = await container.resolve(SendMessageUseCase).execute({
+    const body = req.body as SendDeviceMessageDTO;
+    const sent = await container.resolve(SendChannelMessageUseCase).execute({
       accountId: req.auth.accountId,
       deviceId: id,
-      recipient,
-      message,
-      idempotencyKey,
+      to: body.to,
+      message: body.message,
+      replyToMessageId: body.replyToMessageId,
+      idempotencyKey: this.requireIdempotencyKey(req),
       source: "dashboard",
+      allowedRecipients: [],
+      recipientRule: "anyone",
+      allowMediaUrls: true,
+      // The outbox keeps who sent it, for the audit.
       userId: req.auth.userId,
     });
+    const data: SentMessageResponseDTO = {
+      messageId: sent.messageId,
+      status: sent.status,
+      chatId: sent.chatId ?? null,
+      recipient: sent.recipient ?? null,
+    };
     return res.status(202).json({ ok: true, data });
+  }
+
+  /** Where a send of the device is, whatever its channel. */
+  async getSent(req: Request, res: Response): Promise<Response> {
+    const { id, messageId } = req.params as { id: string; messageId: string };
+    const data = await container
+      .resolve(GetSentMessageUseCase)
+      .execute(req.auth.accountId, id, messageId);
+    return res.status(200).json({ ok: true, data });
+  }
+
+  /** `POST /media`: the body is the file itself (`Content-Type`,
+   *  `Content-Length`, and `X-File-Name` URL-encoded). Any device of the
+   *  account sends it, for 24 h, with `media: { id }`. */
+  async upload(req: Request, res: Response): Promise<Response> {
+    const file = readUpload(req);
+    const data = await container
+      .resolve(UploadMediaUseCase)
+      .execute(req.auth.accountId, {
+        body: file.body,
+        contentType: file.contentType,
+        fileName: req.header("x-file-name") ? file.fileName : null,
+        sizeBytes: file.sizeBytes,
+      });
+    return res.status(201).json({ ok: true, data });
   }
 
   private requireIdempotencyKey(req: Request): string {
@@ -91,18 +79,5 @@ export class MessageController {
       );
     }
     return idempotencyKey;
-  }
-
-  async getStatus(req: Request, res: Response): Promise<Response> {
-    const { id } = req.params as { id: string };
-    const useCase = container.resolve(GetMessageStatusUseCase);
-    const data = await useCase.execute(req.auth.accountId, id);
-    return res.status(200).json({ ok: true, data });
-  }
-
-  async getQueueSummary(req: Request, res: Response): Promise<Response> {
-    const useCase = container.resolve(GetQueueSummaryUseCase);
-    const data = await useCase.execute(req.auth.accountId);
-    return res.status(200).json({ ok: true, data });
   }
 }

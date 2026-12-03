@@ -4,6 +4,7 @@ import type {
   DeviceWebhooks,
   InstagramDeviceDTO,
   InstagramInteractionDTO,
+  AccountTemplateDTO,
   MessageTemplateDTO,
   OfficialDeviceDTO,
   WhatsAppDeviceDTO,
@@ -19,7 +20,6 @@ const NO_WEBHOOKS: DeviceWebhooks = {
   onReceive: null,
   onMessageStatus: null,
   onSend: null,
-  onAlert: null,
   onWaiting: null,
   onComment: null,
   onMention: null,
@@ -90,7 +90,10 @@ export const makeChat = (
   lastInboundAt: null,
   unreadCount: 0,
   windowClosesAt: null,
+  avatarUrl: null,
   lastMessage: null,
+  waitingSince: null,
+  hasPostMessages: false,
   ...overrides,
 });
 
@@ -115,8 +118,9 @@ export const makeMessage = (
   error: null,
   editedAt: null,
   deletedAt: null,
+  deletedScope: null,
   reactions: [],
-  ...overrides,
+  media: null,
   ...overrides,
 });
 
@@ -185,5 +189,16 @@ export const makeTemplate = (
   buttons: [],
   variables: [{ key: "body.1", component: "body", label: "1", example: "Ana" }],
   updatedAt: DATE,
+  ...overrides,
+});
+
+export const makeAccountTemplate = (
+  overrides: Partial<AccountTemplateDTO> = {},
+): AccountTemplateDTO => ({
+  ...makeTemplate(),
+  metaTemplateId: "9001",
+  wabaId: "100",
+  deviceIds: ["o1"],
+  recentSends: 0,
   ...overrides,
 });

@@ -129,4 +129,78 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
     });
     expect(left.map(({ status }) => status)).toEqual(["PENDING"]);
   });
+
+  describe("the message the connector writes for a send", () => {
+    let chatId: string;
+
+    beforeEach(async () => {
+      chatId = (
+        await prisma.chat.create({
+          data: {
+            account_id: device.accountId,
+            device_id: device.deviceId,
+            jid: "ana@lid",
+          },
+        })
+      ).id;
+    });
+
+    /** What the connector does: it names the send, then writes it. */
+    const deliver = async (outboxId: string | null, type = "OUTBOUND") => {
+      const waMessageId = randomUUID();
+      if (outboxId) {
+        await prisma.outbox_message.update({
+          where: { id: outboxId },
+          data: { wa_message_id: waMessageId },
+        });
+      }
+      return prisma.message.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          chat_id: chatId,
+          type: type as "OUTBOUND" | "INBOUND",
+          content_type: "image",
+          content: JSON.stringify({ media: {} }),
+          raw: "{}",
+          has_media: true,
+          media_mime_type: "image/jpeg",
+          wa_message_id: waMessageId,
+          occurred_at: new Date(),
+        },
+      });
+    };
+    const enqueued = async (overrides: Partial<EnqueueData> = {}) => {
+      const result = await sut.enqueue(data({ type: "image", ...overrides }));
+      if (!("message" in result)) throw new Error("not enqueued");
+      return result.message.id;
+    };
+    const uploadOf = async (messageId: string) =>
+      (
+        await prisma.message_media.findUniqueOrThrow({
+          where: { message_id: messageId },
+        })
+      ).upload_id;
+
+    it("is found from the send, only by its account", async () => {
+      const id = await enqueued();
+      expect(await sut.findStored(device.accountId, id)).toBeNull();
+      const message = await deliver(id);
+      expect(await sut.findStored(device.accountId, id)).toEqual({
+        messageId: message.id,
+        chatId,
+      });
+      expect(await sut.findStored(randomUUID(), id)).toBeNull();
+    });
+
+    it("takes the upload of its send, and nothing else does", async () => {
+      const withUpload = await enqueued({ mediaUploadId: "upload-1" });
+      const plain = await enqueued();
+      expect(await uploadOf((await deliver(withUpload)).id)).toBe("upload-1");
+      expect(await uploadOf((await deliver(plain)).id)).toBeNull();
+      // Sent from the phone: there is no send.
+      expect(await uploadOf((await deliver(null)).id)).toBeNull();
+      expect(await uploadOf((await deliver(null, "INBOUND")).id)).toBeNull();
+    });
+  });
 });

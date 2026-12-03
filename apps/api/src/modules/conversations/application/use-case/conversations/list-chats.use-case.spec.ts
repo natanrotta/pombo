@@ -5,7 +5,7 @@ import { ErrorCodes } from "@shared/error/error-codes";
 
 describe("ListChatsUseCase", () => {
   const devices = new InMemoryDevicesRepository();
-  const conversations = new InMemoryConversationsRepository();
+  const conversations = new InMemoryConversationsRepository("a");
   const sut = new ListChatsUseCase(devices, conversations);
   const device = devices.seed({ accountId: "a" });
 

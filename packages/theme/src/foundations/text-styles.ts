@@ -2,49 +2,57 @@ import { defineTextStyles } from "@chakra-ui/react";
 
 /**
  * Semantic text styles — the vocabulary components use instead of loose
- * `fontFamily` / `letterSpacing` props.
+ * `fontFamily` / `fontSize` / `letterSpacing` props. Values are the prototype's:
  *
- * Rules they encode (the source of truth is the type system table):
- * - Titles: `heading`, weight 500 (the screen h1, `display`, 600),
- *   `lineHeight: 1.2`, `-0.02em` (`display` tightens to `-0.025em`).
- * - Body: `body`, weight 400 for text and 500 for emphasis/labels,
- *   `letterSpacing: normal`. Never 300, never italic, bold (700) nowhere.
- * - CAPS (`overline`): `body` 500, 11px, `0.08em`, uppercase.
- * - Numbers compared vertically use `tabular-nums`; highlighted numbers
- *   (`numeric`, `numericLg`) also switch to the `heading` family.
+ * - Titles: weight 600, `-0.015em` (`display` and the KPI tighten further).
+ * - Body: weight 400 for text and 500 for labels, Inter's `-0.011em`.
+ * - CAPS (`overline`): 11px, 600, `0.08em`, uppercase.
+ * - Numbers compared vertically use `tabular-nums`.
+ * - What a person copies (tokens, IDs, URLs, code) is `mono` (Geist Mono).
  *
- * `numeric` deliberately sets no size or weight so it composes with whatever
- * the surrounding text already uses: `<Text fontSize="sm" textStyle="numeric">`.
+ * The half steps of the prototype (11.5, 12.5, 13.5px) exist only here, so a
+ * call site never writes a loose size. `numeric` and `mono` set no size: they
+ * compose with the surrounding text (`<Text fontSize="xs" textStyle="mono">`).
  */
 export const textStyles = defineTextStyles({
-  /** Screen h1. */
+  /** The auth card title. */
   display: {
     value: {
       fontFamily: "heading",
       fontWeight: "600",
-      fontSize: { base: "2xl", md: "3xl" },
-      lineHeight: "1.2",
+      fontSize: { base: "2xl", md: "4xl" },
+      lineHeight: "1.15",
       letterSpacing: "-0.025em",
     },
   },
-  /** Card, modal and section titles. */
+  /** Page, panel and dialog titles (`.ttl`). */
   title: {
     value: {
       fontFamily: "heading",
-      fontWeight: "500",
+      fontWeight: "600",
       fontSize: "md",
-      lineHeight: "1.2",
-      letterSpacing: "-0.02em",
+      lineHeight: "1.3",
+      letterSpacing: "-0.015em",
     },
   },
-  /** The supporting line under a title. */
+  /** A section title inside a panel (`.sec-t`). */
+  sectionTitle: {
+    value: {
+      fontFamily: "heading",
+      fontWeight: "600",
+      fontSize: "0.84375rem",
+      lineHeight: "1.35",
+      letterSpacing: "-0.011em",
+    },
+  },
+  /** The supporting line under a title (`.sec-d`). */
   subtitle: {
     value: {
       fontFamily: "body",
-      fontWeight: "500",
-      fontSize: "sm",
-      lineHeight: "1.4",
-      letterSpacing: "normal",
+      fontWeight: "400",
+      fontSize: "0.78125rem",
+      lineHeight: "1.5",
+      letterSpacing: "-0.011em",
     },
   },
   body: {
@@ -52,18 +60,18 @@ export const textStyles = defineTextStyles({
       fontFamily: "body",
       fontWeight: "400",
       fontSize: "sm",
-      lineHeight: "1.6",
-      letterSpacing: "normal",
+      lineHeight: "1.5",
+      letterSpacing: "-0.011em",
     },
   },
-  /** Form labels, table headers, emphasized inline text. */
+  /** Form labels, emphasized inline text. */
   label: {
     value: {
       fontFamily: "body",
       fontWeight: "500",
       fontSize: "sm",
       lineHeight: "1.25rem",
-      letterSpacing: "normal",
+      letterSpacing: "-0.011em",
     },
   },
   caption: {
@@ -71,22 +79,42 @@ export const textStyles = defineTextStyles({
       fontFamily: "body",
       fontWeight: "400",
       fontSize: "xs",
-      lineHeight: "1.4",
-      letterSpacing: "normal",
+      lineHeight: "1.5",
+      letterSpacing: "-0.006em",
     },
   },
-  /** CAPS eyebrows and section labels. */
-  overline: {
+  /** A tab, a segmented option (`.tab`). */
+  tab: {
     value: {
       fontFamily: "body",
       fontWeight: "500",
-      fontSize: "11px",
+      fontSize: "0.84375rem",
+      lineHeight: "1",
+      letterSpacing: "-0.006em",
+    },
+  },
+  /** A tag and the small print of a row (`.tag`, `.ro-l`). */
+  tag: {
+    value: {
+      fontFamily: "body",
+      fontWeight: "500",
+      fontSize: "0.71875rem",
+      lineHeight: "1",
+      letterSpacing: "-0.006em",
+    },
+  },
+  /** CAPS eyebrows and group labels (`.glabel`). */
+  overline: {
+    value: {
+      fontFamily: "body",
+      fontWeight: "600",
+      fontSize: "2xs",
       lineHeight: "1.2",
       letterSpacing: "0.08em",
       textTransform: "uppercase",
     },
   },
-  /** Highlighted inline number: counters, phones, tokens, times. */
+  /** Highlighted inline number: counters, phones, times. */
   numeric: {
     value: {
       fontFamily: "heading",
@@ -94,14 +122,43 @@ export const textStyles = defineTextStyles({
       letterSpacing: "-0.01em",
     },
   },
-  /** KPI value. */
+  /** KPI value (`.mval`). */
   numericLg: {
     value: {
       fontFamily: "heading",
-      fontWeight: "500",
-      fontSize: { base: "2xl", md: "3xl" },
-      lineHeight: "1.1",
+      fontWeight: "600",
+      fontSize: "3xl",
+      lineHeight: "1",
+      letterSpacing: "-0.035em",
+      fontVariantNumeric: "tabular-nums",
+    },
+  },
+  /** Tokens, IDs, URLs, template names and code (Geist Mono). */
+  mono: {
+    value: {
+      fontFamily: "mono",
       letterSpacing: "-0.02em",
+      fontVariantNumeric: "tabular-nums",
+    },
+  },
+  /** The text of a message bubble. */
+  bubble: {
+    value: {
+      fontFamily: "body",
+      fontWeight: "400",
+      fontSize: "0.84375rem",
+      lineHeight: "1.5",
+      letterSpacing: "-0.011em",
+    },
+  },
+  /** The time and the ticks inside a bubble (`.bm`). */
+  bubbleMeta: {
+    value: {
+      fontFamily: "body",
+      fontWeight: "400",
+      fontSize: "0.65625rem",
+      lineHeight: "1",
+      letterSpacing: "0",
       fontVariantNumeric: "tabular-nums",
     },
   },

@@ -5,6 +5,7 @@ export { GetMeUseCase } from "./get-me.use-case";
 export { RefreshTokenUseCase } from "./refresh-token.use-case";
 export { UpdateProfileUseCase } from "./update-profile.use-case";
 export { UpdateAvatarUseCase } from "./update-avatar.use-case";
+export { RemoveAvatarUseCase } from "./remove-avatar.use-case";
 export { GoogleSignInUseCase } from "./google-sign-in.use-case";
 export { DeleteAccountUseCase } from "./delete-account.use-case";
 export { RequestPasswordResetUseCase } from "./request-password-reset.use-case";

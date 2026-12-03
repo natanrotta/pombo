@@ -19,6 +19,9 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   isLoading?: boolean;
   isDanger?: boolean;
+  /** Where the focus goes once it closes, when the element that opened it
+   *  is gone (an item of a menu). */
+  finalFocusEl?: () => HTMLElement | null;
 }
 
 export function ConfirmDialog({
@@ -31,6 +34,7 @@ export function ConfirmDialog({
   cancelLabel,
   isLoading = false,
   isDanger = true,
+  finalFocusEl,
 }: ConfirmDialogProps) {
   const { t } = useTranslation("common");
 
@@ -54,14 +58,25 @@ export function ConfirmDialog({
       initialFocusEl={() =>
         document.querySelector<HTMLButtonElement>("[data-confirm-cancel]")
       }
+      finalFocusEl={finalFocusEl}
     >
-      <DialogContent data-cy="confirm-dialog" mx={{ base: 4, md: 0 }}>
-        <DialogHeader>
-          <DialogTitle fontSize="md" fontWeight="700">
-            {resolvedTitle}
-          </DialogTitle>
+      {/* The prototype's confirmation: no header band, the question and its
+          consequence in one block, then the footer band. */}
+      <DialogContent
+        data-cy="confirm-dialog"
+        mx={{ base: 4, md: 0 }}
+        maxW="420px"
+      >
+        <DialogHeader borderBottomWidth="0" minH="0" pt="5" pb="0">
+          <DialogTitle>{resolvedTitle}</DialogTitle>
         </DialogHeader>
-        <DialogBody fontSize="sm" color="text.secondary">
+        <DialogBody
+          fontSize="sm"
+          lineHeight="1.6"
+          color="text.secondary"
+          pt="1.5"
+          pb="4.5"
+        >
           {resolvedDescription}
         </DialogBody>
         <DialogFooter gap={2}>

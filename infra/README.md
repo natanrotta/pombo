@@ -94,16 +94,68 @@ HC_PING_URL=https://hc-ping.com/<uuid>
 
 `make backup-setup` installs systemd timers: `pingo-backup.timer` (03:30 and 15:30) and `pingo-backup-promote@{weekly,monthly}.timer` (Sunday 04:00 · day 1 05:00). Details: [`backup/README.md`](./backup/README.md). ⚠️ **Enable and drill this before storing real customer data.**
 
+## Background work — what runs where
+
+There is no cron container and no node-cron: every repeating job is a timer inside the API image
+(`apps/api/src/core/service/background/background-jobs.ts`), started by role (`PROCESS_ROLE`). **A timer runs in each
+replica of its role**, and the next run starts only after the previous one ends. All state is in Postgres, so a
+second replica is safe: what must happen once is claimed there.
+
+| Job | Every | Roles | Once per cluster? |
+|---|---|---|---|
+| `alerts` (problems → e-mail to the operator) | 30 s | all | yes: each alert is claimed in Postgres (`claimDue`) |
+| `api-usage` (request counters → `api_request`) | 10 s, and once on shutdown | `web`, `all` | no, by design: each replica flushes its own memory (a crash loses ≤ 10 s) |
+| `queues` (the sweep: re-enqueues the work waiting in Postgres, feeds the nightly cleanup) | 15 s | `worker`, `all` | yes: the queue items are leased |
+| `replies` (calls the agents of the chats waiting for an answer) | 30 s | `worker`, `all` | yes: a chat is announced once (`announced_at`) |
+| `template-auto-sync` (imports again the templates older than 6 h, 20 WABAs per run) | 10 min | `worker`, `all` | yes: an import already running is not started again |
+| nightly cleanup (`maintenance` queue) | once a day, from 03:00 America/Sao_Paulo | the worker's queue sweep | yes: one task per day, claimed in `maintenance_task` |
+
+The nightly cleanup keeps: finished queue items 7 days, official webhooks 8, Instagram webhooks 2, failed items and
+dead letters 30, official media and reply notices 30, the connection log 90, expired PINs and reset tokens 1, the
+`raw` of messages 30, **API usage rows 2 days**, uploads 72 h, and deletes the files of what was deleted.
+
+## Live stream (SSE) through the proxy
+
+The dashboard keeps one `GET /api/events/live` open per tab (`text/event-stream`, cookie session, cross-origin with
+credentials from the web's domain).
+
+- **No buffering:** Caddy has `flush_interval -1`; Cloudflare does not buffer `text/event-stream`. Never add `encode`
+  (gzip) to that route.
+- **Timeouts:** the API sends a named `ping` event every **25 s**, and closes each stream after ~5 min (4–6, spread) so
+  the browser reconnects and signs in again. Any idle timeout on the way (Cloudflare 100 s, Caddy none) must stay
+  above 25 s. A stream that falls 1 MB behind is closed.
+- **HTTP/2 to the browser:** Cloudflare speaks h2/h3 to the browser. On HTTP/1.1 each tab holds one of the browser's 6
+  connections per origin, and a 7th tab hangs. Keep HTTP/2 on in Cloudflare (it is the default).
+- **CORS with credentials:** `ALLOWED_ORIGIN` must be the web's exact origin (never `*`); the cookies are `SameSite=Strict`, so
+  the web and the API must share the registrable domain (`app.x.tld` + `api.x.tld`).
+- **Limit:** 20 streams per account and 5000 in all, per replica; above it the stream is refused (`429`) and the
+  dashboard falls back to asking every 30 s.
+- **Watch `pg_notification_queue_usage()`** (the `NOTIFY` queue that feeds the streams): it stays near 0. When it
+  climbs, a listening connection stopped reading; at 1, `NOTIFY` fails and so do the writes that send it.
+  `docker exec pingo-db psql -U <user> -d <db> -c "SELECT pg_notification_queue_usage()"`.
+
 ## Monitoring
 
 - `yarn monitor-status` (API version/gateway, DB, web) · `/healthz` for an external uptime monitor.
 - node-exporter, read by the API via `METRICS_APP_URL`.
 - Backups: dead-man switch (healthchecks.io) · errors: Bugsnag (`BUGSNAG_API_KEY`) + `pino` logs (`make logs`).
 - Disk: the status scripts flag ≥ 80%.
+- The `NOTIFY` queue of the live stream: `pg_notification_queue_usage()` stays near 0 (see "Live stream" above).
 
 ## Media in S3 (outside the pg_dump scope)
 
-Uploaded files live in `AWS_S3_BUCKET`, **not** in the database backup. Enable **versioning + lifecycle** on the bucket.
+Files live in `AWS_S3_BUCKET`, **not** in the database backup. Enable **versioning** on the bucket, plus the one
+lifecycle rule below. The prefixes the API writes:
+
+| Prefix | What | Who deletes it |
+|---|---|---|
+| `uploads/<accountId>/<uploadId>` | a file of `POST /media` (dashboard, `/api/v1`, MCP), usable for 24 h | the nightly `mediaUploads` task after 72 h; **lifecycle rule: delete `uploads/` after 7 days**, as a net for what the API could not delete |
+| `media/<accountId>/<deviceId>/<mediaId>` | a copy of a message's media | the nightly `storedFiles` task, when its message, device or account goes |
+| `avatars/<accountId>/<deviceId>/<chatId>/<version>` | a chat's photo, fetched again every 7 days | the same task, when replaced or deleted |
+| `avatars/<userId>.<random>.<ext>` | a user's photo: a **new key per upload**, so a cache never shows the old one | the API, on a change or a removal (only keys that start with `avatars/<userId>.`) |
+
+No rule on `media/` or `avatars/`: the database points at them. The old `instagram/` prefix is gone; delete what is
+left of it, if any.
 
 ## Operator decisions / secrets
 

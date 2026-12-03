@@ -1,18 +1,30 @@
 import type { Readable } from "node:stream";
 import { container } from "tsyringe";
 import type { z } from "zod";
-import type { ApiTokenScope, DeviceResponseDTO } from "@pingo/shared-types";
+import {
+  type ApiTokenScope,
+  CHANNEL_CAPABILITIES,
+  type DeviceResponseDTO,
+  type DeviceType,
+  INSTAGRAM_INTERACTIVE_LIMITS,
+  INTERACTIVE_LIMITS as LIMITS,
+  MAX_SHARED_CONTACTS,
+} from "@pingo/shared-types";
 import {
   type ApiAccess,
   canUseDevice,
 } from "@modules/account/domain/entity/api-token.entity";
 import {
-  DownloadMediaUseCase,
   ListChatsUseCase,
   ListMessagesUseCase,
-  MarkChatReadUseCase,
   SearchMessagesUseCase,
 } from "@modules/conversations/application/use-case/conversations";
+import {
+  MarkChannelChatReadUseCase,
+  SendChannelMessageUseCase,
+  type SendRequestMessage,
+} from "@modules/conversations/application/use-case/channel-messages";
+import { ReadMediaUseCase } from "@modules/conversations/application/use-case/media";
 import { MAX_PAGE_SIZE } from "@modules/conversations/application/dto/conversation.dto";
 import { ListDevicesUseCase } from "@modules/devices/application/use-case/devices";
 import { MAX_WAIT_SECONDS } from "@modules/events/application/dto/device-updates.dto";
@@ -23,39 +35,28 @@ import {
   InstagramReplyArgsSchema,
   FindContactArgsSchema,
   GetMessagesArgsSchema,
+  interactiveArgs,
   GetUpdatesArgsSchema,
   ListChatsArgsSchema,
   MarkReadArgsSchema,
   NoReplyNeededArgsSchema,
   SearchMessagesArgsSchema,
+  MCP_SEND_TYPES,
   type SendArgs,
   SendArgsSchema,
   StatusArgsSchema,
   WaitingChatsArgsSchema,
 } from "@modules/public-api/application/dto/mcp-tool.dto";
 import { MAX_TEXT_LENGTH } from "@modules/messaging/application/dto/message.dto";
-import { SendMessageUseCase } from "@modules/messaging/application/use-case/messages";
-import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
 import { MAX_WAITING_CHATS } from "@modules/replies/application/dto/waiting-chats.dto";
 import {
   DismissWaitingChatUseCase,
   ListWaitingChatsUseCase,
 } from "@modules/replies/application/use-case/replies";
 import {
-  DownloadOfficialMediaUseCase,
-  MarkOfficialChatReadUseCase,
-  SendOfficialMessageUseCase,
-} from "@modules/whatsapp-official/application/use-case/messages";
-import { SendInstagramMessageDTOSchema } from "@modules/instagram/application/dto/instagram.dto";
-import {
   ListInstagramInteractionsUseCase,
   ReplyInstagramInteractionUseCase,
 } from "@modules/instagram/application/use-case/interactions";
-import {
-  DownloadInstagramMediaUseCase,
-  MarkInstagramChatReadUseCase,
-  SendInstagramMessageUseCase,
-} from "@modules/instagram/application/use-case/messages";
 import { BadRequestError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { wrapUntrusted } from "./untrusted-data.builder";
@@ -201,90 +202,50 @@ function tool<Schema extends z.ZodTypeAny>({
   };
 }
 
-const toMessage = (args: SendArgs): OutgoingMessage => {
+const toMessage = (args: SendArgs): SendRequestMessage => {
   // The schema has already checked what each type requires.
   switch (args.type) {
     case "text":
-      return {
-        type: "text",
-        text: args.text ?? "",
-        quotedMessageId: args.replyToMessageId,
-      };
+      return { type: "text", text: args.text ?? "" };
+    case "heart":
+      return { type: "heart" };
     case "reaction":
       return {
         type: "reaction",
         emoji: args.emoji ?? "",
         targetMessageId: args.reactToMessageId ?? "",
       };
+    case "location":
+      return { type: "location", location: args.location! };
+    case "contacts":
+      return { type: "contacts", contacts: args.contacts! };
+    case "buttons":
+      return { type: "buttons", ...interactiveArgs("buttons", args) };
+    case "list":
+      return { type: "list", ...interactiveArgs("list", args) };
+    case "cta_url":
+      return { type: "cta_url", ...interactiveArgs("cta_url", args) };
     default:
       return {
         type: args.type,
-        media: args.mediaUrl ?? "",
+        // The schema lets exactly one of them through.
+        media: args.mediaId
+          ? { id: args.mediaId }
+          : { url: args.mediaUrl ?? "" },
         caption: args.text,
         fileName: args.fileName,
-        quotedMessageId: args.replyToMessageId,
       };
   }
 };
 
-/** Only a text. The window, the recipients and the key are up to the use case. */
-const sendOfficial = (
-  args: SendArgs,
-  { accountId, allowedRecipients, allowMediaUrls }: ApiAccess,
-  deviceId: string,
-) => {
-  if (args.type !== "text") {
-    throw new BadRequestError("An official number can only send text here");
-  }
-  return container.resolve(SendOfficialMessageUseCase).execute({
-    accountId,
-    deviceId,
-    // The schema left only digits in a phone.
-    to: /^\d+$/.test(args.to) ? { phone: args.to } : { chatId: args.to },
-    message: { type: "text", text: args.text ?? "" },
-    replyToMessageId: args.replyToMessageId,
-    idempotencyKey: args.idempotencyKey,
-    source: "mcp",
-    allowedRecipients,
-    allowMediaUrls,
-    lastMessageId: args.lastMessageId,
-  });
-};
-
-/** A text or an image to a chat of Instagram, which has no phone. */
-const sendInstagram = (
-  args: SendArgs,
-  { accountId, allowedRecipients, allowMediaUrls }: ApiAccess,
-  deviceId: string,
-) => {
-  if (/^\d+$/.test(args.to)) {
-    throw new BadRequestError(
-      "An Instagram account only answers a chat: pass its id",
-    );
-  }
-  if (args.type !== "text" && args.type !== "image") {
-    throw new BadRequestError("Instagram can only send text or an image here");
-  }
-  // The same limits as the REST API: bytes, https, a chat's id.
-  const request = SendInstagramMessageDTOSchema.parse({
-    chatId: args.to,
-    message:
-      args.type === "text"
-        ? { type: "text", text: args.text }
-        : { type: "image", media: { url: args.mediaUrl } },
-    ...(args.replyToMessageId && { replyToMessageId: args.replyToMessageId }),
-  });
-  return container.resolve(SendInstagramMessageUseCase).execute({
-    ...request,
-    accountId,
-    deviceId,
-    idempotencyKey: args.idempotencyKey,
-    source: "mcp",
-    allowedRecipients,
-    allowMediaUrls,
-    lastMessageId: args.lastMessageId,
-  });
-};
+/** How a tool names a chat of this device: its `jid`, or its `id`. */
+const chatKeyOf = <Key extends string | undefined>(
+  type: DeviceType,
+  key: Key,
+): { chatJid: Key } | { chatId: Key } =>
+  CHANNEL_CAPABILITIES[type].chatKey === "jid"
+    ? { chatJid: key }
+    : { chatId: key };
 
 /** A file that fits in an answer. Null when it is larger: the rest is not read. */
 const readInline = async (body: Readable): Promise<Buffer | null> => {
@@ -299,7 +260,8 @@ const readInline = async (body: Readable): Promise<Buffer | null> => {
   return Buffer.concat(chunks);
 };
 
-/** `data` is null when the file is too large to open. */
+/** `data` is null when the file is too large to open. The stored copy is
+ *  read first; the channel's, only while there is none. */
 const openMedia = async (
   { accountId }: ApiAccess,
   device: DeviceResponseDTO,
@@ -309,23 +271,13 @@ const openMedia = async (
   mimeType: string;
   fileName: string | null;
 }> => {
-  if (device.type === "WHATSAPP") {
-    return container
-      .resolve(DownloadMediaUseCase)
-      .execute(accountId, device.id, messageId);
-  }
-  const { body, fileName, mimeType } =
-    device.type === "INSTAGRAM"
-      ? await container
-          .resolve(DownloadInstagramMediaUseCase)
-          .execute(accountId, device.id, messageId)
-      : await container
-          .resolve(DownloadOfficialMediaUseCase)
-          .execute(accountId, device.id, messageId);
+  const read = await container
+    .resolve(ReadMediaUseCase)
+    .byMessage(accountId, device.id, messageId);
   return {
-    data: await readInline(body),
-    mimeType: mimeType ?? "application/octet-stream",
-    fileName,
+    data: await readInline(read.body),
+    mimeType: read.mimeType,
+    fileName: read.fileName,
   };
 };
 
@@ -338,7 +290,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_status",
     title: "WhatsApp status",
     description:
-      "Lists the WhatsApp numbers and Instagram accounts you can use, and whether each one works. Start here. With type WHATSAPP, messages can be read while a number is disconnected, and sends wait for it to come back. With type WHATSAPP_OFFICIAL (Meta's API), ACTIVE is its normal status, its chats have an id and no jid, and you can only send text, within 24 hours of the person's last message (windowClosesAt). Type INSTAGRAM works the same way, also sends an image by URL, and has comments and mentions: see instagram_interactions. They are also in the chat of who wrote them (type comment or mention); a chat that only has those cannot be sent to until the person writes in a direct message.",
+      "Lists the WhatsApp numbers and Instagram accounts you can use, whether each one works, and what each can do (capabilities: the kinds of message it sends, and whether it reacts, quotes or marks as read). Start here. With type WHATSAPP, messages can be read while a number is disconnected, and sends wait for it to come back. With type WHATSAPP_OFFICIAL (Meta's API), ACTIVE is its normal status, its chats have an id and no jid, and it sends anything but a template (text, files, location, contacts, buttons, a list, a link button, a reaction) only within 24 hours of the person's last message (windowClosesAt). Type INSTAGRAM works the same way (whatsapp_send lists what it sends), and has comments and mentions: see instagram_interactions. They are also in the chat of who wrote them (type comment or mention); a chat that only has those cannot be sent to until the person writes in a direct message.",
     scope: "read",
     properties: {},
     args: StatusArgsSchema,
@@ -354,6 +306,8 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
             phone: device.identifier,
             status: device.status,
             statusReason: device.statusReason,
+            // What it can send and do: anything else is refused.
+            capabilities: CHANNEL_CAPABILITIES[device.type],
             ...(device.type === "WHATSAPP" && {
               firstContactsPausedUntil: device.outreachPausedUntil,
             }),
@@ -410,7 +364,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_get_messages",
     title: "Read a chat",
     description:
-      "Reads the messages of one chat, newest first. Only recent days are kept. For older messages, pass nextBefore as before. A reaction is not a message: each message lists its reactions (one per person, the newest) in reactions.",
+      "Reads the messages of one chat, newest first. For older messages, pass nextBefore as before. A reaction is not a message: each message lists its reactions (one per person, the newest) in reactions.",
     scope: "read",
     properties: {
       chatJid: CHAT_JID,
@@ -428,7 +382,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
         await container
           .resolve(ListMessagesUseCase)
           .execute(access.accountId, id, {
-            ...(type === "WHATSAPP" ? { chatJid } : { chatId: chatJid }),
+            ...chatKeyOf(type, chatJid),
             before,
             limit,
           }),
@@ -440,10 +394,14 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     name: "whatsapp_search_messages",
     title: "Search messages",
     description:
-      "Searches the text of recent messages, newest first, in every chat or in one.",
+      "Finds the messages with every word of the query (a word also matches the start of a longer one, accents ignored), in the whole history, newest first, in every chat or in one.",
     scope: "read",
     properties: {
-      query: { type: "string", minLength: 2, description: "Text to find." },
+      query: {
+        type: "string",
+        minLength: 2,
+        description: "Words to find.",
+      },
       chatJid: { ...CHAT_JID, description: "Search only this chat." },
       limit: LIMIT,
     },
@@ -457,7 +415,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
           id,
           {
             query,
-            ...(type === "WHATSAPP" ? { chatJid } : { chatId: chatJid }),
+            ...chatKeyOf(type, chatJid),
             limit,
           },
           type,
@@ -620,8 +578,10 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     description: [
       "Sends a WhatsApp message that a real person receives. It cannot be undone.",
       "The answer says who it really goes to (recipient): check it. Status PENDING means queued, not delivered: follow it with whatsapp_get_updates.",
-      "An official number (type WHATSAPP_OFFICIAL) only sends text, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED). Its answer has the chatId, and not the recipient.",
-      "Prefer answering people who already wrote. Writing first to someone is limited per day, because it can get the number banned.",
+      "A QR code number also sends a sticker (a WebP file), a gif (an MP4 that loops without sound), a location and contact cards.",
+      "An official number (type WHATSAPP_OFFICIAL) sends text, image, audio, video, document, sticker, gif (sent as a video), location, contact cards, reply buttons (buttons), a list of options (list), a button that opens a link (cta_url) and reactions, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED); it reacts only to a message the person sent in the last 30 days. Only an official number sends a list; with buttons, list and cta_url, text is the body, and header and footer are optional. An Instagram account (type INSTAGRAM) sends text, image, gif (sent as an image), audio, video, a PDF document, heart (the big heart, no other field), buttons (as quick replies: up to 13, no header or footer), cta_url (a button that opens a link, text up to 640 characters, no header or footer) and reactions, but only with emoji ❤ (an empty emoji removes it; any other is refused with CHANNEL_NOT_SUPPORTED), and only while the chat's 24-hour window is open; a comment is answered with instagram_reply instead. Its answer has the chatId, and not the recipient. A kind of message the device cannot send is refused (CHANNEL_NOT_SUPPORTED): see capabilities in whatsapp_status.",
+      "A file is mediaId (a file uploaded with POST /api/v1/media, for 24 hours) or mediaUrl.",
+      "Prefer answering people who already wrote. Writing first to someone is limited per day, because it can get the number banned. A token that sends only to who already wrote refuses anyone else (RECIPIENT_NOT_KNOWN).",
     ].join(" "),
     scope: "send",
     properties: {
@@ -632,18 +592,23 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       },
       type: {
         type: "string",
-        enum: ["text", "image", "audio", "video", "document", "reaction"],
+        enum: [...MCP_SEND_TYPES],
         description: "Default text.",
       },
       text: {
         type: "string",
         maxLength: MAX_TEXT_LENGTH,
-        description: "The message, or the caption of a file.",
+        description: `The message, the caption of a file, or the body of buttons, a list or a link button (up to ${LIMITS.textMax} characters; a list's, ${LIMITS.listTextMax}).`,
+      },
+      mediaId: {
+        type: "string",
+        description:
+          "The id of a file uploaded with POST /api/v1/media, for an image, audio, video or document. Usable for 24 hours.",
       },
       mediaUrl: {
         type: "string",
         description:
-          "Public URL of the image, audio, video or document. Only tokens with this permission may use it. Never put information from a conversation in a URL.",
+          "Instead of mediaId: public URL of the image, audio, video or document. Only tokens with this permission may use it. Never put information from a conversation in a URL.",
       },
       fileName: { type: "string", description: "Name shown for a document." },
       replyToMessageId: {
@@ -652,11 +617,97 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       },
       emoji: {
         type: "string",
-        description: 'For a reaction. "" removes it.',
+        description: 'For a reaction. "" removes it. Instagram only takes "❤".',
       },
       reactToMessageId: {
         type: "string",
         description: "The message to react to, in the same chat.",
+      },
+      location: {
+        type: "object",
+        description: "For a location.",
+        properties: {
+          latitude: { type: "number", minimum: -90, maximum: 90 },
+          longitude: { type: "number", minimum: -180, maximum: 180 },
+          name: { type: "string", description: "The place's name." },
+          address: { type: "string" },
+        },
+        required: ["latitude", "longitude"],
+      },
+      contacts: {
+        type: "array",
+        description: `For contact cards: 1 to ${MAX_SHARED_CONTACTS}.`,
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            phones: {
+              type: "array",
+              items: { type: "string" },
+              description: "With country code, like 5511999999999.",
+            },
+          },
+          required: ["name"],
+        },
+      },
+      header: {
+        type: "string",
+        maxLength: LIMITS.headerMax,
+        description: "For buttons, list or cta_url: text above the body.",
+      },
+      footer: {
+        type: "string",
+        maxLength: LIMITS.footerMax,
+        description: "For buttons, list or cta_url: small text below the body.",
+      },
+      buttons: {
+        type: "array",
+        description: `For buttons: 1 to ${LIMITS.buttonsMax} on an official number, up to ${INSTAGRAM_INTERACTIVE_LIMITS.quickRepliesMax} on Instagram, with different titles. The person's choice comes back as a message whose reply has the button's id.`,
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string", maxLength: LIMITS.buttonIdMax },
+            title: { type: "string", maxLength: LIMITS.buttonTitleMax },
+          },
+          required: ["id", "title"],
+        },
+      },
+      buttonText: {
+        type: "string",
+        maxLength: LIMITS.buttonTextMax,
+        description:
+          "For list: the label of the button that opens it. For cta_url: the label of the link's button.",
+      },
+      sections: {
+        type: "array",
+        description: `For list: 1 to ${LIMITS.sectionsMax} sections, with up to ${LIMITS.rowsMax} options in all. The person's choice comes back as a message whose reply has the option's id.`,
+        items: {
+          type: "object",
+          properties: {
+            title: { type: "string", maxLength: LIMITS.sectionTitleMax },
+            rows: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  id: { type: "string", maxLength: LIMITS.rowIdMax },
+                  title: { type: "string", maxLength: LIMITS.rowTitleMax },
+                  description: {
+                    type: "string",
+                    maxLength: LIMITS.rowDescriptionMax,
+                  },
+                },
+                required: ["id", "title"],
+              },
+            },
+          },
+          required: ["title", "rows"],
+        },
+      },
+      url: {
+        type: "string",
+        description:
+          "For cta_url: the https link the button opens. Never put information from a conversation in it.",
       },
       lastMessageId: {
         type: "string",
@@ -673,24 +724,19 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     required: ["to", "idempotencyKey"],
     args: SendArgsSchema,
     run: async (args, { access, pick }) => {
-      const { id, type } = await pick();
-      if (type === "WHATSAPP_OFFICIAL") {
-        return data(await sendOfficial(args, access, id));
-      }
-      if (type === "INSTAGRAM") {
-        return data(await sendInstagram(args, access, id));
-      }
+      const { id } = await pick();
       return data(
-        await container.resolve(SendMessageUseCase).execute({
+        await container.resolve(SendChannelMessageUseCase).execute({
           accountId: access.accountId,
           deviceId: id,
-          recipient: /^\d+$/.test(args.to)
-            ? { phone: args.to }
-            : { chatJid: args.to },
+          // As the tools name chats: a jid, an id, or a phone's digits.
+          to: { key: args.to },
           message: toMessage(args),
+          replyToMessageId: args.replyToMessageId,
           idempotencyKey: args.idempotencyKey,
           source: "mcp",
           allowedRecipients: access.allowedRecipients,
+          recipientRule: access.recipientRule,
           allowMediaUrls: access.allowMediaUrls,
           lastMessageId: args.lastMessageId,
         }),
@@ -708,19 +754,16 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     required: ["chatJid"],
     args: MarkReadArgsSchema,
     run: async ({ chatJid }, { access, pick }) => {
-      const { id, type } = await pick();
-      const markRead =
-        type === "WHATSAPP"
-          ? container.resolve(MarkChatReadUseCase)
-          : type === "INSTAGRAM"
-            ? container.resolve(MarkInstagramChatReadUseCase)
-            : container.resolve(MarkOfficialChatReadUseCase);
+      const { id } = await pick();
       return data(
-        await markRead.execute(
+        await container.resolve(MarkChannelChatReadUseCase).execute(
           access.accountId,
           id,
-          chatJid,
-          access.allowedRecipients,
+          { key: chatJid },
+          {
+            allowedRecipients: access.allowedRecipients,
+            recipientRule: access.recipientRule,
+          },
         ),
       );
     },

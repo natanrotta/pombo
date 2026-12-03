@@ -16,7 +16,7 @@ interface PostmanUrl {
 }
 
 interface PostmanRequest {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "DELETE";
   header: { key: string; value: string }[];
   url: PostmanUrl;
   description?: string;
@@ -52,7 +52,13 @@ export interface PostmanCollection {
 
 const jsonHeader = [{ key: "Content-Type", value: "application/json" }];
 
-function url(...segments: string[]): PostmanUrl {
+const DEVICE = ["devices", "{{deviceId}}"];
+const MESSAGE = [...DEVICE, "messages", "{{messageId}}"];
+const INTERACTION = [...DEVICE, "interactions", "{{interactionId}}"];
+/** Postman writes a new value for each request. */
+const IDEMPOTENCY_KEY = { key: "Idempotency-Key", value: "{{$guid}}" };
+
+function url(segments: string[]): PostmanUrl {
   return {
     raw: ["{{baseUrl}}", ...segments].join("/"),
     host: ["{{baseUrl}}"],
@@ -67,28 +73,29 @@ function get(
 ): PostmanItem {
   return {
     name,
-    request: { method: "GET", header: [], url: url(...segments), description },
+    request: { method: "GET", header: [], url: url(segments), description },
   };
 }
 
-const DEVICE = ["devices", "{{deviceId}}"];
-const OFFICIAL_DEVICE = ["official", ...DEVICE];
-/** Postman writes a new value for each request. */
-const IDEMPOTENCY_KEY = { key: "Idempotency-Key", value: "{{$guid}}" };
-
 function post(
   name: string,
-  path: string,
+  segments: string[],
   body: unknown,
-  base: string[] = DEVICE,
-  headers: PostmanRequest["header"] = [],
+  {
+    headers = [],
+    description,
+  }: {
+    headers?: PostmanRequest["header"];
+    description?: string;
+  } = {},
 ): PostmanItem {
   return {
     name,
     request: {
       method: "POST",
       header: [...jsonHeader, ...headers],
-      url: url(...base, ...path.split("/")),
+      url: url(segments),
+      ...(description && { description }),
       body: {
         mode: "raw",
         raw: JSON.stringify(body, null, 2),
@@ -98,23 +105,20 @@ function post(
   };
 }
 
-function upload(
+/** A send: a new Idempotency-Key each time, so a retry never sends twice. */
+const send = (
   name: string,
-  path: string,
-  headers: PostmanRequest["header"],
-  description: string,
-): PostmanItem {
-  return {
+  message: unknown,
+  to: unknown = { chatId: "{{chatId}}" },
+) =>
+  post(
     name,
-    request: {
-      method: "POST",
-      header: headers,
-      url: url(...OFFICIAL_DEVICE, path),
-      description,
-      body: { mode: "file", file: { src: "" } },
+    [...DEVICE, "messages"],
+    { to, message },
+    {
+      headers: [IDEMPOTENCY_KEY],
     },
-  };
-}
+  );
 
 /**
  * @param baseUrl absolute public API base, e.g. `https://api.example.com/api/v1`
@@ -127,7 +131,7 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
       schema:
         "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
       description:
-        'Public Pingo API (/api/v1). Set the `token` variable to your `pgo_` API token, `deviceId` to a device id, `phone` to the recipient (E.164, e.g. 5548999999999) and `chatJid` to the `jid` of a chat from "List chats". The requests of the "Official" folder are for WhatsApp Official devices, which use `chatId` (the `id` of a chat) and `templateId` instead. To repeat a send safely, add an `Idempotency-Key` header: the same key never sends twice.',
+        'Public Pingo API (/api/v1), the same for WhatsApp, WhatsApp Official and Instagram devices. Set the `token` variable to your `pgo_` API token and `deviceId` to a device id. A chat is named by its `chatId` (any device) or, on WhatsApp, by its `chatJid`; a new conversation by a `phone` (E.164, e.g. 5548999999999). "List devices" says what each device can send and do (`capabilities`): anything else is refused with CHANNEL_NOT_SUPPORTED. A file is sent by uploading it first ("Upload a file") and putting its `id` in `media`. The same `Idempotency-Key` never sends twice.',
     },
     auth: {
       type: "bearer",
@@ -138,10 +142,12 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
       { key: "token", value: "", type: "string" },
       { key: "deviceId", value: "", type: "string" },
       { key: "phone", value: "", type: "string" },
-      { key: "chatJid", value: "", type: "string" },
       { key: "chatId", value: "", type: "string" },
-      { key: "templateId", value: "", type: "string" },
+      { key: "chatJid", value: "", type: "string" },
       { key: "messageId", value: "", type: "string" },
+      { key: "mediaId", value: "", type: "string" },
+      { key: "templateId", value: "", type: "string" },
+      { key: "interactionId", value: "", type: "string" },
     ],
     item: [
       {
@@ -150,132 +156,176 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
           get(
             "List devices",
             ["devices"],
-            "Lists the devices the token can use, and their status.",
+            "The devices the token can use, their status, and what each can do (`capabilities`).",
           ),
           get(
             "Get updates",
-            ["devices", "{{deviceId}}", "updates"],
+            [...DEVICE, "updates"],
             "What happened since `?cursor=`: keep the returned `cursor` for the next call. `?waitSeconds=` (up to 20) waits for something new.",
           ),
         ],
       },
       {
-        name: "Conversations",
+        name: "Chats",
         item: [
-          post("List chats", "chats/list", { limit: 50 }),
-          post("List messages", "chats/messages", { chatJid: "{{chatJid}}" }),
-          post("Search messages", "chats/search", { query: "invoice" }),
-          post("Mark as read", "chats/read", { chatJid: "{{chatJid}}" }),
-          get(
-            "Download media",
-            ["devices", "{{deviceId}}", "chats", "media", "{{messageId}}"],
-            "The file of a stored message, by its `id`.",
+          post("List chats", [...DEVICE, "chats", "list"], { limit: 50 }),
+          post("List messages", [...DEVICE, "chats", "messages"], {
+            chatId: "{{chatId}}",
+          }),
+          post("Search messages", [...DEVICE, "chats", "search"], {
+            query: "invoice",
+          }),
+          post(
+            "Mark as read",
+            [...DEVICE, "chats", "read"],
+            { chatId: "{{chatId}}" },
+            { description: "Needs the `send` scope: the other side sees it." },
           ),
         ],
       },
       {
         name: "Messages",
         item: [
-          post("Send text", "send-text", {
-            phone: "{{phone}}",
-            message: "Hello from Pingo",
-          }),
-          post("Send to a chat", "send-chat", {
-            chatJid: "{{chatJid}}",
-            message: "Hello from Pingo",
-          }),
-          post("Send image", "send-image", {
-            phone: "{{phone}}",
-            image: "https://example.com/image.png",
-            caption: "Optional caption",
-          }),
-          post("Send audio", "send-audio", {
-            phone: "{{phone}}",
-            audio: "https://example.com/audio.ogg",
-          }),
-          post("Send video", "send-video", {
-            phone: "{{phone}}",
-            video: "https://example.com/video.mp4",
-            caption: "Optional caption",
-          }),
-          post("Send document", "send-document", {
-            phone: "{{phone}}",
-            document: "https://example.com/document.pdf",
+          send("Send text", { type: "text", text: "Hello from Pingo" }),
+          send(
+            "Send text to a phone",
+            { type: "text", text: "Hello from Pingo" },
+            { phone: "{{phone}}" },
+          ),
+          send("Send a file", {
+            type: "document",
+            media: { id: "{{mediaId}}" },
             fileName: "document.pdf",
             caption: "Optional caption",
           }),
+          send("Send a location", {
+            type: "location",
+            location: {
+              latitude: -23.5614,
+              longitude: -46.6559,
+              name: "Office",
+            },
+          }),
+          send("Send a contact card", {
+            type: "contacts",
+            contacts: [{ name: "Ana", phones: ["5511999999999"] }],
+          }),
+          send("Send reply buttons (official)", {
+            type: "buttons",
+            text: "Can I confirm your booking for Saturday?",
+            buttons: [
+              { id: "yes", title: "Confirm" },
+              { id: "change", title: "Change the time" },
+            ],
+          }),
+          send("Send a list (official)", {
+            type: "list",
+            text: "Which service do you want?",
+            buttonText: "See services",
+            sections: [
+              {
+                title: "Hair",
+                rows: [
+                  { id: "cut", title: "Haircut", description: "40 min" },
+                  { id: "color", title: "Coloring", description: "2 h" },
+                ],
+              },
+            ],
+          }),
+          send("Send a link button (official)", {
+            type: "cta_url",
+            text: "Your order is on its way.",
+            buttonText: "Track it",
+            url: "https://example.com/order",
+          }),
+          send("Send template", {
+            type: "template",
+            templateId: "{{templateId}}",
+            variables: { "body.1": "Ana" },
+          }),
           get(
-            "Get message status",
-            ["messages", "{{messageId}}"],
-            "The delivery status of a send, by the `messageId` it returned.",
+            "Get message",
+            MESSAGE,
+            "Where a send is, by the `messageId` it returned. 202 never meant delivered.",
+          ),
+          post(
+            "React",
+            [...MESSAGE, "reactions"],
+            { emoji: "👍" },
+            {
+              headers: [IDEMPOTENCY_KEY],
+              description: '`""` takes the reaction back.',
+            },
+          ),
+          {
+            name: "Delete",
+            request: {
+              method: "DELETE",
+              header: [],
+              url: url([...MESSAGE]),
+              description:
+                "`?for=me` (default) deletes it only in Pingo, with its file (204). `?for=everyone`, where the channel can and only for one of ours from the last 60 hours, is queued like a send (202): follow it with Get message.",
+            },
+          },
+          get(
+            "Download its file",
+            [...MESSAGE, "media"],
+            "The file of a message, as a download. Its declared type is in `X-Media-Type`.",
           ),
         ],
       },
       {
-        name: "Official",
+        name: "Media",
+        item: [
+          {
+            name: "Upload a file",
+            request: {
+              method: "POST",
+              header: [
+                { key: "Content-Type", value: "application/pdf" },
+                // Optional, and URL-encoded.
+                { key: "X-File-Name", value: "document.pdf" },
+              ],
+              url: url(["media"]),
+              description:
+                "Needs the `send` scope. The body is the file itself, and `Content-Type` is its MIME type. `X-File-Name` is optional and URL-encoded. Postman sends `Content-Length`, which is required. Put the returned `id` in the `media` of a message, from any device of the account, for 24 hours.",
+              body: { mode: "file", file: { src: "" } },
+            },
+          },
+        ],
+      },
+      {
+        name: "Templates",
         item: [
           get(
             "List templates",
-            [...OFFICIAL_DEVICE, "templates"],
-            "The templates of the device. Send only the ones with `canSend`, and fill in all of their `variables`.",
+            [...DEVICE, "templates"],
+            "Devices with `templates`. Send only the ones with `canSend`, and fill in all of their `variables`.",
           ),
+        ],
+      },
+      {
+        name: "Interactions",
+        item: [
           post(
-            "Send text",
-            "messages",
+            "List comments and mentions",
+            [...DEVICE, "interactions", "list"],
             {
-              to: { phone: "{{phone}}" },
-              message: { type: "text", text: "Hello from Pingo" },
+              limit: 50,
             },
-            OFFICIAL_DEVICE,
-            [IDEMPOTENCY_KEY],
           ),
+          get("Get one", INTERACTION, "Devices with `comments` (Instagram)."),
           post(
-            "Send template",
-            "messages",
+            "Reply",
+            [...INTERACTION, "reply"],
+            { kind: "PUBLIC", text: "Thank you!" },
             {
-              to: { phone: "{{phone}}" },
-              message: {
-                type: "template",
-                templateId: "{{templateId}}",
-                variables: { "body.1": "Ana" },
-              },
+              headers: [IDEMPOTENCY_KEY],
+              description:
+                "`PUBLIC` answers under the comment; `PRIVATE` sends one direct message, once, within 7 days. Idempotency-Key is required.",
             },
-            OFFICIAL_DEVICE,
-            [IDEMPOTENCY_KEY],
           ),
-          upload(
-            "Upload media",
-            "media",
-            [
-              { key: "Content-Type", value: "application/pdf" },
-              // Optional, and URL-encoded.
-              { key: "X-File-Name", value: "document.pdf" },
-            ],
-            "Needs the `send` scope. The body is the file itself, and `Content-Type` is its MIME type. `X-File-Name` is optional and URL-encoded. Postman sends `Content-Length`, which is required. Put the returned `mediaId` in the `media` of a message: it only works from this device, for 30 days.",
-          ),
-          get(
-            "Download media",
-            [...OFFICIAL_DEVICE, "media", "{{messageId}}"],
-            "Needs the `read` scope. The file of a message, by its `id`, as a download.",
-          ),
-          get(
-            "Get message status",
-            ["official", "messages", "{{messageId}}"],
-            "The delivery status of a send, by the `messageId` it returned. `error` says why it failed.",
-          ),
-          post("List chats", "chats/list", { limit: 50 }, OFFICIAL_DEVICE),
-          post(
-            "List messages",
-            "chats/messages",
-            { chatId: "{{chatId}}" },
-            OFFICIAL_DEVICE,
-          ),
-          post(
-            "Mark as read",
-            "chats/read",
-            { chatId: "{{chatId}}" },
-            OFFICIAL_DEVICE,
-          ),
+          post("Hide", [...INTERACTION, "hide"], { hidden: true }),
         ],
       },
     ],

@@ -44,14 +44,13 @@ Before suggesting any component, consult what already exists:
 ### UI (`shared/components/ui/`)
 | Component | Usage |
 |-----------|-------|
-| `EntityCard` | Entity card in lists (with avatar, badges, actions) |
 | `PageHeader` | Page header with title, description, actions |
 | `SectionCard` | Content section inside a page |
-| `StatTiles` | Counters above a list, in one bordered block |
 | `StatusBadge` | Colored status badge |
 | `InfoRow` | Label/value row inside a section |
 | `FilterBar` | List filter row: query plus an optional trailing control |
-| `ViewToggle` | Cards / rows switch for a list |
+| `FilterMenu` | A page-header filter: a button with a menu of choices |
+| `DataTable` | The table of a list page (fixed header, groups, row actions) |
 | `EmptyState` | Empty state with icon, text and CTA |
 | `AppModal` | Standard modal (header, body, footer) |
 | `ConfirmDialog` | Confirmation dialog with destructive action |
@@ -69,8 +68,9 @@ Before suggesting any component, consult what already exists:
 | Component | Usage |
 |-----------|-------|
 | `AppShell` | Main layout (sidebar + content) |
-| `SidebarNav` | Side navigation (items in `navigation.ts`) |
-| `MobileHeader` / `MobileBottomNav` | Mobile top bar / bottom navigation |
+| `AppRail` | Side navigation from 900px (items in `navigation.ts`) |
+| `MobileBottomNav` | Bottom navigation below 900px |
+| `AccountMenu` | Avatar menu: settings, theme, language, sign out, version |
 
 The full, current catalog is the dev-only style guide (`/dev/styleguide`, `modules/development/presentation/pages/StyleguidePage.tsx`) and `.claude/patterns/frontend.md` § "Reuse-First Catalog". Audit a screen against it: a hand-rolled piece that matches a catalog entry is a finding; a new pattern becomes a variant of an existing component and gets a spot on the style guide page.
 

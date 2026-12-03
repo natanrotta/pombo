@@ -7,9 +7,16 @@ import {
 } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { deleteInBatches } from "@core/database/delete-in-batches";
+import {
+  OWN_REACTOR,
+  saveMessageReaction,
+} from "@core/database/save-message-reaction";
 import { prisma } from "@core/database/prisma/prisma-client";
+import {
+  carrierStatus,
+  REACTION_CARRIER_TYPE,
+} from "@core/database/reaction-carrier";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { toMessageStatus } from "@core/database/prisma/message-status";
 import type { Prisma } from "@generated/prisma/client";
 import type { StoredMetaError } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
 import type {
@@ -18,7 +25,10 @@ import type {
   IOfficialOutboxRepository,
   OfficialMessage,
 } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
-import type { OfficialOutgoing } from "@modules/whatsapp-official/domain/value-object/official-outgoing";
+import {
+  type OfficialOutgoing,
+  storedTypeOf,
+} from "@modules/whatsapp-official/domain/value-object/official-outgoing";
 import { ConflictError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { parseJson } from "@shared/util/parse-json";
@@ -80,7 +90,7 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
             device_id: deviceId,
             chat_id: chatId,
             type: "OUTBOUND",
-            content_type: data.outgoing.type,
+            content_type: storedTypeOf(data.outgoing.type),
             content: JSON.stringify(data.content),
             // What its row in the queue sends.
             raw: JSON.stringify(data.outgoing),
@@ -93,6 +103,12 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
             occurred_at: now,
           },
         });
+        // The trigger made its file's row, in this same transaction.
+        if (data.mediaUploadId) {
+          await tx.$executeRaw`
+            UPDATE message_media SET upload_id = ${data.mediaUploadId}
+            WHERE message_id = ${id}`;
+        }
         const added = await tx.$executeRaw`
           INSERT INTO whatsapp_official_outbox
             (id, device_id, chat_id, idempotency_key, request_hash,
@@ -103,10 +119,13 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
           ON CONFLICT (device_id, idempotency_key) DO NOTHING`;
         // Undoes the message too, and the chat if this created it.
         if (added === 0) throw new KeyInUseError("The key is in use");
-        await tx.$executeRaw`
-          UPDATE chat
-          SET last_message_at = GREATEST(last_message_at, ${now}::timestamp)
-          WHERE id = ${chatId}`;
+        // A reaction is no message of the chat: it does not move it up.
+        if (data.outgoing.type !== "reaction") {
+          await tx.$executeRaw`
+            UPDATE chat
+            SET last_message_at = GREATEST(last_message_at, ${now}::timestamp)
+            WHERE id = ${chatId}`;
+        }
       });
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -205,7 +224,7 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
   }
 
   async complete(
-    { id, accountId, deviceId }: ClaimedMessage,
+    { id, accountId, deviceId, outgoing }: ClaimedMessage,
     sent: { waMessageId: string; phone: string | null; bsuid: string | null },
   ): Promise<void> {
     try {
@@ -240,6 +259,26 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
         });
         if (row.status === "SENDING" || row.status === "UNCERTAIN") {
           await this.setMessage(tx, id, { status: "SERVER_ACK" });
+        }
+        // Meta has it: from now on the target shows it, as one of ours. Its
+        // own row is never shown. Meta tells no time, so it is now.
+        const reaction =
+          outgoing?.type === "reaction" ? outgoing.reaction : null;
+        if (reaction) {
+          await saveMessageReaction(tx, {
+            accountId,
+            deviceId,
+            chatId,
+            chatJid: null,
+            targetWaMessageId: reaction.message_id,
+            reactor: OWN_REACTOR,
+            fromMe: true,
+            sender: null,
+            senderName: null,
+            emoji: reaction.emoji,
+            occurredAt: new Date(),
+          });
+          return;
         }
         await appendDeviceEvent(tx, deviceId, "message.sent", {
           messageId: id,
@@ -280,7 +319,7 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
           where: { id },
           data: { status: "FAILED", lease_until: null },
         });
-        await this.setMessage(tx, id, {
+        const { content_type } = await this.setMessage(tx, id, {
           status: "FAILED",
           failed_at: now,
           error_code: error.code,
@@ -296,6 +335,7 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
           status: "FAILED",
           reason: error.reason,
           error: toErrorDTO(error),
+          ...carrierStatus(content_type),
         });
       });
     } catch (cause) {
@@ -363,12 +403,26 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
 
   async purge(before: Date): Promise<number> {
     try {
-      return await deleteInBatches((limit) =>
+      // The row of a reaction we sent is no message: it goes with its queue
+      // row (which goes with it), when that one does.
+      const carriers = await deleteInBatches(async (limit) => ({
+        count: await prisma.$executeRaw`
+          DELETE FROM message WHERE id IN (
+            SELECT o.id FROM whatsapp_official_outbox o
+            JOIN message m ON m.id = o.id
+            WHERE o.created_at < ${before}
+              AND o.status <> ALL(${OPEN}::message_status[])
+              AND m.type = 'OUTBOUND'
+              AND m.content_type = ${REACTION_CARRIER_TYPE}::message_content_type
+            LIMIT ${limit})`,
+      }));
+      const rows = await deleteInBatches((limit) =>
         prisma.whatsapp_official_outbox.deleteMany({
           where: { created_at: { lt: before }, status: { notIn: OPEN } },
           limit,
         }),
       );
+      return carriers + rows;
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -448,10 +502,13 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
       where: { id },
       data: { status: "UNCERTAIN", lease_until: null },
     });
-    await this.setMessage(tx, id, { status: "UNCERTAIN" });
+    const { content_type } = await this.setMessage(tx, id, {
+      status: "UNCERTAIN",
+    });
     await appendDeviceEvent(tx, deviceId, "message.status", {
       outboxId: id,
       status: "UNCERTAIN",
+      ...carrierStatus(content_type),
     });
   }
 
@@ -477,12 +534,16 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
     });
   }
 
-  private async setMessage(
+  private setMessage(
     tx: Tx,
     id: string,
     data: Prisma.messageUpdateInput,
-  ): Promise<void> {
-    await tx.message.update({ where: { id }, data });
+  ): Promise<{ content_type: string }> {
+    return tx.message.update({
+      where: { id },
+      data,
+      select: { content_type: true },
+    });
   }
 
   private async findOne(
@@ -510,7 +571,7 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
       deviceId: row.device_id,
       chatId: row.chat_id,
       requestHash: row.request_hash,
-      status: toMessageStatus(row.status),
+      status: row.status,
       error:
         row.status === "FAILED"
           ? toErrorDTO({

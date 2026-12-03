@@ -44,4 +44,26 @@ describe("WebhookDeliveryController", () => {
     expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", "w1");
     expect(status).toHaveBeenCalledWith(202);
   });
+
+  it("test → 200 with what the receiver answered", async () => {
+    const result = {
+      delivered: true,
+      statusCode: 200,
+      error: null,
+      latencyMs: 12,
+    };
+    mockExecute.mockResolvedValue(result);
+    const { req, res, status, json } = mockReqRes({
+      body: { hook: "onReceive" },
+    });
+    await controller.test(req, res);
+    expect(mockExecute).toHaveBeenCalledWith(
+      "acc-1",
+      "d1",
+      { hook: "onReceive" },
+      "u-1",
+    );
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith({ ok: true, data: result });
+  });
 });

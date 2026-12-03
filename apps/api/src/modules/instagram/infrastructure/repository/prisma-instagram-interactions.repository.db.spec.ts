@@ -185,7 +185,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInteractionsRepository", () => {
     }
   });
 
-  it("hides, and purges what is old", async () => {
+  it("hides", async () => {
     await sut.save(target, comment());
     const [interaction] = await sut.list([target.deviceId], { limit: 1 });
     await sut.setHidden(target.deviceId, interaction!.id, true);
@@ -193,7 +193,6 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInteractionsRepository", () => {
       (await sut.find(target.deviceId, interaction!.id))?.toJSON(new Date())
         .isHidden,
     ).toBe(true);
-    expect(await sut.purge(new Date(Date.now() + 1000))).toBe(1);
   });
 
   describe("in the chats", () => {

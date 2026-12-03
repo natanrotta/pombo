@@ -6,6 +6,7 @@ import type {
 } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
+import { messageNotDeletable } from "@modules/conversations/domain/entity/chat-message.entity";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
 import { hasReadLatest } from "@modules/conversations/domain/value-object/last-read";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
@@ -15,8 +16,9 @@ import type { IDevicesRepository } from "@modules/devices/domain/repository/devi
 import type { OutboxMessage } from "@modules/messaging/domain/entity/outbox-message.entity";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import {
-  isMediaUrl,
+  isClientMediaUrl,
   toContent,
+  uploadIdOf,
   type OutgoingMessage,
 } from "@modules/messaging/domain/value-object/outgoing-content";
 import {
@@ -133,12 +135,20 @@ export class SendMessageUseCase {
 
     const recipient = await this.resolve(device, input);
     this.assertAllowed(recipient, input.allowedRecipients);
-    await this.assertReferences(device.id, recipient.jid, input.message);
-    await this.assertUnchanged(device.id, recipient.chat, input.lastMessageId);
+    await this.assertReferences(
+      device,
+      recipient.jid,
+      input.message,
+      new Date(),
+    );
+    await this.assertUnchanged(device, recipient.chat, input.lastMessageId);
 
     const now = Date.now();
+    // Taking one of ours back writes to nobody new.
     const isFirstContact =
-      !isGroupJid(recipient.jid) && !recipient.chat?.hasWritten;
+      input.message.type !== "revoke" &&
+      !isGroupJid(recipient.jid) &&
+      !recipient.chat?.hasWritten;
     if (isFirstContact && device.isOutreachPaused(new Date(now))) {
       throw new TooManyRequestsError(
         "WhatsApp restricted first contacts from this number",
@@ -156,6 +166,7 @@ export class SendMessageUseCase {
       toJid: recipient.jid,
       type: input.message.type,
       content: toContent(input.message),
+      mediaUploadId: uploadIdOf(input.message),
       expiresAt: new Date(now + this.config.OUTBOX_TTL_HOURS * HOUR_MS),
       firstContact: isFirstContact
         ? {
@@ -192,7 +203,12 @@ export class SendMessageUseCase {
       recipient.phone === undefined
         ? recipient.chatJid
         : toDigits(recipient.phone);
-    const content = Object.entries(toContent(message))
+    // An upload is the same file whatever link it was given this time.
+    const upload = uploadIdOf(message);
+    const content = Object.entries({
+      ...toContent(message),
+      ...(upload && { media: `upload:${upload}` }),
+    })
       .filter(([, value]) => value !== undefined)
       .sort(([a], [b]) => a.localeCompare(b));
     return this.cipher.fingerprint(JSON.stringify([to, message.type, content]));
@@ -211,6 +227,7 @@ export class SendMessageUseCase {
       );
     }
     const chat = await this.conversations.findChat(
+      input.accountId,
       message.deviceId,
       message.toJid,
     );
@@ -229,7 +246,11 @@ export class SendMessageUseCase {
   ): Promise<Recipient> {
     if (recipient.chatJid !== undefined) {
       const jid = recipient.chatJid;
-      const chat = await this.conversations.findChat(device.id, jid);
+      const chat = await this.conversations.findChat(
+        device.accountId,
+        device.id,
+        jid,
+      );
       // A group may not have spoken yet. A person's id, though, can only come
       // from a chat: an invented one would be an unchecked first contact.
       if (!chat && !isGroupJid(jid)) {
@@ -243,7 +264,11 @@ export class SendMessageUseCase {
     }
 
     const typed = toDigits(recipient.phone);
-    const known = await this.conversations.findChatByPhone(device.id, typed);
+    const known = await this.conversations.findChatByPhone(
+      device.accountId,
+      device.id,
+      typed,
+    );
     if (known?.jid) {
       return {
         jid: known.jid,
@@ -277,7 +302,11 @@ export class SendMessageUseCase {
     }
     // The number can exist under another form than the one typed, and that one
     // can already have a chat.
-    const chat = await this.conversations.findChat(device.id, found.jid);
+    const chat = await this.conversations.findChat(
+      device.accountId,
+      device.id,
+      found.jid,
+    );
     return { jid: found.jid, phone: found.phone, chat, typedPhone: typed };
   }
 
@@ -287,7 +316,7 @@ export class SendMessageUseCase {
    */
   private assertMedia(input: SendMessageInput): void {
     if (input.source === "dashboard" || input.allowMediaUrls) return;
-    if (!isMediaUrl(input.message)) return;
+    if (!isClientMediaUrl(input.message)) return;
     throw new ForbiddenError(
       "This token may not send files from a URL",
       undefined,
@@ -309,25 +338,34 @@ export class SendMessageUseCase {
 
   /**
    * A quoted message is copied into the new one, so it must come from the same
-   * chat. Otherwise quoting would carry what one person wrote to another.
+   * chat. Otherwise quoting would carry what one person wrote to another. Only
+   * one of ours, recent enough, is deleted for everyone.
    */
   private async assertReferences(
-    deviceId: string,
+    device: Device,
     chatJid: string,
     message: OutgoingMessage,
+    now: Date,
   ): Promise<void> {
     const id =
-      message.type === "reaction"
+      message.type === "reaction" || message.type === "revoke"
         ? message.targetMessageId
         : message.quotedMessageId;
     if (id === undefined) return;
-    const referenced = await this.conversations.findMessage(deviceId, id);
+    const referenced = await this.conversations.findMessage(
+      device.accountId,
+      device.id,
+      id,
+    );
     if (referenced?.chatJid !== chatJid) {
       throw new NotFoundError(
         "Message not found",
         undefined,
         ErrorCodes.MESSAGE_NOT_FOUND,
       );
+    }
+    if (message.type === "revoke" && !referenced.canBeDeletedForEveryone(now)) {
+      throw messageNotDeletable();
     }
   }
 
@@ -336,14 +374,14 @@ export class SendMessageUseCase {
    * and an answer typed on the phone meanwhile would be followed by another one.
    */
   private async assertUnchanged(
-    deviceId: string,
+    device: Device,
     chat: Chat | null,
     lastMessageId: string | undefined,
   ): Promise<void> {
     if (lastMessageId === undefined) return;
     // Without a chat, the message that the caller read is not in it.
     const recent = chat
-      ? await this.conversations.listMessages(deviceId, {
+      ? await this.conversations.listMessages(device.accountId, device.id, {
           chatId: chat.id,
           limit: 1,
         })

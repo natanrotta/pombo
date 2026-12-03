@@ -1,163 +1,190 @@
 {
-  "profilePage": {
-    "title": "Perfil",
-    "description": "Gerencie seus dados de conta e preferências."
+  "page": {
+    "title": "Configurações",
+    "description": "{{name}} · Seu perfil, a aparência do Pingo e a segurança da conta.",
+    "tabs": {
+      "label": "Seções das configurações",
+      "profile": "Perfil",
+      "preferences": "Preferências",
+      "security": "Segurança"
+    }
+  },
+  "profile": {
+    "photo": {
+      "change": "Trocar foto",
+      "remove": "Remover foto",
+      "menu": "Foto de perfil",
+      "updated": "Foto atualizada",
+      "removed": "Foto removida",
+      "updateError": "Não foi possível trocar a foto.",
+      "removeError": "Não foi possível remover a foto.",
+      "tooLarge": "A foto passa do limite de 5 MB.",
+      "invalidType": "Formato não suportado. Use JPG, PNG, WebP ou GIF."
+    },
+    "personalData": "Dados pessoais",
+    "personalDataDescription": "Como você aparece no painel e nos avisos do Pingo.",
+    "name": "Nome completo",
+    "nameRequired": "Informe seu nome.",
+    "nameSaved": "Nome salvo",
+    "nameError": "Não foi possível salvar o nome.",
+    "email": "E-mail",
+    "emailHelper": "Usado para entrar e receber avisos.",
+    "copyEmail": "Copiar e-mail"
+  },
+  "preferences": {
+    "title": "Preferências",
+    "description": "Aparência e idioma. Valem só para você e são salvos na hora.",
+    "theme": {
+      "title": "Tema",
+      "description": "“Sistema” acompanha o modo do seu computador.",
+      "light": "Claro",
+      "dark": "Escuro",
+      "system": "Sistema"
+    },
+    "textSize": {
+      "title": "Tamanho do texto",
+      "description": "Ajusta o texto em todo o Pingo. Vale só neste navegador.",
+      "sm": "Pequeno",
+      "smDescription": "Mais conteúdo na tela",
+      "md": "Médio",
+      "mdDescription": "Recomendado",
+      "lg": "Grande",
+      "lgDescription": "Leitura mais confortável"
+    },
+    "language": {
+      "title": "Idioma",
+      "description": "Idioma da interface e dos e-mails do Pingo.",
+      "label": "Idioma"
+    }
+  },
+  "security": {
+    "password": "Senha",
+    "passwordDescription": "Enviamos um link por e-mail para você criar outra.",
+    "changePassword": "Alterar senha",
+    "linkSent": "Link enviado para {{email}}",
+    "linkError": "Não foi possível enviar o link. Tente de novo em instantes.",
+    "googleOnly": "Você entra com o Google, então sua conta não tem senha no Pingo. Para mudar o acesso, use a sua conta Google."
   },
   "apiPage": {
     "title": "API e MCP",
-    "description": "Tokens de acesso e como conectar seus agentes."
-  },
-  "apiToken": {
-    "neverUsed": "Nunca usado",
-    "empty": {
-      "title": "Nenhum token ainda",
-      "description": "Crie um token para cada agente ou integração. Assim você revoga um sem parar os outros."
-    },
+    "description": "Tokens de acesso e como conectar seu sistema ao Pingo.",
+    "newToken": "Novo token",
     "collection": {
       "button": "Baixar collection",
       "success": "Collection baixada."
-    },
-    "reveal": {
-      "title": "Token criado. Agora conecte seu app",
-      "done": "Fechar",
-      "warning": "Este token é exibido apenas uma vez. Guarde-o agora — não será exibido novamente.",
-      "label": "Token de API",
-      "copy": "Copiar token"
-    },
+    }
+  },
+  "apiStatus": {
+    "label": "Estado da API",
+    "live": "Operacional",
+    "down": "Sem resposta",
+    "checking": "Verificando",
+    "latency": "Latência {{ms}} ms",
+    "latencyHint": "Quanto a API levou para responder a este navegador.",
+    "transport": "Streamable HTTP",
+    "copyMcp": "Copiar URL do MCP",
+    "requests": "requisições em 24 h",
+    "chart": "Requisições por hora nas últimas 24 horas"
+  },
+  "apiToken": {
     "title": "Tokens de acesso",
-    "createdAtValue": "Criado em {{date}}",
-    "lastUsedAtValue": "Último uso em {{date}}",
-    "allDevices": "Todos os dispositivos",
-    "unknownDevice": "Dispositivo excluído",
-    "anyRecipient": "Envia para qualquer pessoa",
-    "recipients_one": "Envia só para {{count}} destinatário",
-    "recipients_other": "Envia só para {{count}} destinatários",
-    "mediaUrls": "Envia arquivos de links",
-    "revoke": "Revogar",
-    "revoked": "Token revogado.",
-    "scope": {
-      "read": "Ler",
-      "send": "Enviar"
-    },
-    "scopeHelper": {
-      "read": "Ver dispositivos, conversas, mensagens e novidades.",
-      "send": "Enviar mensagens e marcar conversas como lidas."
+    "description": "Cada token vale para um dispositivo e só faz o que as permissões deixam.",
+    "new": "Novo",
+    "empty": {
+      "title": "Nenhum token ainda",
+      "description": "Crie um token para conectar seu sistema ao Pingo.",
+      "action": "Criar token"
     },
     "error": {
       "title": "Não foi possível carregar os tokens",
       "description": "Eles continuam funcionando. Tente de novo em instantes."
     },
+    "columns": {
+      "name": "Token",
+      "device": "Dispositivo",
+      "usage": "Uso",
+      "actions": "Ações"
+    },
+    "scope": {
+      "read": "Ler",
+      "send": "Enviar"
+    },
+    "scopeHelper": {
+      "read": "Conversas, mensagens e novidades do dispositivo.",
+      "send": "Mensagens, reações e conversas marcadas como lidas."
+    },
+    "rule": {
+      "anyone": "Qualquer pessoa",
+      "known": "Só quem já conversou"
+    },
+    "ruleHelper": {
+      "anyone": "Pode escrever primeiro para qualquer número.",
+      "known": "Recusa quem nunca escreveu para o dispositivo."
+    },
+    "ruleTag": {
+      "anyone": "Envia para qualquer pessoa",
+      "known": "Envia só para quem já conversou"
+    },
+    "mediaUrls": "Envia arquivos de links",
+    "inUse": "Em uso",
+    "unused": "Sem uso",
+    "createdAt": "Criado {{date}}",
+    "lastUsedAt": "Usado {{date}}",
+    "allDevices": "Todos os dispositivos",
+    "unknownDevice": "Dispositivo excluído",
+    "revoke": "Revogar",
+    "revokeLabel": "Revogar {{name}}",
+    "revoked": "Token revogado",
+    "revokeConfirm": {
+      "title": "Revogar token",
+      "description": "O que usa {{name}} para de funcionar na hora. Não dá para desfazer.",
+      "confirm": "Revogar"
+    },
     "create": {
-      "action": "Novo token",
       "title": "Novo token",
       "submit": "Criar token",
       "name": "Nome",
-      "namePlaceholder": "Ex.: Agente de atendimento",
-      "scopes": "O que ele pode fazer",
-      "devices": "Dispositivos",
-      "devicesHelper": "Sem nenhum marcado, ele usa todos, inclusive os que você criar depois.",
-      "recipients": "Para quem ele pode enviar",
-      "recipientsHelper": "Um por linha: número com código do país ou o ID da conversa. Vazio = qualquer pessoa. Isso não limita o que ele lê.",
+      "namePlaceholder": "Ex.: Integração produção",
+      "scopes": "Permissões",
+      "device": "Dispositivo",
+      "noDevices": "Crie um dispositivo antes: cada token vale para um.",
+      "rule": "Pode enviar para",
       "mediaUrls": "Enviar arquivos de qualquer link",
-      "mediaUrlsHelper": "Deixe desmarcado se o agente não precisa. Uma mensagem mal-intencionada pode fazer o agente usar um link para levar dados para fora.",
+      "mediaUrlsHelper": "Deixe desmarcado se o sistema não precisa. Uma mensagem mal-intencionada pode fazer um agente usar um link para levar dados para fora.",
       "errors": {
         "nameRequired": "Informe um nome.",
         "scopeRequired": "Escolha pelo menos uma permissão.",
-        "recipientsInvalid": "Use números com código do país ou IDs de conversa, um por linha."
+        "deviceRequired": "Escolha um dispositivo."
       }
     },
-    "revokeConfirm": {
-      "title": "Revogar token",
-      "description": "Quem usa este token perde o acesso, normalmente na hora e em até 60 segundos. Esta ação não pode ser desfeita."
+    "created": {
+      "title": "Token criado",
+      "description": "Copie agora. Por segurança, ele não aparece de novo.",
+      "label": "Token",
+      "copy": "Copiar token",
+      "done": "Concluir"
     }
   },
-  "profile": {
-    "changeAvatar": "Alterar foto de perfil",
-    "personalData": "Dados Pessoais",
-    "fullName": "Nome completo",
-    "email": "E-mail",
-    "profileUpdateError": "Falha ao atualizar perfil",
-    "avatarUpdated": "Foto atualizada",
-    "avatarUpdateError": "Falha ao atualizar foto",
-    "avatarTooLarge": "A foto passa do limite de 5 MB.",
-    "avatarInvalidType": "Formato não suportado. Use JPG, PNG, WebP ou GIF.",
-    "nameRequired": "Informe seu nome.",
-    "security": {
-      "changePassword": "Alterar senha",
-      "sending": "Enviando...",
-      "resetEmailSent": "Enviamos um link para {{email}}. O link expira em 1 hora.",
-      "resetEmailError": "Não foi possível enviar o link. Tente novamente em instantes.",
-      "title": "Senha",
-      "description": "Enviamos um link por e-mail para você criar uma nova senha"
+  "connect": {
+    "title": "Conectar",
+    "withToken": "Os valores já vêm com o seu token.",
+    "withoutToken": "Troque o exemplo pelo seu token.",
+    "label": "Como conectar",
+    "mcp": "MCP",
+    "rest": "REST",
+    "tokenPlaceholder": "pgo_SEU_TOKEN",
+    "mcpClient": "No seu cliente MCP, adicione um servidor do tipo Streamable HTTP.",
+    "mcpValues": "Use estes valores:",
+    "field": {
+      "url": "URL",
+      "header": "Header",
+      "value": "Valor"
     },
-    "personalDataDescription": "Como seu nome aparece no painel e nas notificações",
-    "preferences": {
-      "title": "Preferências",
-      "description": "Valem para este navegador",
-      "language": "Idioma",
-      "languageDescription": "Interface e mensagens do sistema",
-      "theme": "Tema",
-      "themeDescription": "O escuro é o padrão do Pingo"
-    }
-  },
-  "guide": {
-    "title": "Como conectar",
-    "description": "Escolha o app e siga os passos. Ao criar um token, este guia aparece já preenchido com ele.",
-    "choose": "Em qual app você vai usar este token?",
-    "copy": "Copiar: {{field}}",
-    "apps": {
-      "openbot": "Agentes de IA no seu computador",
-      "claudeCode": "Agente de código no terminal",
-      "executor": "Seus apps em um só lugar para os agentes",
-      "n8n": "Automações e fluxos",
-      "rest": "Seu próprio sistema"
-    },
-    "fields": {
-      "name": "Nome",
-      "url": "URL do servidor",
-      "headerKey": "Cabeçalhos → Chave",
-      "headerValue": "Cabeçalhos → Valor",
-      "transport": "Transporte",
-      "authentication": "Autenticação",
-      "token": "Token da credencial",
-      "prompt": "Texto para o Executor",
-      "command": "Comando"
-    },
-    "steps": {
-      "openbot": {
-        "add": "No OpenBot, adicione um servidor MCP e escolha Streamable HTTP.",
-        "fill": "Copie cada valor para o campo com o mesmo nome. Não junte dois valores no mesmo campo.",
-        "test": "Clique em Testar conexão. Se aparecerem ferramentas que começam com whatsapp_, deu certo: clique em Salvar. Não use o botão Entrar."
-      },
-      "claudeCode": {
-        "run": "Rode este comando no terminal.",
-        "test": "Abra uma nova sessão do Claude Code e digite /mcp. O pingo deve aparecer conectado."
-      },
-      "executor": {
-        "agent": "O Executor Cloud só acessa um Pingo publicado com HTTPS. Para usar o Pingo deste computador, use o Executor Local. No Executor, conecte seu agente com Full access e All apps. Com esse acesso, o agente pode criar, alterar e apagar apps: conecte só um agente em que você confia.",
-        "create": "No Executor, clique em Add app → From scratch e cole este texto. Depois clique em Copy prompt e envie o resultado ao seu agente. Não use From an MCP server: essa opção não aceita o token do Pingo.",
-        "account": "Abra o link que o agente enviar e cole este token, sem escrever Bearer antes. Cole só nessa página do Executor, nunca no chat. Se o link expirar, abra o app Pingo no Executor e use Accounts → Connect new account.",
-        "test": "Se o token pode enviar, confira no Executor se whatsapp_send pede aprovação. Depois peça ao agente para usar whatsapp_status no app Pingo. Se aparecerem seus dispositivos, deu certo."
-      },
-      "n8n": {
-        "add": "No fluxo do seu agente, adicione o nó MCP Client Tool.",
-        "fill": "Preencha cada campo com o valor abaixo. Na credencial Bearer, cole só o token.",
-        "test": "Abra a lista de ferramentas do nó. Se aparecerem as que começam com whatsapp_, deu certo."
-      },
-      "rest": {
-        "run": "Para testar, rode este comando. Ele lista os dispositivos e precisa de um token que possa ler.",
-        "more": "Os outros exemplos estão na collection do Postman, no botão Baixar collection."
-      }
-    },
-    "local": {
-      "title": "Este endereço só funciona neste computador",
-      "description": "Use-o se o app roda aqui. Não abra um túnel para o painel: quem tiver o link pode entrar no seu Pingo. Para usar outro computador, publique o Pingo com HTTPS."
-    },
-    "wake": {
-      "title": "Opcional: avisar o agente quando chegar uma mensagem",
-      "openbot": "1. No OpenBot, crie uma rotina do tipo Webhook.\n2. No Pingo, abra o dispositivo. Cole a URL da rotina em \"Ao receber mensagem\" e o segredo dela em \"Segredo do destino das mensagens\".\n3. Na instrução da rotina, peça para ler a conversa com whatsapp_get_messages antes de responder.\n\nCada mensagem recebida, inclusive de grupos, inicia a rotina. O computador com o OpenBot precisa estar ligado.",
-      "n8n": "1. No n8n, crie um fluxo que começa com o nó Webhook.\n2. No Pingo, abra o dispositivo e cole a URL dele em \"Ao receber mensagem\".\n\nCada mensagem recebida, inclusive de grupos, inicia o fluxo."
-    },
-    "safety": "As mensagens recebidas são escritas por outras pessoas e podem tentar dar ordens ao agente. Dê a cada token só o acesso necessário."
+    "copyField": "Copiar {{field}}",
+    "restHeader": "Mande o token no header de cada chamada:",
+    "restCollection": "A collection tem todos os endpoints com exemplos.",
+    "copyCommand": "Copiar comando",
+    "reveal": "Mostrar token",
+    "hide": "Ocultar token"
   }
 }

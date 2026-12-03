@@ -155,7 +155,7 @@ The single `webServer` entry spawns a **dedicated E2E Vite on `:3001`** (`VITE_P
 ## The 5 selector rules (Playwright + Chakra)
 
 1. **`getByRole(...)` first.** Use the ARIA role + accessible name. Chakra exposes the right roles for all interactive primitives.
-2. **`getByLabel(...)` for form fields.** The `Field` snippet (Chakra v3) links its label to the input. It also matches a bare `aria-label`, such as the read-only token field of `ApiTokenRevealModal`. Anchor the regex when another control contains the same word: `/^(senha|password)$/i`, because "Mostrar senha" also matches. The label text in the regex must match pt-BR **and** en (see "Bilingual assertions").
+2. **`getByLabel(...)` for form fields.** The `Field` snippet (Chakra v3) links its label to the input. It also matches a bare `aria-label`, such as a read-only value with no visible label. Anchor the regex when another control contains the same word: `/^(senha|password)$/i`, because "Mostrar senha" also matches. The label text in the regex must match pt-BR **and** en (see "Bilingual assertions").
 3. **`getByText(...)` for static content / empty states / toasts.** Prefer over text-on-element + locator chains.
 4. **`getByPlaceholder(...)` only when the input has no label** (search bars, inline filters).
 5. **`getByTestId(...)` as last resort.** If you reach for this, first try: parent role + `.filter({ hasText: ... })`, or `getByRole(role).getByText(name)`. The test-id attribute in this app is **`data-cy`** (`testIdAttribute: "data-cy"` in `playwright.config.ts`) — never `data-testid`. Shared primitives already carry one where no semantic selector is unique (`app-modal`, `app-modal-primary`, `app-modal-cancel`, `confirm-dialog`, `confirm-dialog-confirm`, `confirm-dialog-cancel`, `entity-card`, `page-header-primary-action`, `filter-bar-search`, `save-button`, `empty-state-action`, `toast`, `language-option-<code>`, `user-menu-trigger`, `user-menu-sign-out`); the screens add `devices-add`, `sandbox-queue`, `sandbox-queue-item`, `api-token`, `chat-message` and `google-signin`, and the gallery `styleguide-<section>`. `post-edit-e2e.sh` warns (`E-M4`) on any id outside this list: a new one joins both. `entity-card` and `toast` repeat once per rendered item — scope them (`getByTestId("entity-card").filter({ hasText: name })`) before acting. Add a new id to the source component only when no semantic option exists and document the reason in the POM.
@@ -397,7 +397,7 @@ When the user says "cover the X module" or "/test-e2e cobre o módulo X", the ag
 | `<entity>-list.spec.ts` | Page renders title, empty state when no data, paginated state when many, pagination next/prev. |
 | `<entity>-create.spec.ts` | Happy path (min fields), happy path (all fields), success toast, cancel doesn't persist, empty name rejected, whitespace-only rejected, modal reopens empty after success. |
 | `<entity>-search.spec.ts` | Search filters results, clearSearch restores, no-results state, search persists across pagination if applicable. |
-| `<entity>-edit.spec.ts` (if entity supports edit) | Happy path, validation on empty required, cancel doesn't persist, auto-save (if `useDetailPageController`) — verify dirty → wait debounce → toast. |
+| `<entity>-edit.spec.ts` (if entity supports edit) | Happy path, validation on empty required, cancel doesn't persist, the save button is enabled only when dirty, the leave guard while dirty. |
 | `<entity>-delete.spec.ts` | Confirm dialog appears, confirm deletes, cancel keeps item, item disappears from list. |
 | `<entity>-detail.spec.ts` (if entity has a detail route) | Loads from list, displays fields, breadcrumb back navigates correctly. |
 
@@ -472,7 +472,7 @@ await expect(page.getByRole("button", { name: /salvar|save/i })).toBeEnabled();
 
 ## Pingo UI behaviors that trip a spec
 
-- **The main menu exists twice.** `SidebarNavItems` and `MobileBottomNav` both render `<nav aria-label="Navegação principal">`, and CSS hides one of them. `.filter({ visible: true })` picks the one on screen, so the same locator serves the desktop and the mobile specs (`AppShell.page.ts`).
+- **The main menu has two shapes.** `AppRail` (from 900px) and `MobileBottomNav` (below) both render `<nav aria-label="Navegação principal">`; only the one for the viewport is mounted, so the same locator serves the desktop and the mobile specs (`AppShell.page.ts`). The account menu (`user-menu-trigger`) is at the bottom of the rail and at the end of the bottom bar; there is no mobile header or drawer.
 - **The connected states cannot be reached.** With `WHATSAPP_ENABLED=false` no device becomes `CONNECTED`, so the Sandbox composer, its queue and the group picker need `page.route` mocks. `messaging/sandbox-send.spec.ts` is the reference: small mock helpers at the top of the file, registered before `goto()`.
 - **Only the connector writes conversations**, and the e2e stack runs without it, so the inbox needs mocks (`conversations/inbox-reply.spec.ts`).
 - **Chakra draws its own checkbox over the native one.** Assert on `getByRole("checkbox")`, and change it with the keyboard (focus + Space): a click on the hidden input is intercepted (`ApiTokenPage.page.ts`).

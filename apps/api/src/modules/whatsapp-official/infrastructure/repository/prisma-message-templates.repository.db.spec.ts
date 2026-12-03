@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@core/database/prisma/prisma-client";
 import type { MetaTemplate } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import { seedOfficial } from "@modules/whatsapp-official/test/official.seed";
+import type { Prisma } from "@generated/prisma/client";
 import { noTestDatabase } from "@test/database";
+import { fakeContentCipher } from "@test/mocks";
 import { PrismaMessageTemplatesRepository } from "./prisma-message-templates.repository";
+import { PrismaOfficialAccountsRepository } from "./prisma-official-accounts.repository";
 
 const NOW = new Date("2026-01-01T12:00:00.000Z");
 
@@ -325,5 +328,312 @@ describe.skipIf(noTestDatabase)("PrismaMessageTemplatesRepository", () => {
     expect((await sut.find(device.officialAccountId, first!.id))?.id).toBe(
       first!.id,
     );
+  });
+  describe("the list of the whole account", () => {
+    let other: Awaited<ReturnType<typeof seedOfficial>>;
+    beforeEach(async () => {
+      other = await seedOfficial();
+    });
+    afterEach(() => other.remove());
+
+    const importInto = async (
+      officialAccountId: string,
+      templates: MetaTemplate[],
+    ) => {
+      const { id: syncId } = await sut.startSync(officialAccountId, NOW);
+      await sut.savePage(
+        { syncId, page: 0 },
+        { templates, nextCursor: null },
+        NOW,
+      );
+    };
+    /** A second WABA of the account of `device`, with a device of its own. */
+    const secondWaba = async () => {
+      const waba = await prisma.whatsapp_official_account.create({
+        data: {
+          account_id: device.accountId,
+          waba_id: randomUUID(),
+          token_encrypted: "sealed",
+          token_checked_at: NOW,
+        },
+      });
+      const second = await prisma.device.create({
+        data: {
+          account_id: device.accountId,
+          type: "WHATSAPP_OFFICIAL",
+          name: randomUUID(),
+          identifier: "5512",
+          signing_secret: "secret",
+        },
+      });
+      await prisma.device_whatsapp_official.create({
+        data: {
+          device_id: second.id,
+          account_id: device.accountId,
+          official_account_id: waba.id,
+          phone_number_id: randomUUID(),
+          display_phone_number: "+55 12",
+        },
+      });
+      return { officialAccountId: waba.id, deviceId: second.id };
+    };
+    const namesOf = async (officialAccountId: string | null, limit = 100) =>
+      (await sut.listByAccount(device.accountId, officialAccountId, limit)).map(
+        (found) => found.toJSON().name,
+      );
+
+    it("has every WABA of the account, or one, and nothing of another account", async () => {
+      const second = await secondWaba();
+      await importInto(device.officialAccountId, [
+        template("b"),
+        template("a"),
+      ]);
+      await importInto(second.officialAccountId, [template("c")]);
+      await importInto(other.officialAccountId, [template("z")]);
+
+      expect(await namesOf(null)).toEqual(["t_a", "t_b", "t_c"]);
+      expect(await namesOf(second.officialAccountId)).toEqual(["t_c"]);
+      expect(await namesOf(other.officialAccountId)).toEqual([]);
+      expect(await namesOf(null, 2)).toEqual(["t_a", "t_b"]);
+      const [first] = await sut.listByAccount(device.accountId, null, 1);
+      expect(first).toMatchObject({
+        officialAccountId: device.officialAccountId,
+        metaTemplateId: "a",
+      });
+    });
+
+    it("leaves out what is not at Meta any more", async () => {
+      await importInto(device.officialAccountId, [
+        template("a"),
+        template("b"),
+      ]);
+      await importInto(device.officialAccountId, [template("b")]);
+      expect(await namesOf(null)).toEqual(["t_b"]);
+    });
+
+    it("knows the WABAs and their devices", async () => {
+      const second = await secondWaba();
+      const accounts = new PrismaOfficialAccountsRepository(
+        fakeContentCipher(),
+      );
+      expect(await accounts.listAccounts(device.accountId)).toEqual([
+        {
+          officialAccountId: device.officialAccountId,
+          wabaId: device.wabaId,
+          deviceIds: [device.deviceId],
+        },
+        {
+          officialAccountId: second.officialAccountId,
+          wabaId: expect.any(String),
+          deviceIds: [second.deviceId],
+        },
+      ]);
+      expect(await accounts.listAccounts(randomUUID())).toEqual([]);
+    });
+
+    it("gives the newest import of each WABA", async () => {
+      const second = await secondWaba();
+      await sut.startSync(device.officialAccountId, new Date("2026-01-01"));
+      const newer = await sut.startSync(
+        other.officialAccountId,
+        new Date("2026-01-02"),
+      );
+      await sut.endSync(newer.id, "auth_invalid", NOW);
+      const syncs = await sut.lastSyncs([
+        device.officialAccountId,
+        second.officialAccountId,
+        other.officialAccountId,
+      ]);
+      expect([...syncs.keys()].sort()).toEqual(
+        [device.officialAccountId, other.officialAccountId].sort(),
+      );
+      expect(syncs.get(other.officialAccountId)).toMatchObject({
+        status: "FAILED",
+        errorReason: "auth_invalid",
+      });
+      expect(await sut.lastSyncs([])).toEqual(new Map());
+    });
+
+    describe("its sends", () => {
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const ago = (days: number) => new Date(NOW.getTime() - days * DAY_MS);
+
+      const chatOf = async (of: { accountId: string; deviceId: string }) =>
+        prisma.chat.create({
+          data: {
+            account_id: of.accountId,
+            device_id: of.deviceId,
+            type: "WHATSAPP_OFFICIAL",
+            phone: "5511999990000",
+          },
+        });
+      const send = async (
+        of: { accountId: string; deviceId: string },
+        chatId: string,
+        templateId: string,
+        createdAt: Date,
+        data: Partial<Prisma.messageUncheckedCreateInput> = {},
+      ) =>
+        prisma.message.create({
+          data: {
+            account_id: of.accountId,
+            device_id: of.deviceId,
+            chat_id: chatId,
+            type: "OUTBOUND",
+            status: "DELIVERY_ACK",
+            source: "dashboard",
+            content_type: "template",
+            content: "c",
+            template_id: templateId,
+            occurred_at: createdAt,
+            created_at: createdAt,
+            ...data,
+          },
+        });
+
+      it("counts those of the last 30 days, failed ones left out, of a device or all", async () => {
+        const second = await secondWaba();
+        const mine = { accountId: device.accountId, deviceId: device.deviceId };
+        const theOther = {
+          accountId: device.accountId,
+          deviceId: second.deviceId,
+        };
+        const [chat, secondChat, foreignChat] = await Promise.all([
+          chatOf(mine),
+          chatOf(theOther),
+          chatOf(other),
+        ]);
+        await send(mine, chat.id, "template-a", ago(1));
+        await send(mine, chat.id, "template-a", ago(29));
+        await send(mine, chat.id, "template-a", ago(31));
+        await send(mine, chat.id, "template-a", ago(2), {
+          status: "FAILED",
+          failed_at: ago(2),
+        });
+        await send(mine, chat.id, "template-b", ago(3), { status: null });
+        await send(theOther, secondChat.id, "template-a", ago(4));
+        await send(other, foreignChat.id, "template-a", ago(1));
+
+        const since = ago(30);
+        expect(await sut.countSends(device.accountId, since, null)).toEqual(
+          new Map([
+            ["template-a", 3],
+            ["template-b", 1],
+          ]),
+        );
+        expect(
+          await sut.countSends(device.accountId, since, device.deviceId),
+        ).toEqual(
+          new Map([
+            ["template-a", 2],
+            ["template-b", 1],
+          ]),
+        );
+        expect(await sut.countSends(randomUUID(), since, null)).toEqual(
+          new Map(),
+        );
+      });
+    });
+
+    it("finds the WABAs whose import is old, the oldest first", async () => {
+      const stale = async () =>
+        (
+          await sut.listStaleInternal(
+            {
+              startedBefore: new Date("2026-01-05"),
+              failedBefore: new Date("2026-01-05"),
+              waitingReasons: ["auth_invalid"],
+            },
+            10_000,
+          )
+        ).filter((id) =>
+          [device.officialAccountId, other.officialAccountId].includes(id),
+        );
+      const setStatus = (deviceId: string, status: "ACTIVE" | "BLOCKED") =>
+        prisma.device_whatsapp_official.update({
+          where: { device_id: deviceId },
+          data: { status },
+        });
+      // Waiting for Meta's first webhook still works.
+      expect(await stale()).toEqual(
+        expect.arrayContaining([
+          device.officialAccountId,
+          other.officialAccountId,
+        ]),
+      );
+
+      await setStatus(other.deviceId, "BLOCKED");
+      await setStatus(device.deviceId, "ACTIVE");
+      expect(await stale()).toEqual([device.officialAccountId]);
+
+      await setStatus(other.deviceId, "ACTIVE");
+      await sut.startSync(device.officialAccountId, new Date("2026-01-01"));
+      await sut.startSync(other.officialAccountId, new Date("2026-01-02"));
+      expect(await stale()).toEqual([
+        device.officialAccountId,
+        other.officialAccountId,
+      ]);
+
+      const { id } = await sut.startSync(
+        other.officialAccountId,
+        new Date("2026-01-02"),
+      );
+      await sut.endSync(id, "x", NOW);
+      await sut.startSync(other.officialAccountId, new Date("2026-01-06"));
+      expect(await stale()).toEqual([device.officialAccountId]);
+    });
+
+    it("finds a failed import sooner, unless it failed on the token", async () => {
+      const stale = async (failedBefore: string) =>
+        (
+          await sut.listStaleInternal(
+            {
+              startedBefore: new Date("2026-01-05T06:00:00Z"),
+              failedBefore: new Date(failedBefore),
+              waitingReasons: ["auth_invalid"],
+            },
+            10_000,
+          )
+        ).filter((id) =>
+          [device.officialAccountId, other.officialAccountId].includes(id),
+        );
+      const failAt = async (officialAccountId: string, reason: string) => {
+        const { id } = await sut.startSync(
+          officialAccountId,
+          new Date("2026-01-05T10:00:00Z"),
+        );
+        await sut.endSync(id, reason, new Date("2026-01-05T10:05:00Z"));
+      };
+      await failAt(device.officialAccountId, "rate_limited");
+      await failAt(other.officialAccountId, "auth_invalid");
+
+      expect(await stale("2026-01-05T11:30:00Z")).toEqual([
+        device.officialAccountId,
+      ]);
+      expect(await stale("2026-01-05T10:00:00Z")).toEqual([]);
+    });
+
+    it("never gives a WABA of another account to a request", async () => {
+      await importInto(other.officialAccountId, [template("z")]);
+      const accounts = new PrismaOfficialAccountsRepository(
+        fakeContentCipher(),
+      );
+      const mine = await accounts.listAccounts(device.accountId);
+      expect(mine.map((waba) => waba.officialAccountId)).toEqual([
+        device.officialAccountId,
+      ]);
+      expect(
+        (await accounts.listAccounts(other.accountId)).map(
+          (waba) => waba.officialAccountId,
+        ),
+      ).toEqual([other.officialAccountId]);
+      expect(await namesOf(null)).toEqual([]);
+      expect(await namesOf(other.officialAccountId)).toEqual([]);
+      expect(
+        (await sut.listByAccount(other.accountId, null, 100)).map(
+          (found) => found.toJSON().name,
+        ),
+      ).toEqual(["t_z"]);
+    });
   });
 });

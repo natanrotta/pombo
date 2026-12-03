@@ -1,10 +1,5 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
-import {
-  receiveSecretContext,
-  waitingSecretContext,
-} from "@modules/devices/domain/entity/device.entity";
-import type { AnyDevice } from "@modules/devices/domain/entity/official-device.entity";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import type { WebhookDelivery } from "@modules/webhooks/domain/entity/webhook-delivery.entity";
 import type { IWebhookSender } from "@modules/webhooks/domain/provider/webhook-sender.interface";
@@ -13,6 +8,7 @@ import type { DeliveryWork } from "@modules/webhooks/domain/value-object/webhook
 import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+import { sealedReceiverSecretOf } from "@modules/webhooks/application/use-case/webhooks/receiver-secret";
 
 /** Then the URL goes to the end of the line. */
 const TIME_SLICE_MS = 10_000;
@@ -72,7 +68,7 @@ export class DeliverWebhooksUseCase {
       return;
     }
 
-    const sealed = sealedSecretOf(device, delivery.hook);
+    const sealed = sealedReceiverSecretOf(device, delivery.hook);
     const receiverSecret =
       sealed && this.cipher.open(sealed.context, sealed.secret);
     if (!delivery.event || (sealed && !receiverSecret)) {
@@ -124,28 +120,5 @@ export class DeliverWebhooksUseCase {
       this.config.WEBHOOK_RETRY_BASE_DELAY_MS * 2 ** exponent,
       MAX_RETRY_DELAY_MS,
     );
-  }
-}
-
-/** The secret that the receiver of this hook gave, if any. */
-function sealedSecretOf(
-  device: AnyDevice,
-  hook: WebhookDelivery["hook"],
-): { context: string; secret: string } | null {
-  const sealed = (context: string, secret: string | null) =>
-    secret ? { context, secret } : null;
-  switch (hook) {
-    case "onReceive":
-      return sealed(
-        receiveSecretContext(device.id),
-        device.sealedReceiveSecret,
-      );
-    case "onWaiting":
-      return sealed(
-        waitingSecretContext(device.id),
-        device.sealedWaitingSecret,
-      );
-    default:
-      return null;
   }
 }

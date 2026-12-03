@@ -12,15 +12,43 @@ import { useErrorHandler } from "@/core/query/useErrorHandler";
 import type {
   CreateDeviceInput,
   Device,
+  DeviceConnectionResult,
   DeviceRef,
+  DeviceStatus,
+  DeviceWebhookHook,
   UpdateDeviceWebhooksInput,
 } from "@/modules/devices/domain/entities/Device";
+import { isSettling } from "@/modules/devices/presentation/utils/deviceCapabilities";
+import { isDeviceNameTaken } from "@/modules/devices/presentation/utils/deviceName";
 
 /** WhatsApp rotates the pairing QR roughly every few seconds; poll to match. */
 const QR_POLL_INTERVAL_MS = 3_000;
 
 /** The connector changes a device by itself (a drop, a reconnection, a ban). */
 const DEVICE_POLL_INTERVAL_MS = STALE_TIMES.volatile;
+
+/** While a session connects or pairs, its status changes within seconds. */
+const SETTLING_POLL_INTERVAL_MS = 3_000;
+
+/** How long a pairing earns the close watch. A QR nobody reads, or a session
+ *  stuck connecting, goes back to the slow poll after it. */
+const SETTLING_WATCH_MS = 2 * 60_000;
+
+/** Until the live events reach the web, the list polls: closely while a
+ *  session settles (for its first two minutes, counted from the status change
+ *  that started it), slowly otherwise. */
+export function devicesPollInterval(
+  devices: Device[] | undefined,
+  now = Date.now(),
+): number {
+  const isFreshlySettling = (device: Device) =>
+    isSettling(device) &&
+    device.statusChangedAt !== null &&
+    now - Date.parse(device.statusChangedAt) < SETTLING_WATCH_MS;
+  return devices?.some(isFreshlySettling)
+    ? SETTLING_POLL_INTERVAL_MS
+    : DEVICE_POLL_INTERVAL_MS;
+}
 
 const DELETE_DEVICE_MUTATION_KEY = ["devices", "delete"] as const;
 
@@ -32,7 +60,8 @@ export function useDevicesList() {
   return useQuery({
     queryKey: queryKeys.devices.list(),
     queryFn: ({ signal }) => repositories.devices.list(signal),
-    refetchInterval: isDeleting ? false : DEVICE_POLL_INTERVAL_MS,
+    refetchInterval: (query) =>
+      isDeleting ? false : devicesPollInterval(query.state.data),
   });
 }
 
@@ -81,6 +110,11 @@ export function useRefreshDevice() {
   return useCallback(
     (id: string) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.detail(id) });
+      // A refetch during a delete would bring back the device that just left
+      // the list; the delete refetches the list itself when it settles.
+      if (queryClient.isMutating({ mutationKey: DELETE_DEVICE_MUTATION_KEY })) {
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });
     },
     [queryClient],
@@ -181,24 +215,43 @@ export function useConnectDevice() {
   });
 }
 
+/** Writes the status the API answered into the open device at once, then
+ *  refreshes it. Nothing changes before the answer: the screen never shows a
+ *  state the connector did not confirm. */
+function useApplyConfirmedStatus() {
+  const queryClient = useQueryClient();
+  const refreshDevice = useRefreshDevice();
+  return useCallback(
+    ({ id, status }: DeviceConnectionResult) => {
+      queryClient.setQueryData<Device>(
+        queryKeys.devices.detail(id),
+        (device) =>
+          device?.type === "WHATSAPP" ? { ...device, status } : device,
+      );
+      refreshDevice(id);
+    },
+    [queryClient, refreshDevice],
+  );
+}
+
 /** Pauses the session: the pairing is kept. */
 export function useDisconnectDevice() {
-  const refreshDevice = useRefreshDevice();
+  const applyConfirmedStatus = useApplyConfirmedStatus();
   const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (id: string) => repositories.devices.disconnect(id),
-    onSuccess: (result) => refreshDevice(result.id),
+    onSuccess: applyConfirmedStatus,
     onError: (error) => handleError(error),
   });
 }
 
 /** Erases the pairing: the number must be paired again. */
 export function useUnlinkDevice() {
-  const refreshDevice = useRefreshDevice();
+  const applyConfirmedStatus = useApplyConfirmedStatus();
   const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (id: string) => repositories.devices.unlink(id),
-    onSuccess: (result) => refreshDevice(result.id),
+    onSuccess: applyConfirmedStatus,
     onError: (error) => handleError(error),
   });
 }
@@ -223,13 +276,27 @@ export function useConnectionLog(id: string) {
   });
 }
 
-/** The webhooks that ran out of attempts. */
+/** The webhooks that ran out of attempts. Polled with the device: the dot on
+ *  its Webhooks tab says when one fails. */
 export function useWebhookDeliveries(id: string) {
   return useQuery({
     queryKey: queryKeys.devices.webhookDeliveries(id),
     queryFn: ({ signal }) =>
       repositories.devices.listWebhookDeliveries(id, signal),
     staleTime: STALE_TIMES.volatile,
+    refetchInterval: DEVICE_POLL_INTERVAL_MS,
+  });
+}
+
+/** "Testar": a signed sample of one hook's event, sent once to its saved URL.
+ *  The answer says what the receiver did; only a refusal of the API (a limit,
+ *  a URL that is gone) is an error. */
+export function useTestWebhook(id: string) {
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (hook: DeviceWebhookHook) =>
+      repositories.devices.testWebhook(id, hook),
+    onError: (error) => handleError(error),
   });
 }
 
@@ -248,18 +315,30 @@ export function useResendWebhookDelivery(id: string) {
   });
 }
 
+/** While the session is in one of these, the pairing is still under way. */
+const PAIRING_STATUSES = new Set<DeviceStatus>(["CONNECTING", "QR_PENDING"]);
+
 /**
  * Polls the pairing QR (GET /devices/:id/qr) while `enabled` (the connect modal
  * is open). The response carries the live `status`, so the modal reacts to
- * CONNECTED without a separate query. A new `attempt` starts with no data: the
- * last status of the one before (an old CONNECTED) is not about this one.
+ * CONNECTED without a separate query. The poll ends with the pairing: once the
+ * status is anything but connecting or QR pending (connected, or stopped), or
+ * the status cannot be read; a new `attempt` polls again. A new attempt starts
+ * with no data: the last status of the one before (an old CONNECTED) is not
+ * about this one.
  */
 export function useDeviceQr(id: string, enabled: boolean, attempt = 0) {
   return useQuery({
     queryKey: queryKeys.devices.qr(id, attempt),
     queryFn: ({ signal }) => repositories.devices.getQr(id, signal),
     enabled: enabled && Boolean(id),
-    refetchInterval: enabled ? QR_POLL_INTERVAL_MS : false,
+    refetchInterval: (query) => {
+      if (!enabled || query.state.status === "error") return false;
+      const status = query.state.data?.status;
+      return status === undefined || PAIRING_STATUSES.has(status)
+        ? QR_POLL_INTERVAL_MS
+        : false;
+    },
     refetchIntervalInBackground: false,
     gcTime: 0,
   });
@@ -282,6 +361,33 @@ export function useDeviceGroups(id: string, enabled: boolean) {
     // The endpoint 503s when the socket is down — a retry can't fix that, so
     // fail fast to the error state instead of 3 redundant round-trips.
     retry: false,
+  });
+}
+
+/**
+ * Any type. The answer is the device, so the screen shows the saved name. A
+ * poll of the device that was under way is dropped first: its answer was read
+ * before the rename and would bring the old name back. A taken name is not
+ * toasted: the name field says it.
+ */
+export function useRenameDevice(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (name: string) => repositories.devices.rename(id, name),
+    onSuccess: async (device) => {
+      await queryClient.cancelQueries({
+        queryKey: queryKeys.devices.detail(id),
+      });
+      queryClient.setQueryData(queryKeys.devices.detail(id), device);
+      queryClient.setQueryData<Device[]>(queryKeys.devices.list(), (list) =>
+        list?.map((item) => (item.id === device.id ? device : item)),
+      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });
+    },
+    onError: (error) => {
+      if (!isDeviceNameTaken(error)) handleError(error);
+    },
   });
 }
 

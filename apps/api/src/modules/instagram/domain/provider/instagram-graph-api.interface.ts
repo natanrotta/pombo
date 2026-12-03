@@ -16,13 +16,75 @@ export interface InstagramAccount {
   expiresAt: Date | null;
 }
 
-/** A message as Meta wants it, without who it goes to. It is also what is kept
- *  as the raw message. A file uploaded to Pingo is only a key until it leaves. */
-export interface InstagramOutgoing {
-  text?: string;
-  image?: { url: string } | { storageKey: string };
-  /** Meta's id of the message it answers. */
-  replyToMid?: string;
+/** What Meta calls each kind of file it sends. */
+export type InstagramAttachmentType = "image" | "video" | "audio" | "file";
+
+/** A quick reply: its `payload` comes back when the person taps it. */
+export interface InstagramQuickReply {
+  title: string;
+  payload: string;
+}
+
+/** A button of a button template that opens a link. */
+export interface InstagramLinkButton {
+  title: string;
+  url: string;
+}
+
+/** A message as Meta takes it, without who it goes to. A file is a URL that
+ *  Meta fetches. */
+export type InstagramSendable =
+  | { kind: "text"; text: string; quickReplies?: InstagramQuickReply[] }
+  | { kind: "file"; type: InstagramAttachmentType; url: string }
+  /** The big ❤ (`like_heart`). */
+  | { kind: "heart" }
+  /** A button template. */
+  | { kind: "links"; text: string; buttons: InstagramLinkButton[] };
+
+/** Where a file of a send is until it leaves: a URL that Meta fetches. */
+export type InstagramFileSource = { url: string };
+
+/** A reaction to a message of the person's (`mid`): ❤, or none to take it
+ *  back. */
+export interface InstagramReactionOutgoing {
+  kind: "reaction";
+  mid: string;
+  react: boolean;
+}
+
+/** What waits in the queue: a message, kept as the raw message, or a reaction,
+ *  kept on its row of the queue (it is no message of the chat). */
+export type InstagramOutgoing =
+  | ((
+      | Exclude<InstagramSendable, { kind: "file" }>
+      | {
+          kind: "file";
+          type: InstagramAttachmentType;
+          source: InstagramFileSource;
+        }
+    ) & {
+      /** Meta's id of the message it answers. */
+      replyToMid?: string;
+    })
+  | InstagramReactionOutgoing;
+
+/** A comment as Meta tells it when it is asked: what an older webhook did not
+ *  say. */
+export interface InstagramCommentDetails {
+  text: string | null;
+  /** Of who wrote it. */
+  username: string | null;
+  authorId: string | null;
+  mediaId: string | null;
+  productType: string | null;
+  parentId: string | null;
+}
+
+/** What Meta tells about a person who wrote. The picture's URL expires. */
+export interface InstagramProfile {
+  name: string | null;
+  username: string | null;
+  pictureUrl: string | null;
 }
 
 export interface InstagramMentionDetails {
@@ -67,14 +129,19 @@ export interface IInstagramGraphApi {
   send(
     access: InstagramAccess,
     to: string,
-    message: { text: string } | { imageUrl: string },
+    message: InstagramSendable,
     replyToMid: string | null,
   ): Promise<string>;
-  markSeen(access: InstagramAccess, to: string): Promise<void>;
-  profile(
+  /** Reacts with ❤ to a message (`mid`) of the chat with `to`, or takes the
+   *  reaction back. Meta returns no id for it. */
+  react(
     access: InstagramAccess,
-    person: string,
-  ): Promise<{ name: string | null; username: string | null }>;
+    to: string,
+    mid: string,
+    react: boolean,
+  ): Promise<void>;
+  markSeen(access: InstagramAccess, to: string): Promise<void>;
+  profile(access: InstagramAccess, person: string): Promise<InstagramProfile>;
   /** Meta keeps the received files on its CDN for a while. */
   download(url: string): Promise<InstagramDownload>;
 
@@ -108,6 +175,11 @@ export interface IInstagramGraphApi {
     mediaId: string,
     commentId: string | null,
   ): Promise<InstagramMentionDetails>;
+  /** A comment on a post of the account. */
+  comment(
+    access: InstagramAccess,
+    commentId: string,
+  ): Promise<InstagramCommentDetails>;
   /** Of a post of the account. */
   permalink(access: InstagramAccess, mediaId: string): Promise<string | null>;
   /** A post of the account. */

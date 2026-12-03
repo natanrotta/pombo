@@ -92,7 +92,7 @@ Use these checks aggressively (high-leverage, easy to grep). A grep hit is a can
 | B-C10 | A module's `domain/`/`application/` importing infrastructure: any `@core/` import except `@core/container/tokens`, or any `@modules/*/infrastructure/*` (its own included, also through a relative path). In `infrastructure/`, an import of **another** module's `infrastructure/` | `backend-modules.md` §7, §11 |
 | B-C11 | Routes (`<x>Routes.<verb>(`, e.g. `deviceRoutes.post(`) in `modules/*/infrastructure/route/`, or mounts in `core/http/routes/index.ts` / `core/http/app.ts`, not covered by `authMiddleware()` / `emailVerificationAuthMiddleware()` / `apiTokenAuthMiddleware()` (router-level `.use(...)` or per route) and not in a documented public list | § Route |
 | B-C13 | Direct `fetch(` / `axios.` to `openai.com` / `anthropic.com`, or an import of `openai` / `@langchain/*` outside `core/provider/llm/` (the folder arrives with the first AI task; must use the `ILlmProvider` port) | `/ai-backend` + `BASELINE` R23 |
-| B-C14 | A middleware factory mounted without being called: `.use(authMiddleware)`, `.use(apiTokenAuthMiddleware)`, `.use(requireScope)` with no `()` | `core/http/routes/route-mount.spec.ts` |
+| B-C14 | A middleware factory mounted without being called: `.use(authMiddleware)`, `.use(apiTokenAuthMiddleware)`, `.use(emailVerificationAuthMiddleware)` with no `()` | `core/http/routes/route-mount.spec.ts` |
 | B-H1 | Repository return type is the Prisma model instead of the domain entity | § Repository |
 | B-H3 | Prisma `catch` block without `mapPrismaError(error)` | § Repository |
 | B-H6 | `new RedisCacheProvider()` / `new BullMQQueueProvider()` inside use case | § DI |
@@ -120,7 +120,7 @@ Use these checks aggressively (high-leverage, easy to grep). A grep hit is a can
 | F-H6 | Raw `<Input>` / `<Textarea>` / `<Select>` from Chakra in feature code (must use `FormField` etc) | § Forms |
 | F-H8 | `<Spinner>` as primary loading state instead of skeleton | § Loading / Error / Empty States |
 | F-H10 | `.map(...).map((x) => <SomeRow ...>)` where `SomeRow` is not `memo()` | § UI Component |
-| F-H16 | `useColorMode()` used to pick a **color** (an icon or a label that follows the mode is fine: `SidebarUserMenu`, `ColorModeToggle`) | § Semantic Tokens |
+| F-H16 | `useColorMode()` used to pick a **color** (an icon or a label that follows the mode is fine: `AccountMenu`, `ColorModeToggle`) | § Semantic Tokens |
 | F-H24 | Module dir under `apps/web/src/modules/*` with no `index.ts` barrel (`ls apps/web/src/modules/*/index.ts`) | `frontend-modules.md` §2.2 |
 | F-H25 | Cross-module deep import: `@/modules/<other>/(domain\|infrastructure\|presentation)/` from a file in a *different* module (must use the barrel `@/modules/<other>`). `core/di/repositories.ts` and `app/router/AppRouter.tsx` may reach in (composition), and the lazy `import()` of `modules/development` in `SignInPage` is a named exception | `frontend-modules.md` §3, §3.1 |
 | F-H26 | File under `modules/*/presentation/**` importing `@/modules/*/infrastructure/**` or `../**/infrastructure/**` (also flagged by `no-restricted-imports` in `apps/web/.eslintrc.cjs`) | `frontend-modules.md` §2.1 |

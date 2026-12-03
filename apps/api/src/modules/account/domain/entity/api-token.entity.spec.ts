@@ -6,6 +6,7 @@ const token = makeApiToken({
   accountId: "a",
   deviceIds: ["d1"],
   allowedRecipients: ["5511999990000"],
+  recipientRule: "known",
   allowMediaUrls: true,
 });
 
@@ -17,6 +18,7 @@ describe("ApiToken", () => {
       scopes: ["read"],
       deviceIds: ["d1"],
       allowedRecipients: ["5511999990000"],
+      recipientRule: "known",
       allowMediaUrls: true,
       prefix: "pgo_abcd…wxyz",
       createdAt: "2025-01-01T00:00:00.000Z",
@@ -31,6 +33,7 @@ describe("ApiToken", () => {
       scopes: ["read"],
       deviceIds: ["d1"],
       allowedRecipients: ["5511999990000"],
+      recipientRule: "known",
       allowMediaUrls: true,
     });
   });

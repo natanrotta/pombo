@@ -48,7 +48,7 @@ Identify the files / functions / components that already do part of what the tas
 |---|---|
 | Does an existing use case do similar work? | `find apps/api/src/modules -path "*/application/use-case/*<keyword>*"` |
 | Does an existing repository method exist? | `Grep` for the entity name + verb (`findByIdempotencyKey`, `countQueuedForAccount`, ...) |
-| Does an existing hook cover the FE behavior? | `find apps/web/src/shared/hooks` + `Grep` for `useDetailPageController`, `useFormState`, etc. |
+| Does an existing hook cover the FE behavior? | `find apps/web/src/shared/hooks` + `Grep` for `useFormState`, `useUnsavedChangesGuard`, etc. |
 | Does an existing component cover the FE shape? | `find apps/web/src/shared/components apps/web/src/components/ui` |
 | Has someone solved this in another module? | `Grep` for the pattern across `apps/api/src/modules` and `apps/web/src/modules` |
 

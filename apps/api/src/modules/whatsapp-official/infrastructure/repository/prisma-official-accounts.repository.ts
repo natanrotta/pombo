@@ -8,6 +8,7 @@ import { Prisma } from "@generated/prisma/client";
 import type { MetaHealth } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import type {
   IOfficialAccountsRepository,
+  OfficialAccountSummary,
   OfficialCredentials,
   OfficialTarget,
   RegisterOfficialDeviceData,
@@ -179,6 +180,31 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
       });
     } catch (error) {
       if (error instanceof AppError) throw error;
+      throw mapPrismaError(error);
+    }
+  }
+
+  async listAccounts(accountId: string): Promise<OfficialAccountSummary[]> {
+    try {
+      const rows = await prisma.whatsapp_official_account.findMany({
+        where: { account_id: accountId },
+        select: {
+          id: true,
+          waba_id: true,
+          devices: {
+            where: { account_id: accountId },
+            select: { device_id: true },
+            orderBy: { device: { created_at: "asc" } },
+          },
+        },
+        orderBy: { created_at: "asc" },
+      });
+      return rows.map((row) => ({
+        officialAccountId: row.id,
+        wabaId: row.waba_id,
+        deviceIds: row.devices.map(({ device_id }) => device_id),
+      }));
+    } catch (error) {
       throw mapPrismaError(error);
     }
   }

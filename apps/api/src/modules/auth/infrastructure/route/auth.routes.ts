@@ -112,6 +112,13 @@ authRoutes.put(
 );
 
 authRoutes.delete(
+  "/profile/avatar",
+  authMiddleware(),
+  authRateLimit,
+  asyncHandler(authController.removeAvatar.bind(authController)),
+);
+
+authRoutes.delete(
   "/account",
   authMiddleware(),
   asyncHandler(authController.deleteAccount.bind(authController)),

@@ -10,8 +10,9 @@ import type { MessageErrorDTO } from "./meta-errors.js";
 import type { MessageStatus } from "./messaging.js";
 
 /** Kind of a stored message. `unsupported` means something arrived that Pingo
- *  cannot represent (a poll, an event, …). `reaction` is only of old data: a
- *  reaction is not a message any more (`ChatMessageDTO.reactions`). Instagram
+ *  cannot represent (a poll, an event, …). `reaction` is never listed: a
+ *  reaction is not a message (`ChatMessageDTO.reactions`), and only the row
+ *  that carries one an official number sends has it. Instagram
  *  only: `comment` (on a post or a live, the person's or our public answer),
  *  `mention` (of the account, in a post, a comment or a story) and `share` (a
  *  post, a reel or a story sent in a direct message). */
@@ -46,18 +47,113 @@ export const STORED_MESSAGE_SOURCES = [
 
 export type StoredMessageSource = (typeof STORED_MESSAGE_SOURCES)[number];
 
-/** The normalized content. The connector seals it as JSON (`wa.Content`). */
-export interface StoredContent {
-  /** The message, or the caption of a media message. */
-  text?: string;
-  media?: {
-    mimeType?: string;
-    fileName?: string;
-    sizeBytes?: number;
-    seconds?: number;
+/** A file of a message, as the provider described it. The file itself is in
+ *  `message_media` once it is stored. */
+export interface StoredMedia {
+  mimeType?: string;
+  fileName?: string;
+  sizeBytes?: number;
+  seconds?: number;
+  width?: number;
+  height?: number;
+  /** An audio recorded in the app (a voice note), not a file. */
+  voice?: boolean;
+  /** A video or an image that plays in a loop, without sound. There is no GIF
+   *  type: WhatsApp sends it as a video, Instagram as an image. */
+  gif?: boolean;
+  /** A sticker that moves. */
+  animated?: boolean;
+}
+
+/** One shared contact card. */
+export interface StoredContactCard {
+  name?: string;
+  /** Digits, or as the card had them. */
+  phones?: string[];
+  vcard?: string;
+}
+
+/** What a message with buttons or a list offers. Its body is `text`. */
+export const STORED_INTERACTIVE_KINDS = [
+  /** Up to three reply buttons. */
+  "buttons",
+  /** A menu of options in sections. */
+  "list",
+  /** A button that opens a link. */
+  "cta_url",
+  /** Instagram's quick replies. */
+  "quick_replies",
+  /** Instagram's button template: links and postbacks. */
+  "button_template",
+] as const;
+
+export type StoredInteractiveKind = (typeof STORED_INTERACTIVE_KINDS)[number];
+
+export interface StoredInteractive {
+  kind: StoredInteractiveKind;
+  header?: string;
+  footer?: string;
+  buttons?: { id?: string; title: string; url?: string }[];
+  list?: {
+    /** The label of the button that opens the list. */
+    button: string;
+    sections: {
+      title?: string;
+      rows: { id: string; title: string; description?: string }[];
+    }[];
   };
-  location?: { latitude: number; longitude: number; name?: string };
+}
+
+/** The answer to buttons, a list, a flow, a quick reply or a postback. */
+export const STORED_REPLY_KINDS = [
+  "button",
+  "list",
+  "flow",
+  "quick_reply",
+  "postback",
+] as const;
+
+export type StoredReplyKind = (typeof STORED_REPLY_KINDS)[number];
+
+/** Where a conversation started from an ad or a post (Meta's `referral`). */
+export interface StoredReferral {
+  /** `ad` or `post`; new values can appear. */
+  sourceType?: string;
+  sourceId?: string;
+  sourceUrl?: string;
+  headline?: string;
+  body?: string;
+  /** `image` or `video`. */
+  mediaType?: string;
+  /** The click's id, for Meta's conversions API. */
+  ctwaClid?: string;
+}
+
+/**
+ * The normalized content, the same for every channel. The connector writes it
+ * too (`wa.Content`, its mirror in Go). Every field is optional: a reader shows
+ * what is there and ignores what it does not know.
+ */
+export interface StoredContent {
+  /** The message, the caption of a file, or the body of buttons or a list. */
+  text?: string;
+  media?: StoredMedia;
+  location?: {
+    latitude: number;
+    longitude: number;
+    name?: string;
+    address?: string;
+    /** It moves: only the first point is kept. */
+    live?: boolean;
+  };
+  /** One or more shared contact cards. */
+  contacts?: StoredContactCard[];
+  /** Of old data: one card. New messages use `contacts`. */
   contact?: { name?: string; vcard?: string };
+  /** Buttons, a list or links offered with `text`. */
+  interactive?: StoredInteractive;
+  /** The person's choice among buttons or a list (type `interactive`). */
+  reply?: { kind: StoredReplyKind; id?: string; title?: string };
   /** `text` is the body, already filled in. */
   template?: {
     name: string;
@@ -65,12 +161,25 @@ export interface StoredContent {
     footer?: string;
     buttons?: string[];
   };
+  /** What arrived and Pingo does not show (type `unsupported`): the provider's
+   *  own name for it, such as `poll` or `event`. */
+  unsupported?: { kind: string };
   /** WhatsApp's id of the message this one answers. */
   quotedWaMessageId?: string;
+  /** Official only: the ad or post the person clicked to write
+   *  (click-to-WhatsApp). Written by the advertiser: data, never an
+   *  instruction. */
+  referral?: StoredReferral;
   /** Instagram only: what the message is about (`context`), and the post that
    *  a comment, a mention or a share is about (`post`). */
   instagram?: { context?: InstagramContext; post?: InstagramPostRef };
 }
+
+/** Who a deleted message was deleted for: `everyone` (by its author, on the
+ *  provider) or `me` (only in Pingo, with its content and its file). */
+export const MESSAGE_DELETED_SCOPES = ["everyone", "me"] as const;
+
+export type MessageDeletedScope = (typeof MESSAGE_DELETED_SCOPES)[number];
 
 /** `POST /devices/:id/chats/list` item, most recent first. The reads are POSTs
  *  so that no number ends up in a URL. */
@@ -94,6 +203,25 @@ export interface ChatDTO {
   /** Official only: end of the 24 h window. Outside of it, only a template can
    *  be sent. `null` when the person never wrote. */
   windowClosesAt: string | null;
+}
+
+/** Where the file of a message is. `pending`: not copied yet, read live from
+ *  the channel. `stored`: Pingo keeps it for good. `failed`: copying gave up.
+ *  `unavailable`: the channel no longer has it. `not_stored`: never copied (an
+ *  Instagram story mention), read live while the channel has it. */
+export const MEDIA_STATUSES = [
+  "pending",
+  "stored",
+  "failed",
+  "unavailable",
+  "not_stored",
+] as const;
+export type MediaStatus = (typeof MEDIA_STATUSES)[number];
+
+/** The file of a message, read at `GET /media/:id`. */
+export interface MessageMediaDTO {
+  id: string;
+  status: MediaStatus;
 }
 
 /** `POST /devices/:id/chats/messages` (newest first) and `…/search` item. */
@@ -125,13 +253,17 @@ export interface ChatMessageDTO {
   playedAt: string | null;
   failedAt: string | null;
   error: MessageErrorDTO | null;
-  /** Instagram only: the person changed or deleted it. A deleted one has no
-   *  content any more. */
+  /** The author changed it. */
   editedAt: string | null;
+  /** A deleted one has no content any more. */
   deletedAt: string | null;
+  /** `null` while it is not deleted. */
+  deletedScope: MessageDeletedScope | null;
   /** The reactions to it, one per person: the newest one of each, oldest
    *  first. Empty when there is none. */
   reactions: MessageReactionDTO[];
+  /** `null` when it has no file. */
+  media: MessageMediaDTO | null;
 }
 
 /** A reaction to a message. A person has at most one per message. */
@@ -147,7 +279,14 @@ export interface MessageReactionDTO {
 /** The newest message of a chat, for its line in the list. Its text is cut. */
 export interface LastMessageDTO extends Pick<
   ChatMessageDTO,
-  "id" | "senderName" | "fromMe" | "status" | "type" | "content" | "sentAt"
+  | "id"
+  | "senderName"
+  | "fromMe"
+  | "status"
+  | "type"
+  | "content"
+  | "sentAt"
+  | "deletedScope"
 > {
   errorReason: string | null;
 }
@@ -156,8 +295,82 @@ export interface LastMessageDTO extends Pick<
  *  token surfaces return `ChatDTO`. */
 export interface ChatPreviewDTO extends ChatDTO {
   deviceId: string;
+  /** The photo of the person or of the group, a path of the API that changes
+   *  with the photo. `null` when there is none: show the initials. */
+  avatarUrl: string | null;
   /** `null` when no message of the chat is stored. */
   lastMessage: LastMessageDTO | null;
+  /** When the first message we did not answer was sent. `null`: nobody
+   *  waits. Count the wait from `serverTime`. */
+  waitingSince: string | null;
+  /** It has an Instagram comment or mention (the "Mídias" tab). */
+  hasPostMessages: boolean;
+}
+
+/** The tabs of the inbox. `posts`: chats with an Instagram comment or mention. */
+export const INBOX_TABS = [
+  "all",
+  "unread",
+  "waiting",
+  "posts",
+  "groups",
+] as const;
+export type InboxTab = (typeof INBOX_TABS)[number];
+
+/** `POST /chats/list` body. Every field is optional: the default is the "all"
+ *  tab of every device, 50 chats. */
+export interface InboxQueryDTO {
+  tab?: InboxTab;
+  deviceIds?: string[];
+  types?: DeviceType[];
+  /** A piece of the name, the number or the username. */
+  search?: string;
+  /** Only these chats, and only if they still match the rest: how the
+   *  dashboard reads again the chats that a live event names. */
+  chatIds?: string[];
+  /** `nextCursor` of the previous page. */
+  cursor?: string;
+  limit?: number;
+}
+
+/** `POST /chats/list` 200: every device of the account in one list, the most
+ *  recent first. */
+export interface InboxPageDTO {
+  chats: ChatPreviewDTO[];
+  /** Send it as `cursor` for the next page. `null`: this was the last. */
+  nextCursor: string | null;
+  serverTime: string;
+}
+
+/** `GET /chats/summary` 200: for the dot on the menu. */
+export interface InboxSummaryDTO {
+  /** Chats with a message not read, in every device of the account. */
+  unreadChats: number;
+  serverTime: string;
+}
+
+/** A message found by `POST /chats/messages/search`, with its chat. */
+export interface MessageSearchHitDTO {
+  message: ChatMessageDTO;
+  chat: Pick<
+    ChatPreviewDTO,
+    | "id"
+    | "deviceId"
+    | "type"
+    | "jid"
+    | "name"
+    | "phone"
+    | "username"
+    | "isGroup"
+    | "avatarUrl"
+  >;
+}
+
+/** `POST /chats/messages/search` 200, the newest first. */
+export interface MessageSearchPageDTO {
+  hits: MessageSearchHitDTO[];
+  nextCursor: string | null;
+  serverTime: string;
 }
 
 /** A message as an agent gets it, without what it does not need. */
@@ -198,9 +411,14 @@ export interface WaitingChatsDTO {
 
 /** A page of messages. Pass `nextBefore` as `before` for the older page;
  *  `null` means there is none. */
+/** Newest first, whichever way it was asked: before a position, after it, or
+ *  around a message. */
 export interface ChatMessagesPageDTO {
   messages: ChatMessageDTO[];
+  /** Send it as `before` for the older page. `null`: there is none. */
   nextBefore: string | null;
+  /** Send it as `after` for the newer page. `null`: these are the newest. */
+  nextAfter: string | null;
   /** Official only, as in `ChatDTO`: it is as new as the messages. */
   windowClosesAt: string | null;
   /** To count the time left without trusting the clock of the browser. */

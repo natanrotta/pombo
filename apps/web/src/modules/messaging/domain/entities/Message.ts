@@ -3,48 +3,40 @@
  * in `@pingo/shared-types`; these aliases only give it the module's names.
  */
 import type {
-  DeviceType,
+  ChannelSendType,
+  MediaUploadDTO,
   MessageStatus,
-  MessageStatusResponseDTO,
-  QueueSummaryResponseDTO,
-  MessageType,
-  SendAudioMessageRequestDTO,
-  SendChatMessageRequestDTO,
-  SendDocumentMessageRequestDTO,
-  SendGroupMessageRequestDTO,
-  SendImageMessageRequestDTO,
-  SendMessageResponseDTO,
-  SendTextMessageRequestDTO,
-  SendVideoMessageRequestDTO,
+  SendDeviceMessageRequestDTO,
+  SentMessageDTO,
+  SentMessageResponseDTO,
 } from "@pingo/shared-types";
 
-export type { MessageStatus, MessageType } from "@pingo/shared-types";
+export type {
+  ChannelMessageRequest,
+  ChannelRecipient,
+  MessageStatus,
+  MessageType,
+} from "@pingo/shared-types";
 
-/** The compose options the Sandbox offers. `"group"` is a UI-only routing
- *  concept: a group send is a text message to a `@g.us` JID, stored on the
- *  backend as a `text` outbox row — it is NOT a backend message type. A
- *  reaction needs a message to react to, so it is not offered. Each type of
- *  device offers some of them (`DEVICE_CAPABILITIES`). */
-export type SandboxMessageType =
-  Exclude<MessageType, "reaction"> | "group" | "template";
+/** A send of any channel: `POST /devices/:id/messages`. */
+export type SendDeviceMessageInput = SendDeviceMessageRequestDTO;
+/** Its `202`: queued, NOT delivered. */
+export type SentMessageAck = SentMessageResponseDTO;
+/** Where a send of any channel is (`GET /devices/:id/messages/:messageId`). */
+export type SentMessage = SentMessageDTO;
+/** A file of `POST /media`, which any channel's send names by its id. */
+export type UploadedMedia = MediaUploadDTO;
 
-export type SendTextInput = SendTextMessageRequestDTO;
-/** A message to a conversation of the inbox. */
-export type SendChatInput = SendChatMessageRequestDTO;
-export type SendGroupInput = SendGroupMessageRequestDTO;
-export type SendImageInput = SendImageMessageRequestDTO;
-export type SendAudioInput = SendAudioMessageRequestDTO;
-export type SendVideoInput = SendVideoMessageRequestDTO;
-export type SendDocumentInput = SendDocumentMessageRequestDTO;
-/** `202` means accepted, NOT delivered. */
-export type SendMessageResult = SendMessageResponseDTO;
-/** A send of any type of device, in the queue of the sandbox. */
-export interface SandboxSend {
-  messageId: string;
-  status: MessageStatus;
-  deviceType: DeviceType;
+/** What the Sandbox sends: what the channel sends (`CHANNEL_CAPABILITIES`),
+ *  but a reaction, which needs a message it received. */
+export type SandboxSendType = Exclude<ChannelSendType, "reaction">;
+
+/** A status that cannot change any more: following the message stops here. */
+export const FINAL_MESSAGE_STATUSES: ReadonlySet<MessageStatus> =
+  new Set<MessageStatus>(["READ", "PLAYED", "FAILED"]);
+
+export interface UploadOptions {
+  /** From 0 to 1. */
+  onProgress: (progress: number) => void;
+  signal: AbortSignal;
 }
-/** `GET /messages/:id` — the authoritative, pollable status. */
-export type MessageStatusResult = MessageStatusResponseDTO;
-/** `GET /messages/queue` — how many sends are still waiting. */
-export type QueueSummary = QueueSummaryResponseDTO;

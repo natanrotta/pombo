@@ -7,7 +7,9 @@ import {
   QueryClientProvider,
   type DefaultOptions,
 } from "@tanstack/react-query";
-import { makeWhatsAppDevice } from "@/test/factories";
+import { makeOfficialDevice, makeWhatsAppDevice } from "@/test/factories";
+import { ErrorCodes } from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
 import { queryKeys } from "@/core/query/queryKeys";
 import type {
   Device,
@@ -17,6 +19,7 @@ import type {
 } from "@/modules/devices/domain/entities/Device";
 import type { DeviceRepository } from "@/modules/devices/domain/repositories/DeviceRepository";
 import {
+  devicesPollInterval,
   useCreateDevice,
   useConnectDevice,
   useDeleteDevice,
@@ -27,6 +30,8 @@ import {
   useDisconnectDevice,
   usePrefetchDevice,
   useRefreshDevice,
+  useRenameDevice,
+  useUnlinkDevice,
   useUpdateDeviceWebhooks,
 } from "./useDevices";
 
@@ -40,6 +45,8 @@ const { devicesRepository, handleErrorMock } = vi.hoisted(() => ({
     updateWebhooks: vi.fn(),
     connect: vi.fn(),
     disconnect: vi.fn(),
+    unlink: vi.fn(),
+    rename: vi.fn(),
     getQr: vi.fn(),
     listGroups: vi.fn(),
     delete: vi.fn(),
@@ -106,6 +113,14 @@ function isInvalidated(queryClient: QueryClient, queryKey: readonly unknown[]) {
   return queryClient.getQueryState(queryKey)?.isInvalidated ?? false;
 }
 
+const inboxKey = (deviceIds: string[]) =>
+  queryKeys.conversations.inbox({
+    tab: "all",
+    channel: null,
+    deviceIds,
+    search: "",
+  });
+
 function hasQuery(queryClient: QueryClient, queryKey: readonly unknown[]) {
   return (
     queryClient.getQueryCache().find({ queryKey, exact: true }) !== undefined
@@ -121,6 +136,60 @@ beforeEach(() => {
 
 afterEach(() => {
   queryClient.clear();
+});
+
+describe("devicesPollInterval", () => {
+  const now = Date.parse("2026-12-02T12:00:00.000Z");
+  const ago = (ms: number) => new Date(now - ms).toISOString();
+
+  it("watches closely only while a session connects or pairs", () => {
+    expect(devicesPollInterval(undefined, now)).toBe(15_000);
+    expect(devicesPollInterval([deviceA], now)).toBe(15_000);
+    expect(
+      devicesPollInterval(
+        [
+          deviceA,
+          makeDevice("q", {
+            status: "QR_PENDING",
+            statusChangedAt: ago(5_000),
+          }),
+        ],
+        now,
+      ),
+    ).toBe(3_000);
+    expect(
+      devicesPollInterval(
+        [makeDevice("c", { status: "CONNECTING", statusChangedAt: ago(0) })],
+        now,
+      ),
+    ).toBe(3_000);
+    // Meta's first webhook can take days: no reason to hurry.
+    expect(
+      devicesPollInterval(
+        [
+          makeOfficialDevice({
+            status: "PENDING_WEBHOOK",
+            statusChangedAt: ago(0),
+          }),
+        ],
+        now,
+      ),
+    ).toBe(15_000);
+  });
+
+  it("goes back to the slow poll two minutes into a pairing", () => {
+    const pairing = (since: number) =>
+      makeDevice("q", { status: "QR_PENDING", statusChangedAt: ago(since) });
+    expect(devicesPollInterval([pairing(119_000)], now)).toBe(3_000);
+    expect(devicesPollInterval([pairing(120_000)], now)).toBe(15_000);
+    // No change on record: nothing says the pairing is recent.
+    expect(
+      devicesPollInterval(
+        [makeDevice("c", { status: "CONNECTING", statusChangedAt: null })],
+        now,
+      ),
+    ).toBe(15_000);
+  });
 });
 
 describe("useDevicesList", () => {
@@ -309,6 +378,26 @@ describe("useRefreshDevice", () => {
     expect(isInvalidated(queryClient, queryKeys.devices.groups("a"))).toBe(
       false,
     );
+  });
+
+  it("leaves the list alone while a delete is in flight", async () => {
+    queryClient.setQueryData(queryKeys.devices.list(), [deviceA, deviceB]);
+    queryClient.setQueryData(queryKeys.devices.detail("a"), deviceA);
+    devicesRepository.delete.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(
+      () => ({ remove: useDeleteDevice(), refresh: useRefreshDevice() }),
+      { wrapper: createWrapper(queryClient) },
+    );
+    act(() => result.current.remove.mutate({ id: "b", type: "WHATSAPP" }));
+    await waitFor(() => expect(result.current.remove.isPending).toBe(true));
+
+    act(() => result.current.refresh("a"));
+
+    expect(isInvalidated(queryClient, queryKeys.devices.detail("a"))).toBe(
+      true,
+    );
+    expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(false);
   });
 
   it("refetches an observed detail after the invalidation", async () => {
@@ -519,8 +608,9 @@ describe("useDeleteDevice", () => {
       status: "QR_PENDING",
       qr: "qr-a",
     });
-    queryClient.setQueryData(queryKeys.conversations.chats("b", ""), []);
-    queryClient.setQueryData(queryKeys.conversations.chats("", ""), []);
+    for (const deviceIds of [["b"], []]) {
+      queryClient.setQueryData(inboxKey(deviceIds), {});
+    }
     queryClient.setQueryData(queryKeys.templates.list("b"), {});
     queryClient.setQueryData(queryKeys.templates.list("a"), {});
     devicesRepository.delete.mockResolvedValue(undefined);
@@ -534,10 +624,8 @@ describe("useDeleteDevice", () => {
     expect(hasQuery(queryClient, queryKeys.devices.detail("b"))).toBe(false);
     expect(hasQuery(queryClient, queryKeys.devices.qr("b", 1))).toBe(false);
     expect(hasQuery(queryClient, queryKeys.devices.groups("b"))).toBe(false);
-    for (const deviceId of ["b", ""]) {
-      expect(
-        hasQuery(queryClient, queryKeys.conversations.chats(deviceId, "")),
-      ).toBe(false);
+    for (const deviceIds of [["b"], []]) {
+      expect(hasQuery(queryClient, inboxKey(deviceIds))).toBe(false);
     }
     expect(hasQuery(queryClient, queryKeys.templates.list("b"))).toBe(false);
     expect(hasQuery(queryClient, queryKeys.templates.list("a"))).toBe(true);
@@ -776,6 +864,148 @@ describe("useDisconnectDevice", () => {
   });
 });
 
+describe("the confirmed status of a disconnect or an unlink", () => {
+  it("shows nothing new until the server answers, then its status", async () => {
+    const online = makeDevice("a", { status: "CONNECTED" });
+    queryClient.setQueryData(queryKeys.devices.detail("a"), online);
+    const answer = deferred<{ id: string; status: "DISCONNECTED" }>();
+    devicesRepository.disconnect.mockReturnValue(answer.promise);
+
+    const { result } = renderHook(() => useDisconnectDevice(), {
+      wrapper: createWrapper(queryClient),
+    });
+    act(() => result.current.mutate("a"));
+
+    await waitFor(() => expect(result.current.isPending).toBe(true));
+    expect(
+      queryClient.getQueryData<Device>(queryKeys.devices.detail("a"))?.status,
+    ).toBe("CONNECTED");
+
+    await act(async () => answer.resolve({ id: "a", status: "DISCONNECTED" }));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(
+      queryClient.getQueryData<Device>(queryKeys.devices.detail("a"))?.status,
+    ).toBe("DISCONNECTED");
+  });
+
+  it("keeps the old status when the server refuses", async () => {
+    const online = makeDevice("a", { status: "CONNECTED" });
+    queryClient.setQueryData(queryKeys.devices.detail("a"), online);
+    devicesRepository.unlink.mockRejectedValue(new Error("boom"));
+
+    const { result } = renderHook(() => useUnlinkDevice(), {
+      wrapper: createWrapper(queryClient),
+    });
+    act(() => result.current.mutate("a"));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toBe(
+      online,
+    );
+  });
+
+  it("leaves a device of Meta's APIs as it is", async () => {
+    const official = makeOfficialDevice({ id: "a" });
+    queryClient.setQueryData(queryKeys.devices.detail("a"), official);
+    devicesRepository.disconnect.mockResolvedValue({
+      id: "a",
+      status: "DISCONNECTED",
+    });
+
+    const { result } = renderHook(() => useDisconnectDevice(), {
+      wrapper: createWrapper(queryClient),
+    });
+    await act(() => result.current.mutateAsync("a"));
+
+    expect(
+      queryClient.getQueryData<Device>(queryKeys.devices.detail("a"))?.status,
+    ).toBe("ACTIVE");
+  });
+});
+
+describe("useRenameDevice", () => {
+  it("stores the renamed device and invalidates the list", async () => {
+    queryClient.setQueryData(queryKeys.devices.list(), [deviceA]);
+    queryClient.setQueryData(queryKeys.devices.detail("a"), deviceA);
+    const renamed = makeDevice("a", { name: "Suporte" });
+    devicesRepository.rename.mockResolvedValue(renamed);
+
+    const { result } = renderHook(() => useRenameDevice("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    await act(() => result.current.mutateAsync("Suporte"));
+
+    expect(devicesRepository.rename).toHaveBeenCalledWith("a", "Suporte");
+    expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toEqual(
+      renamed,
+    );
+    expect(isInvalidated(queryClient, queryKeys.devices.detail("a"))).toBe(
+      false,
+    );
+    expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(true);
+  });
+
+  it("drops a poll that was under way, which would bring the old name back", async () => {
+    queryClient.setQueryData(queryKeys.devices.detail("a"), deviceA);
+    queryClient.setQueryData(queryKeys.devices.list(), [deviceA, deviceB]);
+    const poll = deferred<Device>();
+    void queryClient
+      .fetchQuery({
+        queryKey: queryKeys.devices.detail("a"),
+        queryFn: () => poll.promise,
+      })
+      .catch(() => undefined);
+    const renamed = makeDevice("a", { name: "Suporte" });
+    devicesRepository.rename.mockResolvedValue(renamed);
+
+    const { result } = renderHook(() => useRenameDevice("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    await act(() => result.current.mutateAsync("Suporte"));
+    await act(async () => poll.resolve(deviceA));
+
+    expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toEqual(
+      renamed,
+    );
+    expect(
+      queryClient
+        .getQueryData<Device[]>(queryKeys.devices.list())
+        ?.map((device) => device.name),
+    ).toEqual(["Suporte", "Device b"]);
+  });
+
+  it("leaves a taken name to the field, without the error toast", async () => {
+    const taken = new AppError("taken", ErrorCodes.DEVICE_NAME_TAKEN, 409);
+    devicesRepository.rename.mockRejectedValue(taken);
+
+    const { result } = renderHook(() => useRenameDevice("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    act(() => result.current.mutate("Device b"));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBe(taken);
+    expect(handleErrorMock).not.toHaveBeenCalled();
+  });
+
+  it("routes a failure to the error handler and keeps the saved name", async () => {
+    queryClient.setQueryData(queryKeys.devices.detail("a"), deviceA);
+    const failure = new Error("DEVICE_NAME_TAKEN");
+    devicesRepository.rename.mockRejectedValue(failure);
+
+    const { result } = renderHook(() => useRenameDevice("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    act(() => result.current.mutate("Suporte"));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(handleErrorMock).toHaveBeenCalledWith(failure);
+    expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toBe(
+      deviceA,
+    );
+  });
+});
+
 describe("useDeviceQr", () => {
   const pendingQr: DeviceQr = { status: "QR_PENDING", qr: "qr-payload" };
 
@@ -889,6 +1119,67 @@ describe("useDeviceQr", () => {
       await act(() => vi.advanceTimersByTimeAsync(10_000));
 
       expect(devicesRepository.getQr).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["connected", { status: "CONNECTED", qr: null }],
+      ["stopped", { status: "NEEDS_OPERATOR", qr: null }],
+    ] as const)(
+      "stops polling once the pairing ended (%s)",
+      async (_name, answer: DeviceQr) => {
+        devicesRepository.getQr
+          .mockResolvedValueOnce(pendingQr)
+          .mockResolvedValue(answer);
+
+        renderHook(() => useDeviceQr("a", true), {
+          wrapper: createWrapper(queryClient),
+        });
+        await act(() => vi.advanceTimersByTimeAsync(3_000));
+        await waitFor(() =>
+          expect(devicesRepository.getQr).toHaveBeenCalledTimes(2),
+        );
+
+        await act(() => vi.advanceTimersByTimeAsync(15_000));
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it("stops polling when the status cannot be read", async () => {
+      devicesRepository.getQr.mockRejectedValue(new Error("offline"));
+
+      renderHook(() => useDeviceQr("a", true), {
+        wrapper: createWrapper(queryClient),
+      });
+      await waitFor(() =>
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(1),
+      );
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(devicesRepository.getQr).toHaveBeenCalledTimes(1);
+    });
+
+    it("polls again for a new attempt", async () => {
+      devicesRepository.getQr.mockResolvedValue({
+        status: "NEEDS_OPERATOR",
+        qr: null,
+      });
+      const { rerender } = renderHook(
+        ({ attempt }: { attempt: number }) => useDeviceQr("a", true, attempt),
+        { wrapper: createWrapper(queryClient), initialProps: { attempt: 0 } },
+      );
+      await waitFor(() =>
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(1),
+      );
+
+      devicesRepository.getQr.mockResolvedValue(pendingQr);
+      rerender({ attempt: 1 });
+      await waitFor(() =>
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(2),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(3_000));
+      await waitFor(() =>
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(3),
+      );
     });
   });
 });

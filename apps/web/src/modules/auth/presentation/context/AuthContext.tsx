@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type PropsWithChildren } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type PropsWithChildren,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import i18n from "@/shared/i18n";
@@ -140,9 +146,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setUser(updatedUser);
   }, []);
 
-  const requestPasswordReset = useCallback(async (input: RequestPasswordResetInput) => {
-    await repo.requestPasswordReset(input);
+  const removeAvatar = useCallback(async () => {
+    const updatedUser = await repo.removeAvatar();
+    setUser(updatedUser);
   }, []);
+
+  const requestPasswordReset = useCallback(
+    async (input: RequestPasswordResetInput) => {
+      await repo.requestPasswordReset(input);
+    },
+    [],
+  );
 
   const resetPassword = useCallback(async (input: ResetPasswordInput) => {
     await repo.resetPassword(input);
@@ -187,6 +201,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       refreshUser,
       updateProfile,
       uploadAvatar,
+      removeAvatar,
       requestPasswordReset,
       resetPassword,
     }),
@@ -203,10 +218,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       refreshUser,
       updateProfile,
       uploadAvatar,
+      removeAvatar,
       requestPasswordReset,
       resetPassword,
       user,
-    ]
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -176,8 +176,8 @@ export const RegisterDeviceDTOSchema = z.object({
   name: z.string().trim().min(1).max(100),
 });
 
-const webhookUrlField = z.string().url()
-  .refine((v) => /^https?:\/\//i.test(v), { message: "Webhook URL must use http(s)" })
+const webhookUrlField = z.string().trim().url()
+  .refine((v) => /^https:\/\//i.test(v), { message: "Webhook URL must use https" })
   .nullable().optional();                         // null = clear, omit = unchanged
 
 export const UpdateDeviceWebhooksDTOSchema = z.object({
@@ -355,7 +355,7 @@ Rules:
 - **An error is stored without its message**, unless it is an `AppError`: a library's message can quote its input (`describeError`).
 - Never rely on `jobId` to avoid doing something twice: it only works while the job exists. The database does, with a constraint or a claim.
 
-`PROCESS_ROLE` says what a process does: `web` answers requests, `worker` runs the queues and the timers, and `all` (the default) does both. Every role registers the queues and looks for problems, because a worker that is gone cannot tell. `QUEUE_CONCURRENCY` changes the concurrency of some queues. The sweep and the rest of the periodic work use `startRepeating`, which never overlaps two runs.
+`PROCESS_ROLE` says what a process does: `web` answers requests, `worker` runs the queues and the timers, and `all` (the default) does both. Every role registers the queues and looks for problems, because a worker that is gone cannot tell. `QUEUE_CONCURRENCY` changes the concurrency of some queues. The sweep and the rest of the periodic work use `startRepeating`, which never overlaps two runs. A process that answers requests also writes the API request counts it keeps in memory (`api-usage`), and once more when it stops.
 
 A spec that needs the real thing is named `*.db.spec.ts` (`API_TEST_DATABASE_URL`) or `*.redis.spec.ts` (and `API_TEST_REDIS=host:port`). Both must be **disposable**.
 
@@ -437,7 +437,7 @@ Before creating anything new, check this table.
 | Token | Class | Purpose |
 |-------|-------|---------|
 | `AuthProfileBuilder` | `modules/auth/application/service/auth-profile.builder.ts` (registered in `auth.module.ts`) | Builds the `/auth/me` profile |
-| — (called from `main.ts`) | `core/service/error-reporter/` · `core/service/scheduler/cron.service.ts` (no job registered yet) · `core/service/background/{background-jobs,start-repeating}.ts` · `core/service/lifecycle/` (SIGTERM/SIGINT + uncaught error → staged teardown → exit) | Bugsnag facade · node-cron · the timers of the modules |
+| — (called from `main.ts`) | `core/service/error-reporter/` · `core/service/scheduler/cron.service.ts` (no job registered yet) · `core/service/background/{background-jobs,start-repeating,maintenance}.ts` (the nightly cleanup is the `maintenance` queue) · `core/service/lifecycle/` (SIGTERM/SIGINT + uncaught error → staged teardown → exit) | Bugsnag facade · node-cron · the timers of the modules |
 
 ### Shared Utilities
 

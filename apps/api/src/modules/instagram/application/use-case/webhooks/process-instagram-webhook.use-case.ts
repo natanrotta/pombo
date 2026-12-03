@@ -1,5 +1,6 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
+import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
 import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type {
   IInstagramAccountsRepository,
@@ -45,6 +46,8 @@ export class ProcessInstagramWebhookUseCase {
     private readonly graph: IInstagramGraphApi,
     @inject(DI_TOKENS.LoggerProvider)
     private readonly logger: ILoggerProvider,
+    @inject(DI_TOKENS.InstagramApiService)
+    private readonly instagram: InstagramApiService,
   ) {}
 
   async execute(eventId: string): Promise<void> {
@@ -136,7 +139,7 @@ export class ProcessInstagramWebhookUseCase {
     try {
       const credentials = await this.accounts.findCredentialsInternal(deviceId);
       if (!credentials?.token) return;
-      const profile = await this.graph.profile(
+      const { name, username } = await this.graph.profile(
         {
           instagramId: credentials.instagramId,
           api: credentials.api,
@@ -144,7 +147,8 @@ export class ProcessInstagramWebhookUseCase {
         },
         person,
       );
-      await this.inbox.saveProfile(deviceId, chatId, profile);
+      // The photo is copied apart, by the avatar queue: its URL expires.
+      await this.inbox.saveProfile(deviceId, chatId, { name, username });
     } catch (error) {
       // The message is saved; a name is not worth an attempt again.
       this.logger.warn(
@@ -156,9 +160,12 @@ export class ProcessInstagramWebhookUseCase {
 
   private async saveComment(
     target: InstagramTarget,
-    item: Item<"comment">,
+    received: Item<"comment">,
   ): Promise<Outcome> {
     const { deviceId } = target;
+    const item = received.isPartial
+      ? await this.completeComment(target, received)
+      : received;
     // Meta also tells about the comments of the account itself, such as the
     // answers that Pingo posts: nobody must answer them again. The others go
     // to the chat of their author, by username.
@@ -185,6 +192,48 @@ export class ProcessInstagramWebhookUseCase {
       occurredAt: item.occurredAt,
     });
     return "done";
+  }
+
+  /**
+   * The older shape of the webhook only has the comment's id and text: who
+   * wrote it and on which post are asked of Meta, so it goes to the chat of
+   * its author like any other. Through `InstagramApiService`, so a bad token
+   * marks the device. Only Meta refusing this comment (deleted, or not found)
+   * keeps what came; anything else (a limit, Meta down, the token) is raised,
+   * and the whole event is tried again: saved without its author, it would
+   * never be completed, nor known as ours.
+   */
+  private async completeComment(
+    { deviceId }: InstagramTarget,
+    item: Item<"comment">,
+  ): Promise<Item<"comment">> {
+    const credentials = await this.accounts.findCredentialsInternal(deviceId);
+    if (!credentials) return item;
+    try {
+      const details = await this.instagram.call(credentials, (access) =>
+        this.graph.comment(access, item.commentId),
+      );
+      return {
+        ...item,
+        mediaId: item.mediaId ?? details.mediaId,
+        parentId: item.parentId ?? details.parentId,
+        productType: item.productType ?? details.productType,
+        author: {
+          id: item.author.id ?? details.authorId,
+          username: item.author.username ?? details.username,
+        },
+        text: item.text ?? details.text,
+        isPartial: false,
+      };
+    } catch (error) {
+      if (
+        error instanceof InstagramApiError &&
+        error.reason === "invalid_request"
+      ) {
+        return item;
+      }
+      throw error;
+    }
   }
 
   /** Meta's webhook only has the ids of a mention, so the rest is asked once. */

@@ -1,15 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { VirtuosoMockContext } from "react-virtuoso";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
-import { makeChat, makeWhatsAppDevice } from "@/test/factories";
+import {
+  makeChat,
+  makeInstagramDevice,
+  makeMessage,
+  makeWhatsAppDevice,
+} from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
+import type {
+  Chat,
+  InboxFilter,
+} from "@/modules/conversations/domain/entities/Conversation";
 
 const repositories = vi.hoisted(() => ({
-  conversations: { listChats: vi.fn(), listMessages: vi.fn() },
+  conversations: {
+    listInbox: vi.fn(),
+    findInboxChats: vi.fn(),
+    listMessages: vi.fn(),
+  },
   devices: { list: vi.fn() },
-  messaging: { sendToChat: vi.fn(), getStatus: vi.fn() },
+  messaging: { send: vi.fn(), getSent: vi.fn() },
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories }));
 
@@ -18,62 +33,185 @@ const { InboxPage } = await import("./InboxPage");
 const { conversations, devices, messaging } = repositories;
 
 /** The same person, who talks to both numbers. */
-const CHATS = ["sales", "support"].map((deviceId) =>
-  makeChat({ id: `chat-${deviceId}`, deviceId, phone: null }),
+const CHATS = ["sales", "support"].map((deviceId, index) =>
+  makeChat({
+    id: `chat-${deviceId}`,
+    deviceId,
+    phone: null,
+    lastMessageAt: new Date(Date.UTC(2026, 0, 1, 12, 10 - index)).toISOString(),
+  }),
 );
 
-const row = (device: string) =>
-  screen.findByRole("button", {
-    name: new RegExp(`Ana.*Dispositivo: ${device}`),
-  });
-/** By its label, not its role: jsdom applies the phone layout, which hides the
- *  list while a chat is open. */
-const filter = async (device: string) => {
-  await userEvent.click(screen.getByLabelText(/^Filtrar por dispositivo/));
-  await userEvent.click(
-    await screen.findByRole("menuitemradio", { name: `WhatsApp ${device}` }),
+const matches = (filter: InboxFilter) => (chat: Chat) =>
+  (filter.deviceIds.length === 0 || filter.deviceIds.includes(chat.deviceId)) &&
+  (filter.channel === null || filter.channel === chat.type) &&
+  (filter.tab === "all" || filter.tab === "waiting"
+    ? !filter.search || chat.name?.includes(filter.search)
+    : false);
+
+let lastLocation = "";
+function Location() {
+  const location = useLocation();
+  lastLocation = location.search;
+  return null;
+}
+
+const renderInbox = (url = "/inbox") =>
+  renderWithProviders(
+    <VirtuosoMockContext.Provider
+      value={{ viewportHeight: 600, itemHeight: 60 }}
+    >
+      <Routes>
+        <Route
+          path="/inbox"
+          element={
+            <>
+              <InboxPage />
+              <Location />
+            </>
+          }
+        />
+      </Routes>
+    </VirtuosoMockContext.Provider>,
+    { initialEntries: [url] },
   );
-};
+
+const row = (device: string) =>
+  screen.findByRole("option", { name: new RegExp(`· ${device} Ana`) });
+const lastFilter = (): InboxFilter =>
+  conversations.listInbox.mock.lastCall?.[0] as InboxFilter;
+const thread = () => screen.findByRole("log");
 
 beforeEach(() => {
   vi.resetAllMocks();
+  lastLocation = "";
   devices.list.mockResolvedValue([
     makeWhatsAppDevice({ id: "sales", name: "Vendas" }),
     makeWhatsAppDevice({ id: "support", name: "Suporte" }),
+    makeInstagramDevice({ id: "insta", name: "Loja" }),
   ]);
-  conversations.listChats.mockImplementation((deviceId: string) =>
-    Promise.resolve(
-      CHATS.filter((chat) => !deviceId || chat.deviceId === deviceId),
-    ),
+  conversations.listInbox.mockImplementation((filter: InboxFilter) =>
+    Promise.resolve({
+      chats: CHATS.filter(matches(filter)),
+      nextCursor: null,
+      serverTime: new Date().toISOString(),
+    }),
   );
+  conversations.findInboxChats.mockImplementation(
+    (_filter: InboxFilter, ids: string[]) =>
+      Promise.resolve(CHATS.filter(({ id }) => ids.includes(id))),
+  );
+  // One message, so the conversation shows its log.
   conversations.listMessages.mockResolvedValue({
-    messages: [],
+    messages: [makeMessage({ id: "m1", content: { text: "Olá" } })],
     nextBefore: null,
     windowClosesAt: null,
     serverTime: new Date().toISOString(),
   });
-  messaging.sendToChat.mockReturnValue(new Promise(() => undefined));
+  messaging.send.mockReturnValue(new Promise(() => undefined));
 });
 
 describe("InboxPage", () => {
-  it("starts with every device, says which is which, and filters by one", async () => {
-    renderWithProviders(<InboxPage />);
+  it("starts with every chat of every device, each with its channel and device", async () => {
+    renderInbox();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Conversas" }),
+    ).toBeInTheDocument();
     await row("Vendas");
     await row("Suporte");
-
-    await filter("Suporte");
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: /Dispositivo: Vendas/ }),
-      ).not.toBeInTheDocument(),
-    );
-    await row("Suporte");
-    expect(conversations.listChats.mock.lastCall?.[0]).toBe("support");
+    expect(lastFilter()).toEqual({
+      tab: "all",
+      channel: null,
+      deviceIds: [],
+      search: "",
+    });
   });
 
-  it("reads and answers from the device of the chat, whatever the filter", async () => {
-    renderWithProviders(<InboxPage />);
+  it("has the tabs of the inbox, in order, and asks the API for the chosen one", async () => {
+    renderInbox();
+    const tabs = await screen.findByRole("tablist", { name: "Mostrar" });
+    expect(
+      within(tabs)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["Todas", "Não lidas", "Aguardando", "Mídias", "Grupos"]);
+
+    await userEvent.click(within(tabs).getByRole("tab", { name: "Não lidas" }));
+    await waitFor(() => expect(lastFilter().tab).toBe("unread"));
+    expect(
+      await screen.findByText("Nenhuma conversa com esses filtros."),
+    ).toBeInTheDocument();
+  });
+
+  it("filters by the device of the link, shown as a tag that removes it", async () => {
+    renderInbox("/inbox?device=support");
+    await row("Suporte");
+    expect(lastFilter().deviceIds).toEqual(["support"]);
+    expect(
+      screen.queryByRole("option", { name: /· Vendas/ }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remover Suporte" }),
+    );
+    await row("Vendas");
+    expect(lastFilter().deviceIds).toEqual([]);
+    expect(lastLocation).toBe("");
+  });
+
+  it("filters by channel and device from the menu, and says that a filter is on", async () => {
+    renderInbox();
+    await row("Vendas");
+    await userEvent.click(screen.getByRole("button", { name: "Filtros" }));
+    await userEvent.click(
+      await screen.findByRole("menuitemradio", { name: "Instagram" }),
+    );
+    await waitFor(() => expect(lastFilter().channel).toBe("INSTAGRAM"));
+    await userEvent.click(
+      await screen.findByRole("menuitemcheckbox", { name: "Vendas" }),
+    );
+    await waitFor(() => expect(lastFilter().deviceIds).toEqual(["sales"]));
+    expect(lastLocation).toBe("?device=sales");
+
+    expect(
+      screen.getByRole("button", { name: "Remover Instagram" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Filtros \(com filtro ativo\)/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("clears every filter from an empty list", async () => {
+    renderInbox("/inbox?device=support");
+    await row("Suporte");
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Buscar conversa" }),
+      "zz",
+    );
+    await userEvent.click(
+      await screen.findByRole(
+        "button",
+        { name: "Limpar filtros" },
+        { timeout: 2_000 },
+      ),
+    );
+    await row("Vendas");
+    expect(lastFilter()).toEqual({
+      tab: "all",
+      channel: null,
+      deviceIds: [],
+      search: "",
+    });
+    expect(
+      screen.getByRole("textbox", { name: "Buscar conversa" }),
+    ).toHaveValue("");
+  });
+
+  it("opens a chat from the list, in the URL, and answers from the device of the chat", async () => {
+    renderInbox("/inbox?device=support");
     await userEvent.click(await row("Suporte"));
+    expect(lastLocation).toBe("?device=support&chat=chat-support");
+    await thread();
     await waitFor(() =>
       expect(conversations.listMessages.mock.lastCall?.slice(0, 2)).toEqual([
         "support",
@@ -81,35 +219,47 @@ describe("InboxPage", () => {
       ]),
     );
 
+    // Retargeted on purpose (E23): the composer is "Mensagem", and every
+    // channel sends through the unified route.
     await userEvent.type(
-      screen.getByRole("textbox", { name: "Responder" }),
+      screen.getByRole("textbox", { name: "Mensagem" }),
       "oi{Enter}",
     );
     await waitFor(() =>
-      expect(messaging.sendToChat.mock.lastCall?.[0]).toBe("support"),
+      expect(messaging.send.mock.lastCall?.slice(0, 2)).toEqual([
+        "support",
+        {
+          to: { chatId: "chat-support" },
+          message: { type: "text", text: "oi" },
+        },
+      ]),
     );
+  });
 
-    // It stays open while the filter includes it, and only then.
-    await filter("Suporte");
-    expect(screen.getByRole("log")).toBeInTheDocument();
-    await filter("Vendas");
-    expect(screen.queryByRole("log")).not.toBeInTheDocument();
+  it("opens the chat of a link, even one the list does not have", async () => {
+    renderInbox("/inbox?device=sales&chat=chat-support");
+    await row("Vendas");
+    await thread();
+    expect(conversations.findInboxChats).toHaveBeenCalledWith(
+      { tab: "all", channel: null, deviceIds: [], search: "" },
+      ["chat-support"],
+      expect.any(AbortSignal),
+    );
+    expect(conversations.listMessages.mock.lastCall?.slice(0, 2)).toEqual([
+      "support",
+      "chat-support",
+    ]);
   });
 
   it("an open chat stays while only the list does not have it, and guesses nothing when it is gone", async () => {
-    renderWithProviders(<InboxPage />);
+    renderInbox();
     await userEvent.click(await row("Suporte"));
-    expect(await screen.findByRole("log")).toBeInTheDocument();
+    await thread();
 
-    // A search, a filter or the size of the list.
-    conversations.listChats.mockResolvedValue([CHATS[0]]);
-    await userEvent.type(
-      screen.getByPlaceholderText("Buscar conversa..."),
-      "x",
-    );
-    await waitFor(() =>
-      expect(conversations.listChats.mock.lastCall?.[1]).toBe("x"),
-    );
+    // A search that leaves it out of the list. By its label, not its role:
+    // jsdom applies the phone layout, which hides the list while a chat is open.
+    await userEvent.type(screen.getByLabelText("Buscar conversa"), "x");
+    await waitFor(() => expect(lastFilter().search).toBe("x"));
     expect(screen.getByRole("log")).toBeInTheDocument();
 
     const reads = () =>
@@ -117,6 +267,9 @@ describe("InboxPage", () => {
     conversations.listMessages.mockRejectedValue(
       new AppError("x", ErrorCodes.CHAT_NOT_FOUND, 404),
     );
+    // Retargeted on purpose (E23): the conversation is not polled any more;
+    // coming back to the page reads it again.
+    window.dispatchEvent(new Event("focus"));
     expect(
       await screen.findByText(
         "Esta conversa não existe mais",
@@ -126,4 +279,13 @@ describe("InboxPage", () => {
     ).toBeInTheDocument();
     expect(new Set(reads())).toEqual(new Set(["chat-support"]));
   }, 10_000);
+
+  it("sends to the devices page when there is none", async () => {
+    devices.list.mockResolvedValue([]);
+    renderInbox();
+    expect(
+      await screen.findByRole("button", { name: "Ir para dispositivos" }),
+    ).toBeInTheDocument();
+    expect(conversations.listInbox).not.toHaveBeenCalled();
+  });
 });

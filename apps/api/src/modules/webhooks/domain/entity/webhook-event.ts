@@ -1,10 +1,8 @@
 import type {
-  DeviceAlertKind,
   DeviceEventPayloads,
   InstagramInteractionKind,
   MessageErrorDTO,
   MessageStatus,
-  OfficialDeviceStatus,
   StoredMessageType,
 } from "@pingo/shared-types";
 
@@ -16,16 +14,6 @@ export interface WebhookData {
   "device.logged_out": { reason: string | null };
   /** The session stopped for another reason and will not come back alone. */
   "device.stopped": { status: string; reason: string | null };
-  "device.alert": {
-    kind: DeviceAlertKind;
-    reason: string | null;
-    until: string | null;
-  };
-  /** An official device started or stopped working. */
-  "device.official_status": {
-    status: OfficialDeviceStatus;
-    reason: string | null;
-  };
   "message.received": {
     messageId: string;
     chatId: string;
@@ -73,6 +61,9 @@ export interface WebhookData {
     reason: string | null;
     /** Official only, when it failed. */
     error?: MessageErrorDTO;
+    /** Official and Instagram: it was a reaction, which is no message of the
+     *  chat. */
+    messageType?: "reaction";
   };
   /** Instagram only: the person edited or deleted a message. Read it again. */
   "message.updated": {
@@ -115,6 +106,9 @@ export type WebhookEvent = {
     seq: number;
     /** When it happened, ISO-8601. */
     timestamp: string;
+    /** Only on a sample sent by "Testar" in the dashboard: nothing happened,
+     *  and its ids point to nothing. */
+    test?: true;
     data: WebhookData[T];
   };
 }[WebhookType];

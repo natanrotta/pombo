@@ -17,78 +17,67 @@
   },
   "list": {
     "title": "Devices",
-    "description": "Connect and manage your WhatsApp devices.",
-    "add": "Add",
-    "searchPlaceholder": "Search by name or number...",
+    "description": "WhatsApp numbers and Instagram accounts connected to Pingo.",
+    "add": "New device",
+    "searchLabel": "Search devices",
+    "searchPlaceholder": "Search name or number",
+    "panelTitle": "Connected channels",
     "neverConnected": "Never connected",
     "notPaired": "Not paired",
-    "delete": "Delete",
-    "deleted": "Device deleted.",
-    "disconnect": "Disconnect",
-    "disconnected": "Device disconnected.",
-    "stats": {
-      "total": "Total devices",
-      "totalHint": "All registered devices",
-      "connected": "Connected",
-      "connectedHint": "Devices online now",
-      "disconnected": "Disconnected",
-      "disconnectedHint": "Offline devices",
-      "queued": "Queued"
+    "layout": {
+      "label": "List layout",
+      "list": "List",
+      "grouped": "By type"
     },
     "filter": {
+      "channel": "Channel",
+      "status": "Status",
       "all": "All",
       "connected": "Connected",
-      "disconnected": "Disconnected",
-      "label": "Filter by status",
-      "pairing": "Being set up"
+      "disconnected": "Disconnected"
     },
-    "empty": {
-      "title": "No devices yet",
-      "description": "Add your first device to connect a WhatsApp number."
-    },
-    "noResults": {
-      "title": "No results",
-      "description": "No device matches your search or filter."
-    },
-    "deleteConfirm": {
-      "title": "Delete device",
-      "description": {
-        "WHATSAPP": "The device will be disconnected and permanently removed. This action cannot be undone.",
-        "WHATSAPP_OFFICIAL": "The device and its conversations leave Pingo. The number stays in your Meta account. This action cannot be undone.",
-        "INSTAGRAM": "The device, its conversations and its comments leave Pingo. The account stays on Instagram. This cannot be undone."
-      }
-    },
-    "disconnectConfirm": {
-      "title": "Disconnect device",
-      "description": "The session is paused and the pairing is kept. To come back, click Connect: no QR code needed."
-    },
-    "view": {
-      "grid": "Grid view",
-      "list": "List view"
+    "group": {
+      "WHATSAPP": "WhatsApp",
+      "WHATSAPP_OFFICIAL": "WhatsApp · Official API",
+      "INSTAGRAM": "Instagram"
     },
     "columns": {
       "device": "Device",
-      "status": "Status"
+      "status": "Status",
+      "channel": "Channel",
+      "handle": "Number / account",
+      "since": "Connected since"
     },
-    "connect": {
-      "title": "Connect a number",
-      "hint": "WhatsApp or official API"
+    "actions": {
+      "label": "Actions for {{name}}",
+      "edit": "Edit",
+      "connect": "Connect",
+      "disconnect": "Disconnect",
+      "sandbox": "Test sending",
+      "delete": "Delete"
     },
-    "meta": {
-      "since": "Up since {{date}}",
-      "left": "Left on {{date}}",
-      "created": "Created on {{date}}"
+    "deleted": "{{name}} deleted",
+    "disconnected": "{{name}} disconnected",
+    "empty": {
+      "title": "No devices yet",
+      "description": "Connect a WhatsApp number or an Instagram account to get started."
     },
-    "action": {
-      "open": "Open",
-      "reconnect": "Reconnect",
-      "qr": "Show QR code",
-      "fix": "See what is missing"
+    "noResults": {
+      "title": "No results",
+      "description": "No device matches these filters.",
+      "clear": "Clear filters"
+    },
+    "error": {
+      "title": "Couldn't load the devices",
+      "description": "Check your connection and try again."
+    },
+    "deleteConfirm": {
+      "title": "Delete {{name}}?",
+      "description": "This channel's conversations leave Pingo and the tokens tied to it stop sending. This can't be undone."
     }
   },
   "create": {
     "title": "New device",
-    "submit": "Create",
     "success": "Device created.",
     "nameLabel": "Device name",
     "namePlaceholder": "e.g. Support",
@@ -97,44 +86,51 @@
       "notAnId": "Use only digits (5 to 25 of them), as shown in Meta's console.",
       "nameTooLong": "Use up to 100 characters.",
       "notAToken": "Paste the whole token: 20 to 1000 characters, with no spaces.",
-      "fieldRequired": "Fill in this field."
+      "fieldRequired": "Fill in this field.",
+      "nameTaken": "A device with this name already exists."
     },
     "mayExist": {
       "title": "We don't know if the device was created",
       "description": "The registration was not confirmed, but the device may have been created. Close this window, wait a few seconds and check the list. If it is not there, register it again. If it is, delete it and register it again: the webhook secret is only shown during registration, and it can't be seen later."
     },
-    "officialTitle": "New official device",
     "chooseType": "Type of device",
     "type": {
       "WHATSAPP": {
         "title": "WhatsApp",
-        "description": "Connect a number with the QR code, as in WhatsApp Web. It is not the official API."
+        "description": "Connect a number with a QR code, as in WhatsApp Web."
       },
       "WHATSAPP_OFFICIAL": {
-        "title": "WhatsApp Official (official API)",
-        "description": "Use Meta's API, with templates and a 24-hour window. It needs a WhatsApp Business account."
+        "title": "WhatsApp · Official API",
+        "description": "Meta's API, with templates and a 24-hour window."
       },
       "INSTAGRAM": {
         "title": "Instagram",
-        "description": "Answer the direct messages, comments and mentions of a professional account, through Meta's API."
+        "description": "Direct messages, comments and mentions of a professional account."
       }
     },
     "officialDisabled": "It is not set up on this server. Whoever runs Pingo needs to add the Meta app to the environment variables.",
     "tokenLabel": "Access token",
-    "tokenHelper": "Preferably the permanent token of a system user. It is never shown again after it is saved.",
-    "businessIdLabel": "WhatsApp Business Account ID (WABA)",
+    "tokenHelper": "Preferably the permanent token of a system user.",
+    "businessIdLabel": "WhatsApp Business Account ID",
     "businessIdHelper": "It is not the ID of the business portfolio.",
     "phoneIdLabel": "Phone number ID",
-    "phoneIdHelper": "It is not the number itself. It is next to the account ID, in Meta's console.",
-    "instagramTitle": "New Instagram account",
+    "phoneIdHelper": "It is next to the account ID, in Meta's console.",
     "instagramDisabled": "Instagram is turned off on this server. Whoever runs Pingo needs to turn Instagram on and add the Meta app to the environment variables.",
     "instagramIdLabel": "Instagram account ID",
-    "instagramIdHelper": "The number of the professional account, as Meta's console shows it. Not the @username.",
-    "instagramTokenHelper": "The token of the professional account, generated in the Meta app. It is not shown again after it is saved."
+    "instagramIdHelper": "The number of the professional account. Not the @username.",
+    "instagramTokenHelper": "Generated in the Meta app. It is not shown again after it is saved.",
+    "connect": "Connect",
+    "generateQr": "Generate QR code",
+    "nameHelper": "Shown in the device list and in conversations.",
+    "stepTitle": {
+      "WHATSAPP": "WhatsApp",
+      "WHATSAPP_OFFICIAL": "Official API",
+      "INSTAGRAM": "Instagram"
+    }
   },
   "secret": {
     "title": "Save the webhook secret",
-    "goToDevice": "Go to device",
+    "goToDevice": "Open device",
     "warning": "This secret signs your webhooks and is shown only once. Save it now — it won't be shown again.",
     "label": "Webhook secret",
     "copy": "Copy secret"
@@ -155,11 +151,24 @@
     "reconnecting": "Reconnecting with the saved pairing...",
     "stopped": "The connection stopped before it finished. Close this to see why in the history, or try again.",
     "useCode": "Connect with a code",
-    "useQr": "Use the QR code"
+    "useQr": "Use the QR code",
+    "pair": {
+      "title": "Scan the QR code",
+      "step1": "Open WhatsApp on your phone",
+      "step2": "Linked devices",
+      "step3": "Link a device",
+      "waiting": "Waiting for the scan",
+      "starting": "Generating the QR code",
+      "scanned": "I've scanned it",
+      "later": "Connect later",
+      "connectedTitle": "Connected",
+      "connectedDescription": "The number is now in Pingo and starts receiving messages.",
+      "stepsLabel": "How to connect"
+    }
   },
   "webhooks": {
     "title": "Webhooks",
-    "description": "Configure one URL per event to receive the device's notifications.",
+    "description": "One URL per event to receive the device's notifications. If the destination fails, Pingo tries again up to 8 times.",
     "saved": "Webhooks saved.",
     "onConnect": "On connect",
     "onDisconnect": "On disconnect",
@@ -167,41 +176,116 @@
     "onMessageStatus": "Message status",
     "onSend": "When a message is sent",
     "errors": {
-      "invalid_url": "Use a valid http(s) URL."
+      "invalid_url": "Use a valid https URL, on the default port or on one from 1024 up."
     },
-    "onAlert": "Alerts",
     "onWaiting": "Chats waiting for an answer",
     "onComment": "On comment",
-    "onMention": "On mention"
+    "onMention": "On mention",
+    "hints": {
+      "WHATSAPP": {
+        "onConnect": "The number came online",
+        "onDisconnect": "The number went offline",
+        "onReceive": "Contact or group",
+        "onSend": "Dashboard or API",
+        "onMessageStatus": "Delivered, read, failed"
+      },
+      "WHATSAPP_OFFICIAL": {
+        "onReceive": "A message from a contact",
+        "onSend": "Dashboard or API",
+        "onMessageStatus": "Delivered, read, failed"
+      },
+      "INSTAGRAM": {
+        "onReceive": "New Direct message",
+        "onSend": "Dashboard or API",
+        "onMessageStatus": "Delivered or read",
+        "onComment": "On a post",
+        "onMention": "Story or post"
+      }
+    },
+    "test": {
+      "action": "Test",
+      "label": "Test {{hook}}",
+      "unsaved": "Save an https URL to test this event.",
+      "delivered": "Test delivered · {{hook}} · HTTP {{status}} · {{latency}} ms",
+      "failed": {
+        "timeout": "Test failed · {{hook}} · the destination took too long",
+        "network_error": "Test failed · {{hook}} · the destination could not be reached",
+        "blocked_url": "Test failed · {{hook}} · address not allowed",
+        "http_error": "Test failed · {{hook}} · HTTP {{status}}"
+      }
+    }
   },
   "detail": {
-    "description": "The device's connection, alerts and webhooks.",
-    "statusLabel": "Status",
     "identifier": "Number",
     "lastConnected": "Last connection",
     "connect": "Connect",
     "disconnect": "Disconnect",
-    "disconnected": "Device disconnected.",
     "delete": "Delete",
-    "deleted": "Device deleted.",
-    "deleteConfirm": {
-      "title": "Delete device",
-      "description": {
-        "WHATSAPP": "The device will be disconnected and permanently removed. This action cannot be undone.",
-        "WHATSAPP_OFFICIAL": "The device and its conversations leave Pingo. The number stays in your Meta account. This action cannot be undone.",
-        "INSTAGRAM": "The device, its conversations and its comments leave Pingo. The account stays on Instagram. This cannot be undone."
-      }
-    },
-    "disconnectConfirm": {
-      "title": "Disconnect device",
-      "description": "The session is paused and the pairing is kept. To come back, click Connect: no QR code needed."
-    },
     "unlink": "Unlink",
     "unlinked": "Device unlinked.",
     "unlinkConfirm": {
       "title": "Unlink the number",
       "description": "The pairing is erased and Pingo leaves the linked devices. To use this number again, you will have to pair it again. For a pause only, use Disconnect."
-    }
+    },
+    "info": "Details",
+    "nameSaved": "Name saved.",
+    "connectionMethod": "Connection",
+    "qrCode": "QR code",
+    "viewChats": "View conversations",
+    "tabs": {
+      "label": "Device sections",
+      "overview": "Overview",
+      "webhooks": "Webhooks",
+      "sandbox": "Sandbox",
+      "webhooksAlert": "Some webhooks were not delivered"
+    },
+    "connection": {
+      "title": "Connection",
+      "whatsapp": {
+        "title": {
+          "online": "Session active on the phone",
+          "pending": "Connecting…",
+          "offline": "Session ended"
+        },
+        "since": "Connected since {{date}}.",
+        "disconnectHint": "Disconnecting pauses the session and keeps the pairing.",
+        "pending": "Waiting for WhatsApp to confirm.",
+        "offline": "Click Connect and scan the QR code with the phone.",
+        "offlinePaired": "The pairing is saved: to come back, just connect."
+      },
+      "meta": {
+        "title": {
+          "online": "Account connected",
+          "pending": "Waiting for the first webhook",
+          "offline": "Account disconnected"
+        },
+        "since": "Active since {{date}}.",
+        "pending": "Follow the setup steps below in Meta's console.",
+        "offline": {
+          "CREDENTIALS_INVALID": "Replace the token under Credentials to send again.",
+          "BLOCKED": "Sort it out at Meta. Pingo checks again by itself."
+        }
+      }
+    },
+    "pairing": {
+      "title": "Scan the QR code to connect",
+      "steps": "WhatsApp on the phone › Linked devices › Link a device.",
+      "renews": "Renews every 20 s"
+    },
+    "unlinkRow": {
+      "description": "Ends the session on the phone. To come back, scan the QR code again."
+    },
+    "deleteRow": {
+      "title": "Delete device",
+      "description": "Removes the channel and the conversations kept in Pingo."
+    },
+    "deleteConfirm": {
+      "keeps": {
+        "WHATSAPP_OFFICIAL": "The number stays in your Meta account.",
+        "INSTAGRAM": "The account stays on Instagram."
+      }
+    },
+    "notFound": "Device not found."
   },
   "reason": {
     "connecting": "Connecting",
@@ -326,19 +410,20 @@
   },
   "receiveSecret": {
     "title": "Secret of who receives the messages",
-    "description": "Optional, for a receiver of \"When a message arrives\" that requires a Standard Webhooks signature, such as an OpenBot routine. Paste the secret created there. Once saved, it is never shown again.",
+    "description": "Optional, for a receiver of \"When a message arrives\" that requires a Standard Webhooks signature. Paste the secret created there. Once saved, it is never shown again.",
     "configured": "Secret saved. To replace it, remove this one and paste the new one.",
     "invalid": "Paste the whole secret, as it was created (it starts with whsec_).",
     "save": "Save secret",
     "saved": "Secret saved.",
     "remove": "Remove",
-    "removed": "Secret removed."
+    "removed": "Secret removed.",
+    "savedBadge": "Saved"
   },
   "waiting": {
     "title": "Chats waiting for an answer",
-    "description": "Wake your bot once for many chats, not for every message. Every 30 seconds, Pingo checks the chats and groups without an answer and calls this URL when the first limit is reached. Only messages sent after you set the URL count.",
-    "officialDescription": "Wake your bot once for many chats, not for every message. Every 30 seconds, Pingo checks the chats without an answer and calls this URL when the first limit is reached. Only messages sent after you set the URL count.",
-    "saved": "Notification saved.",
+    "description": "Wake your bot once for many chats, not for every message. Every 30 seconds, Pingo checks the chats and groups without an answer and calls this URL when the first limit is reached.",
+    "officialDescription": "Wake your bot once for many chats, not for every message. Every 30 seconds, Pingo checks the chats without an answer and calls this URL when the first limit is reached.",
+    "saved": "Chats notification saved.",
     "maxChats": "Chat limit",
     "maxChatsHelper": "Calls the bot when this many chats have new messages.",
     "maxWaitMinutes": "Longest wait (minutes)",
@@ -346,13 +431,20 @@
     "messagesPerChat": "Messages per chat",
     "messagesPerChatHelper": "The bot gets the most recent ones, new and old together.",
     "outOfRange": "Use a number from {{min}} to {{max}}.",
-    "howTo": "Each message notifies only once. When it is called, the bot must use the MCP tool whatsapp_waiting_chats. It also shows the chats that were left without an answer before.",
+    "howTo": "Each message notifies only once. When it is called, the bot must use the MCP tool <tool>whatsapp_waiting_chats</tool>. It also shows the chats that were left without an answer before.",
     "windowNote": "The bot can only answer with text until 24 hours after the person's last message. After that, the chat stays on the list, but it only accepts a message template, which MCP does not send.",
     "bothOn": "\"When a message arrives\" is also on. If both URLs call the same bot, clear that one so it does not wake up for every message.",
     "secretTitle": "Secret of the chats notification",
-    "secretDescription": "Optional, for a receiver that requires a Standard Webhooks signature, such as an OpenBot routine. Paste the secret created in the routine that receives this URL. Once saved, it is never shown again.",
+    "secretDescription": "Optional, for a receiver that requires a Standard Webhooks signature. Paste the secret created in the system that receives this URL. Once saved, it is never shown again.",
     "url": "Notification URL",
-    "windowNoteNoTemplate": "The bot can only answer up to 24 hours after the person's last message. After that, the conversation stays on the list, but takes no answer until the person writes again."
+    "windowNoteNoTemplate": "The bot can only answer up to 24 hours after the person's last message. After that, the conversation stays on the list, but takes no answer until the person writes again.",
+    "urlHelper": "Only messages sent after you set the URL count.",
+    "off": "Notification turned off.",
+    "status": {
+      "on": "On",
+      "off": "Off"
+    },
+    "rulesLabel": "Notification rules"
   },
   "setup": {
     "title": "The webhook still has to be set up at Meta",
@@ -371,15 +463,22 @@
   },
   "credentials": {
     "title": "Credentials",
-    "description": "Replace the token when it expires or loses permissions. It applies to every device of the same WhatsApp Business account.",
     "newToken": "New access token",
     "save": "Replace token",
     "saved": "Token replaced.",
-    "instagramDescription": "Replace the token when it expires or loses permissions. It only applies to this Instagram account."
+    "placeholder": "Paste a new token to replace it",
+    "scope": {
+      "WHATSAPP_OFFICIAL": "Applies to every number of the same WhatsApp Business account.",
+      "INSTAGRAM": "Applies only to this Instagram account."
+    },
+    "health": {
+      "invalid": "Invalid token",
+      "expired": "Token expired",
+      "validUntil": "Token valid until {{date}}",
+      "neverExpires": "Token valid · never expires"
+    }
   },
   "official": {
-    "description": "Health, credentials and webhooks of the number in the official API.",
-    "reason": "Reported by Meta: {{reason}}",
     "verifiedName": "Display name",
     "quality": "Quality",
     "qualityRating": {
@@ -409,7 +508,6 @@
     }
   },
   "instagram": {
-    "description": "Health, credentials and webhooks of the Instagram account.",
     "username": "Username",
     "api": "Meta API",
     "apis": {

@@ -108,6 +108,14 @@ export const ErrorCodes = {
   INSTAGRAM_PUBLIC_ONLY_CHAT: "INSTAGRAM_PUBLIC_ONLY_CHAT",
   /** Meta refused the operation. */
   META_REQUEST_FAILED: "META_REQUEST_FAILED",
+  /** This type of device cannot send this kind of message, or do this. */
+  CHANNEL_NOT_SUPPORTED: "CHANNEL_NOT_SUPPORTED",
+  /** Only one of our own messages, recent enough and still there, is deleted
+   *  for everyone. */
+  MESSAGE_NOT_DELETABLE: "MESSAGE_NOT_DELETABLE",
+  /** An official number reacts only to a message the person sent in the last
+   *  30 days, still there. */
+  MESSAGE_NOT_REACTABLE: "MESSAGE_NOT_REACTABLE",
   /** Outside of the 24 h window, only a template can be sent. */
   WINDOW_CLOSED: "WINDOW_CLOSED",
   TEMPLATE_NOT_FOUND: "TEMPLATE_NOT_FOUND",
@@ -132,7 +140,12 @@ export const ErrorCodes = {
   CHAT_NOT_FOUND: "CHAT_NOT_FOUND",
   /** The message has no media, or WhatsApp no longer has it. */
   MEDIA_UNAVAILABLE: "MEDIA_UNAVAILABLE",
+  MEDIA_NOT_FOUND: "MEDIA_NOT_FOUND",
   MEDIA_TOO_LARGE: "MEDIA_TOO_LARGE",
+  /** The file of `POST /media` stopped arriving, or arrived too slowly. */
+  UPLOAD_TOO_SLOW: "UPLOAD_TOO_SLOW",
+  /** The account sent as many files to `POST /media` as a day allows. */
+  UPLOAD_QUOTA_EXCEEDED: "UPLOAD_QUOTA_EXCEEDED",
   /** The chat has a newer message than the one the caller read. */
   CHAT_CHANGED: "CHAT_CHANGED",
 
@@ -144,6 +157,11 @@ export const ErrorCodes = {
    *  SEC-C6 guard. */
   OUTBOUND_URL_BLOCKED: "OUTBOUND_URL_BLOCKED",
   WEBHOOK_DELIVERY_NOT_FOUND: "WEBHOOK_DELIVERY_NOT_FOUND",
+  /** A webhook URL, or its test, for a hook this type of device never calls
+   *  (`DEVICE_TYPE_WEBHOOKS`). */
+  WEBHOOK_NOT_AVAILABLE: "WEBHOOK_NOT_AVAILABLE",
+  /** A webhook test for a hook with no saved URL. */
+  WEBHOOK_URL_MISSING: "WEBHOOK_URL_MISSING",
 
   // WhatsApp Gateway — API tokens (Authorization: Bearer pgo_…)
   /** No `Authorization: Bearer` API token on `/api/v1` or `/api/mcp`. */
@@ -157,6 +175,9 @@ export const ErrorCodes = {
   API_TOKEN_SCOPE_REQUIRED: "API_TOKEN_SCOPE_REQUIRED",
   /** The token may not send to this recipient. */
   RECIPIENT_NOT_ALLOWED: "RECIPIENT_NOT_ALLOWED",
+  /** The token sends only to who already wrote to the device (its recipient
+   *  rule is `known`), and this person never did. */
+  RECIPIENT_NOT_KNOWN: "RECIPIENT_NOT_KNOWN",
   MEDIA_URL_NOT_ALLOWED: "MEDIA_URL_NOT_ALLOWED",
 
   // Transport-level (HTTP status defaults). Used by AppError subclasses and by

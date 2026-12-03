@@ -1,5 +1,6 @@
 import type { ValidationSchema } from "@/shared/hooks/useFormState";
 import type {
+  ApiTokenRecipientRule,
   ApiTokenScope,
   CreateApiTokenInput,
 } from "@/modules/account/domain/entities/ApiToken";
@@ -7,43 +8,28 @@ import type {
 export type ApiTokenForm = {
   name: string;
   scopes: ApiTokenScope[];
-  /** Empty = every device. */
-  deviceIds: string[];
-  /** One phone or chat id per line. Empty = anyone. */
-  recipients: string;
+  /** The one device it works with. */
+  deviceId: string;
+  /** Who it may send to. */
+  recipientRule: ApiTokenRecipientRule;
   /** Whether it may send a file from a link it chooses. */
   allowMediaUrls: boolean;
 };
 
-/** The safest token is the default: it can only read. */
+/** The safest token is the default: it can only read, and once it may send,
+ *  only to who already wrote. */
 export const INITIAL_API_TOKEN_FORM: ApiTokenForm = {
   name: "",
   scopes: ["read"],
-  deviceIds: [],
-  recipients: "",
+  deviceId: "",
+  recipientRule: "known",
   allowMediaUrls: false,
 };
-
-const splitRecipients = (value: string): string[] =>
-  value
-    .split(/[\n,;]/)
-    .map((recipient) => recipient.trim())
-    .filter(Boolean);
-
-const CHAT_ID = /^[^@\s]+@(s\.whatsapp\.net|lid|g\.us)$/;
-
-/** Mirrors the API, which refuses the whole token for one bad recipient. */
-const isRecipient = (value: string): boolean =>
-  CHAT_ID.test(value) ||
-  (/^[+\d\s().-]+$/.test(value) && /^\d{8,15}$/.test(value.replace(/\D/g, "")));
 
 export const apiTokenValidators: ValidationSchema<ApiTokenForm> = {
   name: (value) => (value.trim() ? null : "required"),
   scopes: (value) => (value.length > 0 ? null : "required"),
-  recipients: (value, form) =>
-    !form.scopes.includes("send") || splitRecipients(value).every(isRecipient)
-      ? null
-      : "invalid",
+  deviceId: (value) => (value ? null : "required"),
 };
 
 export function buildApiTokenInput(form: ApiTokenForm): CreateApiTokenInput {
@@ -52,8 +38,8 @@ export function buildApiTokenInput(form: ApiTokenForm): CreateApiTokenInput {
   return {
     name: form.name.trim(),
     scopes: form.scopes,
-    deviceIds: form.deviceIds,
-    allowedRecipients: canSend ? splitRecipients(form.recipients) : [],
+    deviceIds: [form.deviceId],
+    recipientRule: canSend ? form.recipientRule : "known",
     allowMediaUrls: canSend && form.allowMediaUrls,
   };
 }

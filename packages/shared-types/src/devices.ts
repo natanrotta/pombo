@@ -39,24 +39,66 @@ export type DeviceStatus = (typeof DEVICE_STATUSES)[number];
 export const PHONE_SILENT_DAYS = 10;
 
 /**
+ * Every webhook of a device, one per kind of event. The API's queue, DTO and
+ * repository build on this list, so a hook added here exists everywhere.
+ * `onWaiting` is one call for many chats that wait for an answer
+ * (`WaitingSettings`); `onComment` (a comment, or a comment of a live) and
+ * `onMention` (somebody mentioned the account) are Instagram only.
+ */
+export const DEVICE_WEBHOOK_HOOKS = [
+  "onConnect",
+  "onDisconnect",
+  "onReceive",
+  "onMessageStatus",
+  "onSend",
+  "onWaiting",
+  "onComment",
+  "onMention",
+] as const;
+
+export type DeviceWebhookHook = (typeof DEVICE_WEBHOOK_HOOKS)[number];
+
+/**
+ * The port of a webhook URL: 443, or one from 1024 up. A port under 1024 is a
+ * well-known service (SSH, SMTP, …) that a webhook has no business reaching.
+ * `URL` drops a default port, so an empty one is the scheme's own.
+ */
+export const isAllowedWebhookPort = (url: URL): boolean => {
+  const port =
+    url.port === "" ? (url.protocol === "https:" ? 443 : 80) : Number(url.port);
+  return port === 443 || port >= 1024;
+};
+
+/** The hooks each type of device calls. A URL for any other one is refused:
+ *  that type never emits its event. */
+export const DEVICE_TYPE_WEBHOOKS: Readonly<
+  Record<DeviceType, readonly DeviceWebhookHook[]>
+> = {
+  WHATSAPP: [
+    "onConnect",
+    "onDisconnect",
+    "onReceive",
+    "onSend",
+    "onMessageStatus",
+    "onWaiting",
+  ],
+  WHATSAPP_OFFICIAL: ["onReceive", "onSend", "onMessageStatus", "onWaiting"],
+  INSTAGRAM: [
+    "onReceive",
+    "onSend",
+    "onMessageStatus",
+    "onComment",
+    "onMention",
+    "onWaiting",
+  ],
+};
+
+/**
  * Per-event webhook delivery URLs. One HMAC `webhookSecret` (per device) signs
  * every event; each URL is where that event type is POSTed. `null` means
  * "don't deliver this event".
  */
-export interface DeviceWebhooks {
-  onConnect: string | null;
-  onDisconnect: string | null;
-  onReceive: string | null;
-  onMessageStatus: string | null;
-  onSend: string | null;
-  onAlert: string | null;
-  /** One call for many chats that wait for an answer (`WaitingSettings`). */
-  onWaiting: string | null;
-  /** Instagram only: a comment, or a comment of a live. */
-  onComment: string | null;
-  /** Instagram only: somebody mentioned the account. */
-  onMention: string | null;
-}
+export type DeviceWebhooks = Record<DeviceWebhookHook, string | null>;
 
 /** When `onWaiting` is called, and what the agent then gets. The limit that is
  *  reached first decides. */
@@ -69,10 +111,11 @@ export interface WaitingSettings {
   messagesPerChat: number;
 }
 
-/** What each setting accepts. */
+/** What each setting accepts. A new device starts at 10 chats, 15 minutes and
+ *  15 messages (the defaults of the database). */
 export const WAITING_LIMITS = {
   maxChats: { min: 1, max: 100 },
-  maxWaitMinutes: { min: 1, max: 1440 },
+  maxWaitMinutes: { min: 1, max: 120 },
   messagesPerChat: { min: 1, max: 50 },
 } as const satisfies Record<
   keyof WaitingSettings,
@@ -163,13 +206,17 @@ export interface InstagramDeviceDTO extends DeviceBaseDTO {
 /** `GET /devices`, `GET /devices/:id` and the PATCHes. Never carries the
  *  `webhookSecret`. */
 export type DeviceResponseDTO =
-  | WhatsAppDeviceDTO
-  | OfficialDeviceDTO
-  | InstagramDeviceDTO;
+  WhatsAppDeviceDTO | OfficialDeviceDTO | InstagramDeviceDTO;
 
 /** `POST /devices` body: an unofficial device. */
 export interface RegisterDeviceRequestDTO {
   /** 1–100 chars, unique within the account (`DEVICE_NAME_TAKEN`). */
+  name: string;
+}
+
+/** `PATCH /devices/:id` body: renames a device of any type. Trimmed, 1–100
+ *  chars, unique within the account (`DEVICE_NAME_TAKEN`). */
+export interface RenameDeviceRequestDTO {
   name: string;
 }
 
@@ -180,10 +227,11 @@ export interface RegisterDeviceResponseDTO {
 }
 
 /** `PATCH /devices/:id/webhooks` body. Partial: an absent key leaves the URL
- *  unchanged, `null` clears it. Unknown keys are rejected. */
+ *  unchanged, `null` clears it. Unknown keys are rejected. A URL is `https`
+ *  only, and only for a hook of the type (`DEVICE_TYPE_WEBHOOKS`, otherwise
+ *  `WEBHOOK_NOT_AVAILABLE`). */
 export interface UpdateDeviceWebhooksRequestDTO extends Partial<DeviceWebhooks> {
-  /** `whsec_<base64>`, created by who receives `onReceive` (an OpenBot routine,
-   *  for example). With it, that webhook also carries the Standard Webhooks
+  /** `whsec_<base64>`, created by the system that receives `onReceive`. With it, that webhook also carries the Standard Webhooks
    *  headers (https://www.standardwebhooks.com). */
   onReceiveSecret?: string | null;
   /** The same, for `onWaiting`. */

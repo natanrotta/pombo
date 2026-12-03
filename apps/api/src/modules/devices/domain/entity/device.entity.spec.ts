@@ -31,7 +31,6 @@ describe("Device entity", () => {
         onReceive: null,
         onMessageStatus: null,
         onSend: "https://hook/send",
-        onAlert: null,
         onWaiting: null,
         onComment: null,
         onMention: null,

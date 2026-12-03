@@ -110,6 +110,28 @@ describe("DeviceController", () => {
     expect(status).toHaveBeenCalledWith(200);
   });
 
+  it("rename passes account + id + body + user and returns 200 { ok, data }", async () => {
+    mockExecute.mockResolvedValue({ id: "d1", name: "Loja" });
+    const { req, res, status, json } = mockReqRes({
+      params: { id: "d1" },
+      body: { name: "Loja" },
+    });
+
+    await controller.rename(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith(
+      "acc-1",
+      "d1",
+      { name: "Loja" },
+      "u-1",
+    );
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith({
+      ok: true,
+      data: { id: "d1", name: "Loja" },
+    });
+  });
+
   it("connect → 202 { ok, data }", async () => {
     mockExecute.mockResolvedValue({ id: "d1", status: "CONNECTING" });
     const { req, res, status, json } = mockReqRes({ params: { id: "d1" } });

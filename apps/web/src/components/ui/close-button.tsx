@@ -11,11 +11,10 @@ export const CloseButton = React.forwardRef<
 >(function CloseButton(props, ref) {
   return (
     <ChakraIconButton
-      variant="ghost"
+      // The recipe's `quiet` variant (`.ib`): muted until pointed at. It is not
+      // in Chakra's generated variant union.
+      variant={"quiet" as "ghost"}
       aria-label="Close"
-      borderRadius="md"
-      color="text.muted"
-      _hover={{ bg: "bg.hover", color: "text.primary" }}
       ref={ref}
       {...props}
     >

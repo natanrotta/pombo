@@ -57,6 +57,10 @@ export class DisabledWhatsAppGateway implements IWhatsAppGateway {
     throw this.disabled();
   }
 
+  async fetchAvatar(): Promise<DownloadedMedia | null> {
+    throw this.disabled();
+  }
+
   private disabled(): ConflictError {
     return new ConflictError(
       "The WhatsApp integration is disabled in this environment",

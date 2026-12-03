@@ -11,49 +11,32 @@ import {
   FiAlertTriangle,
   FiCheck,
   FiInfo,
-  FiXCircle,
+  FiX,
 } from "@/shared/components/icons";
 
+// The insets are variables so the app shell can center the notice over its
+// panel and keep it above the bottom navigation (`app/theme`).
 export const toaster = createToaster({
   placement: "bottom",
   pauseOnPageIdle: true,
+  offsets: {
+    top: "1rem",
+    left: "var(--toast-inset-start, 1rem)",
+    right: "var(--toast-inset-end, 1rem)",
+    bottom: "var(--toast-inset-bottom, 1.5rem)",
+  },
 });
 
 /**
- * One `status.*` token family per toast type — the same palette the badges
- * use, so a toast follows the color mode like every other surface (it portals
- * outside the page tree but still sits under the `<html>` class next-themes
- * toggles).
+ * The notice at the bottom of the screen (`.toast`): an ink chip, the same in
+ * both modes, with the tone carried only by its icon. Warning is violet: the
+ * project has no yellow.
  */
 const STATUS_CONFIG = {
-  success: {
-    icon: FiCheck,
-    tint: "status.success.bg",
-    border: "status.success.border",
-    iconBg: "status.success.solid",
-    fg: "status.success.fg",
-  },
-  info: {
-    icon: FiInfo,
-    tint: "status.info.bg",
-    border: "status.info.border",
-    iconBg: "status.info.solid",
-    fg: "status.info.fg",
-  },
-  warning: {
-    icon: FiAlertTriangle,
-    tint: "status.warning.bg",
-    border: "status.warning.border",
-    iconBg: "status.warning.solid",
-    fg: "status.warning.fg",
-  },
-  error: {
-    icon: FiXCircle,
-    tint: "status.error.bg",
-    border: "status.error.border",
-    iconBg: "status.error.solid",
-    fg: "status.error.fg",
-  },
+  success: { icon: FiCheck, fg: "status.success.onInk" },
+  info: { icon: FiInfo, fg: "status.info.onInk" },
+  warning: { icon: FiAlertTriangle, fg: "status.warning.onInk" },
+  error: { icon: FiX, fg: "status.error.onInk" },
 } as const;
 
 export type ToastStatus = keyof typeof STATUS_CONFIG;
@@ -70,48 +53,41 @@ export function Toaster() {
           const config = STATUS_CONFIG[resolveStatus(toast.type)];
           return (
             // `Toast.Root` owns the enter/exit animation and the dismiss timer;
-            // everything inside is the app's own chrome (v2 rendered this via
-            // the `render` option, which v3 moved up to the Toaster).
+            // everything inside is the app's own chrome.
             <Toast.Root
               data-cy="toast"
+              data-status={resolveStatus(toast.type)}
               display="flex"
               alignItems="center"
-              gap={3}
-              px={4}
-              py={3}
-              // Opaque surface + the status tint layered on top: in dark mode
-              // `status.*.bg` is a translucent wash, and a floating toast must
-              // never let the page show through. A one-color gradient is the
-              // CSS way to paint a color as a layer over `background-color`.
-              bg="bg.elevated"
-              backgroundImage={`linear-gradient({colors.${config.tint}}, {colors.${config.tint}})`}
-              borderRadius="xl"
-              boxShadow="shadow.panel"
-              borderWidth="1px"
-              borderColor={config.border}
+              gap="2.5"
+              minH="38px"
+              ps="11px"
+              pe="3.5"
+              py="2"
+              bg="bg.ink"
+              color="text.onInk"
+              borderRadius="lg"
+              boxShadow="shadow.toast"
+              borderWidth="0"
               mx="auto"
               w="fit-content"
-              maxW="420px"
+              maxW="440px"
             >
-              <Flex
-                align="center"
-                justify="center"
-                w={7}
-                h={7}
-                borderRadius="full"
-                bg={config.iconBg}
+              <Icon
+                boxSize="15px"
+                color={config.fg}
                 flexShrink={0}
+                strokeWidth={2.6}
+                aria-hidden
               >
-                <Icon boxSize={4} color="white">
-                  <config.icon />
-                </Icon>
-              </Flex>
-              <Flex direction="column" gap={0.5}>
+                <config.icon />
+              </Icon>
+              <Flex direction="column" gap="0.5" minW={0}>
                 {toast.title && (
                   <Toast.Title
                     fontSize="sm"
-                    fontWeight="600"
-                    color={config.fg}
+                    fontWeight="500"
+                    color="text.onInk"
                     lineHeight="short"
                   >
                     {toast.title}
@@ -120,8 +96,8 @@ export function Toaster() {
                 {toast.description && (
                   <Text
                     fontSize="xs"
-                    color={config.fg}
-                    opacity={0.8}
+                    color="text.onInk"
+                    opacity={0.72}
                     lineHeight="short"
                   >
                     {toast.description}

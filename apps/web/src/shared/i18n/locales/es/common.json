@@ -11,39 +11,22 @@
     "send": "Enviar",
     "retry": "Intentar de nuevo",
     "reload": "Recargar página",
-    "actions": "Acciones"
-  },
-  "status": {
-    "active": "Activo",
-    "inactive": "Inactivo",
-    "loading": "Cargando...",
-    "saving": "Guardando...",
-    "noResults": "No se encontraron resultados",
-    "error": "Error",
-    "empty": "No hay elementos aún",
-    "pending": "Pendiente"
+    "actions": "Acciones",
+    "copy": "Copiar",
+    "copyFailed": "No se pudo copiar"
   },
   "nav": {
     "devices": "Dispositivos",
-    "sandbox": "Sandbox",
-    "profile": "Perfil",
-    "api": "API",
+    "settings": "Configuración",
+    "api": "API y MCP",
     "inbox": "Conversaciones",
-    "templates": "Plantillas"
+    "templates": "Plantillas",
+    "withUnread": "{{label}}, con mensajes no leídos"
   },
   "notFound": {
     "title": "Página no encontrada",
     "description": "La página que buscas no existe o fue movida.",
     "backHome": "Volver al inicio"
-  },
-  "age": {
-    "year_one": "{{count}} año",
-    "year_other": "{{count}} años",
-    "month_one": "{{count}} mes",
-    "month_other": "{{count}} meses",
-    "day_one": "{{count}} día",
-    "day_other": "{{count}} días",
-    "and": "y"
   },
   "errors": {
     "networkError": "Error de conexión con el servidor.",
@@ -69,14 +52,14 @@
     "searchPlaceholder": "Buscar..."
   },
   "notify": {
-    "autoSaved": "Guardado automáticamente",
     "defaultError": "Ocurrió un error inesperado",
     "errorTitle": "Error",
     "retryIn": "Espera {{time}}."
   },
   "layout": {
-    "openMenu": "Abrir menú",
-    "mainNavigation": "Navegación principal"
+    "mainNavigation": "Navegación principal",
+    "account": "Tu cuenta",
+    "language": "Idioma"
   },
   "forms": {
     "showPassword": "Mostrar contraseña",
@@ -96,5 +79,117 @@
     "WHATSAPP": "WhatsApp",
     "WHATSAPP_OFFICIAL": "API oficial",
     "INSTAGRAM": "Instagram"
+  },
+  "tag": {
+    "remove": "Quitar {{name}}"
+  },
+  "table": {
+    "selected": "Seleccionado"
+  },
+  "secret": {
+    "show": "Mostrar valor",
+    "hide": "Ocultar valor"
+  },
+  "chat": {
+    "you": "Tú",
+    "deleted": "Mensaje eliminado",
+    "deletedForMe": "Eliminaste este mensaje",
+    "edited": "Editado",
+    "status": {
+      "pending": "Enviando",
+      "sent": "Enviado",
+      "delivered": "Entregado",
+      "read": "Leído",
+      "played": "Escuchado",
+      "failed": "No enviado"
+    },
+    "failed": "No enviado",
+    "unsupported": "Mensaje no compatible",
+    "unsupportedKind": "Mensaje no compatible ({{kind}})",
+    "location": "Ubicación",
+    "liveLocation": "Ubicación en tiempo real",
+    "openMap": "Abrir en el mapa",
+    "contacts_one": "{{count}} contacto",
+    "contacts_other": "{{count}} contactos",
+    "unnamedContact": "Contacto sin nombre",
+    "template": "Plantilla",
+    "gif": "GIF",
+    "playGif": "Reproducir GIF: {{name}}",
+    "voice": "Mensaje de voz",
+    "audio": "Audio",
+    "image": "Imagen",
+    "video": "Video",
+    "sticker": "Sticker",
+    "document": "Documento",
+    "download": "Descargar {{name}}",
+    "heart": "Corazón",
+    "reactions": "Reacciones: {{list}}",
+    "replyChoice": "Eligió",
+    "openLink": "Abrir {{title}}",
+    "instagram": {
+      "comment": "Comentario en la publicación",
+      "mention": "Te mencionó",
+      "storyMention": "Mención en la historia",
+      "storyMentionBody": "{{who}} te mencionó",
+      "storyReply": "Respondió a tu historia",
+      "share": "Compartió una publicación",
+      "shareReel": "Compartió un reel",
+      "shareStory": "Compartió una historia",
+      "open": "Abrir en Instagram",
+      "viewStory": "Ver historia",
+      "untitledPost": "Publicación sin texto"
+    },
+    "mediaState": {
+      "ready": "Medio listo",
+      "preparing": "Preparando el archivo…",
+      "failed": "No se pudo cargar",
+      "unavailable": "Archivo no disponible"
+    },
+    "viewer": {
+      "download": "Descargar",
+      "openImage": "Ampliar imagen",
+      "openGif": "Ampliar GIF",
+      "playVideo": "Reproducir video",
+      "openSticker": "Ampliar sticker",
+      "named": "{{action}}: {{name}}"
+    },
+    "playSticker": "Reproducir sticker",
+    "audioPositionValue": "{{position}} de {{length}}",
+    "quoteOpen": {
+      "named": "Ir al mensaje de {{author}}: {{text}}",
+      "own": "Ir a tu mensaje: {{text}}",
+      "unnamed": "Ir al mensaje respondido: {{text}}"
+    },
+    "quoteMissing": "Mensaje anterior no cargado",
+    "listEmpty": "Lista sin opciones",
+    "player": {
+      "voice": {
+        "play": "Reproducir mensaje de voz",
+        "pause": "Pausar mensaje de voz",
+        "position": "Posición en el mensaje de voz"
+      },
+      "audio": {
+        "play": "Reproducir audio",
+        "pause": "Pausar audio",
+        "position": "Posición en el audio"
+      }
+    },
+    "actions": {
+      "label": "Acciones del mensaje",
+      "react": "Reaccionar",
+      "reactions": "Reacciones",
+      "reply": "Responder",
+      "more": "Más acciones",
+      "copy": "Copiar texto",
+      "deleteForEveryone": "Eliminar para todos",
+      "deleteForMe": "Eliminar para mí"
+    },
+    "reply": {
+      "to": "Respondiendo a {{name}}",
+      "toYou": "Respondiendo a ti",
+      "toMessage": "Respondiendo a un mensaje",
+      "cancel": "Cancelar respuesta"
+    },
+    "deleting": "Eliminando…"
   }
 }

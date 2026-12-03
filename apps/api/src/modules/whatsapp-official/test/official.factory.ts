@@ -63,6 +63,8 @@ export const makeTemplate = (
 ): MessageTemplate =>
   new MessageTemplate({
     id: `template-${++sequence}`,
+    officialAccountId: "official-account-1",
+    metaTemplateId: `meta-template-${sequence}`,
     name: "order_update",
     language: "pt_BR",
     category: "UTILITY",

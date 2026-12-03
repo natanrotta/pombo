@@ -11,7 +11,7 @@ import {
 import { ProgressBar } from "@/shared/components/ui/ProgressBar";
 import type { OfficialMediaType } from "@/modules/official/domain/entities/OfficialMessage";
 import type { MediaUpload } from "@/modules/official/presentation/hooks/useMediaUpload";
-import { formatFileSize } from "@/modules/official/presentation/utils/officialFile";
+import { formatFileSize } from "@/shared/utils/fileType";
 
 const ICONS: Record<OfficialMediaType, IconType> = {
   image: FiImage,

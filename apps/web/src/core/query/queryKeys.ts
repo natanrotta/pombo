@@ -29,45 +29,60 @@ export const queryKeys = {
     preview: (deviceId: string, kind: "post" | "message", id: string) =>
       [...queryKeys.instagram.all, "preview", deviceId, kind, id] as const,
   },
-  official: {
-    all: ["official"] as const,
-    messageStatus: (id: string) =>
-      [...queryKeys.official.all, "message-status", id] as const,
-  },
   templates: {
     all: ["templates"] as const,
     /** The templates of a device and its newest import. */
     list: (deviceId: string) =>
       [...queryKeys.templates.all, "list", deviceId] as const,
+    /** The templates of every official device, or of the WABA of one, with
+     *  their sends and the newest import. */
+    account: (deviceId: string | null) =>
+      [...queryKeys.templates.all, "account", deviceId ?? "all"] as const,
   },
   account: {
     all: ["account"] as const,
     apiTokens: () => [...queryKeys.account.all, "api-tokens"] as const,
+    apiUsage: () => [...queryKeys.account.all, "api-usage"] as const,
   },
   messaging: {
     all: ["messaging"] as const,
-    messageStatus: (id: string) =>
-      [...queryKeys.messaging.all, "message-status", id] as const,
-    queueSummary: () => [...queryKeys.messaging.all, "queue-summary"] as const,
+    /** A send of any channel, polled until it settles. */
+    sentMessage: (deviceId: string, messageId: string) =>
+      [...queryKeys.messaging.all, "sent", deviceId, messageId] as const,
+    /** The conversations an Instagram Sandbox can write to. */
+    recipients: (deviceId: string) =>
+      [...queryKeys.messaging.all, "recipients", deviceId] as const,
   },
   conversations: {
     all: ["conversations"] as const,
     /** Every list, whatever its filter. */
     allChats: () => [...queryKeys.conversations.all, "chats"] as const,
-    /** `deviceId` is empty for the list of every device. */
-    chats: (deviceId: string, search: string) =>
-      [...queryKeys.conversations.allChats(), deviceId, search] as const,
-    /** The newest messages of a conversation, which are polled. */
+    /** One list of the inbox, a page at a time. The devices are sorted by the
+     *  caller, so the same choice is the same list. */
+    inbox: (filter: {
+      tab: string;
+      channel: string | null;
+      deviceIds: readonly string[];
+      search: string;
+    }) =>
+      [
+        ...queryKeys.conversations.allChats(),
+        "inbox",
+        filter.tab,
+        filter.channel ?? "all",
+        filter.deviceIds.join(","),
+        filter.search,
+      ] as const,
+    /** Every chat read by its id. */
+    chatsById: () => [...queryKeys.conversations.allChats(), "by-id"] as const,
+    /** A chat read by its id: the one a link opens, when no list has it. */
+    chat: (chatId: string) =>
+      [...queryKeys.conversations.chatsById(), chatId] as const,
+    /** The unread chats of the account: the dot on the menu. */
+    summary: () => [...queryKeys.conversations.all, "summary"] as const,
+    /** The messages of a conversation, a page at a time from the newest.
+     *  Never polled: the live stream patches it. */
     messages: (chatId: string) =>
       [...queryKeys.conversations.all, "messages", chatId] as const,
-    /** What is older than the position `before`. Never polled, so it is not
-     *  under `messages`. */
-    olderMessages: (chatId: string, before: string | null) =>
-      [
-        ...queryKeys.conversations.all,
-        "older-messages",
-        chatId,
-        before,
-      ] as const,
   },
 } as const;

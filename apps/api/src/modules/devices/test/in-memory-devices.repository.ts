@@ -233,6 +233,37 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     return new Device(this.devices.get(id)!);
   }
 
+  async rename(
+    accountId: string,
+    id: string,
+    name: string,
+  ): Promise<AnyDevice> {
+    const device = await this.findAny(accountId, id);
+    if (!device) {
+      throw new NotFoundError(
+        "Device not found",
+        undefined,
+        ErrorCodes.DEVICE_NOT_FOUND,
+      );
+    }
+    const other = await this.findByName(accountId, name);
+    if (other && other.id !== id) {
+      throw new ConflictError(
+        "A device with this name already exists",
+        undefined,
+        ErrorCodes.DEVICE_NAME_TAKEN,
+      );
+    }
+    const renameIn = <P extends { name: string }>(store: Map<string, P>) => {
+      const props = store.get(id);
+      if (props) store.set(id, { ...props, name });
+    };
+    renameIn(this.devices);
+    renameIn(this.officials);
+    renameIn(this.instagrams);
+    return (await this.findAny(accountId, id))!;
+  }
+
   async delete(accountId: string, id: string): Promise<void> {
     if (this.officials.get(id)?.accountId === accountId) {
       this.officials.delete(id);

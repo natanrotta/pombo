@@ -20,6 +20,15 @@ export const mockOfficialAccountsRepository = () => ({
   delete: vi
     .fn<IOfficialAccountsRepository["delete"]>()
     .mockResolvedValue(false),
+  listAccounts: vi
+    .fn<IOfficialAccountsRepository["listAccounts"]>()
+    .mockResolvedValue([
+      {
+        officialAccountId: "official-account-1",
+        wabaId: "100",
+        deviceIds: ["device-1"],
+      },
+    ]),
   findCredentialsInternal: vi
     .fn<IOfficialAccountsRepository["findCredentialsInternal"]>()
     .mockResolvedValue(makeCredentials()),
@@ -134,6 +143,15 @@ export const mockMessageTemplatesRepository = () => ({
   startSync: vi.fn<IMessageTemplatesRepository["startSync"]>(),
   requestAnotherSync:
     vi.fn<IMessageTemplatesRepository["requestAnotherSync"]>(),
+  lastSyncs: vi
+    .fn<IMessageTemplatesRepository["lastSyncs"]>()
+    .mockResolvedValue(new Map()),
+  listByAccount: vi
+    .fn<IMessageTemplatesRepository["listByAccount"]>()
+    .mockResolvedValue([]),
+  countSends: vi
+    .fn<IMessageTemplatesRepository["countSends"]>()
+    .mockResolvedValue(new Map()),
   findPageToFetch: vi
     .fn<IMessageTemplatesRepository["findPageToFetch"]>()
     .mockResolvedValue(null),
@@ -151,4 +169,7 @@ export const mockMessageTemplatesRepository = () => ({
     .fn<IMessageTemplatesRepository["applyChange"]>()
     .mockResolvedValue(undefined),
   purgeSyncs: vi.fn<IMessageTemplatesRepository["purgeSyncs"]>(),
+  listStaleInternal: vi
+    .fn<IMessageTemplatesRepository["listStaleInternal"]>()
+    .mockResolvedValue([]),
 });

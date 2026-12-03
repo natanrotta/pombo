@@ -1,4 +1,5 @@
 import type { ApiTokenDTO, ApiTokenScope } from "@pingo/shared-types";
+import type { ApiTokenRecipientRule } from "../value-object/recipient-rule";
 
 export interface ApiTokenProps {
   id: string;
@@ -9,6 +10,7 @@ export interface ApiTokenProps {
   deviceIds: string[];
   /** Empty = anyone. */
   allowedRecipients: string[];
+  recipientRule: ApiTokenRecipientRule;
   /** An MCP send may carry a file from a URL. */
   allowMediaUrls: boolean;
   /** Display-safe fragment (`pgo_…` + last chars) — never the secret. */
@@ -34,6 +36,7 @@ export class ApiToken {
       scopes: this.props.scopes,
       deviceIds: this.props.deviceIds,
       allowedRecipients: this.props.allowedRecipients,
+      recipientRule: this.props.recipientRule,
       allowMediaUrls: this.props.allowMediaUrls,
     };
   }
@@ -45,6 +48,7 @@ export class ApiToken {
       scopes: this.props.scopes,
       deviceIds: this.props.deviceIds,
       allowedRecipients: this.props.allowedRecipients,
+      recipientRule: this.props.recipientRule,
       allowMediaUrls: this.props.allowMediaUrls,
       prefix: this.props.tokenPrefix,
       createdAt: this.props.createdAt.toISOString(),
@@ -60,6 +64,7 @@ export interface ApiAccess {
   scopes: ApiTokenScope[];
   deviceIds: string[];
   allowedRecipients: string[];
+  recipientRule: ApiTokenRecipientRule;
   allowMediaUrls: boolean;
 }
 

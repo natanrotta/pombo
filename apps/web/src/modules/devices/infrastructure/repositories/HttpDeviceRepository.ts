@@ -11,6 +11,7 @@ import type {
   OfficialSetup,
   RegisterInstagramDeviceInput,
   RegisterOfficialDeviceInput,
+  RenameDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
   DeviceGroup,
@@ -18,6 +19,9 @@ import type {
   ConnectionLogEntry,
   PairingCode,
   WebhookDelivery,
+  WebhookTestResult,
+  DeviceWebhookHook,
+  TestWebhookInput,
 } from "@/modules/devices/domain/entities/Device";
 
 // The httpClient response interceptor unwraps `{ ok, data }` → each call
@@ -33,6 +37,12 @@ export class HttpDeviceRepository implements DeviceRepository {
 
   create(input: CreateDeviceInput): Promise<CreatedDevice> {
     return httpClient.post<CreateDeviceInput, CreatedDevice>("/devices", input);
+  }
+
+  rename(id: string, name: string): Promise<Device> {
+    return httpClient.patch<RenameDeviceInput, Device>(`/devices/${id}`, {
+      name,
+    });
   }
 
   updateWebhooks(
@@ -93,6 +103,13 @@ export class HttpDeviceRepository implements DeviceRepository {
   resendWebhookDelivery(id: string, deliveryId: string): Promise<void> {
     return httpClient.post<never, void>(
       `/devices/${id}/webhook-deliveries/${deliveryId}/resend`,
+    );
+  }
+
+  testWebhook(id: string, hook: DeviceWebhookHook): Promise<WebhookTestResult> {
+    return httpClient.post<TestWebhookInput, WebhookTestResult>(
+      `/devices/${id}/webhooks/test`,
+      { hook },
     );
   }
 

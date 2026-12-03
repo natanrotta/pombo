@@ -70,47 +70,140 @@ describe.skipIf(noTestDatabase)(
     });
     afterEach(() => Promise.all([device.remove(), other.remove()]));
 
-    const previews = async (deviceIds: string[], search?: string) =>
-      (await sut.listChatPreviews(deviceIds, { search, limit: 50 })).map(
-        (preview) => preview.toJSON(),
-      );
+    const previews = async (
+      deviceIds: string[],
+      search?: string,
+      accountId = device.accountId,
+    ) =>
+      (
+        await sut.listInbox(accountId, {
+          deviceIds,
+          tab: "all",
+          search,
+          limit: 50,
+        })
+      ).chats.map((preview) => preview.toJSON());
+    /** Another device of the same account. */
+    const addSibling = async ({
+      accountId,
+    }: SeededDevice): Promise<SeededDevice> => {
+      const sibling = await prisma.device.create({
+        data: {
+          account_id: accountId,
+          name: randomUUID(),
+          whatsapp: { create: {} },
+          signing_secret: "secret",
+        },
+      });
+      return {
+        accountId,
+        deviceId: sibling.id,
+        remove: () => prisma.device.delete({ where: { id: sibling.id } }),
+      };
+    };
     const lastText = async () =>
       (await previews([device.deviceId]))[0]?.lastMessage?.content?.text;
 
     it("lists only the devices asked for, newest first, each with its message", async () => {
-      const third = await seedDevice();
+      const sibling = await addSibling(device);
+      const third = await addSibling(device);
       await add(await addChat(device, "a@lid", 1), "mine", 1);
-      await add(await addChat(other, "a@lid", 2), "theirs", 2);
+      await add(await addChat(sibling, "a@lid", 2), "theirs", 2);
       await add(await addChat(third, "a@lid", 3), "secret", 3);
+      await add(await addChat(other, "a@lid", 4), "another account", 4);
 
       expect(
-        (await previews([device.deviceId, other.deviceId])).map((chat) => [
+        (await previews([device.deviceId, sibling.deviceId])).map((chat) => [
           chat.deviceId,
           chat.lastMessage?.content?.text,
         ]),
       ).toEqual([
-        [other.deviceId, "theirs"],
+        [sibling.deviceId, "theirs"],
         [device.deviceId, "mine"],
       ]);
       expect(await previews([])).toEqual([]);
-      await third.remove();
+      // A device of another account, even when asked for, is never read.
+      expect(await previews([device.deviceId, other.deviceId])).toHaveLength(1);
     });
 
     it("finds a chat only with its own device", async () => {
       const chat = await addChat(device, "a@lid");
-      expect((await sut.findChatById(device.deviceId, chat.id))?.jid).toBe(
-        "a@lid",
-      );
-      expect((await sut.findChat(device.deviceId, "a@lid"))?.id).toBe(chat.id);
-      expect(await sut.findChatById(other.deviceId, chat.id)).toBeNull();
-      expect(await sut.findChat(other.deviceId, "a@lid")).toBeNull();
-      expect(await sut.findChatsById(other.deviceId, [chat.id])).toEqual([]);
+      const sibling = await addSibling(device);
+      expect(
+        (await sut.findChatById(device.accountId, device.deviceId, chat.id))
+          ?.jid,
+      ).toBe("a@lid");
+      expect(
+        (await sut.findChat(device.accountId, device.deviceId, "a@lid"))?.id,
+      ).toBe(chat.id);
+      expect(
+        await sut.findChatById(device.accountId, sibling.deviceId, chat.id),
+      ).toBeNull();
+      expect(
+        await sut.findChat(device.accountId, sibling.deviceId, "a@lid"),
+      ).toBeNull();
+      expect(
+        await sut.findChatsById(device.accountId, sibling.deviceId, [chat.id]),
+      ).toEqual([]);
 
       const { id } = await add(chat, "oi", 1);
-      expect((await sut.findMessage(device.deviceId, id))?.chatId).toBe(
-        chat.id,
+      expect(
+        (await sut.findMessage(device.accountId, device.deviceId, id))?.chatId,
+      ).toBe(chat.id);
+      expect(
+        await sut.findMessage(device.accountId, sibling.deviceId, id),
+      ).toBeNull();
+    });
+
+    it("finds nothing with the id of another account, even with the right device", async () => {
+      const chat = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "a@lid",
+          phone: "5511999990000",
+          last_message_at: at(0),
+        },
+      });
+      const { id } = await add(chat, "oi", 1);
+      const [mine, theirs] = [device.accountId, other.accountId];
+      const filter = { limit: 50 };
+
+      expect(await sut.findChatById(mine, device.deviceId, chat.id)).not.toBe(
+        null,
       );
-      expect(await sut.findMessage(other.deviceId, id)).toBeNull();
+      expect(
+        await sut.listMessages(mine, device.deviceId, filter),
+      ).toHaveLength(1);
+
+      expect(await sut.findChat(theirs, device.deviceId, "a@lid")).toBeNull();
+      expect(
+        await sut.findChatById(theirs, device.deviceId, chat.id),
+      ).toBeNull();
+      expect(
+        await sut.findChatsById(theirs, device.deviceId, [chat.id]),
+      ).toEqual([]);
+      expect(
+        await sut.findChatByPhone(theirs, device.deviceId, "5511999990000"),
+      ).toBeNull();
+      expect(await sut.listChats(theirs, device.deviceId, filter)).toEqual([]);
+      expect(
+        await sut.listInbox(theirs, {
+          deviceIds: [device.deviceId],
+          tab: "all",
+          limit: 50,
+        }),
+      ).toEqual({ chats: [], next: null });
+      expect(await sut.findChatPreviews(theirs, [chat.id])).toEqual([]);
+      expect(await sut.countUnreadChats(theirs)).toBe(0);
+      expect(
+        await sut.searchMessages(theirs, { query: "oi:*", limit: 50 }),
+      ).toEqual([]);
+      expect(await sut.findMessage(theirs, device.deviceId, id)).toBeNull();
+      expect(await sut.findMessages(theirs, device.deviceId, [id])).toEqual([]);
+      expect(await sut.listMessages(theirs, device.deviceId, filter)).toEqual(
+        [],
+      );
     });
 
     it("reads an official chat, which has no jid", async () => {
@@ -128,7 +221,9 @@ describe.skipIf(noTestDatabase)(
       const { id } = await add(chat, "oi", 1);
 
       expect(
-        (await sut.findChatById(official.deviceId, chat.id))?.toJSON(),
+        (
+          await sut.findChatById(official.accountId, official.deviceId, chat.id)
+        )?.toJSON(),
       ).toMatchObject({
         type: "WHATSAPP_OFFICIAL",
         jid: null,
@@ -136,7 +231,9 @@ describe.skipIf(noTestDatabase)(
         unreadCount: 1,
       });
       expect(
-        (await sut.findMessage(official.deviceId, id))?.toJSON(),
+        (
+          await sut.findMessage(official.accountId, official.deviceId, id)
+        )?.toJSON(),
       ).toMatchObject({ chatId: chat.id, chatJid: null });
       await official.remove();
     });
@@ -160,6 +257,7 @@ describe.skipIf(noTestDatabase)(
           occurredAt: "2026-01-01T12:00:00.070Z",
           errorCode: null,
           errorReason: null,
+          deletedScope: null,
         });
 
         const sent = await add(chat, "olá", 1, {
@@ -186,6 +284,7 @@ describe.skipIf(noTestDatabase)(
           occurredAt: at(1).toISOString(),
           errorCode: 131047,
           errorReason: "window_closed",
+          deletedScope: null,
         });
         expect((await previews([device.deviceId]))[0]?.lastMessage).toEqual({
           id: sent.id,
@@ -196,6 +295,7 @@ describe.skipIf(noTestDatabase)(
           content: { text: "editada" },
           sentAt: at(1).toISOString(),
           errorReason: "window_closed",
+          deletedScope: null,
         });
 
         // One that the conversion could not open never breaks the list.
@@ -224,10 +324,14 @@ describe.skipIf(noTestDatabase)(
         });
         expect(await lastText()).toBe("second");
 
-        const [listed] = await sut.listMessages(device.deviceId, {
-          chatId: chat.id,
-          limit: 1,
-        });
+        const [listed] = await sut.listMessages(
+          device.accountId,
+          device.deviceId,
+          {
+            chatId: chat.id,
+            limit: 1,
+          },
+        );
         expect(listed?.toJSON().content?.text).toBe("second");
       });
 
@@ -263,8 +367,9 @@ describe.skipIf(noTestDatabase)(
       await add(chat, "read on the phone", 6, { read_at: at(6) });
       expect(await unread(chat)).toBe(2);
       expect(
-        (await sut.findChatById(device.deviceId, chat.id))?.toJSON()
-          .unreadCount,
+        (
+          await sut.findChatById(device.accountId, device.deviceId, chat.id)
+        )?.toJSON().unreadCount,
       ).toBe(2);
 
       const read = (id: string) =>
@@ -348,7 +453,8 @@ describe.skipIf(noTestDatabase)(
       const chat = await addChat(device, "a@lid");
       const { id } = await add(chat, "oi", 1, { type: "OUTBOUND", ...data });
       expect(
-        (await sut.findMessage(device.deviceId, id))?.toJSON().error,
+        (await sut.findMessage(device.accountId, device.deviceId, id))?.toJSON()
+          .error,
       ).toEqual(error);
     });
 
@@ -359,7 +465,6 @@ describe.skipIf(noTestDatabase)(
         { source: "api" },
         { sent_by_user_id: "user-1" },
         { wa_message_id: null },
-        { type: "OUTBOUND", status: "HELD" },
         { type: "OUTBOUND", status: "READ", error_code: 1 },
         { template_id: "template-1" },
       ] as MessageData[]) {
@@ -368,127 +473,6 @@ describe.skipIf(noTestDatabase)(
       expect(await prisma.message.count({ where: { chat_id: chat.id } })).toBe(
         0,
       );
-    });
-
-    describe("purge", () => {
-      // Only what this spec made is that old, so nobody else's row is deleted.
-      const expired = { created_at: new Date(Date.UTC(2000, 0, 1)) };
-      const cutoff = new Date(Date.UTC(2000, 0, 2));
-
-      it("goes back to the newest one left", async () => {
-        const chat = await addChat(device, "a@lid");
-        const old = await add(chat, "kept", 1);
-        const gone = await add(chat, "gone", 2);
-        const expire = (id: string) =>
-          prisma.message.update({ where: { id }, data: expired });
-
-        await expire(gone.id);
-        await sut.purgeMessages(cutoff);
-        expect(await lastText()).toBe("kept");
-        expect(await unread(chat)).toBe(1);
-
-        await expire(old.id);
-        await sut.purgeMessages(cutoff);
-        const row = await chatRow(chat);
-        expect(row.last_message).toBeNull();
-        expect(row.unread_count).toBe(0);
-        expect(row.last_message_at).toEqual(at(0));
-      });
-
-      it("never waits for a chat or a message in use", async () => {
-        for (const jid of ["busy@lid", "free@lid"]) {
-          const chat = await addChat(device, jid);
-          await add(chat, "older", 1, expired);
-          await add(chat, "newest", 2, expired);
-        }
-        const left = async () =>
-          (
-            await prisma.message.findMany({
-              where: { device_id: device.deviceId },
-              include: { chat: { select: { jid: true } } },
-              orderBy: { occurred_at: "asc" },
-            })
-          ).map(({ chat, occurred_at }) => [
-            chat.jid,
-            occurred_at.getUTCMinutes(),
-          ]);
-        const busy = [
-          ["busy@lid", 1],
-          ["busy@lid", 2],
-        ];
-
-        // As the connector does while it saves. If the purge waited, this would
-        // end by a timeout.
-        await prisma.$transaction(async (tx) => {
-          await tx.$queryRaw`
-            SELECT 1 FROM chat
-            WHERE device_id = ${device.deviceId} AND jid = 'busy@lid'
-            FOR UPDATE`;
-          await sut.purgeMessages(cutoff);
-        });
-        expect(await left()).toEqual(busy);
-
-        await prisma.$transaction(async (tx) => {
-          await tx.$queryRaw`
-            SELECT 1 FROM message
-            WHERE device_id = ${device.deviceId} FOR UPDATE`;
-          await sut.purgeMessages(cutoff);
-        });
-        expect(await left()).toEqual(busy);
-
-        await sut.purgeMessages(cutoff);
-        expect(await left()).toEqual([]);
-        expect(
-          (await previews([device.deviceId])).map((chat) => chat.lastMessage),
-        ).toEqual([null, null]);
-      });
-
-      it("takes everything in batches, but never from a chat in use", async () => {
-        const free = [
-          await addChat(device, "1@lid"),
-          await addChat(device, "2@lid"),
-        ];
-        const busy = await addChat(device, "busy@lid");
-        const kept = await add(free[0]!, "kept", 59);
-        await prisma.message.createMany({
-          data: [
-            ...Array.from({ length: 5000 }, (_, index) =>
-              messageOf(free[index % 2]!, "old", index % 59, expired),
-            ),
-            // Half of them older than the others, and so in every batch.
-            ...Array.from({ length: 20 }, (_, index) =>
-              messageOf(busy, "busy", 1, {
-                created_at: new Date(
-                  expired.created_at.getTime() + (index % 2 ? 1000 : -1000),
-                ),
-              }),
-            ),
-          ],
-        });
-        expect(await unread(free[1]!)).toBe(2500);
-        const count = (chat: PrismaChat) =>
-          prisma.message.count({ where: { chat_id: chat.id } });
-
-        await prisma.$transaction(
-          async (tx) => {
-            await tx.$queryRaw`
-              SELECT 1 FROM chat WHERE id = ${busy.id} FOR UPDATE`;
-            expect(await sut.purgeMessages(cutoff)).toBe(5000);
-            expect(await count(busy)).toBe(20);
-          },
-          { timeout: 30_000 },
-        );
-        expect(await Promise.all(free.map(count))).toEqual([1, 0]);
-        expect(await Promise.all(free.map(unread))).toEqual([1, 0]);
-        expect((await chatRow(free[0]!)).last_message).toMatchObject({
-          id: kept.id,
-        });
-        expect((await chatRow(free[1]!)).last_message).toBeNull();
-        expect(await unread(busy)).toBe(20);
-
-        expect(await sut.purgeMessages(cutoff)).toBe(20);
-        expect(await count(busy)).toBe(0);
-      }, 60_000);
     });
 
     it("does not stop a device with messages from being deleted", async () => {
@@ -526,6 +510,128 @@ describe.skipIf(noTestDatabase)(
           },
         });
 
+      it("the row that carries one an official number sends is never shown", async () => {
+        const chat = await addChat(device, "a@lid");
+        const target = await add(chat, "oi", 1, { wa_message_id: "W1" });
+        const carrier = await add(chat, "", 2, {
+          type: "OUTBOUND",
+          status: "SERVER_ACK",
+          content_type: "reaction",
+          content: "{}",
+        });
+        await react(chat, "W1", "me", "👍", 2);
+        const read = (id: string) =>
+          sut.findMessage(device.accountId, device.deviceId, id);
+
+        const page = await sut.listMessages(device.accountId, device.deviceId, {
+          chatId: chat.id,
+          limit: 10,
+        });
+        expect(page.map(({ id }) => id)).toEqual([target.id]);
+        expect(page[0]?.toJSON().reactions).toMatchObject([
+          { emoji: "👍", fromMe: true },
+        ]);
+        expect(await read(carrier.id)).toBeNull();
+        expect(await read(target.id)).not.toBeNull();
+        // Nor in the chat's line, nor as an answer.
+        expect(await chatRow(chat)).toMatchObject({
+          last_message: { id: target.id },
+          waiting_since: at(1),
+        });
+      });
+
+      const addCarrier = (chat: PrismaChat, minute: number, text = "") =>
+        add(chat, text, minute, {
+          type: "OUTBOUND",
+          status: "SERVER_ACK",
+          content_type: "reaction",
+          ...(text === "" && { content: "{}" }),
+        });
+
+      it("a carrier changing its status leaves the chat's line as it was", async () => {
+        const chat = await addChat(device, "a@lid");
+        const target = await add(chat, "oi", 1);
+        const carrier = await addCarrier(chat, 2);
+        const before = (await chatRow(chat)).last_message;
+        expect(before).toMatchObject({ id: target.id });
+
+        for (const status of ["DELIVERY_ACK", "READ", "FAILED"] as const) {
+          await prisma.message.update({
+            where: { id: carrier.id },
+            data: { status, error_reason: status === "FAILED" ? "x" : null },
+          });
+        }
+
+        expect((await chatRow(chat)).last_message).toEqual(before);
+      });
+
+      it.each([
+        ["goes to another chat", "move"],
+        ["is deleted", "delete"],
+      ] as const)(
+        "when the newest %s, a carrier never takes its place",
+        async (_name, how) => {
+          const [chat, elsewhere] = [
+            await addChat(device, "a@lid", 1),
+            await addChat(device, "b@lid", 1),
+          ];
+          const older = await add(chat, "older", 1);
+          await addCarrier(chat, 2);
+          const newest = await add(chat, "newest", 3);
+          expect((await chatRow(chat)).last_message).toMatchObject({
+            id: newest.id,
+          });
+
+          if (how === "move") {
+            await prisma.message.update({
+              where: { id: newest.id },
+              data: { chat_id: elsewhere.id },
+            });
+          } else {
+            await prisma.message.delete({ where: { id: newest.id } });
+          }
+
+          expect((await chatRow(chat)).last_message).toMatchObject({
+            id: older.id,
+          });
+        },
+      );
+
+      it("a chat with only a carrier left has no line", async () => {
+        const chat = await addChat(device, "a@lid", 1);
+        await addCarrier(chat, 1);
+        const only = await add(chat, "only", 2);
+        await prisma.message.delete({ where: { id: only.id } });
+        expect((await chatRow(chat)).last_message).toBeNull();
+      });
+
+      it("a search never finds a carrier, whatever it holds", async () => {
+        const chat = await addChat(device, "a@lid", 1);
+        const shown = await add(chat, "orçamento", 1);
+        await addCarrier(chat, 2, "orçamento");
+        const found = await sut.searchMessages(device.accountId, {
+          query: "orcamento:*",
+          limit: 50,
+        });
+        expect(found.map(({ id }) => id)).toEqual([shown.id]);
+      });
+
+      it("a carrier cannot be deleted for me: it would show as a message", async () => {
+        const chat = await addChat(device, "a@lid", 1);
+        const carrier = await addCarrier(chat, 1);
+        expect(
+          await sut.deleteForMe(
+            device.accountId,
+            device.deviceId,
+            carrier.id,
+            at(5),
+          ),
+        ).toBe("missing");
+        expect(
+          await prisma.message.findUniqueOrThrow({ where: { id: carrier.id } }),
+        ).toMatchObject({ content_type: "reaction", deleted_at: null });
+      });
+
       it("come with the message they react to, oldest first, in one page", async () => {
         const chat = await addChat(device, "a@lid");
         const elsewhere = await addChat(device, "b@lid");
@@ -542,7 +648,7 @@ describe.skipIf(noTestDatabase)(
         await add(elsewhere, "other chat", 1, { wa_message_id: "W1" });
 
         const page = (
-          await sut.listMessages(device.deviceId, {
+          await sut.listMessages(device.accountId, device.deviceId, {
             chatId: chat.id,
             limit: 10,
           })
@@ -580,31 +686,20 @@ describe.skipIf(noTestDatabase)(
             ],
           ],
         ]);
-        const [other] = await sut.findMessages(device.deviceId, [
-          (
-            await prisma.message.findFirstOrThrow({
-              where: { chat_id: elsewhere.id },
-            })
-          ).id,
-        ]);
+        const [other] = await sut.findMessages(
+          device.accountId,
+          device.deviceId,
+          [
+            (
+              await prisma.message.findFirstOrThrow({
+                where: { chat_id: elsewhere.id },
+              })
+            ).id,
+          ],
+        );
         expect(other?.toJSON().reactions.map(({ emoji }) => emoji)).toEqual([
           "😂",
         ]);
-      });
-
-      it("go with the purge once they are that old", async () => {
-        const chat = await addChat(device, "a@lid");
-        const old = new Date(Date.UTC(2000, 0, 1));
-        await react(chat, "W1", "ana@lid", "👍", 1, { updated_at: old });
-        await react(chat, "W1", "bia@lid", "", 1, { updated_at: old });
-        await react(chat, "W1", "me", "❤️", 2);
-        await sut.purgeMessages(new Date(Date.UTC(2000, 0, 2)));
-        expect(
-          await prisma.message_reaction.findMany({
-            where: { chat_id: chat.id },
-            select: { emoji: true },
-          }),
-        ).toEqual([{ emoji: "❤️" }]);
       });
     });
 
@@ -620,19 +715,262 @@ describe.skipIf(noTestDatabase)(
       const texts: (string | undefined)[] = [];
       let before: { sentAt: Date; id: string } | undefined;
       for (let page = 0; page < 5; page += 1) {
-        const [message] = await sut.listMessages(device.deviceId, {
-          chatId: chat.id,
-          before,
-          limit: 1,
-        });
+        const [message] = await sut.listMessages(
+          device.accountId,
+          device.deviceId,
+          {
+            chatId: chat.id,
+            before,
+            limit: 1,
+          },
+        );
         if (!message) break;
         texts.push(message.toJSON().content?.text);
         before = message;
       }
       expect(texts).toEqual(["2", "1", "0", "oldest"]);
       expect(
-        await sut.listMessages(device.deviceId, { limit: 50 }),
+        await sut.listMessages(device.accountId, device.deviceId, {
+          limit: 50,
+        }),
       ).toHaveLength(5);
+    });
+
+    it("the inbox has a tab for each state, and goes page by page", async () => {
+      const unread = await addChat(device, "unread@lid", 5);
+      await add(unread, "oi", 5);
+      const answered = await addChat(device, "answered@lid", 4);
+      await add(answered, "oi", 3, { read_at: at(3) });
+      await add(answered, "olá, já respondo", 4, { type: "OUTBOUND" });
+      const group = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "1@g.us",
+          is_group: true,
+          last_message_at: at(2),
+        },
+      });
+      await add(group, "bom dia", 2, { read_at: at(2) });
+      const comments = await addChat(device, "fan@lid", 1);
+      await add(comments, "lindo!", 1, {
+        wa_message_id: `comment:${randomUUID()}`,
+        content_type: "comment",
+      });
+      // No activity at all: not in the inbox.
+      await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "silent@lid",
+        },
+      });
+
+      const tab = async (
+        name: "all" | "unread" | "waiting" | "posts" | "groups",
+      ) =>
+        (
+          await sut.listInbox(device.accountId, { tab: name, limit: 50 })
+        ).chats.map((preview) => preview.toJSON().jid);
+      expect(await tab("all")).toEqual([
+        "unread@lid",
+        "answered@lid",
+        "1@g.us",
+        "fan@lid",
+      ]);
+      expect(await tab("unread")).toEqual(["unread@lid", "fan@lid"]);
+      // The group's message is read, but nobody answered it.
+      expect(await tab("waiting")).toEqual(["unread@lid", "1@g.us"]);
+      expect(await tab("posts")).toEqual(["fan@lid"]);
+      expect(await tab("groups")).toEqual(["1@g.us"]);
+      expect(await sut.countUnreadChats(device.accountId)).toBe(2);
+
+      const {
+        chats: [first],
+        next,
+      } = await sut.listInbox(device.accountId, { tab: "all", limit: 1 });
+      expect(first?.toJSON().waitingSince).toBe(at(5).toISOString());
+      expect(next).toEqual({ at: first!.lastMessageAt, id: first!.id });
+      const rest = await sut.listInbox(device.accountId, {
+        tab: "all",
+        after: next!,
+        limit: 50,
+      });
+      expect(rest.next).toBeNull();
+      expect(rest.chats.map((preview) => preview.toJSON().jid)).toEqual([
+        "answered@lid",
+        "1@g.us",
+        "fan@lid",
+      ]);
+
+      // The chats a live event names, read again on the tab they are on.
+      const named = async (name: "all" | "unread") =>
+        (
+          await sut.listInbox(device.accountId, {
+            tab: name,
+            chatIds: [unread.id, answered.id],
+            limit: 50,
+          })
+        ).chats.map((preview) => preview.toJSON().jid);
+      expect(await named("all")).toEqual(["unread@lid", "answered@lid"]);
+      expect(await named("unread")).toEqual(["unread@lid"]);
+    });
+
+    it("an answer ends the wait, and a later message starts another", async () => {
+      const chat = await addChat(device, "a@lid", 3);
+      await add(chat, "oi", 1);
+      await add(chat, "tem alguém?", 2);
+      expect((await chatRow(chat)).waiting_since).toEqual(at(1));
+      await add(chat, "sim!", 3, { type: "OUTBOUND" });
+      expect((await chatRow(chat)).waiting_since).toBeNull();
+      // A message saved late, older than the answer, does not reopen it.
+      await add(chat, "atrasada", 2);
+      expect((await chatRow(chat)).waiting_since).toBeNull();
+      await add(chat, "obrigado", 4);
+      expect((await chatRow(chat)).waiting_since).toEqual(at(4));
+      // A reaction is no answer.
+      await add(chat, "👍", 5, { type: "OUTBOUND", content_type: "reaction" });
+      expect((await chatRow(chat)).waiting_since).toEqual(at(4));
+    });
+
+    it("an answer saved late, between two messages, leaves the wait at the second", async () => {
+      const chat = await addChat(device, "a@lid", 6);
+      await add(chat, "oi", 1);
+      await add(chat, "alô?", 6);
+      expect((await chatRow(chat)).waiting_since).toEqual(at(1));
+
+      await add(chat, "respondi do celular", 4, { type: "OUTBOUND" });
+
+      expect((await chatRow(chat)).waiting_since).toEqual(at(6));
+      expect((await chatRow(chat)).answered_at).toEqual(at(4));
+    });
+
+    it("the chat that keeps the messages of a merge also keeps the wait", async () => {
+      const kept = await addChat(device, "kept@lid", 1);
+      const gone = await addChat(device, "gone@lid", 2);
+      await add(kept, "nossa resposta", 1, { type: "OUTBOUND" });
+      await add(gone, "oi, sou eu de outro número", 2);
+      expect((await chatRow(kept)).waiting_since).toBeNull();
+
+      await prisma.message.updateMany({
+        where: { chat_id: gone.id },
+        data: { chat_id: kept.id },
+      });
+
+      expect((await chatRow(kept)).waiting_since).toEqual(at(2));
+    });
+
+    it("finds a chat by a piece of its name without accents, or its number", async () => {
+      const ana = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "ana@lid",
+          name: "João da Conceição",
+          phone: "5511988887777",
+          last_message_at: at(1),
+        },
+      });
+      await addChat(device, "b@lid", 2);
+      const found = async (search: string) =>
+        (
+          await sut.listInbox(device.accountId, {
+            tab: "all",
+            search,
+            limit: 50,
+          })
+        ).chats.map((preview) => preview.id);
+      expect(await found("joao da conc")).toEqual([ana.id]);
+      expect(await found("CONCEIÇÃO")).toEqual([ana.id]);
+      expect(await found("+55 (11) 98888")).toEqual([ana.id]);
+      expect(await found("50%")).toEqual([]);
+      // A name with a number in it is no phone: "Apto 12" does not bring
+      // every chat whose number has a 12.
+      const apto = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "apto@lid",
+          name: "Apto 12",
+          last_message_at: at(3),
+        },
+      });
+      const twelve = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "twelve@lid",
+          phone: "5512991234567",
+          last_message_at: at(4),
+        },
+      });
+      expect(await found("apto 12")).toEqual([apto.id]);
+      expect(await found("(12) 9912")).toEqual([twelve.id]);
+      expect(await found("88887")).toEqual([ana.id]);
+    });
+
+    it("finds messages by their words, newest first, and not the deleted ones", async () => {
+      const chat = await addChat(device, "a@lid", 4);
+      const old = await add(chat, "segue o Orçamento revisado", 1);
+      const recent = await add(chat, "o orçamento chegou?", 2);
+      await add(chat, "bom dia", 3);
+      const gone = await add(chat, "orçamento antigo", 4);
+      await prisma.message.update({
+        where: { id: gone.id },
+        data: {
+          content: "{}",
+          deleted_at: at(5),
+          deleted_scope: "EVERYONE",
+        },
+      });
+      await prisma.message.create({
+        data: messageOf(await addChat(other, "a@lid", 1), "orçamento", 1),
+      });
+      const search = async (
+        query: string,
+        before?: { sentAt: Date; id: string },
+      ) =>
+        (
+          await sut.searchMessages(device.accountId, {
+            query,
+            before,
+            limit: 50,
+          })
+        ).map((message) => message.id);
+      expect(await search("orcamento:*")).toEqual([recent.id, old.id]);
+      expect(await search("orc:* & revis:*")).toEqual([old.id]);
+      expect(
+        await search("orcamento:*", {
+          sentAt: recent.occurred_at,
+          id: recent.id,
+        }),
+      ).toEqual([old.id]);
+      expect(
+        await sut.searchMessages(device.accountId, {
+          query: "orcamento:*",
+          deviceIds: [other.deviceId],
+          limit: 50,
+        }),
+      ).toEqual([]);
+    });
+
+    it("pages after a position, oldest of the newer first, newest first in the page", async () => {
+      const chat = await addChat(device, "a@lid", 4);
+      const one = await add(chat, "1", 1);
+      const two = await add(chat, "2", 2);
+      const three = await add(chat, "3", 3);
+      const page = await sut.listMessages(device.accountId, device.deviceId, {
+        chatId: chat.id,
+        after: { sentAt: one.occurred_at, id: one.id },
+        limit: 1,
+      });
+      expect(page.map((message) => message.id)).toEqual([two.id]);
+      const both = await sut.listMessages(device.accountId, device.deviceId, {
+        chatId: chat.id,
+        after: { sentAt: one.occurred_at, id: one.id },
+        limit: 5,
+      });
+      expect(both.map((message) => message.id)).toEqual([three.id, two.id]);
     });
   },
 );

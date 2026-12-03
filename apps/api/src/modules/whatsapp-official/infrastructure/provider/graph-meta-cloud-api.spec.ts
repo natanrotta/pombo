@@ -197,6 +197,69 @@ describe("GraphMetaCloudApi", () => {
       });
     });
 
+    it("a list and a reaction, with the bodies Meta documents", async () => {
+      const list: OfficialOutgoing = {
+        type: "interactive",
+        interactive: {
+          type: "list",
+          header: { type: "text", text: "Agenda" },
+          body: { text: "Qual serviço?" },
+          footer: { text: "Pingo" },
+          action: {
+            button: "Ver serviços",
+            sections: [
+              {
+                title: "Cabelo",
+                rows: [{ id: "cut", title: "Corte", description: "40 min" }],
+              },
+            ],
+          },
+        },
+      };
+      const reaction: OfficialOutgoing = {
+        type: "reaction",
+        reaction: { message_id: "wamid.in", emoji: "👍" },
+      };
+      for (const message of [list, reaction]) {
+        meta.answer(200, { messages: [{ id: "wamid.new" }] });
+        await sut.send(TOKEN, "200", { phone: "5511988887777" }, message, "m");
+      }
+      expect(
+        meta.received.map(({ body }) => JSON.parse(body.toString()) as object),
+      ).toEqual([
+        {
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: "5511988887777",
+          biz_opaque_callback_data: "m",
+          type: "interactive",
+          interactive: {
+            type: "list",
+            header: { type: "text", text: "Agenda" },
+            body: { text: "Qual serviço?" },
+            footer: { text: "Pingo" },
+            action: {
+              button: "Ver serviços",
+              sections: [
+                {
+                  title: "Cabelo",
+                  rows: [{ id: "cut", title: "Corte", description: "40 min" }],
+                },
+              ],
+            },
+          },
+        },
+        {
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: "5511988887777",
+          biz_opaque_callback_data: "m",
+          type: "reaction",
+          reaction: { message_id: "wamid.in", emoji: "👍" },
+        },
+      ]);
+    });
+
     it("to a BSUID, in another field", async () => {
       meta.answer(200, { messages: [{ id: "wamid.new" }] });
       await expect(

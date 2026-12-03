@@ -24,6 +24,7 @@ export function mockUserRepository(): MockOf<IUserRepository> {
     clearRefreshToken: vi.fn(),
     setTokenData: vi.fn(),
     updateAvatarUrl: vi.fn(),
+    clearAvatarUrlIf: vi.fn(),
     linkGoogleId: vi.fn(),
     signUpTransaction: vi.fn(),
   };
@@ -40,6 +41,7 @@ export function mockPasswordResetTokenRepository(): MockOf<IPasswordResetTokenRe
     markAsUsed: vi.fn(),
     invalidateAllForUser: vi.fn(),
     deleteUnusedForUser: vi.fn(),
+    purgeExpired: vi.fn(),
   };
 }
 
@@ -50,5 +52,6 @@ export function mockEmailVerificationPinRepository(): MockOf<IEmailVerificationP
     incrementAttempts: vi.fn(),
     markAsUsed: vi.fn(),
     deleteUnusedForUser: vi.fn(),
+    purgeExpired: vi.fn(),
   };
 }

@@ -72,6 +72,10 @@ export interface DeviceEventPayloads {
     reason?: string;
     /** Official only, when it failed. */
     error?: MessageErrorDTO;
+    /** Official and Instagram: what was sent was a reaction (`type: "reaction"`), so no
+     *  message of the chat has this id; read it with `GET /messages/:id`. When
+     *  it went, it shows on the message it reacts to. Absent for a message. */
+    messageType?: "reaction";
   };
   /** Somebody reacted to a message, changed the reaction, or removed it
    *  (`emoji: ""`). A reaction is not a message: it is not in the chat. */
@@ -99,8 +103,14 @@ export interface DeviceEventPayloads {
     /** When the condition ends by itself. */
     until?: string;
   };
-  /** Instagram only: the person edited or deleted a message. */
-  "message.updated": StoredMessageRef & { change: "edited" | "deleted" };
+  /** The author edited a message, or deleted it for everyone (WhatsApp and
+   *  Instagram). */
+  "message.updated": StoredMessageRef & {
+    change: "edited" | "deleted";
+    /** A delete for everyone asked through Pingo: the `messageId` returned by
+     *  the delete. */
+    outboxId?: string;
+  };
   /** Instagram only: a comment, a comment of a live, or a mention. Read it with
    *  the interactions of the device. */
   "interaction.received": {
@@ -143,4 +153,51 @@ export interface DeviceUpdatesDTO {
   hasMore: boolean;
   /** Events after the given cursor were purged: read the chats to catch up. */
   gap: boolean;
+}
+
+/**
+ * What the dashboard's live stream (`GET /api/events/live`, Server-Sent
+ * Events) tells, as it is committed, whoever wrote it. It carries ids only:
+ * read the rest with the routes of the chats and the devices.
+ */
+export const LIVE_EVENT_TYPES = [
+  /** A message came in or went out. */
+  "message.created",
+  /** Its status, its text, or it was deleted. */
+  "message.updated",
+  /** A reaction came, changed or went. `messageId` is null when the message
+   *  it reacts to is not stored, or when many went at once. */
+  "message.reaction",
+  /** The file of a message was stored, or is gone. */
+  "media.updated",
+  /** It was read, or its name or photo changed. */
+  "chat.updated",
+  /** A device was added, renamed, removed, or its status changed. */
+  "device.updated",
+] as const;
+
+export type LiveEventType = (typeof LIVE_EVENT_TYPES)[number];
+
+/** The `data` of an unnamed event of the live stream. */
+export interface LiveEventDTO {
+  type: LiveEventType;
+  deviceId: string;
+  chatId: string | null;
+  messageId: string | null;
+}
+
+/**
+ * How often the live stream sends `event: ping` (empty data) while nothing
+ * else happens: a browser that hears nothing for twice as long takes the
+ * stream for dead and opens another.
+ */
+export const LIVE_HEARTBEAT_MS = 25_000;
+
+/**
+ * The `data` of `event: ready`, the first one of every connection. The stream
+ * does not replay: after a reconnection (a `ready` that is not the first) and
+ * after `event: resync`, read again what is on screen.
+ */
+export interface LiveReadyDTO {
+  serverTime: string;
 }

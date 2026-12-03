@@ -9,6 +9,8 @@ import type {
 /** The webhook fields that Pingo reads, for who sets them up. */
 export const INSTAGRAM_WEBHOOK_FIELDS = [
   "messages",
+  // A button of a button template was tapped.
+  "messaging_postbacks",
   "message_edit",
   "message_reactions",
   "comments",
@@ -78,6 +80,9 @@ export type InstagramWebhookItem =
       productType: string | null;
       author: { id: string | null; username: string | null };
       text: string | null;
+      /** Its author or its post is missing, as in the older shape (only the
+       *  comment's id and text): the rest has to be asked of Meta. */
+      isPartial: boolean;
       occurredAt: Date;
     }
   | {
@@ -120,7 +125,28 @@ const payloadSchema = z.object({
 const attachmentSchema = z.object({
   type: z.string(),
   payload: z
-    .object({ url: z.string().nullish(), ig_post_media_id: id.nullish() })
+    .object({
+      url: z.string().nullish(),
+      ig_post_media_id: id.nullish(),
+      reel_video_id: id.nullish(),
+      /** The caption of a shared post or reel. */
+      title: z.string().nullish(),
+      /** A template (an echo of one sent by another tool). */
+      template_type: z.string().nullish(),
+      text: z.string().nullish(),
+      buttons: z
+        .array(
+          z
+            .object({
+              type: z.string().nullish(),
+              title: z.string().nullish(),
+              url: z.string().nullish(),
+              payload: z.string().nullish(),
+            })
+            .passthrough(),
+        )
+        .nullish(),
+    })
     .passthrough()
     .nullish(),
 });
@@ -137,6 +163,8 @@ const eventSchema = z.object({
       is_echo: z.boolean().nullish(),
       is_deleted: z.boolean().nullish(),
       is_unsupported: z.boolean().nullish(),
+      /** The person tapped a quick reply: `text` is its title. */
+      quick_reply: z.object({ payload: z.string().nullish() }).nullish(),
       reply_to: z
         .object({
           mid: z.string().nullish(),
@@ -144,6 +172,14 @@ const eventSchema = z.object({
         })
         .nullish(),
       referral: z.unknown().nullish(),
+    })
+    .nullish(),
+  /** The person tapped a button of a button template. */
+  postback: z
+    .object({
+      mid: z.string().nullish(),
+      title: z.string().nullish(),
+      payload: z.string().nullish(),
     })
     .nullish(),
   message_edit: z.object({ mid: z.string(), text }).nullish(),
@@ -171,16 +207,46 @@ const mentionSchema = z.object({
   comment_id: pathId.nullish(),
 });
 
-/** What each kind of file is in the chat. */
+/** What each kind of file is in the chat. A GIF is an image that plays (P5). */
 const MEDIA: Record<string, StoredMessageType> = {
   image: "image",
+  animated_image: "image",
   video: "video",
   audio: "audio",
   file: "document",
 };
 
-/** What is shared: a post, a reel or a story, whose picture Meta sends. */
-const SHARES = new Set(["share", "ig_post", "ig_reel", "reel", "story"]);
+/** What is shared: a post, a reel or a story, whose picture Meta sends; with
+ *  what Meta calls the product (`media_product_type`), when it says. */
+const SHARES: Record<string, string | null> = {
+  share: null,
+  ig_post: "FEED",
+  ig_reel: "REELS",
+  reel: "REELS",
+  story: "STORY",
+};
+
+/** How Instagram's heart is kept: as its emoji, as a text. */
+export const INSTAGRAM_HEART_TEXT = "❤️";
+
+/** Whatever a person writes is kept; a caption is cut where Instagram cuts
+ *  its own. */
+const CAPTION_MAX = 2200;
+
+/** A GIF of Giphy comes as an image whose file is a `.gif`. */
+const isGif = (type: string, url: string | null): boolean => {
+  if (type === "animated_image") return true;
+  if (type !== "image" || url === null) return false;
+  try {
+    return new URL(url).pathname.toLowerCase().endsWith(".gif");
+  } catch {
+    return false;
+  }
+};
+
+/** Meta's ids of posts are numbers: anything else is no post. */
+const postIdOf = (value: string | null | undefined): string | undefined =>
+  value && /^\d{1,30}$/.test(value) ? value : undefined;
 
 export function readInstagramWebhook(
   payload: unknown,
@@ -209,6 +275,7 @@ function readChange(
 ): InstagramWebhookItem[] {
   switch (field) {
     case "messages":
+    case "messaging_postbacks":
     case "message_edit":
     case "message_reactions":
       return readEvent(accountId, field, value);
@@ -231,6 +298,7 @@ function readChange(
             username: comment.from?.username ?? null,
           },
           text: comment.text ?? null,
+          isPartial: !comment.from || !comment.media,
           occurredAt: at,
         },
       ];
@@ -292,7 +360,18 @@ function readEvent(
       },
     ];
   }
-  if (!event.message) return []; // read receipts, postbacks: not read here
+  if (event.postback) {
+    // Only the person taps; Meta tells nothing else of the account's.
+    if (fromAccount) return [];
+    return [
+      {
+        kind: "message",
+        accountId,
+        message: readPostback(event.postback, peer, occurredAt, value),
+      },
+    ];
+  }
+  if (!event.message) return []; // read receipts: not read here
   const { message } = event;
   return [
     {
@@ -313,16 +392,86 @@ function readEvent(
 }
 
 type EventMessage = NonNullable<z.infer<typeof eventSchema>["message"]>;
+type EventPostback = NonNullable<z.infer<typeof eventSchema>["postback"]>;
+
+/** A tap on a button of a button template: a message of the person, whose
+ *  reply has the button's payload. Meta's `mid` may be the one of the message
+ *  with the buttons, so the tap's own id is made of it and of when: a repeated
+ *  webhook is the same message, and two taps are two. The colon keeps it from
+ *  being taken for a message of Meta's (it cannot be quoted or reacted to). */
+function readPostback(
+  postback: EventPostback,
+  peer: string,
+  occurredAt: Date,
+  raw: unknown,
+): InstagramMessage {
+  const mid = `postback:${postback.mid ?? peer}:${occurredAt.getTime()}`;
+  const title = postback.title ?? undefined;
+  return {
+    mid,
+    peer,
+    isEcho: false,
+    isDeleted: false,
+    replyToMid: null,
+    parts: [
+      {
+        mid,
+        type: "interactive",
+        content: {
+          ...(title !== undefined && { text: title }),
+          reply: {
+            kind: "postback",
+            ...(postback.payload && { id: postback.payload }),
+            ...(title !== undefined && { title }),
+          },
+        },
+        mediaUrl: null,
+        occurredAt,
+      },
+    ],
+    occurredAt,
+    raw,
+  };
+}
+
+/** A template that the account sent through another tool, as its echo has
+ *  it. Only the button template is understood. */
+function readTemplate(
+  payload: NonNullable<z.infer<typeof attachmentSchema>["payload"]>,
+): StoredContent | null {
+  if (payload.template_type !== "button") return null;
+  return {
+    ...(payload.text && { text: payload.text }),
+    interactive: {
+      kind: "button_template",
+      buttons: (payload.buttons ?? []).map((button) => ({
+        title: button.title ?? "",
+        ...(button.url && { url: button.url }),
+        ...(button.payload && { id: button.payload }),
+      })),
+    },
+  };
+}
 
 function readParts(
   message: EventMessage,
   occurredAt: Date,
 ): InstagramMessagePart[] {
-  const context: InstagramContext | null = message.reply_to?.story
+  const story = message.reply_to?.story;
+  const context: InstagramContext | null = story
     ? "story_reply"
     : message.referral
       ? "ad"
       : null;
+  // The story it answers is a post of the account: its picture can be read
+  // while it lasts.
+  const storyId = postIdOf(story?.id);
+  const about = context && {
+    instagram: {
+      context,
+      ...(storyId && { post: { mediaId: storyId, productType: "STORY" } }),
+    },
+  };
   const caption = message.text ?? undefined;
   const at = (index: number): Date => new Date(occurredAt.getTime() + index);
   const midOf = (index: number): string =>
@@ -333,22 +482,43 @@ function readParts(
       {
         mid: message.mid,
         type: "unsupported",
-        content: caption === undefined ? {} : { text: caption },
+        content: {
+          unsupported: { kind: "unsupported" },
+          ...(caption === undefined ? {} : { text: caption }),
+        },
         mediaUrl: null,
         occurredAt,
       },
     ];
   }
   const attachments = message.attachments ?? [];
+  if (message.quick_reply) {
+    // Its title is the text, and its payload names it.
+    const { payload } = message.quick_reply;
+    return [
+      {
+        mid: message.mid,
+        type: "interactive",
+        content: {
+          ...(caption !== undefined && { text: caption }),
+          reply: {
+            kind: "quick_reply",
+            ...(payload && { id: payload }),
+            ...(caption !== undefined && { title: caption }),
+          },
+          ...about,
+        },
+        mediaUrl: null,
+        occurredAt,
+      },
+    ];
+  }
   if (attachments.length === 0) {
     return [
       {
         mid: message.mid,
         type: "text",
-        content: {
-          text: caption ?? "",
-          ...(context && { instagram: { context } }),
-        },
+        content: { text: caption ?? "", ...about },
         mediaUrl: null,
         occurredAt,
       },
@@ -368,15 +538,33 @@ function readParts(
         ...base,
         type: media,
         content: {
-          media: {},
+          media: isGif(attachment.type, url) ? { gif: true } : {},
           ...(text === undefined ? {} : { text }),
-          ...(context && { instagram: { context } }),
+          ...about,
         },
       };
     }
-    if (SHARES.has(attachment.type)) {
-      const mediaId = attachment.payload?.ig_post_media_id ?? null;
-      const post: InstagramPostRef = mediaId === null ? {} : { mediaId };
+    // The big heart: no file, and it reads as its emoji.
+    if (attachment.type === "like_heart") {
+      return {
+        ...base,
+        mediaUrl: null,
+        type: "text",
+        content: { text: text ?? INSTAGRAM_HEART_TEXT, ...about },
+      };
+    }
+    if (attachment.type in SHARES) {
+      const payload = attachment.payload;
+      const mediaId = postIdOf(
+        payload?.ig_post_media_id ?? payload?.reel_video_id,
+      );
+      const productType = SHARES[attachment.type];
+      const title = payload?.title?.slice(0, CAPTION_MAX);
+      const post: InstagramPostRef = {
+        ...(mediaId && { mediaId }),
+        ...(productType && { productType }),
+        ...(title && { title }),
+      };
       return {
         ...base,
         type: "share",
@@ -385,6 +573,18 @@ function readParts(
           ...(text === undefined ? {} : { text }),
           instagram: { post },
         },
+      };
+    }
+    const template =
+      attachment.type === "template" && attachment.payload
+        ? readTemplate(attachment.payload)
+        : null;
+    if (template) {
+      return {
+        ...base,
+        mediaUrl: null,
+        type: "interactive",
+        content: { ...template, ...(text === undefined ? {} : { text }) },
       };
     }
     // The person mentioned the account in a story: the story is the file.
@@ -404,7 +604,10 @@ function readParts(
       ...base,
       mediaUrl: null,
       type: "unsupported",
-      content: text === undefined ? {} : { text },
+      content: {
+        unsupported: { kind: attachment.type },
+        ...(text === undefined ? {} : { text }),
+      },
     };
   });
 }

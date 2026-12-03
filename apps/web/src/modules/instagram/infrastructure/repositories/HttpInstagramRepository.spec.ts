@@ -12,21 +12,6 @@ beforeEach(() => {
 const repository = new HttpInstagramRepository();
 const interaction = { id: "ix1", deviceId: "d1" };
 
-it("sends with the idempotency key", async () => {
-  const input = {
-    chatId: "c1",
-    message: { type: "text" as const, text: "oi" },
-  };
-  await repository.send("d1", input, "key-1");
-  expect(http.post).toHaveBeenCalledWith(
-    "/instagram/devices/d1/messages",
-    input,
-    {
-      headers: { "Idempotency-Key": "key-1" },
-    },
-  );
-});
-
 it("reads interactions by id with a POST, and acts on one under its device", async () => {
   await repository.getInteractions("d1", ["ix1", "ix2"]);
   await repository.reply(interaction, { kind: "PRIVATE", text: "oi" }, "key-2");
@@ -65,20 +50,4 @@ it("fetches the pictures of a post and of a shared message as files", async () =
     ["/instagram/devices/d1/posts/1790000/preview", { responseType: "blob" }],
     ["/instagram/devices/d1/media/m1/preview", { responseType: "blob" }],
   ]);
-});
-
-it("uploads the raw file with its type and an ASCII name", async () => {
-  const file = new File(["x"], "foto ção.png", { type: "image/png" });
-  const controller = new AbortController();
-  await repository.uploadImage("d1", file, "image/png", {
-    onProgress: vi.fn(),
-    signal: controller.signal,
-  });
-  const [url, body, config] = http.post.mock.calls[0];
-  expect(url).toBe("/instagram/devices/d1/media");
-  expect(body).toBe(file);
-  expect(config.headers).toEqual({
-    "Content-Type": "image/png",
-    "X-File-Name": encodeURIComponent("foto ção.png"),
-  });
 });

@@ -172,6 +172,7 @@ describe("SendOfficialMessageUseCase", () => {
       content: { text: "oi" },
       hasMedia: false,
       replyToMessageId: null,
+      mediaUploadId: null,
       expiresAt: inHours(2),
       now: NOW,
     });
@@ -372,6 +373,37 @@ describe("SendOfficialMessageUseCase", () => {
       expect(outbox.enqueue).toHaveBeenCalledOnce();
     });
 
+    it("a file the account uploaded needs no permission, and is linked", async () => {
+      const { execute, addChat, enqueued } = setup();
+      addChat(inHours(2));
+      await execute({
+        source: "api",
+        message: messages[0]!,
+        mediaUploadId: "upload-1",
+      });
+      expect(enqueued()).toMatchObject({
+        mediaUploadId: "upload-1",
+        hasMedia: true,
+      });
+    });
+
+    it("an upload is the same request whatever link it was given", async () => {
+      const { execute, addChat } = setup();
+      addChat(inHours(2));
+      const send = (link: string, mediaUploadId: string) =>
+        execute({
+          message: { type: "image", media: { url: link } },
+          mediaUploadId,
+        });
+      const first = await send("https://s3.test/a?sig=1", "upload-1");
+      await expect(
+        send("https://s3.test/a?sig=2", "upload-1"),
+      ).resolves.toEqual(first);
+      await expect(
+        send("https://s3.test/a?sig=1", "upload-2"),
+      ).rejects.toMatchObject({ code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT });
+    });
+
     it("an uploaded file is not one", async () => {
       const { execute, addChat, outbox } = setup();
       addChat(inHours(2));
@@ -477,6 +509,247 @@ describe("SendOfficialMessageUseCase", () => {
         expect(enqueued().expiresAt).toEqual(inHours(24));
       },
     );
+  });
+
+  describe("every kind but a template, outside of the window", () => {
+    const media = { mediaId: "900" };
+    const kinds: SendOfficialMessageInput["message"][] = [
+      { type: "video", media },
+      { type: "sticker", media },
+      { type: "location", location: { latitude: 1, longitude: 2 } },
+      { type: "contacts", contacts: [{ name: "Ana", phones: [PHONE] }] },
+      { type: "buttons", text: "Sim?", buttons: [{ id: "y", title: "Sim" }] },
+      {
+        type: "list",
+        text: "Qual?",
+        buttonText: "Ver",
+        sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+      },
+      {
+        type: "cta_url",
+        text: "Pedido",
+        buttonText: "Ver",
+        url: "https://x.test/p",
+      },
+      { type: "reaction", messageId: "message-1", emoji: "👍" },
+      { type: "reaction", messageId: "message-1", emoji: "" },
+    ];
+
+    it.each(kinds.map((message) => [message.type, message] as const))(
+      "refuses a %s before it is saved, or leaves",
+      async (_type, message) => {
+        const { execute, addChat, conversations, outbox, queues } = setup();
+        addChat(inHours(-1));
+        conversations.addMessage({
+          id: "message-1",
+          deviceId: "device-1",
+          chatId: "chat-1",
+          chatJid: null,
+          sentAt: inHours(-2),
+        });
+        outbox.hasMedia.mockResolvedValue(true);
+        await expect(execute({ message })).rejects.toMatchObject({
+          statusCode: 409,
+          code: ErrorCodes.WINDOW_CLOSED,
+        });
+        expect(outbox.enqueue).not.toHaveBeenCalled();
+        expect(queues.announce).not.toHaveBeenCalled();
+      },
+    );
+
+    it("a phone without a chat gets none of them either", async () => {
+      const { execute, outbox } = setup();
+      await expect(
+        execute({
+          to: { phone: PHONE },
+          message: {
+            type: "location",
+            location: { latitude: 1, longitude: 2 },
+          },
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.WINDOW_CLOSED });
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the new kinds, for Meta and for the chat", () => {
+    it.each<[string, SendOfficialMessageInput["message"], object]>([
+      [
+        "a video",
+        { type: "video", media: { mediaId: "900" }, caption: "Olha" },
+        {
+          outgoing: { type: "video", video: { id: "900", caption: "Olha" } },
+          content: { media: {}, text: "Olha" },
+          hasMedia: true,
+        },
+      ],
+      [
+        "a sticker",
+        { type: "sticker", media: { mediaId: "900" } },
+        {
+          outgoing: { type: "sticker", sticker: { id: "900" } },
+          content: { media: {} },
+          hasMedia: true,
+        },
+      ],
+      [
+        "contact cards",
+        { type: "contacts", contacts: [{ name: "Ana", phones: [PHONE] }] },
+        {
+          outgoing: {
+            type: "contacts",
+            contacts: [
+              {
+                name: { formatted_name: "Ana", first_name: "Ana" },
+                phones: [{ phone: `+${PHONE}`, wa_id: PHONE, type: "CELL" }],
+              },
+            ],
+          },
+          content: { contacts: [{ name: "Ana", phones: [PHONE] }] },
+          hasMedia: false,
+        },
+      ],
+      [
+        "buttons",
+        { type: "buttons", text: "Sim?", buttons: [{ id: "y", title: "Sim" }] },
+        {
+          outgoing: {
+            type: "interactive",
+            interactive: {
+              type: "button",
+              body: { text: "Sim?" },
+              action: {
+                buttons: [{ type: "reply", reply: { id: "y", title: "Sim" } }],
+              },
+            },
+          },
+          content: {
+            text: "Sim?",
+            interactive: {
+              kind: "buttons",
+              buttons: [{ id: "y", title: "Sim" }],
+            },
+          },
+          hasMedia: false,
+        },
+      ],
+    ])("%s", async (_name, message, expected) => {
+      const { execute, addChat, outbox, enqueued } = setup();
+      addChat(inHours(2));
+      outbox.hasMedia.mockResolvedValue(true);
+      await execute({ message });
+      expect(enqueued()).toMatchObject({ templateId: null, ...expected });
+    });
+
+    it("quotes with any of them", async () => {
+      const { execute, addChat, conversations, enqueued } = setup();
+      addChat(inHours(2));
+      conversations.addMessage({
+        id: "message-1",
+        deviceId: "device-1",
+        chatId: "chat-1",
+        chatJid: null,
+        waMessageId: "wamid.1",
+      });
+      await execute({
+        replyToMessageId: "message-1",
+        message: { type: "location", location: { latitude: 1, longitude: 2 } },
+      });
+      expect(enqueued()).toMatchObject({
+        outgoing: {
+          type: "location",
+          location: { latitude: 1, longitude: 2 },
+          context: { message_id: "wamid.1" },
+        },
+        content: {
+          location: { latitude: 1, longitude: 2 },
+          quotedWaMessageId: "wamid.1",
+        },
+      });
+    });
+  });
+
+  describe("a reaction", () => {
+    const react = (emoji = "👍"): Partial<SendOfficialMessageInput> => ({
+      message: { type: "reaction", messageId: "message-1", emoji },
+    });
+    const prepare = (target: Record<string, unknown> = {}) => {
+      const context = setup();
+      context.addChat(inHours(2));
+      context.conversations.addMessage({
+        id: "message-1",
+        deviceId: "device-1",
+        chatId: "chat-1",
+        chatJid: null,
+        waMessageId: "wamid.in",
+        fromMe: false,
+        sentAt: inHours(-24),
+        ...target,
+      });
+      return context;
+    };
+
+    it.each(["👍", ""])(
+      "goes to Meta by the id of its message: %j",
+      async (emoji) => {
+        const { execute, enqueued } = prepare();
+        await execute(react(emoji));
+        expect(enqueued()).toMatchObject({
+          outgoing: {
+            type: "reaction",
+            reaction: { message_id: "wamid.in", emoji },
+          },
+          // Its row is never shown: the reaction is on its target.
+          content: {},
+          hasMedia: false,
+          replyToMessageId: null,
+        });
+      },
+    );
+
+    it("to a message of exactly 30 days", async () => {
+      const { execute, outbox } = prepare({ sentAt: inHours(-30 * 24) });
+      await execute(react());
+      expect(outbox.enqueue).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["ours: Meta takes none", { fromMe: true }],
+      [
+        "older than 30 days",
+        { sentAt: new Date(NOW.getTime() - 30 * 24 * HOUR_MS - 1) },
+      ],
+      ["deleted", { deletedAt: inHours(-1) }],
+    ])("refuses a message %s", async (_name, target) => {
+      const { execute, outbox } = prepare(target);
+      await expect(execute(react())).rejects.toMatchObject({
+        statusCode: 400,
+        code: ErrorCodes.MESSAGE_NOT_REACTABLE,
+      });
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["of another chat", { chatId: "chat-2" }],
+      ["of another device", { deviceId: "device-2" }],
+      ["that Meta does not have", { waMessageId: null }],
+      ["that does not exist", { id: "message-2" }],
+    ])("does not find a message %s", async (_name, target) => {
+      const { execute, outbox } = prepare(target);
+      await expect(execute(react())).rejects.toMatchObject({
+        statusCode: 404,
+        code: ErrorCodes.MESSAGE_NOT_FOUND,
+      });
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+    });
+
+    it("quotes nothing", async () => {
+      const { execute, outbox } = prepare();
+      await expect(
+        execute({ ...react(), replyToMessageId: "message-1" }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(outbox.enqueue).not.toHaveBeenCalled();
+    });
   });
 
   describe("templates", () => {

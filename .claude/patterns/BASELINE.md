@@ -32,7 +32,7 @@ Before creating ANYTHING new, walk this 5-question gate:
 
 1. **Does a shared component / hook / utility already cover this?**
    - Backend: `.claude/patterns/backend.md` § Reuse-First Tables (providers, services, shared utilities).
-   - Frontend: `.claude/patterns/frontend.md` § Reuse-First Catalog (`PageHeader`, `EntityCard`, `SectionCard`, `EmptyState`, `AppModal`, `useDetailPageController`, `FormField`, ...) **and** the Chakra v3 snippets in `src/components/ui/*`.
+   - Frontend: `.claude/patterns/frontend.md` § Reuse-First Catalog (`PageHeader`, `DataTable`, `SectionCard`, `EmptyState`, `AppModal`, `useFormState`, `FormField`, ...) **and** the Chakra v3 snippets in `src/components/ui/*`.
 2. **Can the existing thing be extended (one extra prop, one extra method) instead of cloned?** Extension wins.
 3. **If extension is impossible, is the new thing reusable?** Place it in `shared/` (FE) or, on the backend, with `backend-modules.md` §2.4: `modules/<owner>/application/service/` (needs DI or I/O), `modules/<owner>/util/` (pure, business name) or `shared/util/` (pure, no domain) — never inside a feature module if any other module could need it.
 4. **Did you grep for the same string / behavior in the codebase?** If 2+ files implement the same logic, consolidate before adding the third.
@@ -71,7 +71,7 @@ A new file that fails questions 1–3 is a code smell. Stop and reconsider.
 | R15 | Routes via `ROUTE_PATHS` constants. UI strings via i18n in all 3 locales (pt-BR, en, es). | `F-C8`, `F-C9`, `F-H15` |
 | R16 | Forms use `FormField` / `SelectField` / `TextAreaField` / `NumberField` / `PasswordField` (RHF + Zod for validated forms; `useFormState` for simple modals). Never raw `<Input>` in feature code — the one exception is an RHF `register()` input, which pairs `<Field>` + `<Input>` directly. | `F-H5`, `F-H6` |
 | R17 | Loading = skeleton (never bare `<Spinner />` for primary content). Empty = `<EmptyState>` with CTA. | `F-H8`, `F-H9` |
-| R18 | Use the right shared hook from the decision tree (`useDetailPageController`, `useFormState`, `useAutoSave`, `useConfirm`, `useNotify`, ...). Every `useQuery`/`useMutation` lives in a module hook, never inline in a page. | `F-H3`, `F-H4`, `F-H29` |
+| R18 | Use the right shared hook from the decision tree (`useFormState`, `useUnsavedChangesGuard`, `useConfirm`, `useNotify`, ...). Every `useQuery`/`useMutation` lives in a module hook, never inline in a page. | `F-H3`, `F-H4`, `F-H29` |
 | R32 | **Frontend structure** (`frontend-modules.md`). Every module has the same skeleton and a barrel (`presentation/` alone when it owns no data); modules meet only through `index.ts`; `presentation` reaches data through its hooks and `core/di`, never `infrastructure`; `shared` and `core` import no module outside the named exceptions (§3.1). | `F-H24`–`F-H27` |
 | R33 | **One component per purpose.** Before creating UI, check the Reuse-First Catalog and the styleguide page (`/dev/styleguide`, dev only): a near-duplicate becomes a variant of the existing `shared/components` piece. Logic lives in hooks, styles in tokens. | `F-H33` |
 | R19 | List items / mapped components are `memo()`. Handlers passed to memoized children are `useCallback`. | `F-H10`, `F-H11` |

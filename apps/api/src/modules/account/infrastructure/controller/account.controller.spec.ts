@@ -60,4 +60,13 @@ describe("AccountController", () => {
     });
     expect(status).toHaveBeenCalledWith(204);
   });
+
+  it("getApiUsage → 200, for the session's account", async () => {
+    const usage = { requests24h: 3, hourly: [3] };
+    mockExecute.mockResolvedValue(usage);
+    const { req, res, json } = mockReqRes();
+    await controller.getApiUsage(req, res);
+    expect(mockExecute).toHaveBeenCalledWith("acc-1");
+    expect(json).toHaveBeenCalledWith({ ok: true, data: usage });
+  });
 });

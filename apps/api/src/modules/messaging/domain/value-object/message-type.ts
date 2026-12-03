@@ -4,4 +4,5 @@ export type { MessageType } from "@pingo/shared-types";
 export { MESSAGE_TYPES } from "@pingo/shared-types";
 
 /** The kinds that carry a file. */
-export type MediaMessageType = "image" | "audio" | "video" | "document";
+export type MediaMessageType =
+  "image" | "audio" | "video" | "document" | "sticker" | "gif";

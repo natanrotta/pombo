@@ -493,7 +493,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
       UPDATE message SET
         content = '{}', content_type = 'system', has_media = false,
         media_mime_type = NULL, media_size = NULL, raw = NULL,
-        deleted_at = ${occurredAt}
+        deleted_at = ${occurredAt}, deleted_scope = 'EVERYONE'
       WHERE chat_id = ${chatId} AND ${rowsOf(mid)} AND deleted_at IS NULL
       RETURNING id, content_type`;
     if (deleted.length === 0) {
@@ -563,7 +563,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
       { id: string; status: string; content: string }[]
     >`
       SELECT m.id, o.status::text AS status, m.content
-      FROM instagram_outbox o JOIN message m ON m.id = o.id
+      FROM instagram_outbox o JOIN message m ON m.id = o.message_id
       WHERE o.chat_id = ${chatId}
         AND o.status IN ('SENDING', 'UNCERTAIN')
         AND m.wa_message_id IS NULL

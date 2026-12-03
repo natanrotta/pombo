@@ -22,7 +22,6 @@ export interface AppConfig {
   WHATSAPP_ENABLED: boolean;
   CONNECTOR_URL: string;
   CONNECTOR_TOKEN?: string | undefined;
-  MESSAGE_RETENTION_DAYS: number;
   OUTBOX_TTL_HOURS: number;
   FIRST_CONTACTS_PER_DAY: number;
   DISCONNECT_DEBOUNCE_MS: number;

@@ -1,33 +1,99 @@
 import { Readable } from "node:stream";
 import type { ApiAccess } from "@modules/account/domain/entity/api-token.entity";
-import { DownloadMediaUseCase } from "@modules/conversations/application/use-case/conversations";
+import type { DeviceType } from "@pingo/shared-types";
+import { ChannelRegistry } from "@modules/conversations/application/service/channel-registry.service";
+import {
+  MarkChannelChatReadUseCase,
+  SendChannelMessageUseCase,
+} from "@modules/conversations/application/use-case/channel-messages";
+import {
+  DownloadMediaUseCase,
+  MarkChatReadUseCase,
+} from "@modules/conversations/application/use-case/conversations";
+import { ReadMediaUseCase } from "@modules/conversations/application/use-case/media";
+import { InstagramChannel } from "@modules/instagram/application/service/instagram-channel.service";
+import {
+  DownloadInstagramMediaUseCase,
+  FetchInstagramAvatarUseCase,
+  GetInstagramMessageUseCase,
+  MarkInstagramChatReadUseCase,
+  SendInstagramMessageUseCase,
+} from "@modules/instagram/application/use-case/messages";
+import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway";
+import { WhatsAppChannel } from "@modules/messaging/application/service/whatsapp-channel.service";
+import { OfficialChannel } from "@modules/whatsapp-official/application/service/official-channel.service";
+import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
+import {
+  makeMediaUpload,
+  mockMediaUploadsRepository,
+} from "@modules/conversations/test/mock-media-uploads.repository";
 import { ListDevicesUseCase } from "@modules/devices/application/use-case/devices";
+import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import {
   makeDevice,
   makeOfficialDevice,
 } from "@modules/devices/test/device.factory";
-import { SendMessageUseCase } from "@modules/messaging/application/use-case/messages";
+import {
+  GetMessageStatusUseCase,
+  SendMessageUseCase,
+} from "@modules/messaging/application/use-case/messages";
+import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import {
   DownloadOfficialMediaUseCase,
+  GetOfficialMessageUseCase,
   MarkOfficialChatReadUseCase,
   SendOfficialMessageUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import { ErrorCodes } from "@shared/error/error-codes";
+import { mockAppConfig, mockStorageProvider } from "@test/mocks";
 import { WHATSAPP_TOOLS, type ToolContent } from "./whatsapp-tools.service";
 
 const executes = vi.hoisted(() => new Map<unknown, ReturnType<typeof vi.fn>>());
+const instances = vi.hoisted(() => new Map<unknown, unknown>());
+
+/** A use case whose `execute` is the mock set for it, or the default one. */
+const useCase = (key: unknown) => ({
+  execute: (...args: unknown[]): unknown => {
+    const execute = executes.get(key) ?? executes.get("default")!;
+    return execute(...args) as unknown;
+  },
+});
 
 vi.mock("tsyringe", async (importOriginal) => ({
   ...((await importOriginal()) as object),
   container: {
-    resolve: (useCase: unknown) => ({
-      execute: (...args: unknown[]): unknown => {
-        const execute = executes.get(useCase) ?? executes.get("default")!;
-        return execute(...args) as unknown;
-      },
-    }),
+    resolve: (key: unknown) => instances.get(key) ?? useCase(key),
   },
 }));
+
+// The real channels, over fake use cases: what reaches each use case is checked.
+const fake = <T>(key: unknown): T => useCase(key) as T;
+instances.set(
+  ChannelRegistry,
+  new ChannelRegistry([
+    new WhatsAppChannel(
+      fake(SendMessageUseCase),
+      fake(MarkChatReadUseCase),
+      fake(DownloadMediaUseCase),
+      fake(GetMessageStatusUseCase),
+      {} as IOutboxRepository,
+      new FakeWhatsAppGateway(),
+    ),
+    new OfficialChannel(
+      fake(SendOfficialMessageUseCase),
+      fake(MarkOfficialChatReadUseCase),
+      fake(DownloadOfficialMediaUseCase),
+      fake(GetOfficialMessageUseCase),
+    ),
+    new InstagramChannel(
+      fake(SendInstagramMessageUseCase),
+      fake(MarkInstagramChatReadUseCase),
+      fake(DownloadInstagramMediaUseCase),
+      fake(GetInstagramMessageUseCase),
+      fake(FetchInstagramAvatarUseCase),
+    ),
+  ]),
+);
 
 const D1 = "3f1c2f0e-0000-4000-8000-000000000001";
 const D2 = "3f1c2f0e-0000-4000-8000-000000000002";
@@ -42,6 +108,7 @@ describe("WHATSAPP_TOOLS", () => {
     scopes: ["read", "send"],
     deviceIds: [],
     allowedRecipients: ["5511999990000"],
+    recipientRule: "anyone",
     allowMediaUrls: false,
   };
   const { signal } = new AbortController();
@@ -58,12 +125,44 @@ describe("WHATSAPP_TOOLS", () => {
   const textOf = (content: ToolContent[]): string =>
     content[0]!.type === "text" ? content[0]!.text : "";
 
+  const byMessage = vi.fn();
+  let conversations: InMemoryConversationsRepository;
+  const uploads = mockMediaUploadsRepository();
+  const storage = mockStorageProvider();
+
   beforeEach(() => {
     vi.clearAllMocks();
     executes.clear();
     executes.set("default", execute).set(ListDevicesUseCase, listDevices);
     execute.mockResolvedValue([]);
     listDevices.mockResolvedValue([makeDevice({ id: D1 }).toJSON()]);
+
+    // The real unified use cases, over the devices the account lists.
+    const devices = {
+      findAny: async (accountId: string, id: string) =>
+        (
+          (await listDevices(accountId)) as { id: string; type: DeviceType }[]
+        ).find((device) => device.id === id) ?? null,
+    } as unknown as IDevicesRepository;
+    conversations = new InMemoryConversationsRepository("a");
+    const registry = instances.get(ChannelRegistry) as ChannelRegistry;
+    instances
+      .set(
+        SendChannelMessageUseCase,
+        new SendChannelMessageUseCase(
+          devices,
+          conversations,
+          uploads,
+          storage,
+          registry,
+          mockAppConfig({ OUTBOX_TTL_HOURS: 24 }),
+        ),
+      )
+      .set(
+        MarkChannelChatReadUseCase,
+        new MarkChannelChatReadUseCase(devices, conversations, registry),
+      )
+      .set(ReadMediaUseCase, { byMessage });
   });
 
   it("has thirteen tools, whose scope matches whether they act", () => {
@@ -259,6 +358,135 @@ describe("WHATSAPP_TOOLS", () => {
     });
   });
 
+  describe("a token that sends only to who already wrote", () => {
+    const send = (to: string) =>
+      call(
+        "whatsapp_send",
+        { to, text: "oi", idempotencyKey: "12345678" },
+        { recipientRule: "known", allowedRecipients: [] },
+      );
+
+    it("refuses anyone else, and sends nothing", async () => {
+      conversations.addChat({
+        deviceId: D1,
+        jid: "7@lid",
+        phone: "5511777770000",
+        lastInboundAt: null, // only the number wrote to them
+      });
+      for (const to of ["5511999990000", "9@lid", "5511777770000"]) {
+        await expect(send(to)).rejects.toMatchObject({
+          statusCode: 403,
+          code: ErrorCodes.RECIPIENT_NOT_KNOWN,
+        });
+      }
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("sends to a person who wrote, by jid or by phone", async () => {
+      conversations.addChat({
+        deviceId: D1,
+        jid: "8@lid",
+        phone: "5511888880000",
+      });
+      await send("8@lid");
+      await send("+55 11 88888-0000");
+      await send("5511888880000@s.whatsapp.net");
+      expect(execute).toHaveBeenCalledTimes(3);
+    });
+
+    it("marks as read only a chat of a person who wrote", async () => {
+      const known: Partial<ApiAccess> = {
+        recipientRule: "known",
+        allowedRecipients: [],
+      };
+      conversations.addChat({
+        deviceId: D1,
+        jid: "7@lid",
+        lastInboundAt: null,
+      });
+      conversations.addChat({ deviceId: D1, jid: "8@lid" });
+      await expect(
+        call("whatsapp_mark_read", { chatJid: "7@lid" }, known),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        code: ErrorCodes.RECIPIENT_NOT_KNOWN,
+      });
+      expect(execute).not.toHaveBeenCalled();
+      await call("whatsapp_mark_read", { chatJid: "8@lid" }, known);
+      expect(execute).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("sends an upload as its link, with no permission for URLs", async () => {
+    const upload = makeMediaUpload({ accountId: "a", createdAt: new Date() });
+    uploads.find.mockResolvedValue(upload);
+    storage.getSignedUrl.mockResolvedValue("https://s3.test/u?sig");
+    await call("whatsapp_send", {
+      to: "9@lid",
+      type: "image",
+      mediaId: upload.id,
+      idempotencyKey: "12345678",
+    });
+    expect(uploads.find).toHaveBeenCalledWith("a", upload.id);
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowMediaUrls: false,
+        message: expect.objectContaining({
+          type: "image",
+          media: "https://s3.test/u?sig",
+          uploadId: upload.id,
+        }),
+      }),
+    );
+  });
+
+  it.each([[{}], [{ mediaId: MESSAGE, mediaUrl: "https://e.com/a.png" }]])(
+    "a file needs exactly one of mediaId and mediaUrl: %j",
+    async (file) => {
+      await expect(
+        call("whatsapp_send", {
+          to: "9@lid",
+          type: "image",
+          idempotencyKey: "12345678",
+          ...file,
+        }),
+      ).rejects.toMatchObject({ issues: expect.any(Array) });
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a QR code number never sends buttons, a list or a link button", async () => {
+    for (const args of [
+      { type: "buttons", text: "Sim?", buttons: [{ id: "y", title: "Sim" }] },
+      {
+        type: "list",
+        text: "Qual?",
+        buttonText: "Ver",
+        sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+      },
+      {
+        type: "cta_url",
+        text: "Pedido",
+        buttonText: "Ver",
+        url: "https://e.com/p",
+      },
+    ]) {
+      await expect(
+        call("whatsapp_send", {
+          to: "9@lid",
+          idempotencyKey: "12345678",
+          ...args,
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+    }
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("status says what each device can do", async () => {
+    const text = textOf(await call("whatsapp_status", {}));
+    expect(text).toContain('"capabilities":{"send":["text"');
+  });
+
   it("a chat's id never becomes a phone in an unofficial device", async () => {
     await call("whatsapp_send", {
       to: MESSAGE,
@@ -342,23 +570,182 @@ describe("WHATSAPP_TOOLS", () => {
       expect(unofficial).not.toHaveBeenCalled();
     });
 
-    it("refuses to send anything else", async () => {
-      await expect(
-        call("whatsapp_send", {
+    it("sends a file by URL, as the REST API does", async () => {
+      const send = vi.fn().mockResolvedValue({ messageId: "m" });
+      executes.set(SendOfficialMessageUseCase, send);
+      await call(
+        "whatsapp_send",
+        {
           to: CHAT,
-          type: "image",
-          mediaUrl: "https://e.com/a.png",
+          type: "document",
+          mediaUrl: "https://e.com/a.pdf",
+          fileName: "a.pdf",
           ...key,
+        },
+        { allowMediaUrls: true },
+      );
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: {
+            type: "document",
+            media: { url: "https://e.com/a.pdf" },
+            fileName: "a.pdf",
+          },
         }),
-      ).rejects.toMatchObject({ code: ErrorCodes.BAD_REQUEST });
-      expect(execute).not.toHaveBeenCalled();
+      );
     });
 
-    const open = (body: Readable, mimeType: string | null) => {
-      executes.set(
-        DownloadOfficialMediaUseCase,
-        vi.fn().mockResolvedValue({ body, mimeType, fileName: null }),
-      );
+    it.each<[string, object, object]>([
+      [
+        "a video",
+        { type: "video", mediaUrl: "https://e.com/a.mp4", text: "Olha" },
+        {
+          type: "video",
+          media: { url: "https://e.com/a.mp4" },
+          caption: "Olha",
+        },
+      ],
+      [
+        "a GIF, as a video",
+        { type: "gif", mediaUrl: "https://e.com/a.mp4" },
+        { type: "video", media: { url: "https://e.com/a.mp4" } },
+      ],
+      [
+        "a sticker",
+        { type: "sticker", mediaUrl: "https://e.com/a.webp" },
+        { type: "sticker", media: { url: "https://e.com/a.webp" } },
+      ],
+      [
+        "a location",
+        { type: "location", location: { latitude: 1, longitude: 2 } },
+        { type: "location", location: { latitude: 1, longitude: 2 } },
+      ],
+      [
+        "contact cards",
+        {
+          type: "contacts",
+          contacts: [{ name: "Ana", phones: ["+55 11 99999-0000"] }],
+        },
+        {
+          type: "contacts",
+          contacts: [{ name: "Ana", phones: ["5511999990000"] }],
+        },
+      ],
+      [
+        "buttons",
+        {
+          type: "buttons",
+          text: "Confirma?",
+          footer: "Pingo",
+          buttons: [{ id: "yes", title: "Sim" }],
+        },
+        {
+          type: "buttons",
+          text: "Confirma?",
+          footer: "Pingo",
+          buttons: [{ id: "yes", title: "Sim" }],
+        },
+      ],
+      [
+        "a list",
+        {
+          type: "list",
+          text: "Qual?",
+          buttonText: "Ver",
+          sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+        },
+        {
+          type: "list",
+          text: "Qual?",
+          buttonText: "Ver",
+          sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+        },
+      ],
+      [
+        "a link button",
+        {
+          type: "cta_url",
+          text: "Seu pedido",
+          buttonText: "Acompanhar",
+          url: "https://e.com/p",
+        },
+        {
+          type: "cta_url",
+          text: "Seu pedido",
+          buttonText: "Acompanhar",
+          url: "https://e.com/p",
+        },
+      ],
+      [
+        "a reaction",
+        { type: "reaction", emoji: "👍", reactToMessageId: MESSAGE },
+        { type: "reaction", messageId: MESSAGE, emoji: "👍" },
+      ],
+    ])(
+      "sends %s, as the official API takes it",
+      async (_name, args, message) => {
+        const send = vi.fn().mockResolvedValue({ messageId: "m" });
+        executes.set(SendOfficialMessageUseCase, send);
+        await call(
+          "whatsapp_send",
+          { to: CHAT, ...args, ...key },
+          { allowMediaUrls: true },
+        );
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({ message }));
+      },
+    );
+
+    it.each<[string, object]>([
+      ["buttons without any", { type: "buttons", text: "Confirma?" }],
+      [
+        "four buttons",
+        {
+          type: "buttons",
+          text: "Qual?",
+          buttons: ["a", "b", "c", "d"].map((id) => ({ id, title: id })),
+        },
+      ],
+      [
+        "a button title longer than Meta takes",
+        {
+          type: "buttons",
+          text: "Qual?",
+          buttons: [{ id: "a", title: "x".repeat(21) }],
+        },
+      ],
+      [
+        "a list without its button",
+        {
+          type: "list",
+          text: "Qual?",
+          sections: [{ title: "A", rows: [{ id: "1", title: "Um" }] }],
+        },
+      ],
+      [
+        "a link that is not https",
+        {
+          type: "cta_url",
+          text: "Pedido",
+          buttonText: "Ver",
+          url: "http://e.com/p",
+        },
+      ],
+    ])("refuses %s before anything is sent", async (_name, args) => {
+      const send = vi.fn();
+      executes.set(SendOfficialMessageUseCase, send);
+      await expect(
+        call("whatsapp_send", { to: CHAT, ...args, ...key }),
+      ).rejects.toThrow();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    const open = (body: Readable, mimeType: string) => {
+      byMessage.mockResolvedValue({
+        kind: "file",
+        body,
+        mimeType,
+        fileName: null,
+      });
       return call("whatsapp_download_media", { messageId: MESSAGE });
     };
 
@@ -372,7 +759,10 @@ describe("WHATSAPP_TOOLS", () => {
     });
 
     it("only describes a file of an unknown type", async () => {
-      const content = await open(Readable.from([Buffer.from("a")]), null);
+      const content = await open(
+        Readable.from([Buffer.from("a")]),
+        "application/octet-stream",
+      );
       expect(content).toHaveLength(1);
       expect(textOf(content)).toContain('"inline":false');
     });
@@ -390,6 +780,68 @@ describe("WHATSAPP_TOOLS", () => {
       expect(textOf(content)).toContain('"inline":false');
       expect(body.destroyed).toBe(true);
       expect(sent).toBeLessThan(10);
+    });
+  });
+
+  describe("in an Instagram device", () => {
+    const CHAT = "12345678-0000-4000-8000-000000000001";
+    const key = { idempotencyKey: "12345678" };
+
+    beforeEach(() =>
+      listDevices.mockResolvedValue([
+        { ...makeOfficialDevice({ id: D1 }).toJSON(), type: "INSTAGRAM" },
+      ]),
+    );
+
+    it("sends an image to a chat's id", async () => {
+      const send = vi.fn().mockResolvedValue({ messageId: "m" });
+      executes.set(SendInstagramMessageUseCase, send);
+      await call(
+        "whatsapp_send",
+        { to: CHAT, type: "image", mediaUrl: "https://e.com/a.png", ...key },
+        { allowMediaUrls: true },
+      );
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          chatId: CHAT,
+          message: { type: "image", media: { url: "https://e.com/a.png" } },
+          source: "mcp",
+        }),
+      );
+    });
+
+    it("never sends to a phone, nor a kind it cannot", async () => {
+      await expect(
+        call("whatsapp_send", { to: "5511999990000", text: "oi", ...key }),
+      ).rejects.toMatchObject({ code: ErrorCodes.BAD_REQUEST });
+      await expect(
+        call("whatsapp_send", {
+          to: CHAT,
+          type: "location",
+          location: { latitude: 1, longitude: 2 },
+          ...key,
+        }),
+      ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("answers a comment with a token that sends only to who wrote", async () => {
+      // A commenter is not "known" for a DM, but answering the comment is allowed.
+      await call(
+        "instagram_reply",
+        { interactionId: CHAT, kind: "PRIVATE", text: "oi", ...key },
+        { recipientRule: "known" },
+      );
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({ interactionId: CHAT, source: "mcp" }),
+      );
+    });
+
+    it("marks as read with Meta", async () => {
+      const markRead = vi.fn().mockResolvedValue({ read: 1 });
+      executes.set(MarkInstagramChatReadUseCase, markRead);
+      await call("whatsapp_mark_read", { chatJid: CHAT });
+      expect(markRead).toHaveBeenCalledWith("a", D1, CHAT, ["5511999990000"]);
     });
   });
 
@@ -421,16 +873,19 @@ describe("WHATSAPP_TOOLS", () => {
 
   describe("download", () => {
     const open = (mimeType: string, size: number) => {
-      executes.set(
-        DownloadMediaUseCase,
-        vi.fn().mockResolvedValue({
-          data: Buffer.alloc(size, "a"),
-          mimeType,
-          fileName: "x",
-        }),
-      );
+      byMessage.mockResolvedValue({
+        kind: "file",
+        body: Readable.from([Buffer.alloc(size, "a")]),
+        mimeType,
+        fileName: "x",
+      });
       return call("whatsapp_download_media", { messageId: MESSAGE });
     };
+
+    it("reads the file of the device's message, stored or not", async () => {
+      await open("image/png", 10);
+      expect(byMessage).toHaveBeenCalledWith("a", D1, MESSAGE);
+    });
 
     it.each([
       ["image/png", "image"],

@@ -32,7 +32,11 @@ export interface MeResponseDTO {
    *  email+password account mid-PIN-confirmation; Google sign-ins are always
    *  `true`. */
   emailVerified: boolean;
+  /** `false` for an account that only signs in with Google: it has no
+   *  password to change. */
+  hasPassword: boolean;
   avatarUrl: string | null;
+  /** The language of the interface and of the e-mails Pingo sends. */
   language: string;
   status: UserStatus;
   /** ISO-8601. */
@@ -82,7 +86,9 @@ export interface SignUpResponseDTO {
  * `POST /auth/google` response (200 on sign-in, 201 on sign-up). Both land on
  * a full session; `kind` lets the FE pick the post-auth route.
  */
-export type GoogleSignInResponseDTO = { kind: "sign-in" | "sign-up" } & SessionResponseDTO;
+export type GoogleSignInResponseDTO = {
+  kind: "sign-in" | "sign-up";
+} & SessionResponseDTO;
 
 /**
  * One row of `GET /dev/users` (local quick login). The `/dev` routes exist only

@@ -6,6 +6,7 @@ import {
   instagramMessage,
   seedInstagram,
 } from "@modules/instagram/test/instagram.seed";
+import { readInstagramWebhook } from "@modules/instagram/domain/value-object/instagram-webhook";
 import { noTestDatabase } from "@test/database";
 import { PrismaInstagramInboxRepository } from "./prisma-instagram-inbox.repository";
 import { PrismaInstagramOutboxRepository } from "./prisma-instagram-outbox.repository";
@@ -184,10 +185,14 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       await react("❤️", 3);
       await react("👍", 2);
       await react("❤️", 3);
-      const page = await conversations.listMessages(target.deviceId, {
-        chatId,
-        limit: 10,
-      });
+      const page = await conversations.listMessages(
+        target.accountId,
+        target.deviceId,
+        {
+          chatId,
+          limit: 10,
+        },
+      );
       expect(
         page.map((message) => {
           const { waMessageId, reactions } = message.toJSON();
@@ -232,7 +237,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       ).toEqual([{ emoji: "" }]);
       expect(
         (
-          await conversations.listMessages(target.deviceId, {
+          await conversations.listMessages(target.accountId, target.deviceId, {
             chatId,
             limit: 10,
           })
@@ -246,6 +251,38 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     });
   });
 
+  it("a postback delivered twice is one message", async () => {
+    const tap = () => {
+      const [item] = readInstagramWebhook({
+        object: "instagram",
+        entry: [
+          {
+            id: target.instagramId,
+            time: 1796168963,
+            messaging: [
+              {
+                sender: { id: "998877" },
+                recipient: { id: target.instagramId },
+                timestamp: 1796168963123,
+                postback: { mid: "m9", title: "Ver pedido", payload: "order" },
+              },
+            ],
+          },
+        ],
+      })!;
+      if (item?.kind !== "message") throw new Error("not a message");
+      return item.message;
+    };
+    const first = await sut.saveMessage(target, tap());
+    await sut.saveMessage(target, tap());
+    const saved = await messagesOf(first.chatId);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      wa_message_id: "postback:m9:1796168963123",
+      content_type: "interactive",
+    });
+  });
+
   it("an echo waits for its send, then is not saved twice", async () => {
     const { chatId } = await sut.saveMessage(target, instagramMessage());
     const { message } = await outbox.enqueue({
@@ -256,7 +293,8 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       requestHash: "h",
       source: "api",
       sentByUserId: null,
-      outgoing: { text: "olá" },
+      outgoing: { kind: "text", text: "olá" },
+      contentType: "text",
       content: { text: "olá" },
       replyToMessageId: null,
       expiresAt: new Date(Date.now() + 3600_000),
@@ -292,7 +330,8 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       requestHash: "h",
       source: "dashboard",
       sentByUserId: null,
-      outgoing: { text: "tudo bem?" },
+      outgoing: { kind: "text", text: "tudo bem?" },
+      contentType: "text",
       content: { text: "tudo bem?" },
       replyToMessageId: null,
       expiresAt: new Date(Date.now() + 3600_000),
@@ -373,10 +412,14 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       name: "Ana",
       username: "ana.silva",
     });
-    const found = await conversations.listChats(target.deviceId, {
-      search: "@ana.s",
-      limit: 10,
-    });
+    const found = await conversations.listChats(
+      target.accountId,
+      target.deviceId,
+      {
+        search: "@ana.s",
+        limit: 10,
+      },
+    );
     expect(found.map((chat) => chat.toJSON())).toEqual([
       expect.objectContaining({
         id: chatId,
@@ -428,7 +471,8 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       requestHash: "h",
       source: "mcp",
       sentByUserId: null,
-      outgoing: { text: "já respondo" },
+      outgoing: { kind: "text", text: "já respondo" },
+      contentType: "text",
       content: { text: "já respondo" },
       replyToMessageId: null,
       expiresAt: new Date(Date.now() + 3600_000),

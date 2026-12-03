@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/menu";
 import { FiMoreVertical } from "@/shared/components/icons";
 import type { IconType } from "@/shared/components/icons";
+import type { RowMenuPlacement } from "@/shared/utils/menuPlacement";
 import { useTranslation } from "react-i18next";
 
 export interface ActionMenuItem {
@@ -21,23 +22,32 @@ export interface ActionMenuItem {
 
 interface ActionMenuProps {
   items: ActionMenuItem[];
+  /** The accessible name of the button ("Ações de Vendas"). */
+  triggerLabel?: string;
+  /** Fixed side to open on, with no flipping: a row decides it by its place
+   *  in the list (`rowMenuPlacement`), so it never depends on a measurement. */
+  placement?: RowMenuPlacement;
 }
 
-function ActionMenuComponent({ items }: ActionMenuProps) {
+function ActionMenuComponent({
+  items,
+  triggerLabel,
+  placement,
+}: ActionMenuProps) {
   const { t } = useTranslation("common");
   const normalItems = items.filter((item) => !item.isDanger);
   const dangerItems = items.filter((item) => item.isDanger);
 
   return (
-    <MenuRoot>
+    <MenuRoot positioning={placement ? { placement, flip: false } : undefined}>
       {/* v3 drives the trigger with `asChild` instead of v2's `as={IconButton}`,
           and every item needs a stable `value` (it is the selection key). */}
       <MenuTrigger asChild>
         <IconButton
-          aria-label={t("actions.actions")}
-          variant="ghost"
+          aria-label={triggerLabel ?? t("actions.actions")}
+          // The recipe's `quiet` icon tool (`.ib`), outside Chakra's typegen.
+          variant={"quiet" as "ghost"}
           size="sm"
-          borderRadius="md"
         >
           <FiMoreVertical />
         </IconButton>
@@ -51,7 +61,7 @@ function ActionMenuComponent({ items }: ActionMenuProps) {
             disabled={item.isDisabled}
           >
             {item.icon ? (
-              <Icon boxSize={4}>
+              <Icon boxSize="15px">
                 <item.icon />
               </Icon>
             ) : null}
@@ -69,7 +79,7 @@ function ActionMenuComponent({ items }: ActionMenuProps) {
             _highlighted={{ bg: "status.error.bg", color: "status.error.fg" }}
           >
             {item.icon ? (
-              <Icon boxSize={4} color="status.error.fg">
+              <Icon boxSize="15px" color="status.error.fg">
                 <item.icon />
               </Icon>
             ) : null}

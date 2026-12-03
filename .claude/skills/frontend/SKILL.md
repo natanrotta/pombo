@@ -73,7 +73,7 @@ During implementation: anything not covered by an AC does not get built (R27). I
 10. **NEVER hardcode user-visible strings** — i18n in all 3 locales (pt-BR, en, es).
 11. **NEVER `queryClient.invalidateQueries()` without a key** — and never invalidate `queryKeys.X.all` when a narrower key works.
 12. **Every mutation has `onError`** — silent failures are bugs.
-13. **Auto-save debounce = 1500ms; search debounce = 300ms** — match `useDetailPageController` / `useDebounce`.
+13. **Search debounce = 300ms** — match `useDebounce`. An edit is saved by an explicit `SaveButton`, enabled only when dirty.
 14. **Every module has a barrel `index.ts`** (public API: entity types + public hooks). Reach another module ONLY through its barrel (`@/modules/<x>`), never a deep internal path. New modules ship the barrel from day one.
 15. **`presentation` NEVER imports `infrastructure` directly** — resolve the repository via `core/di` and consume it through a hook. Enforced as `no-restricted-imports` in `apps/web/.eslintrc.cjs` (a warning there, but `yarn lint` runs with `--max-warnings 0`, so it fails lint).
 16. **Module-scoped code lives in its slot** under `presentation/`: `pages`, `components`, `hooks`, `context` (a Context definition + its Provider — never loose in `presentation/`), `constants`, `utils`. Routes are declared in `app/router/AppRouter.tsx`.
@@ -94,8 +94,7 @@ During implementation: anything not covered by an AC does not get built (R27). I
 ```
 List / detail / mutations for a domain?                   → the module's own hook
                                                             (modules/<m>/presentation/hooks/use<X>.ts)
-Detail page with auto-save + dirty + validation?          → useDetailPageController
-Debounced auto-save on a value?                          → useAutoSave
+Editable panel / modal form (dirty + validation + save)? → useFormState (+ useUnsavedChangesGuard)
 Open/close state for a modal/drawer?                     → useDisclosure()  (v3: returns `open`)
 Validated form (login, register, complex)?                → useForm (RHF) + zodResolver(buildXSchema())
 Modal/standalone simple form?                             → useFormState
@@ -115,12 +114,12 @@ If you find yourself reimplementing logic from one of these hooks, stop and use 
 Before creating any component, check `.claude/patterns/frontend.md` § "Reuse-First Catalog" (and `apps/web/src/shared/components/`):
 
 - **Layout / page-level:** `PageHeader`, `SectionCard`, `DetailPageGuard`
-- **Cards / display:** `EntityCard`, `StatTiles`, `StatusBadge`, `InfoRow`, `EmptyState`
+- **Cards / display:** `Panel`, `DataTable`, `StatusBadge`, `InfoRow`, `EmptyState`
 - **Actions:** `ActionMenu`, `ConfirmDialog`, `AppModal`, `SaveButton`
-- **Data display / filters:** `FilterBar`, `InlineSelect`, `ViewToggle`, `CopyButton`
+- **Data display / filters:** `FilterBar`, `FilterMenu`, `InlineSelect`, `SegmentedControl`, `CopyButton`
 - **Forms:** `FormField`, `SelectField`, `TextAreaField`, `NumberField`, `PasswordField`
 - **Chakra v3 primitives (`src/components/ui/*`):** `dialog`, `drawer`, `menu`, `popover`, `field`, `native-select`, `number-input`, `pin-input`, `tooltip`, `avatar`, `toaster`, `color-mode` — assemble a compound component ONLY through these
-- **Skeletons:** `ListPageSkeleton`, `DetailPageSkeleton` (variants), `EntityCardSkeleton`, `FilterBarSkeleton`, `SectionCardSkeleton`; shell-level `AppShellSkeleton`, `RouteContentSkeleton`
+- **Skeletons:** `TableSkeleton`, `ChatListSkeleton`, `DetailPageSkeleton` (variants), `EntityCardSkeleton`, `FilterBarSkeleton`, `SectionCardSkeleton`; shell-level `AppShellSkeleton`, `RouteContentSkeleton`
 - **Animations:** `PageTransition` (route-level); per-element entrances are inline `motion.create(...)`
 
 If a shared component is missing, propose it as a shared addition rather than duplicating in a feature module.
@@ -129,12 +128,12 @@ If a shared component is missing, propose it as a shared addition rather than du
 
 ## UX Defaults (always-on)
 
-1. **Skeleton loading** — `DetailPageGuard skeletonVariant="profile"` / `ListPageSkeleton` / dedicated card skeletons. Never bare `<Spinner />` for primary content. Never blank screens.
+1. **Skeleton loading** — `DetailPageGuard skeletonVariant="profile"` / `TableSkeleton` / dedicated card skeletons. Never bare `<Spinner />` for primary content. Never blank screens.
 2. **Empty states** — `<EmptyState icon title description actionLabel onAction>`. Never just "No data".
-3. **Auto-save** — `useDetailPageController` (1500ms debounce) + `showAutoSaved()` toast on save. Inline saves should never need a Save button.
+3. **Saving** — each editable panel holds a `useFormState` and a `SaveButton` (enabled only when dirty), and toasts `showSuccess` on save.
 4. **Unsaved-changes guard** — `useUnsavedChangesGuard(isDirty)` on every editable detail page.
 5. **Optimistic delete** — implement `onMutate`/`onError` rollback in the module's mutation hook (see `patterns/frontend.md` § Optimistic Updates).
-6. **Hover feedback on cards** — `_hover={{ boxShadow: "shadow.cardHover" }}` (see `EntityCard`).
+6. **Hover feedback on cards** — `_hover={{ boxShadow: "shadow.cardHover" }}`.
 7. **Quick-action reveal** — parent `className="group"`, child `<Flex opacity={0} _groupHover={{ opacity: 1 }} _focusWithin={{ opacity: 1 }} transition="opacity 0.15s ease">`.
 8. **Fetching fade** — `<Box opacity={isFetching ? 0.5 : 1} transition="opacity 0.15s ease">`.
 9. **Toast feedback** — every user action: `showSuccess` / `showError`. Silent operations are bugs.
@@ -148,7 +147,7 @@ If a shared component is missing, propose it as a shared addition rather than du
 |-----------------|----------|
 | Auth (login/register/reset), or any form with field-level validation rules and i18n messages | **RHF + Zod** with **lazy schema builder**: `function buildXSchema() { return z.object({...}); }` and `useForm({ resolver: zodResolver(buildXSchema()) })`. Schema lives in `domain/schemas.ts` (see `modules/auth/domain/schemas.ts`) |
 | Simple modal (create entity with 2–4 fields) | **`useFormState`** with manual validators object |
-| Auto-save inline edit | **`useDetailPageController`** (handles dirty + debounce + save) |
+| An editable panel | **`useFormState`** + `SaveButton` + `useUnsavedChangesGuard(isDirty)` |
 
 In all cases, use `FormField` / `SelectField` / `TextAreaField` / etc. — never raw `<Input>` in feature code. The one exception is an RHF `register()` input, which pairs `<Field>` + `<Input>` directly.
 
@@ -160,9 +159,9 @@ For a new CRUD module, follow `.claude/patterns/frontend.md` § "Adding a New CR
 
 1. Entity type → repository interface → HTTP repo → DI registration → query keys
 2. Module hooks: list, detail, mutations (every `useQuery` / `useMutation` lives there)
-3. List page (`PageHeader` + `FilterBar` + cards + `ListPageSkeleton` + `EmptyState`)
+3. List page (`PageHeader` + `FilterBar` + `Panel`/`DataTable` + `TableSkeleton` + `EmptyState`)
 4. Create modal (`AppModal` + `useFormState` or RHF)
-5. Detail page (`useDetailPageController` + `SectionCard` + `DetailPageGuard`)
+5. Detail page (`DetailPageGuard` + `SectionCard`/`Panel`, each editable panel with `useFormState` + `SaveButton`)
 6. Route paths (`app/router/RoutePaths.ts`) → `AppRouter.tsx` (a `<Route>` under `ProtectedLayout`, page via `lazyWithRetry()`)
 7. i18n (3 locales)
 8. Sidebar nav (`shared/components/layout/navigation.ts`)
@@ -203,7 +202,7 @@ Walk through `.claude/patterns/code-review-checklist.md` § Frontend for every f
 - [ ] Empty states with CTA?
 
 **Behavior:**
-- [ ] Auto-save on detail pages via `useDetailPageController`?
+- [ ] Editable panels save through `useFormState` + `SaveButton`?
 - [ ] `useUnsavedChangesGuard(isDirty)` on detail pages?
 - [ ] Mutations have both `onSuccess` (invalidate / setQueryData) and `onError`?
 - [ ] Selective query invalidation (never `all`)?

@@ -21,6 +21,57 @@ describe("SendOfficialMessageDTOSchema", () => {
     ["image without a caption", { type: "image", media }],
     ["audio", { type: "audio", media: { url: "https://x.test/a.ogg" } }],
     ["document", { type: "document", media, fileName: "a.pdf", caption: "A" }],
+    ["video", { type: "video", media, caption: "Olha" }],
+    ["sticker", { type: "sticker", media: { url: "https://x.test/a.webp" } }],
+    [
+      "location",
+      {
+        type: "location",
+        location: { latitude: -23.5, longitude: -46.6, name: "Loja" },
+      },
+    ],
+    [
+      "contact cards",
+      {
+        type: "contacts",
+        contacts: [{ name: "Ana", phones: ["5511988887777"] }],
+      },
+    ],
+    [
+      "buttons",
+      {
+        type: "buttons",
+        text: "Confirma?",
+        header: "Agenda",
+        footer: "Pingo",
+        buttons: [
+          { id: "yes", title: "Sim" },
+          { id: "no", title: "Não" },
+        ],
+      },
+    ],
+    [
+      "a list",
+      {
+        type: "list",
+        text: "Qual?",
+        buttonText: "Ver",
+        sections: [
+          { title: "A", rows: [{ id: "1", title: "Um", description: "1" }] },
+        ],
+      },
+    ],
+    [
+      "a link button",
+      {
+        type: "cta_url",
+        text: "Seu pedido",
+        buttonText: "Acompanhar",
+        url: "https://x.test/p",
+      },
+    ],
+    ["a reaction", { type: "reaction", messageId: ID, emoji: "👍" }],
+    ["a reaction taken back", { type: "reaction", messageId: ID, emoji: "" }],
     ["template", { type: "template", templateId: ID, variables: {} }],
     [
       "template with a file",
@@ -126,7 +177,60 @@ describe("SendOfficialMessageDTOSchema", () => {
       ["a number", { ...template, variables: { "body.1": 1 } }, false],
       ["no values", { ...template, variables: undefined }, false],
       ["not our id", { ...template, templateId: "1689556908129832" }, false],
-      ["a type that cannot be sent", { type: "video", media }, false],
+      ["a type that cannot be sent", { type: "poll", media }, false],
+      ["a gif, which Meta does not have", { type: "gif", media }, false],
+      [
+        "a caption in a sticker",
+        { type: "sticker", media, caption: "x" },
+        false,
+      ],
+      [
+        "a reaction to a message that is not ours",
+        { type: "reaction", messageId: "wamid.1", emoji: "👍" },
+        false,
+      ],
+      [
+        "a reaction without its emoji",
+        { type: "reaction", messageId: ID },
+        false,
+      ],
+      [
+        "four buttons",
+        {
+          type: "buttons",
+          text: "Qual?",
+          buttons: ["a", "b", "c", "d"].map((id) => ({ id, title: id })),
+        },
+        false,
+      ],
+      [
+        "a link button over http",
+        {
+          type: "cta_url",
+          text: "Pedido",
+          buttonText: "Ver",
+          url: "http://x.test/p",
+        },
+        false,
+      ],
+      [
+        "a list of 11 options",
+        {
+          type: "list",
+          text: "Qual?",
+          buttonText: "Ver",
+          sections: [
+            {
+              title: "A",
+              rows: Array.from({ length: 11 }, (_, index) => ({
+                id: String(index),
+                title: "T",
+              })),
+            },
+          ],
+        },
+        false,
+      ],
       ["no type", { text: "oi" }, false],
     ])("%s", (_name, message, isOk) => {
       expect(accepts({ message })).toBe(isOk);

@@ -1,17 +1,38 @@
 {
   "title": "Plantillas",
-  "description": "Las plantillas de mensaje aprobadas por Meta.",
-  "device": "Dispositivo oficial",
-  "searchPlaceholder": "Buscar por nombre o texto...",
+  "description": "Mensajes aprobados por Meta para iniciar conversaciones en la API oficial.",
+  "searchPlaceholder": "Buscar nombre o texto",
+  "searchLabel": "Buscar plantilla",
+  "newTemplate": "Nueva plantilla",
   "filter": {
-    "status": "Filtrar por estado",
-    "language": "Filtrar por idioma",
-    "category": "Filtrar por categoría",
-    "any": {
-      "status": "Todos los estados",
-      "language": "Todos los idiomas",
-      "category": "Todas las categorías"
-    }
+    "device": "Dispositivo",
+    "allDevices": "Todos los dispositivos",
+    "statusLabel": "Estado",
+    "status": {
+      "all": "Todos",
+      "approved": "Aprobadas",
+      "pending": "En revisión",
+      "rejected": "Rechazadas",
+      "paused": "Pausadas"
+    },
+    "category": "Categoría",
+    "allCategories": "Todas",
+    "language": "Idioma",
+    "allLanguages": "Todos",
+    "withCount": "{{label}} · {{count}}"
+  },
+  "layout": {
+    "label": "Organización de la lista",
+    "list": "Lista",
+    "category": "Por categoría"
+  },
+  "table": {
+    "label": "Plantillas",
+    "template": "Plantilla",
+    "category": "Categoría",
+    "language": "Idioma",
+    "status": "Estado",
+    "sends": "Envíos · 30 días"
   },
   "status": {
     "APPROVED": "Aprobada",
@@ -31,34 +52,40 @@
     "AUTHENTICATION": "Autenticación"
   },
   "quality": {
-    "GREEN": "alta",
-    "YELLOW": "media",
-    "RED": "baja"
+    "GREEN": "Alta",
+    "YELLOW": "Media",
+    "RED": "Baja"
   },
-  "qualityValue": "Calidad {{quality}}",
   "headerMedia": {
     "image": "Imagen",
     "document": "Documento"
   },
   "rejectedReason": "Motivo del rechazo: {{reason}}",
-  "notSupported": "Aprobada, pero tiene una parte que Pingo aún no puede enviar.",
-  "showMore": "Mostrar más ({{count}})",
+  "notSupported": "Aprobada, pero tiene una parte que Pingo todavía no envía.",
   "sync": {
-    "action": "Actualizar plantillas",
-    "running_one": "Importando de Meta: {{count}} plantilla guardada hasta ahora.",
-    "running_other": "Importando de Meta: {{count}} plantillas guardadas hasta ahora.",
-    "done": "Actualizado el {{date}}.",
-    "failed": "La actualización falló",
-    "failedDescription": "Se conservaron las plantillas que ya estaban aquí. Inténtalo de nuevo en un momento."
+    "action": "Sincronizar",
+    "label": "Sincronizar plantillas",
+    "running_one": "Sincronizando: {{count}} plantilla guardada hasta ahora",
+    "running_other": "Sincronizando: {{count}} plantillas guardadas hasta ahora",
+    "done": "Sincronizado el {{date}}",
+    "never": "Aún no sincronizado",
+    "failed": "La sincronización falló",
+    "failedDescription": "Las plantillas que ya estaban aquí se mantuvieron. Vuelve a intentarlo en unos instantes.",
+    "stalled": "Está tardando más de lo esperado"
   },
   "empty": {
     "title": "No hay plantillas aquí",
-    "description": "Haz clic en Actualizar plantillas para importar las de tu cuenta de Meta.",
+    "description": "Sincroniza para traer las plantillas de tu cuenta de Meta.",
     "syncing": "Aparecen aquí a medida que se importan."
   },
   "noResults": {
-    "title": "Sin resultados",
-    "description": "Ninguna plantilla coincide con la búsqueda o los filtros."
+    "title": "No se encontró ninguna plantilla",
+    "description": "Ajusta la búsqueda o los filtros.",
+    "clear": "Limpiar filtros"
+  },
+  "truncated": {
+    "title": "Mostrando las primeras {{limit}} plantillas",
+    "description": "Filtra por dispositivo para ver las demás."
   },
   "error": {
     "title": "No se pudo cargar",
@@ -68,6 +95,78 @@
     "title": "Ningún dispositivo oficial",
     "description": "Las plantillas son de la API oficial de WhatsApp. Agrega un dispositivo de ese tipo para ver las tuyas.",
     "action": "Ir a dispositivos"
+  },
+  "rules": {
+    "open": "Reglas",
+    "title": "Reglas de las plantillas",
+    "description": "Lo que Meta exige para aprobar y enviar.",
+    "items": {
+      "window": {
+        "title": "Fuera de la ventana de 24 h",
+        "text": "Después de 24 h sin mensajes de la persona, la conversación solo puede retomarse con una plantilla aprobada."
+      },
+      "approval": {
+        "title": "Aprobación de Meta",
+        "text": "Toda plantilla pasa por revisión antes del primer envío. Editar una plantilla aprobada la devuelve a revisión."
+      },
+      "category": {
+        "title": "Categoría correcta",
+        "text": "Marketing, Utilidad o Autenticación. Meta puede cambiar la categoría si el contenido no coincide con la elegida."
+      },
+      "variables": {
+        "title": "Variables",
+        "text": "Usa {{first}}, {{second}} en secuencia, con un ejemplo para cada una. El texto no puede empezar ni terminar con una variable."
+      },
+      "quality": {
+        "title": "Calidad",
+        "text": "Muchos bloqueos o denuncias bajan la calidad, y Meta puede pausar o desactivar la plantilla."
+      }
+    },
+    "limits": {
+      "title": "Límites",
+      "name": {
+        "label": "Nombre",
+        "value": "minúsculas, números y _"
+      },
+      "header": {
+        "label": "Encabezado de texto",
+        "value": "60 caracteres"
+      },
+      "body": {
+        "label": "Cuerpo",
+        "value": "1.024 caracteres"
+      },
+      "footer": {
+        "label": "Pie",
+        "value": "60 caracteres"
+      },
+      "buttons": {
+        "label": "Botones",
+        "value": "hasta 10"
+      }
+    }
+  },
+  "detail": {
+    "copy": "Copiar nombre",
+    "test": "Probar en el sandbox",
+    "editAtMeta": "Editar en Meta",
+    "variables": "Variables",
+    "fields": {
+      "status": "Estado",
+      "category": "Categoría",
+      "language": "Idioma",
+      "quality": "Calidad",
+      "devices": "Número",
+      "updatedAt": "Actualizada"
+    },
+    "preview": {
+      "label": "Vista previa en el teléfono",
+      "business": "Cuenta comercial oficial",
+      "mode": "Qué muestra la vista previa",
+      "example": "Ejemplo",
+      "variables": "Variables",
+      "today": "Hoy"
+    }
   },
   "picker": {
     "title": "Elegir plantilla",

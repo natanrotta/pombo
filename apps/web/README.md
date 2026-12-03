@@ -1,10 +1,10 @@
 # @pingo/web
 
-The Pingo dashboard — a React + Vite single-page app where an account manages its WhatsApp devices, tries sends in a sandbox, and manages its public API token.
+The Pingo dashboard — a React + Vite single-page app where an account manages its WhatsApp devices, tries sends in the Sandbox tab of each device, and manages its public API token.
 
 **Design system:** `@pingo/theme` (`packages/theme`) — tokens, semantic tokens, text styles and recipes. The app only composes it.
 
-**Type:** Geist Sans (400–700) for everything, self-hosted by `@pingo/theme/fonts`.
+**Type:** Inter for everything and Geist Mono for IDs, tokens and code, self-hosted by `@pingo/theme/fonts`.
 
 **Stack:** React 19 · Vite 5 · TypeScript (strict) · Chakra UI v3 (+ `next-themes`) · TanStack Query 5 · axios · react-hook-form + Zod · react-i18next (pt-BR / en / es) · lucide-react · Bugsnag · Vitest (unit) · Playwright (e2e).
 
@@ -37,15 +37,15 @@ apps/web
     ├── modules/                # domain/ · infrastructure/ · presentation/ per module
     │   ├── auth/               # sign-in, register, verify e-mail, forgot/reset password, AuthContext
     │   ├── devices/            # list, detail, create, QR pairing, webhooks (canonical module)
-    │   ├── messaging/          # sandbox: send text/group/media, live status queue
+    │   ├── messaging/          # the Sandbox tab of a device: every type its channel sends, a phone-style preview, live status
     │   ├── account/            # public API token + Postman collection
     │   ├── development/        # dev only, never in a production build: style guide, quick login
     │   └── settings/           # profile (name, avatar, language, color mode)
     ├── shared/
     │   ├── components/         # layout (shell, sidebar, bottom nav) · ui · forms · skeletons · icons · animations
-    │   ├── hooks/              # useDetailPageController, useFormState, useNotify, useConfirm, ...
+    │   ├── hooks/              # useFormState, useUnsavedChangesGuard, useNotify, useConfirm, ...
     │   ├── i18n/               # react-i18next + locales/{pt-BR,en,es}/{common,auth,settings,devices,sandbox}.json
-    │   └── constants/ lib/ types/ utils/
+    │   └── constants/ contexts/ lib/ utils/
     └── test/                   # Vitest setup + renderWithProviders
 ```
 
@@ -58,8 +58,7 @@ Path aliases: `@/*` → `src/*`, `@assets/*` → `assets/*`.
 | `/sign-in`, `/register`, `/forgot-password` | auth pages | `PublicOnlyRoute` |
 | `/verify-email` | e-mail PIN (scoped token, no session yet) | none |
 | `/reset-password?token=` | new password — **the API's reset e-mail links here** | none |
-| `/devices`, `/devices/:id` | device list / detail | `ProtectedRoute` + `AppShell` |
-| `/sandbox` | send sandbox | `ProtectedRoute` + `AppShell` |
+| `/devices`, `/devices/:id` | device list / detail (`?tab=sandbox` opens its Sandbox) | `ProtectedRoute` + `AppShell` |
 | `/perfil` | profile (`/settings` redirects here) | `ProtectedRoute` + `AppShell` |
 | `/api` | API token | `ProtectedRoute` + `AppShell` |
 | `/404`, `*` | not found | `ProtectedRoute` + `AppShell` |
@@ -73,7 +72,7 @@ Paths live only in `src/app/router/RoutePaths.ts`.
 - The session JWT rides the httpOnly `pingo_at` cookie and is never read by JS. The client echoes the `pingo_csrf` cookie as `X-CSRF-Token`, unwraps `{ ok, data }`, and refreshes silently on `AUTH_TOKEN_EXPIRED | INVALID | REVOKED | AUTH_NO_TOKEN` only.
 - During sign-up the API issues a scoped `email:verify` token; it lives in `sessionStorage` and is sent only to `/auth/email-verification/*`.
 - Every session end (sign-out or expiry) clears the query cache and every `@pingo-web:*` storage key except the device preferences (language, device list layout).
-- There is no realtime transport: QR pairing polls every 3 s, sandbox message status every 2 s.
+- There is no realtime transport: QR pairing polls every 3 s; the Sandbox polls the status of each send every 2 s, slowing to 5 s after 30 s and 10 s after 2 minutes, and pauses while a rate limit counts down.
 
 ## Environment
 

@@ -1,6 +1,10 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { AppError, isRateLimitError } from "@/core/errors/AppError";
+import {
+  AppError,
+  isRateLimitError,
+  retryAfterSeconds,
+} from "@/core/errors/AppError";
 import { ErrorCodes, type ValidationErrorDetails } from "@pingo/shared-types";
 import { toaster } from "@/components/ui/toaster";
 
@@ -10,13 +14,6 @@ export function useNotify() {
   const showSuccess = useCallback((title: string) => {
     toaster.create({ type: "success", title, duration: 2500 });
   }, []);
-
-  const showAutoSaved = useCallback(
-    (title = t("notify.autoSaved")) => {
-      toaster.create({ type: "info", title, duration: 1500 });
-    },
-    [t],
-  );
 
   const showInfo = useCallback((title: string) => {
     toaster.create({ type: "info", title, duration: 2500 });
@@ -64,27 +61,23 @@ export function useNotify() {
     [t],
   );
 
-  return { showSuccess, showAutoSaved, showInfo, showWarning, showError };
+  return { showSuccess, showInfo, showWarning, showError };
 }
 
 /** `Retry-After` seconds as a short wait ("30 s", "15 min"); null when absent
  *  or not a positive number (the header may also carry an HTTP date). */
 function formatRetryAfter(error: AppError): string | null {
-  const retryAfter = (error.details as { retryAfter?: unknown } | undefined)
-    ?.retryAfter;
-  if (typeof retryAfter !== "number" || !Number.isFinite(retryAfter) || retryAfter <= 0) {
-    return null;
-  }
-  return retryAfter < 60
-    ? `${Math.ceil(retryAfter)} s`
-    : `${Math.ceil(retryAfter / 60)} min`;
+  const seconds = retryAfterSeconds(error);
+  if (seconds === null) return null;
+  return seconds < 60 ? `${seconds} s` : `${Math.ceil(seconds / 60)} min`;
 }
 
 /** Every message in a VALIDATION_ERROR's details — the API sends Zod's
  *  `flatten()` output (`{ formErrors, fieldErrors }`). */
 function validationMessages(details: unknown): string[] {
   if (!details || typeof details !== "object") return [];
-  const { formErrors, fieldErrors } = details as Partial<ValidationErrorDetails>;
+  const { formErrors, fieldErrors } =
+    details as Partial<ValidationErrorDetails>;
   return [
     ...(Array.isArray(formErrors) ? formErrors : []),
     ...Object.values(fieldErrors ?? {}).flatMap((messages) => messages ?? []),

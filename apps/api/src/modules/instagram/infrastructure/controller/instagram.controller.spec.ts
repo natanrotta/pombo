@@ -15,7 +15,6 @@ import {
   DownloadInstagramMediaUseCase,
   MarkInstagramChatReadUseCase,
   PreviewInstagramPostUseCase,
-  SendInstagramMessageUseCase,
 } from "@modules/instagram/application/use-case/messages";
 import { BadRequestError } from "@shared/error";
 import { InstagramController } from "./instagram.controller";
@@ -92,35 +91,13 @@ describe("InstagramController", () => {
     expect(remove.res.status).toHaveBeenCalledWith(204);
   });
 
-  it("sends as the dashboard, with the caller's key", async () => {
-    const body = { chatId: "c", message: { type: "text", text: "oi" } };
-    const { req, res, response } = setup({
-      body,
-      headers: { "idempotency-key": " key-1 " },
-    });
-    await controller.send(req, response);
-    expect(container.resolve).toHaveBeenCalledWith(SendInstagramMessageUseCase);
-    expect(execute).toHaveBeenCalledWith({
-      ...body,
-      accountId: "account-1",
-      deviceId: "device-1",
-      idempotencyKey: "key-1",
-      source: "dashboard",
-      userId: "user-1",
-    });
-    expect(res.status).toHaveBeenCalledWith(202);
+  it("reply refuses a request without its key: a retry would repeat it", async () => {
+    const { req, response } = setup({ body: {} });
+    await expect(controller.reply(req, response)).rejects.toBeInstanceOf(
+      BadRequestError,
+    );
+    expect(execute).not.toHaveBeenCalled();
   });
-
-  it.each(["send", "reply"] as const)(
-    "%s refuses a request without its key: a retry would repeat it",
-    async (method) => {
-      const { req, response } = setup({ body: {} });
-      await expect(controller[method](req, response)).rejects.toBeInstanceOf(
-        BadRequestError,
-      );
-      expect(execute).not.toHaveBeenCalled();
-    },
-  );
 
   it("marks a chat as read", async () => {
     const { req, response } = setup({ body: { chatId: "chat-1" } });

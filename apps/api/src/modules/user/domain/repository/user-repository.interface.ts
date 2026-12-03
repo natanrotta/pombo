@@ -81,5 +81,11 @@ export interface IUserRepository {
   ): Promise<SignUpTransactionResult>;
   setTokenData(id: string, data: SetTokenData): Promise<void>;
   updateAvatarUrl(id: string, avatarUrl: string): Promise<User>;
+  /**
+   * Clears the photo only while it is still `expectedUrl` (compare-and-set),
+   * so a photo uploaded in the meantime survives. Returns the updated user,
+   * or `null` when the photo had already changed.
+   */
+  clearAvatarUrlIf(id: string, expectedUrl: string): Promise<User | null>;
   linkGoogleId(id: string, googleId: string, avatarUrl?: string): Promise<User>;
 }

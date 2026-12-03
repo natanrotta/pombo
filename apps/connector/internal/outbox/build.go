@@ -26,6 +26,25 @@ type Outgoing struct {
 	QuotedMessageID string `json:"quotedMessageId"`
 	Emoji           string `json:"emoji"`
 	TargetMessageID string `json:"targetMessageId"`
+	// Location is the place of a `location` send.
+	Location *OutgoingLocation `json:"location"`
+	// Contacts are the cards of a `contacts` send.
+	Contacts []OutgoingContact `json:"contacts"`
+}
+
+// OutgoingLocation is a pin. Latitude and longitude are pointers so that a
+// missing one is not read as 0, a real place.
+type OutgoingLocation struct {
+	Latitude  *float64 `json:"latitude"`
+	Longitude *float64 `json:"longitude"`
+	Name      string   `json:"name"`
+	Address   string   `json:"address"`
+}
+
+// OutgoingContact is one card. Phones are digits only, with the country code.
+type OutgoingContact struct {
+	Name   string   `json:"name"`
+	Phones []string `json:"phones"`
 }
 
 // build turns the content into a WhatsApp message. Nothing is sent: uploading
@@ -33,7 +52,8 @@ type Outgoing struct {
 func (w *Worker) build(
 	ctx context.Context, client *whatsmeow.Client, to types.JID, kind string, out Outgoing,
 ) (*waE2E.Message, error) {
-	if kind == "reaction" {
+	switch kind {
+	case "reaction":
 		target, err := w.reference(ctx, out.TargetMessageID)
 		if err != nil {
 			return nil, err
@@ -43,19 +63,26 @@ func (w *Worker) build(
 			return nil, permanent("message_not_found")
 		}
 		return client.BuildReaction(to, sender, target.WaID, out.Emoji), nil
+	case "revoke":
+		return w.revoke(ctx, client, to, out.TargetMessageID)
 	}
 
 	quote, err := w.quote(ctx, out.QuotedMessageID)
 	if err != nil {
 		return nil, err
 	}
-	if kind == "text" {
+	switch kind {
+	case "text":
 		if quote == nil {
 			return &waE2E.Message{Conversation: new(out.Text)}, nil
 		}
 		return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 			Text: new(out.Text), ContextInfo: quote,
 		}}, nil
+	case "location":
+		return locationMessage(out.Location, quote)
+	case "contacts":
+		return contactsMessage(out.Contacts, quote)
 	}
 
 	mediaType, ok := map[string]whatsmeow.MediaType{
@@ -63,6 +90,8 @@ func (w *Worker) build(
 		"video":    whatsmeow.MediaVideo,
 		"audio":    whatsmeow.MediaAudio,
 		"document": whatsmeow.MediaDocument,
+		"sticker":  whatsmeow.MediaImage,
+		"gif":      whatsmeow.MediaVideo,
 	}[kind]
 	if !ok {
 		return nil, permanent("invalid_content")
@@ -79,11 +108,17 @@ func (w *Worker) build(
 	if err != nil {
 		return nil, err
 	}
-	return mediaMessage(kind, out, mimeType, up, quote), nil
+	return mediaMessage(kind, out, mimeType, source.data, up, quote), nil
 }
 
+// maxStickerBytes is what WhatsApp takes for an animated sticker; the API
+// refuses a larger upload (`CHANNEL_MEDIA`), and this a larger URL.
+const maxStickerBytes = 500 << 10
+
+// mediaMessage describes an uploaded file. data is the file itself, read only
+// to tell a sticker that moves.
 func mediaMessage(
-	kind string, out Outgoing, mimeType string, up whatsmeow.UploadResponse, quote *waE2E.ContextInfo,
+	kind string, out Outgoing, mimeType string, data []byte, up whatsmeow.UploadResponse, quote *waE2E.ContextInfo,
 ) *waE2E.Message {
 	var caption *string
 	if out.Text != "" {
@@ -99,6 +134,20 @@ func mediaMessage(
 	case "video":
 		return &waE2E.Message{VideoMessage: &waE2E.VideoMessage{
 			Caption: caption, Mimetype: &mimeType, ContextInfo: quote,
+			URL: &up.URL, DirectPath: &up.DirectPath, MediaKey: up.MediaKey,
+			FileEncSHA256: up.FileEncSHA256, FileSHA256: up.FileSHA256, FileLength: &up.FileLength,
+		}}
+	case "gif":
+		// WhatsApp's GIF is an MP4 that plays in a loop, without sound.
+		return &waE2E.Message{VideoMessage: &waE2E.VideoMessage{
+			Caption: caption, Mimetype: &mimeType, GifPlayback: new(true), ContextInfo: quote,
+			URL: &up.URL, DirectPath: &up.DirectPath, MediaKey: up.MediaKey,
+			FileEncSHA256: up.FileEncSHA256, FileSHA256: up.FileSHA256, FileLength: &up.FileLength,
+		}}
+	case "sticker":
+		// A sticker has no caption.
+		return &waE2E.Message{StickerMessage: &waE2E.StickerMessage{
+			Mimetype: &mimeType, IsAnimated: new(animatedWebP(data)), ContextInfo: quote,
 			URL: &up.URL, DirectPath: &up.DirectPath, MediaKey: up.MediaKey,
 			FileEncSHA256: up.FileEncSHA256, FileSHA256: up.FileSHA256, FileLength: &up.FileLength,
 		}}
@@ -133,6 +182,10 @@ func mediaMime(kind string, source file, fileName string) (string, bool) {
 	switch kind {
 	case "image", "video":
 		return sniffed, strings.HasPrefix(sniffed, kind+"/")
+	case "sticker": // WhatsApp shows only WebP as a sticker, and only a small one
+		return "image/webp", sniffed == "image/webp" && len(source.data) <= maxStickerBytes
+	case "gif": // and only MP4 as a GIF: a real .gif must be converted first
+		return "video/mp4", sniffed == "video/mp4"
 	case "audio":
 		switch {
 		case sniffed == "application/ogg":
@@ -155,6 +208,23 @@ func mediaMime(kind string, source file, fileName string) (string, bool) {
 	return sniffed, true
 }
 
+// revoke deletes one of our messages for everyone. It must still be there, and
+// be in the chat this row is addressed to: the API checked who may ask, but a
+// row could point a chat at another chat's message.
+func (w *Worker) revoke(
+	ctx context.Context, client *whatsmeow.Client, to types.JID, id string,
+) (*waE2E.Message, error) {
+	target, err := w.find(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !target.Outbound || target.Deleted || target.ChatJID != to.String() {
+		return nil, permanent("message_not_found")
+	}
+	// An empty sender is ours (BuildMessageKey reads nothing of the client).
+	return client.BuildRevoke(to, types.EmptyJID, target.WaID), nil
+}
+
 func (w *Worker) quote(ctx context.Context, id string) (*waE2E.ContextInfo, error) {
 	if id == "" {
 		return nil, nil
@@ -174,8 +244,17 @@ func (w *Worker) quote(ctx context.Context, id string) (*waE2E.ContextInfo, erro
 	}, nil
 }
 
-// reference loads a message the send points to. It may have been purged since.
+// reference loads a message a quote or a reaction points to. One without its
+// original (deleted, or purged since) cannot be pointed to.
 func (w *Worker) reference(ctx context.Context, id string) (db.StoredMessage, error) {
+	stored, err := w.find(ctx, id)
+	if err == nil && stored.Raw == "" {
+		err = permanent("message_not_found")
+	}
+	return stored, err
+}
+
+func (w *Worker) find(ctx context.Context, id string) (db.StoredMessage, error) {
 	stored, err := w.store.FindMessage(ctx, w.deviceID, id)
 	if errors.Is(err, db.ErrNotFound) {
 		return stored, permanent("message_not_found")

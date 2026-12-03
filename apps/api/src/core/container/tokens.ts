@@ -19,10 +19,19 @@ export const DI_TOKENS = {
 
   // Account (tenancy + public-API credential)
   ApiTokenRepository: "ApiTokenRepository",
+  /** Requests per account and hour on `/api/v1` and `/api/mcp`. */
+  ApiUsageRepository: "ApiUsageRepository",
+  /** One per process: counts the requests in memory and writes them in bulk. */
+  ApiUsageRecorder: "ApiUsageRecorder",
 
   // WhatsApp
   DevicesRepository: "DevicesRepository",
   ConversationsRepository: "ConversationsRepository",
+  MessageMediaRepository: "MessageMediaRepository",
+  MediaUploadsRepository: "MediaUploadsRepository",
+  /** One per type of device: how it sends, marks as read and opens a file.
+   *  Each channel module registers its own; `ChannelRegistry` picks one. */
+  Channel: "Channel",
   DeviceEventsRepository: "DeviceEventsRepository",
   OutboxRepository: "OutboxRepository",
   WebhookDeliveriesRepository: "WebhookDeliveriesRepository",
@@ -43,6 +52,7 @@ export const DI_TOKENS = {
 
   // Queues
   DeadLettersRepository: "DeadLettersRepository",
+  MaintenanceTasksRepository: "MaintenanceTasksRepository",
 
   // ── Providers ──────────────────────────────────────────────────────────
   CacheProvider: "CacheProvider",
@@ -73,6 +83,8 @@ export const DI_TOKENS = {
   WhatsAppGateway: "WhatsAppGateway",
   /** Tells at once that a device has new events. */
   DeviceEventsListener: "DeviceEventsListener",
+  /** Tells the dashboard's live streams what changed, by account. */
+  LiveEventsListener: "LiveEventsListener",
   /** Signs and POSTs one webhook. */
   WebhookSender: "WebhookSender",
 

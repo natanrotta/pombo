@@ -1,15 +1,64 @@
 {
-  "title": "Sandbox",
-  "description": "Test message sending through a connected device.",
-  "empty": {
-    "title": "No connected device",
-    "description": "Connect a device to test message sending.",
-    "action": "Go to devices"
+  "title": "Send a test",
+  "description": "It really goes out through {{name}}, typing and pausing like a person.",
+  "typeLabel": "Kind of message",
+  "type": {
+    "text": "Text",
+    "image": "Image",
+    "audio": "Audio",
+    "video": "Video",
+    "document": "Document",
+    "sticker": "Sticker",
+    "gif": "GIF",
+    "location": "Location",
+    "contacts": "Contact",
+    "buttons": "Buttons",
+    "list": "List",
+    "cta_url": "Link",
+    "heart": "Heart",
+    "template": "Template"
+  },
+  "recipient": {
+    "label": "Recipient",
+    "mode": "Send to",
+    "modes": {
+      "phone": "Number",
+      "group": "Group",
+      "chat": "Conversation"
+    },
+    "chat": "Conversation",
+    "chatPlaceholder": "Choose a conversation",
+    "chatLoading": "Loading conversations...",
+    "chatEmpty": "Nobody has written to this account yet",
+    "chatError": "Couldn't load the conversations",
+    "chatHint": "Instagram only lets you write to whoever has messaged the account."
   },
   "fields": {
-    "device": "Device",
-    "type": "Message type",
-    "phone": "Recipient number",
+    "text": "Message",
+    "body": "Text",
+    "textCount": "{{count}} characters",
+    "caption": "Caption",
+    "optional": "(optional)",
+    "captionPlaceholder": "Text that goes with the file",
+    "fileName": "File name",
+    "fileNamePlaceholder": "The name of the chosen file",
+    "latitude": "Latitude",
+    "longitude": "Longitude",
+    "placeName": "Place name",
+    "address": "Address",
+    "contactName": "Contact name",
+    "contactPhone": "Contact phone",
+    "header": "Header",
+    "footer": "Footer",
+    "buttons": "Buttons",
+    "rows": "Options",
+    "optionsHint": "One per line, up to {{max}}.",
+    "buttonText": "Button text",
+    "sectionTitle": "Section title",
+    "url": "Link",
+    "urlPlaceholder": "https://",
+    "count": "Quantity",
+    "heartHint": "A big heart, as Instagram shows it.",
     "phonePlaceholder": "(11) 99999-9999",
     "group": "Recipient group",
     "groupPlaceholder": "Select a group",
@@ -17,66 +66,115 @@
     "groupEmpty": "No groups found",
     "groupError": "Couldn't load groups",
     "groupOffline": "The device is offline — reconnect it to list its groups",
-    "text": "Message",
-    "textPlaceholder": "Type the test message...",
-    "media": {
-      "image": "Image URL",
-      "audio": "Audio URL",
-      "video": "Video URL",
-      "document": "Document URL"
-    },
-    "mediaPlaceholder": "https://... or base64",
-    "mediaHelper": "It starts with a sample file. To use another one, paste a public URL or base64 content.",
-    "fileName": "File name",
-    "fileNamePlaceholder": "document.pdf",
-    "caption": "Caption",
-    "captionPlaceholder": "Optional caption",
-    "count": "Quantity",
-    "countHelper": "Queue several messages to watch the queue and the humanized pacing (typing + jitter) in action.",
-    "textCount": "{{count}} characters",
     "chooseTemplate": "Choose a template",
     "changeTemplate": "Change template",
     "useTemplate": "Use template",
     "finalPhone": "It goes to {{phone}}.",
     "otherCountry": "For another country, start with + and its code. Without them, the number can be read as Brazilian."
   },
-  "type": {
-    "text": "Text",
-    "image": "Image",
-    "audio": "Audio",
-    "video": "Video",
-    "document": "Document",
-    "group": "Group",
-    "template": "Template"
+  "file": {
+    "label": "File",
+    "choose": "Choose {{noun}}",
+    "limits": "{{formats}}, up to {{max}}",
+    "remove": "Remove",
+    "uploading": "Uploading {{percent}}%",
+    "nouns": {
+      "image": "an image",
+      "audio": "an audio",
+      "video": "a video",
+      "document": "a document",
+      "sticker": "a sticker",
+      "gif": "a GIF"
+    },
+    "errors": {
+      "type": "This channel does not send this type of file this way.",
+      "empty": "The file is empty.",
+      "size": "The file is larger than {{max}}.",
+      "failed": "The file did not upload. Try again."
+    }
   },
-  "recent": {
-    "title": "Recent numbers",
-    "remove": "Remove from suggestions"
-  },
-  "ready": {
-    "title": "Ready messages",
+  "presets": {
+    "label": "Ready messages",
     "names": {
       "greeting": "Greeting",
       "question": "Question",
       "formatted": "With formatting",
-      "long": "Long text",
-      "withCaption": "With a caption",
-      "noCaption": "No caption",
-      "sample": "Sample audio"
+      "long": "Long text"
     },
     "texts": {
       "greeting": "Hi! This is a test message from Pingo. 🐧",
       "question": "Hi, how are you? Can you confirm that you got this message?",
       "formatted": "*Bold*, _italic_ and ~strikethrough~.\n\n- First item\n- Second item",
       "long": "This is a longer test message, to see how the text looks on the phone.\n\nIt has more than one paragraph, accents (café, naïve) and emojis 🎉✅.\n\nIf you read this far, sending long texts works."
-    },
-    "captions": {
-      "image": "Test image from Pingo 🐧",
-      "video": "Test video from Pingo",
-      "document": "Test document from Pingo"
-    },
-    "fileName": "pingo-sample.pdf"
+    }
   },
+  "errors": {
+    "phoneInvalid": "Enter a number with its area code.",
+    "phoneNotOnWhatsApp": "This number is not on WhatsApp.",
+    "groupRequired": "Select a group.",
+    "chatRequired": "Choose a conversation.",
+    "textRequired": "Type the text.",
+    "fileRequired": "Choose a file.",
+    "latitudeInvalid": "Use a number between -90 and 90.",
+    "longitudeInvalid": "Use a number between -180 and 180.",
+    "contactNameRequired": "Enter the name.",
+    "optionsRequired": "Write at least one.",
+    "optionsTooMany": "Use up to {{max}}.",
+    "optionTooLong": "Each one up to {{max}} characters.",
+    "optionsRepeated": "Don't repeat an option.",
+    "buttonTextRequired": "Enter the button text.",
+    "sectionRequired": "Enter the title.",
+    "urlInvalid": "Use a link that starts with https://.",
+    "templateRequired": "Choose a template.",
+    "countInvalid": "From 1 to {{max}}.",
+    "tooLong": "Use up to {{max}} characters."
+  },
+  "actions": {
+    "send": "Send test",
+    "clear": "Clear"
+  },
+  "offline": "{{name}} is offline. Connect the device to send.",
+  "refusal": {
+    "default": "The send was refused",
+    "unknown": "It could not be sent. Try again.",
+    "codes": {
+      "DEVICE_OFFLINE": "Device offline",
+      "WINDOW_CLOSED": "Outside the 24-hour window",
+      "NUMBER_NOT_ON_WHATSAPP": "Number without WhatsApp",
+      "FIRST_CONTACT_LIMIT": "New contacts limit",
+      "OUTREACH_PAUSED": "Outreach to new contacts paused",
+      "UPLOAD_QUOTA_EXCEEDED": "File quota used up",
+      "RECIPIENT_NOT_ALLOWED": "Recipient not allowed",
+      "CHANNEL_NOT_SUPPORTED": "The channel does not send this",
+      "CHAT_NOT_FOUND": "Conversation not found",
+      "MEDIA_NOT_FOUND": "The file expired",
+      "MEDIA_TOO_LARGE": "File too large",
+      "TEMPLATE_NOT_SENDABLE": "Template unavailable",
+      "TEMPLATE_VARIABLES_INVALID": "Template variables",
+      "VALIDATION_ERROR": "Invalid content",
+      "RATE_LIMIT": "Too many sends in a row"
+    }
+  },
+  "rateLimit": {
+    "wait_one": "You can send again in {{count}} second.",
+    "wait_other": "You can send again in {{count}} seconds.",
+    "hint": "Each send goes out at a person's pace. Too many requests in a short time wait a few seconds."
+  },
+  "unanswered": {
+    "title": "No answer from the server",
+    "body": "The message may have been sent. Send again without changing anything to check: it never goes out twice."
+  },
+  "preview": {
+    "label": "Send preview",
+    "idle": "Preview of what reaches the phone",
+    "typing": "typing",
+    "today": "Today",
+    "empty": "Nothing sent yet.",
+    "stats": "{{queued}} queued · {{delivered}} delivered",
+    "to": "Recipient",
+    "unanswered": "No answer: it may have been sent"
+  },
+  "windowHint": "In the official API, this only reaches who wrote to this number in the last 24 hours. To anybody else, send a template.",
   "status": {
     "PENDING": "Pending",
     "SERVER_ACK": "Sent",
@@ -91,39 +189,6 @@
     "DELIVERY_ACK": "Delivered to at least one person",
     "READ": "Read by at least one person"
   },
-  "errors": {
-    "deviceRequired": "Select a device.",
-    "phoneInvalid": "Enter a valid number.",
-    "phoneNotOnWhatsApp": "This number isn't on WhatsApp.",
-    "textRequired": "Type a message.",
-    "mediaRequired": "Provide the media URL or base64.",
-    "groupRequired": "Select a group.",
-    "countInvalid": "Enter a value between 1 and 20.",
-    "templateRequired": "Choose a template.",
-    "tooLong": "Use up to {{max}} characters.",
-    "fileRequired": "Choose a file."
-  },
-  "actions": {
-    "send": "Send",
-    "clear": "Clear"
-  },
-  "queue": {
-    "title": "Live queue",
-    "item": "Message {{index}}/{{total}}",
-    "dismiss": {
-      "title": "Discard this send?",
-      "description": "The message may have been sent. After you discard it, it can't be checked any more, and sending it again can send it twice."
-    },
-    "pacingPending": "In the queue: Pingo leaves a gap between messages to protect the number.",
-    "empty": {
-      "title": "No send yet",
-      "description": "Send one or more test messages to watch the queue drain here in real time."
-    },
-    "subtitle": "Watch each message go out"
-  },
-  "success": "{{total}} message(s) queued for sending.",
-  "ready_one": "{{count}} device ready",
-  "ready_other": "{{count}} devices ready",
   "failure": {
     "rejected": "Not approved, so it was not sent",
     "expired": "It took too long to send",
@@ -152,5 +217,8 @@
     "not_in_group": "This number is not in the group",
     "group_not_found": "The group was not found"
   },
-  "windowHint": "In the official API, this only reaches who wrote to this number in the last 24 hours. To anybody else, send a template."
+  "recent": {
+    "title": "Recent numbers",
+    "remove": "Remove from suggestions"
+  }
 }

@@ -1,4 +1,6 @@
 import { inject, injectable } from "tsyringe";
+import { Agent } from "undici";
+import { isAllowedWebhookPort } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type {
   IWebhookSender,
@@ -8,16 +10,26 @@ import type {
 import type { AppConfig } from "@shared/provider/app-config.interface";
 import {
   assertSafeOutboundUrl,
+  PrivateAddressError,
+  safeLookup,
   UnresolvedHostError,
 } from "@shared/util/ssrf-guard";
 import { signWebhook, standardWebhookHeaders } from "./hmac-signer";
 
 /**
+ * Every webhook connects through this agent: the socket's own DNS lookup is
+ * `safeLookup`, so the address checked is the address connected to.
+ */
+export const webhookDispatcher = new Agent({ connect: { lookup: safeLookup } });
+
+/**
  * Signs and POSTs one webhook, once.
  *
- * SSRF posture (SEC-C6): the customer typed the URL. Its host is resolved again
- * before EVERY attempt and must point only at public addresses, which shrinks
- * the DNS-rebinding window to the gap before the socket's own lookup. Redirects
+ * SSRF posture (SEC-C6): the customer typed the URL. Before EVERY attempt its
+ * host is resolved and must point only at public addresses, on 443 or a port
+ * from 1024 up (`blocked_url`, a clear refusal). The connection then resolves
+ * it again, through `webhookDispatcher`, and refuses a host that turned private
+ * in between (DNS rebinding): that one fails as a `network_error`. Redirects
  * are never followed: one could lead to an internal address after the check.
  */
 @injectable()
@@ -34,6 +46,9 @@ export class HttpWebhookSender implements IWebhookSender {
     event,
   }: WebhookRequest): Promise<WebhookResult> {
     try {
+      if (!isAllowedWebhookPort(new URL(url))) {
+        return failure("blocked_url", false);
+      }
       await assertSafeOutboundUrl(url);
     } catch (error) {
       // Only a DNS failure is worth another try. Retrying a private address
@@ -65,6 +80,8 @@ export class HttpWebhookSender implements IWebhookSender {
         body,
         signal: AbortSignal.timeout(this.config.WEBHOOK_TIMEOUT_MS),
         redirect: "manual",
+        // Node's `fetch` is undici's: it takes its dispatcher.
+        dispatcher: webhookDispatcher,
       });
       // Frees the connection. The answer is never read, so never logged.
       await response.body?.cancel();
@@ -73,7 +90,11 @@ export class HttpWebhookSender implements IWebhookSender {
         : failure("http_error", isRetryable(response.status), response.status);
     } catch (error) {
       const timedOut = error instanceof Error && error.name === "TimeoutError";
-      return failure(timedOut ? "timeout" : "network_error", true);
+      // A host that turned private is no network blip: like the guard's
+      // refusal, another try would only hold back the next deliveries.
+      const rebound =
+        error instanceof Error && error.cause instanceof PrivateAddressError;
+      return failure(timedOut ? "timeout" : "network_error", !rebound);
     }
   }
 }

@@ -21,6 +21,7 @@ import type {
 import {
   type OfficialOutgoing,
   toOutgoing,
+  toReactionOutgoing,
   toStoredContent,
 } from "@modules/whatsapp-official/domain/value-object/official-outgoing";
 import { OUTBOX_QUEUE } from "@modules/whatsapp-official/domain/value-object/official-queues";
@@ -45,6 +46,8 @@ import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 /** How long Meta keeps an uploaded file. */
 const MEDIA_DAYS = 30;
 const HOUR_MS = 60 * 60 * 1000;
+/** Meta delivers no reaction to an older message. */
+const REACTION_DAYS = 30;
 /** The key is part of a database index, which limits its size. */
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 
@@ -64,7 +67,12 @@ export interface SendOfficialMessageInput extends SendOfficialMessageDTO {
   /** The newest message of the chat that the caller read. A newer one refuses
    *  the send, because the answer did not take it into account. */
   lastMessageId?: string | undefined;
+  /** Set when the media `url` is our own link to this upload (`POST /media`):
+   *  no client chose it, and the message's file is copied from the upload. */
+  mediaUploadId?: string | undefined;
 }
+
+type RequestMessage = SendOfficialMessageDTO["message"];
 
 interface Prepared {
   outgoing: OfficialOutgoing;
@@ -130,6 +138,8 @@ export class SendOfficialMessageUseCase {
     await this.assertOwnMedia(input, now);
     const windowClosesAt = chat?.windowClosesAt ?? null;
     const isTemplate = message.type === "template";
+    // Every kind but a template, reactions included: nothing leaves outside.
+    // Meta does not say whether a reaction needs the window; this assumes so.
     if (!isTemplate && !hasWindow(windowClosesAt, now)) {
       throw new ConflictError(
         "The 24-hour window is closed",
@@ -137,13 +147,16 @@ export class SendOfficialMessageUseCase {
         ErrorCodes.WINDOW_CLOSED,
       );
     }
-    const prepared = isTemplate
-      ? await this.prepareTemplate(officialAccountId, message)
-      : {
-          outgoing: toOutgoing(message),
-          content: toStoredContent(message),
-          templateId: null,
-        };
+    if (message.type === "reaction" && input.replyToMessageId) {
+      throw new BadRequestError("A reaction does not quote a message");
+    }
+    const prepared = await this.prepare(
+      officialAccountId,
+      input,
+      message,
+      chat,
+      now,
+    );
     const replyTo = await this.findReply(input, chat);
 
     const deadline = new Date(
@@ -167,6 +180,7 @@ export class SendOfficialMessageUseCase {
         ...(replyTo && { quotedWaMessageId: replyTo.waMessageId }),
       },
       hasMedia: prepared.content.media !== undefined,
+      mediaUploadId: input.mediaUploadId ?? null,
       replyToMessageId: replyTo?.id ?? null,
       expiresAt:
         !isTemplate && windowClosesAt && windowClosesAt < deadline
@@ -180,9 +194,22 @@ export class SendOfficialMessageUseCase {
   }
 
   /** Everything that makes two requests the same one, in a fixed order. */
-  private hash({ to, message, replyToMessageId }: SendOfficialMessageInput) {
+  private hash({
+    to,
+    message,
+    replyToMessageId,
+    mediaUploadId,
+  }: SendOfficialMessageInput) {
     return this.cipher.fingerprint(
-      JSON.stringify(sorted({ to, message, replyToMessageId })),
+      JSON.stringify(
+        sorted({
+          to,
+          // An upload is the same file whatever link it was given this time.
+          message: mediaUploadId ? withoutMediaUrl(message) : message,
+          replyToMessageId,
+          mediaUploadId,
+        }),
+      ),
     );
   }
 
@@ -200,13 +227,18 @@ export class SendOfficialMessageUseCase {
 
   /** Null for a phone that has no chat yet. */
   private async findChat({
+    accountId,
     deviceId,
     to,
   }: SendOfficialMessageInput): Promise<Chat | null> {
     if (to.phone !== undefined) {
-      return this.conversations.findChatByPhone(deviceId, to.phone);
+      return this.conversations.findChatByPhone(accountId, deviceId, to.phone);
     }
-    const chat = await this.conversations.findChatById(deviceId, to.chatId);
+    const chat = await this.conversations.findChatById(
+      accountId,
+      deviceId,
+      to.chatId,
+    );
     if (chat) return chat;
     throw new NotFoundError(
       "Chat not found",
@@ -231,13 +263,13 @@ export class SendOfficialMessageUseCase {
   }
 
   private async assertUnchanged(
-    { deviceId, lastMessageId }: SendOfficialMessageInput,
+    { accountId, deviceId, lastMessageId }: SendOfficialMessageInput,
     chat: Chat | null,
   ): Promise<void> {
     if (lastMessageId === undefined) return;
     // Without a chat, the message that the caller read is not in it.
     const recent = chat
-      ? await this.conversations.listMessages(deviceId, {
+      ? await this.conversations.listMessages(accountId, deviceId, {
           chatId: chat.id,
           limit: 1,
         })
@@ -256,8 +288,9 @@ export class SendOfficialMessageUseCase {
     source,
     allowMediaUrls,
     message,
+    mediaUploadId,
   }: SendOfficialMessageInput): void {
-    if (source === "dashboard" || allowMediaUrls) return;
+    if (source === "dashboard" || allowMediaUrls || mediaUploadId) return;
     if (mediaOf(message)?.url === undefined) return;
     throw new ForbiddenError(
       "This token may not send files from a URL",
@@ -282,9 +315,67 @@ export class SendOfficialMessageUseCase {
     );
   }
 
+  private async prepare(
+    officialAccountId: string,
+    input: SendOfficialMessageInput,
+    message: RequestMessage,
+    chat: Chat | null,
+    now: Date,
+  ): Promise<Prepared> {
+    switch (message.type) {
+      case "template":
+        return this.prepareTemplate(officialAccountId, message);
+      case "reaction":
+        return this.prepareReaction(input, message, chat, now);
+      default:
+        return {
+          outgoing: toOutgoing(message),
+          content: toStoredContent(message),
+          templateId: null,
+        };
+    }
+  }
+
+  /** Meta takes a reaction only to a message the person sent in the last 30
+   *  days, still there: anything else would be refused after it left. Its
+   *  row is never shown (the reaction is on the target, once Meta takes it). */
+  private async prepareReaction(
+    { accountId, deviceId }: SendOfficialMessageInput,
+    message: Extract<RequestMessage, { type: "reaction" }>,
+    chat: Chat | null,
+    now: Date,
+  ): Promise<Prepared> {
+    const target = await this.conversations.findMessage(
+      accountId,
+      deviceId,
+      message.messageId,
+    );
+    const { waMessageId, deletedAt } = target?.toJSON() ?? {};
+    if (!target || !waMessageId || target.chatId !== chat?.id) {
+      throw new NotFoundError(
+        "Message not found",
+        undefined,
+        ErrorCodes.MESSAGE_NOT_FOUND,
+      );
+    }
+    const age = now.getTime() - target.sentAt.getTime();
+    if (target.fromMe || deletedAt || age > REACTION_DAYS * 24 * HOUR_MS) {
+      throw new BadRequestError(
+        "An official number reacts only to a message the person sent in the last 30 days",
+        undefined,
+        ErrorCodes.MESSAGE_NOT_REACTABLE,
+      );
+    }
+    return {
+      outgoing: toReactionOutgoing(waMessageId, message.emoji),
+      content: {},
+      templateId: null,
+    };
+  }
+
   private async prepareTemplate(
     officialAccountId: string,
-    message: Extract<SendOfficialMessageDTO["message"], { type: "template" }>,
+    message: Extract<RequestMessage, { type: "template" }>,
   ): Promise<Prepared> {
     const template = await this.templates.find(
       officialAccountId,
@@ -326,11 +417,12 @@ export class SendOfficialMessageUseCase {
   /** Meta's id of the message, which has to be of this chat: an answer copies
    *  what it answers. */
   private async findReply(
-    { deviceId, replyToMessageId }: SendOfficialMessageInput,
+    { accountId, deviceId, replyToMessageId }: SendOfficialMessageInput,
     chat: Chat | null,
   ): Promise<{ id: string; waMessageId: string } | null> {
     if (replyToMessageId === undefined) return null;
     const message = await this.conversations.findMessage(
+      accountId,
       deviceId,
       replyToMessageId,
     );
@@ -357,16 +449,21 @@ const toResponse = ({
 });
 
 function mediaOf(
-  message: OfficialMessageContent | SendOfficialMessageDTO["message"],
+  message: OfficialMessageContent | RequestMessage,
 ): OfficialMediaSource | undefined {
-  switch (message.type) {
-    case "text":
-      return undefined;
-    case "template":
-      return message.headerMedia;
-    default:
-      return message.media;
+  if (message.type === "template") return message.headerMedia;
+  return "media" in message ? message.media : undefined;
+}
+
+function withoutMediaUrl(message: RequestMessage): RequestMessage {
+  if (message.type === "template") {
+    return message.headerMedia
+      ? { ...message, headerMedia: { mediaId: "upload" } }
+      : message;
   }
+  return "media" in message
+    ? { ...message, media: { mediaId: "upload" } }
+    : message;
 }
 
 /** With its keys in order, at every level. */

@@ -33,7 +33,6 @@ const NO_WEBHOOKS = {
   onReceive: null,
   onMessageStatus: null,
   onSend: null,
-  onAlert: null,
   onWaiting: null,
   onComment: null,
   onMention: null,

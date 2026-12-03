@@ -29,7 +29,7 @@ export class DownloadMediaUseCase {
   ): Promise<DownloadedMedia> {
     const device = await this.devicesRepository.findById(accountId, deviceId);
     const message = device
-      ? await this.conversations.findMessage(device.id, messageId)
+      ? await this.conversations.findMessage(accountId, device.id, messageId)
       : null;
     if (!device || !message) {
       throw new NotFoundError(

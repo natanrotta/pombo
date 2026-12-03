@@ -11,6 +11,7 @@ const repositories = vi.hoisted(() => ({
 vi.mock("@/core/di/repositories", () => ({ repositories }));
 
 const { TemplatePicker } = await import("./TemplatePicker");
+type InitialTemplate = import("./TemplatePicker").InitialTemplate;
 
 const template = makeTemplate({
   header: "Olá {{1}}",
@@ -30,7 +31,7 @@ const template = makeTemplate({
 
 const onSubmit = vi.fn();
 const onClose = vi.fn();
-const render = () =>
+const render = (initial: InitialTemplate | null = null) =>
   renderWithProviders(
     <TemplatePicker
       deviceId="o1"
@@ -38,6 +39,7 @@ const render = () =>
       onClose={onClose}
       submitLabel="Enviar modelo"
       onSubmit={onSubmit}
+      initial={initial}
     />,
   );
 const choose = async (name: RegExp) =>
@@ -154,5 +156,25 @@ describe("TemplatePicker", () => {
     expect(
       await screen.findByText("Nenhum modelo pronto para enviar"),
     ).toBeInTheDocument();
+  });
+
+  it("opens filled in on the template of a link", async () => {
+    render({ templateId: "t1", variables: { "body.1": "Bia", other: "x" } });
+    expect(
+      await screen.findByRole("textbox", { name: "Texto: 1" }),
+    ).toHaveValue("Bia");
+
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(
+      await screen.findByRole("button", { name: /pedido_enviado/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the list when the template of a link cannot be sent", async () => {
+    render({ templateId: "t2", variables: {} });
+    expect(await screen.findByText("pedido_enviado")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Texto: 1" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -25,7 +25,7 @@ describe("ListWaitingChatsUseCase", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now });
     devices = new InMemoryDevicesRepository();
-    conversations = new InMemoryConversationsRepository();
+    conversations = new InMemoryConversationsRepository("a");
     replies = mockRepliesRepository();
     sut = new ListWaitingChatsUseCase(devices, replies, conversations);
     deviceId = devices.seed({ accountId: "a" }).id;

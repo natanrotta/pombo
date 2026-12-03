@@ -7,6 +7,7 @@ describe("GetInstagramMessageUseCase", () => {
     id: "m-1",
     deviceId: "device-1",
     chatId: "chat-1",
+    isReaction: false,
     requestHash: "h",
     status: "SERVER_ACK" as const,
     error: null,
@@ -24,6 +25,7 @@ describe("GetInstagramMessageUseCase", () => {
     expect(out).toEqual({
       messageId: "m-1",
       chatId: "chat-1",
+      isReaction: false,
       status: "SERVER_ACK",
       error: null,
       createdAt: "2026-12-01T00:00:00.000Z",

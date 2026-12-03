@@ -4,7 +4,9 @@ import { queryKeys } from "./queryKeys";
 describe("queryKeys", () => {
   describe("hierarchy", () => {
     it("nests narrow keys under the entity's `all` root", () => {
-      expect(queryKeys.messaging.messageStatus("msg-1")[0]).toBe("messaging");
+      expect(queryKeys.messaging.sentMessage("d1", "msg-1")[0]).toBe(
+        "messaging",
+      );
       expect(queryKeys.devices.list()[0]).toBe("devices");
       expect(queryKeys.account.apiTokens()[0]).toBe("account");
     });
@@ -14,7 +16,11 @@ describe("queryKeys", () => {
     it("nests list/detail/qr/groups under the devices root, encoding the id", () => {
       expect(queryKeys.devices.all).toEqual(["devices"]);
       expect(queryKeys.devices.list()).toEqual(["devices", "list"]);
-      expect(queryKeys.devices.detail("dev-1")).toEqual(["devices", "detail", "dev-1"]);
+      expect(queryKeys.devices.detail("dev-1")).toEqual([
+        "devices",
+        "detail",
+        "dev-1",
+      ]);
       expect(queryKeys.devices.qr("dev-1")).toEqual(["devices", "qr", "dev-1"]);
       expect(queryKeys.devices.groups("dev-1")).toEqual([
         "devices",
@@ -24,7 +30,9 @@ describe("queryKeys", () => {
     });
 
     it("keeps detail and qr keys distinct for the same device id", () => {
-      expect(queryKeys.devices.detail("dev-1")).not.toEqual(queryKeys.devices.qr("dev-1"));
+      expect(queryKeys.devices.detail("dev-1")).not.toEqual(
+        queryKeys.devices.qr("dev-1"),
+      );
     });
   });
 
@@ -58,21 +66,36 @@ describe("queryKeys", () => {
   });
 
   describe("messaging namespace", () => {
-    it("nests messageStatus under the messaging root, encoding the id", () => {
+    it("nests a sent message under the messaging root, by device and id", () => {
       expect(queryKeys.messaging.all).toEqual(["messaging"]);
-      expect(queryKeys.messaging.messageStatus("msg-1")).toEqual([
+      expect(queryKeys.messaging.sentMessage("d1", "msg-1")).toEqual([
         "messaging",
-        "message-status",
+        "sent",
+        "d1",
         "msg-1",
       ]);
     });
   });
 
   describe("conversations namespace", () => {
-    it("keeps each device, search and chat apart", () => {
-      expect(queryKeys.conversations.chats("d1", "ana")).not.toEqual(
-        queryKeys.conversations.chats("d2", "ana"),
-      );
+    const filter = {
+      tab: "all",
+      channel: null,
+      deviceIds: ["d1"],
+      search: "ana",
+    };
+
+    it("keeps each tab, channel, device, search and chat apart", () => {
+      const { inbox } = queryKeys.conversations;
+      for (const other of [
+        { ...filter, tab: "unread" },
+        { ...filter, channel: "INSTAGRAM" },
+        { ...filter, deviceIds: ["d2"] },
+        { ...filter, deviceIds: [] },
+        { ...filter, search: "" },
+      ]) {
+        expect(inbox(other)).not.toEqual(inbox(filter));
+      }
       expect(queryKeys.conversations.messages("chat-1")).toEqual([
         "conversations",
         "messages",
@@ -80,14 +103,12 @@ describe("queryKeys", () => {
       ]);
     });
 
-    it("refreshes every list together, and never the older messages", () => {
-      const { allChats, chats, messages, olderMessages } =
-        queryKeys.conversations;
-      expect(chats("d1", "ana").slice(0, 2)).toEqual(allChats());
+    it("refreshes every list together, and never a conversation with them", () => {
+      const { allChats, chat, inbox, messages } = queryKeys.conversations;
+      expect(inbox(filter).slice(0, 2)).toEqual(allChats());
+      expect(chat("chat-1").slice(0, 2)).toEqual(allChats());
       // A refresh covers every key that starts with the one it is given.
-      expect(olderMessages("chat-1", "p1").slice(0, 3)).not.toEqual(
-        messages("chat-1"),
-      );
+      expect(messages("chat-1").slice(0, 2)).not.toEqual(allChats());
     });
   });
 

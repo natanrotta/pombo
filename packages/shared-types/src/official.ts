@@ -3,6 +3,13 @@
 // shared with the sends of the unofficial devices.
 // ------------------------------------------------------------------
 
+import type {
+  SendButtons,
+  SendLinkButton,
+  SendList,
+  SharedContact,
+  SharedLocation,
+} from "./channels.js";
 import type { MessageErrorDTO } from "./meta-errors.js";
 import type { MessageStatus } from "./messaging.js";
 
@@ -87,6 +94,13 @@ export const OFFICIAL_MEDIA = {
 
 export type OfficialMediaType = keyof typeof OFFICIAL_MEDIA;
 
+/** A video an official device sends (Meta: H.264 and AAC). A GIF is sent as
+ *  one. */
+export const OFFICIAL_VIDEO = {
+  maxBytes: 16 * MB,
+  mimeTypes: ["video/mp4", "video/3gpp"],
+} as const satisfies { maxBytes: number; mimeTypes: readonly string[] };
+
 /** `POST /official/devices/:id/media` 201. Meta keeps the file for 30 days. */
 export interface OfficialMediaUploadDTO {
   mediaId: string;
@@ -101,10 +115,37 @@ export interface OfficialMediaUploadDTO {
 export type OfficialMediaSource =
   { mediaId: string; url?: never } | { url: string; mediaId?: never };
 
+/** A card of a send. Without `phones`, it has none. */
+export interface OfficialContactCard extends Omit<SharedContact, "phones"> {
+  phones?: string[];
+}
+
+export interface OfficialButtons extends SendButtons {
+  type: "buttons";
+}
+
+export interface OfficialList extends SendList {
+  type: "list";
+}
+
+export interface OfficialLinkButton extends SendLinkButton {
+  type: "cta_url";
+}
+
 export type OfficialMessageContent =
   | { type: "text"; text: string }
   | { type: "image"; media: OfficialMediaSource; caption?: string }
   | { type: "audio"; media: OfficialMediaSource }
+  | { type: "video"; media: OfficialMediaSource; caption?: string }
+  /** A WebP of up to 500 KB (100 KB when it does not move). */
+  | { type: "sticker"; media: OfficialMediaSource }
+  | { type: "location"; location: SharedLocation }
+  | { type: "contacts"; contacts: OfficialContactCard[] }
+  | OfficialButtons
+  | OfficialList
+  | OfficialLinkButton
+  /** To a message the person sent in the last 30 days; `""` takes it back. */
+  | { type: "reaction"; messageId: string; emoji: string }
   | {
       type: "document";
       media: OfficialMediaSource;
@@ -127,7 +168,8 @@ export type OfficialRecipient =
   { chatId: string; phone?: never } | { phone: string; chatId?: never };
 
 /** `POST /official/devices/:id/messages` body, with an `Idempotency-Key`
- *  header. Outside of the 24 h window, only a template can be sent. */
+ *  header (the inbox's template send; `/api/v1` reaches the same use case).
+ *  Outside of the 24 h window, only a template can be sent. */
 export interface SendOfficialMessageRequestDTO {
   to: OfficialRecipient;
   message: OfficialMessageContent;
@@ -143,7 +185,7 @@ export interface SendOfficialMessageResponseDTO {
   status: MessageStatus;
 }
 
-/** `GET /official/messages/:id` and its `/api/v1` equal. */
+/** Where a send of the official channel is (`GET …/messages/:messageId`). */
 export interface OfficialMessageStatusDTO {
   messageId: string;
   chatId: string;
@@ -209,4 +251,41 @@ export interface MessageTemplatesDTO {
   templates: MessageTemplateDTO[];
   /** The newest import; `null` when there was none. */
   sync: TemplateSyncDTO | null;
+}
+
+/** At most this many in `AccountTemplatesDTO.templates`. */
+export const ACCOUNT_TEMPLATES_LIMIT = 2000;
+
+/** How many days back `AccountTemplateDTO.recentSends` counts. */
+export const TEMPLATE_SENDS_DAYS = 30;
+
+/** A template in the list of the whole account. */
+export interface AccountTemplateDTO extends MessageTemplateDTO {
+  /** Meta's id and the WABA's, for the link to Meta's manager. */
+  metaTemplateId: string;
+  wabaId: string;
+  /** The official devices that send it: those of its WABA. */
+  deviceIds: string[];
+  /** Sends in the last `TEMPLATE_SENDS_DAYS` days, failed ones left out: of
+   *  the device of the filter, or of every device. */
+  recentSends: number;
+}
+
+/** `GET /official/templates?deviceId=`: the templates of every official device of the
+ *  account, or of the WABA of one. */
+export interface AccountTemplatesDTO {
+  /** By name, the first `ACCOUNT_TEMPLATES_LIMIT`. */
+  templates: AccountTemplateDTO[];
+  /** There are more than `templates`: a device filter shows the rest. */
+  truncated: boolean;
+  /** The newest import of each WABA in view, as one: running while any runs,
+   *  failed when any failed, and otherwise as old as the oldest. `null` when
+   *  a WABA in view was never imported. */
+  sync: TemplateSyncDTO | null;
+}
+
+/** `POST /official/templates/sync`: the WABA of one device, or every one.
+ *  202 with the import as one, as in `AccountTemplatesDTO.sync`. */
+export interface SyncAccountTemplatesRequestDTO {
+  deviceId?: string;
 }

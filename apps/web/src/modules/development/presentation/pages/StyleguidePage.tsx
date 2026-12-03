@@ -4,7 +4,6 @@ import {
   Button,
   Code,
   Flex,
-  Heading,
   SimpleGrid,
   Stack,
   Text,
@@ -12,19 +11,16 @@ import {
 } from "@chakra-ui/react";
 import { DEVICE_TYPES } from "@pingo/shared-types";
 import { buttonRecipe, semanticTokens, textStyles } from "@pingo/theme";
-import { PingoMascot, type PingoSize, type PingoState } from "@pingo/theme/mascot";
 import {
-  FiClock,
-  FiEdit2,
-  FiTrash2,
-  FiGrid,
-} from "@/shared/components/icons";
+  PingoMascot,
+  type PingoSize,
+  type PingoState,
+} from "@pingo/theme/mascot";
+import { FiEdit2, FiGrid } from "@/shared/components/icons";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
+import { ToneTile, type Tone } from "@/shared/components/ui/ToneTile";
 import { SectionCard } from "@/shared/components/ui/SectionCard";
-import { EntityCard } from "@/shared/components/ui/EntityCard";
-import { StatTiles, type StatTileTone } from "@/shared/components/ui/StatTiles";
-import { ViewToggle } from "@/shared/components/ui/ViewToggle";
 import { InfoRow } from "@/shared/components/ui/InfoRow";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { FilterBar } from "@/shared/components/ui/FilterBar";
@@ -50,6 +46,10 @@ import { EntityCardSkeleton } from "@/shared/components/skeletons/EntityCardSkel
 import { SectionCardSkeleton } from "@/shared/components/skeletons/SectionCardSkeleton";
 import { FilterBarSkeleton } from "@/shared/components/skeletons/FilterBarSkeleton";
 import { useNotify } from "@/shared/hooks/useNotify";
+import { BubblesSection } from "../components/styleguide/BubblesSection";
+import { ComponentsSection } from "../components/styleguide/ComponentsSection";
+import { StyleguideLabel } from "../components/styleguide/StyleguideLabel";
+import { StyleguideSection } from "../components/styleguide/StyleguideSection";
 
 /**
  * DEV-ONLY design-system gallery (`/dev/styleguide`, mounted only when
@@ -77,43 +77,23 @@ const colorTokens = tokenPaths(semanticTokens.colors);
 const shadowTokens = tokenPaths(semanticTokens.shadows);
 const textStyleNames = Object.keys(textStyles);
 const buttonVariants = Object.keys(buttonRecipe.variants?.variant ?? {});
-const BUTTON_SIZES = ["xs", "sm", "md"] as const;
+const BUTTON_SIZES = ["2xs", "xs", "sm", "md", "lg"] as const;
 const MASCOT_SIZES: PingoSize[] = ["md", "lg", "xl"];
 const MASCOT_STATES: PingoState[] = ["idle", "thinking", "speaking", "happy"];
-const MASCOT_QUIRKS = ["wink", "look", "wave", "boing", "waddle", "glasses", "sleepy"] as const;
+const MASCOT_QUIRKS = [
+  "wink",
+  "look",
+  "wave",
+  "boing",
+  "waddle",
+  "glasses",
+  "sleepy",
+] as const;
 const STATUSES = ["success", "info", "warning", "error", "neutral"] as const;
-const STAT_TONES: StatTileTone[] = ["default", "success", "error", "info"];
-
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <Box
-      as="section"
-      data-cy={`styleguide-${id}`}
-      bg="bg.surface"
-      borderWidth="1px"
-      borderColor="border.subtle"
-      borderRadius="xl"
-      p={{ base: 4, md: 6 }}
-    >
-      <Heading as="h2" textStyle="title" mb={4}>
-        {title}
-      </Heading>
-      {children}
-    </Box>
-  );
-}
-
-function Label({ children }: { children: ReactNode }) {
-  return (
-    <Text textStyle="caption" color="text.muted">
-      {children}
-    </Text>
-  );
-}
 
 function TypographySection() {
   return (
-    <Section id="typography" title="Tipografia">
+    <StyleguideSection id="typography" title="Tipografia">
       <Stack gap={3}>
         {textStyleNames.map((name) => (
           <Flex key={name} gap={4} align="baseline" wrap="wrap">
@@ -122,13 +102,13 @@ function TypographySection() {
           </Flex>
         ))}
       </Stack>
-    </Section>
+    </StyleguideSection>
   );
 }
 
 function MascotSection() {
   return (
-    <Section id="mascot" title="Mascote">
+    <StyleguideSection id="mascot" title="Mascote">
       <Stack gap={6}>
         <Flex gap={6} align="end" wrap="wrap">
           <Specimen label="face 28px">
@@ -155,7 +135,7 @@ function MascotSection() {
           ))}
         </Flex>
       </Stack>
-    </Section>
+    </StyleguideSection>
   );
 }
 
@@ -163,44 +143,50 @@ function Specimen({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Stack gap={2} align="center">
       {children}
-      <Label>{label}</Label>
+      <StyleguideLabel>{label}</StyleguideLabel>
     </Stack>
   );
 }
 
 function ColorSection() {
   return (
-    <Section id="colors" title="Cores semânticas">
+    <StyleguideSection id="colors" title="Cores semânticas">
       <SimpleGrid columns={{ base: 2, md: 4, xl: 6 }} gap={3}>
         {colorTokens.map(({ path }) => (
           <Stack key={path} gap={1}>
-            <Box h={10} borderRadius="md" bg={path} borderWidth="1px" borderColor="border.subtle" />
-            <Label>{path}</Label>
+            <Box
+              h={10}
+              borderRadius="md"
+              bg={path}
+              borderWidth="1px"
+              borderColor="border.subtle"
+            />
+            <StyleguideLabel>{path}</StyleguideLabel>
           </Stack>
         ))}
       </SimpleGrid>
-    </Section>
+    </StyleguideSection>
   );
 }
 
 function ShadowSection() {
   return (
-    <Section id="shadows" title="Sombras">
+    <StyleguideSection id="shadows" title="Sombras">
       <SimpleGrid columns={{ base: 2, md: 4 }} gap={6}>
         {shadowTokens.map(({ path }) => (
           <Stack key={path} gap={2}>
             <Box h={14} borderRadius="lg" bg="bg.elevated" boxShadow={path} />
-            <Label>{path}</Label>
+            <StyleguideLabel>{path}</StyleguideLabel>
           </Stack>
         ))}
       </SimpleGrid>
-    </Section>
+    </StyleguideSection>
   );
 }
 
 function ButtonSection() {
   return (
-    <Section id="buttons" title="Botões">
+    <StyleguideSection id="buttons" title="Botões">
       <Stack gap={4}>
         {buttonVariants.map((variant) => (
           <Flex key={variant} gap={3} align="center" wrap="wrap">
@@ -209,26 +195,43 @@ function ButtonSection() {
               // The recipe adds variants Chakra's generated types don't know. Its
               // variants paint explicit tokens, so `colorPalette` only reaches the
               // states they leave to Chakra's defaults — mirroring the app's call sites.
-              <Button key={size} size={size} variant={variant as "solid"} colorPalette="brand">
+              <Button
+                key={size}
+                size={size}
+                variant={variant as "solid"}
+                colorPalette="brand"
+              >
                 {size}
               </Button>
             ))}
-            <Button size="sm" variant={variant as "solid"} colorPalette="brand" disabled>
+            <Button
+              size="sm"
+              variant={variant as "solid"}
+              colorPalette="brand"
+              disabled
+            >
               desabilitado
             </Button>
-            <Button size="sm" variant={variant as "solid"} colorPalette="brand" loading>
+            <Button
+              size="sm"
+              variant={variant as "solid"}
+              colorPalette="brand"
+              loading
+            >
               carregando
             </Button>
           </Flex>
         ))}
       </Stack>
-    </Section>
+    </StyleguideSection>
   );
 }
 
+const TILE_TONES: Tone[] = ["success", "info", "warning", "error", "neutral"];
+
 function BadgeSection() {
   return (
-    <Section id="badges" title="Status">
+    <StyleguideSection id="badges" title="Status">
       <Flex gap={2} wrap="wrap">
         {STATUSES.map((status) => (
           <StatusBadge key={status} status={status} label={status} />
@@ -241,8 +244,21 @@ function BadgeSection() {
         {DEVICE_TYPES.map((type) => (
           <DeviceTypeIcon key={type} type={type} boxSize={8} />
         ))}
+        {DEVICE_TYPES.map((type) => (
+          <DeviceTypeIcon
+            key={`tile-${type}`}
+            type={type}
+            variant="tile"
+            boxSize={8}
+          />
+        ))}
       </Flex>
-    </Section>
+      <Flex gap={2} wrap="wrap" align="center" mt={4}>
+        {TILE_TONES.map((tone) => (
+          <ToneTile key={tone} icon={FiGrid} tone={tone} />
+        ))}
+      </Flex>
+    </StyleguideSection>
   );
 }
 
@@ -255,7 +271,7 @@ function FieldSection() {
   const [notes, setNotes] = useState("");
 
   return (
-    <Section id="fields" title="Campos">
+    <StyleguideSection id="fields" title="Campos">
       <SimpleGrid columns={{ base: 1, md: 2 }} gap={4}>
         <FormField label="Padrão" value={name} onChange={setName} />
         <FormField
@@ -265,10 +281,24 @@ function FieldSection() {
           placeholder="https://"
           helperText="Texto de apoio abaixo do campo."
         />
-        <FormField label="Com erro" value="abc" onChange={() => {}} error="Formato inválido." />
-        <FormField label="Desabilitado" value="somente leitura" onChange={() => {}} disabled />
+        <FormField
+          label="Com erro"
+          value="abc"
+          onChange={() => {}}
+          error="Formato inválido."
+        />
+        <FormField
+          label="Desabilitado"
+          value="somente leitura"
+          onChange={() => {}}
+          disabled
+        />
         <Stack gap={2}>
-          <PasswordField label="Senha" value={password} onChange={setPassword} />
+          <PasswordField
+            label="Senha"
+            value={password}
+            onChange={setPassword}
+          />
           <PasswordStrengthIndicator password={password} />
         </Stack>
         <SelectField
@@ -295,74 +325,44 @@ function FieldSection() {
           onChange={setIsChecked}
         />
       </SimpleGrid>
-    </Section>
+    </StyleguideSection>
   );
 }
 
 function CardSection() {
   return (
-    <Section id="cards" title="Cards">
+    <StyleguideSection id="cards" title="Cards">
       <Stack gap={6}>
-        <SimpleGrid columns={{ base: 1, md: 3 }} gap={4}>
-          {(["default", "glass", "sunken"] as const).map((variant) => (
+        <SimpleGrid columns={{ base: 1, md: 2 }} gap={4}>
+          {(["default", "sunken"] as const).map((variant) => (
             <SectionCard key={variant} variant={variant} p={4}>
               <Text textStyle="label">SectionCard</Text>
-              <Label>{variant}</Label>
+              <StyleguideLabel>{variant}</StyleguideLabel>
             </SectionCard>
           ))}
         </SimpleGrid>
         <SimpleGrid columns={{ base: 1, md: 2 }} gap={4}>
-          <EntityCard
-            title="Atendimento"
-            subtitle="+55 11 99999-0000"
-            badges={[<StatusBadge key="s" status="success" label="Conectado" />]}
-            metaItems={[{ icon: FiClock, label: "Conectado há 2 horas" }]}
-            actionItems={[
-              { label: "Editar", icon: FiEdit2, onClick: () => {} },
-              { label: "Excluir", icon: FiTrash2, onClick: () => {}, isDanger: true },
-            ]}
-            onClick={() => {}}
-          />
           <SectionCard p={4}>
             <Stack gap={3}>
               <InfoRow label="Número" value="+55 11 99999-0000" />
               <InfoRow
                 label="Token"
                 value="pgo_ab12…cd34"
-                action={<CopyButton value="pgo_ab12cd34" ariaLabel="Copiar token" />}
+                action={
+                  <CopyButton value="pgo_ab12cd34" ariaLabel="Copiar token" />
+                }
               />
             </Stack>
           </SectionCard>
         </SimpleGrid>
-        <StatTiles
-          items={STAT_TONES.map((tone, index) => ({
-            label: tone,
-            value: `0${index + 1}`,
-            tone,
-          }))}
-        />
-        <Flex gap={3} align="center">
-          <ViewToggle
-            value="grid"
-            onChange={() => {}}
-            gridLabel="Ver em grade"
-            listLabel="Ver em lista"
-          />
-          <ViewToggle
-            value="list"
-            onChange={() => {}}
-            gridLabel="Ver em grade"
-            listLabel="Ver em lista"
-          />
-        </Flex>
       </Stack>
-    </Section>
+    </StyleguideSection>
   );
 }
 
 function StateSection() {
   return (
-    <Section id="states" title="Estados">
+    <StyleguideSection id="states" title="Estados">
       <Stack gap={2} mb={4}>
         <Notice title="Aviso">Algo que pede atenção.</Notice>
         <Notice tone="error" title="Erro">
@@ -384,7 +384,7 @@ function StateSection() {
           <SectionCardSkeleton lines={2} />
         </Stack>
       </SimpleGrid>
-    </Section>
+    </StyleguideSection>
   );
 }
 
@@ -392,7 +392,7 @@ function ControlSection() {
   const [search, setSearch] = useState("");
   const [device, setDevice] = useState("official");
   return (
-    <Section id="controls" title="Controles">
+    <StyleguideSection id="controls" title="Controles">
       <Stack gap={6}>
         <FilterBar searchValue={search} onSearchChange={setSearch} />
         <FilterBar
@@ -422,7 +422,9 @@ function ControlSection() {
         />
         <ProgressBar value={0.4} ariaLabel="Progresso" />
         <Flex gap={4} align="center" wrap="wrap">
-          <ActionMenu items={[{ label: "Editar", icon: FiEdit2, onClick: () => {} }]} />
+          <ActionMenu
+            items={[{ label: "Editar", icon: FiEdit2, onClick: () => {} }]}
+          />
           <CopyButton value="valor" ariaLabel="Copiar valor" />
           <SaveButton isDirty isSaving={false} onClick={() => {}} />
           <SaveButton isDirty={false} isSaving={false} onClick={() => {}} />
@@ -431,7 +433,7 @@ function ControlSection() {
           <LanguageSelector />
         </Flex>
       </Stack>
-    </Section>
+    </StyleguideSection>
   );
 }
 
@@ -441,7 +443,7 @@ function OverlaySection() {
   const { showSuccess, showInfo, showWarning, showError } = useNotify();
 
   return (
-    <Section id="overlays" title="Sobreposições">
+    <StyleguideSection id="overlays" title="Sobreposições">
       <Flex gap={3} wrap="wrap">
         <Button size="sm" variant="outline" onClick={modal.onOpen}>
           Abrir modal
@@ -449,19 +451,33 @@ function OverlaySection() {
         <Button size="sm" variant="outline" onClick={confirm.onOpen}>
           Abrir confirmação
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => showSuccess("Salvo com sucesso")}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => showSuccess("Salvo com sucesso")}
+        >
           Toast success
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => showInfo("Informação")}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => showInfo("Informação")}
+        >
           Toast info
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => showWarning("Atenção")}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => showWarning("Atenção")}
+        >
           Toast warning
         </Button>
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => showError(new Error("Algo deu errado"), "Algo deu errado")}
+          onClick={() =>
+            showError(new Error("Algo deu errado"), "Algo deu errado")
+          }
         >
           Toast error
         </Button>
@@ -482,14 +498,18 @@ function OverlaySection() {
         title="Excluir dispositivo?"
         description="Esta ação não pode ser desfeita."
       />
-    </Section>
+    </StyleguideSection>
   );
 }
 
 export function StyleguidePage() {
   return (
     <Stack gap={6} pb={10}>
-      <PageHeader icon={FiGrid} title="Styleguide" description="Primitivos do design system em todos os estados." />
+      <PageHeader
+        icon={FiGrid}
+        title="Styleguide"
+        description="Primitivos do design system em todos os estados."
+      />
       <MascotSection />
       <TypographySection />
       <ColorSection />
@@ -500,7 +520,9 @@ export function StyleguidePage() {
       <CardSection />
       <StateSection />
       <ControlSection />
+      <ComponentsSection />
       <OverlaySection />
+      <BubblesSection />
     </Stack>
   );
 }

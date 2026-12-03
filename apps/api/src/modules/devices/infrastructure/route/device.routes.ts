@@ -8,6 +8,7 @@ import {
 } from "@core/http/middlewares";
 import {
   RegisterDeviceDTOSchema,
+  RenameDeviceDTOSchema,
   RequestPairingCodeDTOSchema,
   UpdateDeviceWebhooksDTOSchema,
 } from "@modules/devices/application/dto/device.dto";
@@ -34,6 +35,12 @@ deviceRoutes.get(
   "/:id",
   validateRequest({ params: UuidParamSchema }),
   asyncHandler(deviceController.getById.bind(deviceController)),
+);
+
+deviceRoutes.patch(
+  "/:id",
+  validateRequest({ params: UuidParamSchema, body: RenameDeviceDTOSchema }),
+  asyncHandler(deviceController.rename.bind(deviceController)),
 );
 
 deviceRoutes.get(

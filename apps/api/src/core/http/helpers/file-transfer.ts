@@ -18,15 +18,20 @@ export function readUpload(req: Request): {
   };
 }
 
+/** Control and format characters (NUL, a right-to-left override that shows
+ *  `fdp.exe` as `exe.pdf`) and path separators. */
+const UNSAFE_IN_NAME = /[\p{C}/\\]/gu;
+
 function readFileName(header: string | undefined): string {
+  let name: string;
   try {
-    // By character: half of an emoji cannot be encoded again.
-    return (
-      [...decodeURIComponent(header ?? "")].slice(0, 240).join("") || "file"
-    );
+    name = decodeURIComponent(header ?? "");
   } catch {
     throw new BadRequestError("The X-File-Name header must be URL-encoded");
   }
+  // By character: half of an emoji cannot be encoded again.
+  const clean = [...name.replace(UNSAFE_IN_NAME, "")].slice(0, 240).join("");
+  return clean.trim() || "file";
 }
 
 /**

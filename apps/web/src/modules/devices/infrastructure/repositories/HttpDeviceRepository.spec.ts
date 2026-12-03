@@ -28,7 +28,11 @@ it("deletes each type of device through its own route", async () => {
 
 it("registers an Instagram account and replaces its token on its own routes", async () => {
   const repository = new HttpDeviceRepository();
-  const input = { name: "Loja", instagramId: "1784140000", token: "t".repeat(30) };
+  const input = {
+    name: "Loja",
+    instagramId: "1784140000",
+    token: "t".repeat(30),
+  };
   await repository.registerInstagram(input);
   await repository.updateInstagramToken("i1", "n".repeat(30));
   await repository.getInstagramSetup();
@@ -40,4 +44,16 @@ it("registers an Instagram account and replaces its token on its own routes", as
     token: "n".repeat(30),
   });
   expect(http.get.mock.calls[0][0]).toBe("/instagram/setup");
+});
+
+it("renames a device of any type on the one route", async () => {
+  await new HttpDeviceRepository().rename("o1", "Loja");
+  expect(http.patch).toHaveBeenCalledWith("/devices/o1", { name: "Loja" });
+});
+
+it("tests one hook of a device on its own route", async () => {
+  await new HttpDeviceRepository().testWebhook("d1", "onReceive");
+  expect(http.post).toHaveBeenCalledWith("/devices/d1/webhooks/test", {
+    hook: "onReceive",
+  });
 });

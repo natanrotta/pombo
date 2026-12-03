@@ -38,15 +38,8 @@ export function AuthCard({
     : { opacity: 0, y: 12 };
 
   return (
-    // The same glass rim as the app frame, around the white card.
+    // A panel on the canvas, like every card of the app.
     <MotionBox
-      p={2}
-      borderRadius="3xl"
-      bg="bg.frame"
-      borderWidth="1px"
-      borderColor="border.glass"
-      boxShadow="glass"
-      backdropFilter="blur(18px) saturate(1.2)"
       initial={initial}
       animate={{ opacity: 1, x: 0, y: 0 }}
       transition={enterFrom ? TRANSITION_PAGE_SWAP : TRANSITION_SLOW}
@@ -54,8 +47,10 @@ export function AuthCard({
     >
       <Box
         bg="bg.surface"
+        borderWidth="1px"
+        borderColor="border.subtle"
         borderRadius="2xl"
-        boxShadow="shadow.authCard"
+        boxShadow="shadow.card"
         p={{ base: 6, md: 8 }}
       >
         <Stack gap={isSplit ? 1.5 : 2} mb={isSplit ? 7 : 6}>

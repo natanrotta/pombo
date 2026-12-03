@@ -8,6 +8,7 @@ import {
   mockInstagramInboxRepository,
   mockInstagramInteractionsRepository,
 } from "@modules/instagram/test/mock-instagram.repositories";
+import { ConflictError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { fakeContentCipher } from "@test/mocks";
 import {
@@ -145,6 +146,68 @@ describe("ReplyInstagramInteractionUseCase", () => {
     ).rejects.toMatchObject({ code: ErrorCodes.INSTAGRAM_REPLY_UNAVAILABLE });
     expect(interactions.startReply).not.toHaveBeenCalled();
     expect(graph.privateReply).not.toHaveBeenCalled();
+  });
+
+  const privateReply = (
+    status: "SERVER_ACK" | "UNCERTAIN" | "SENDING" | "FAILED",
+  ) => ({
+    id: `reply-${status}`,
+    kind: "PRIVATE" as const,
+    text: "Te chamei",
+    source: "dashboard" as const,
+    status,
+    requestHash: "h",
+    errorReason: null,
+    createdAt: new Date(),
+  });
+
+  it.each(["SERVER_ACK", "UNCERTAIN", "SENDING"] as const)(
+    "a second private answer, after one %s, is refused before anything leaves",
+    async (status) => {
+      const answered = makeInteraction({ replies: [privateReply(status)] });
+      const { sut, graph, interactions } = setup(answered);
+      await expect(
+        sut.execute(
+          input(answered.id, { reply: { kind: "PRIVATE", text: "de novo" } }),
+        ),
+      ).rejects.toMatchObject({
+        code: ErrorCodes.INSTAGRAM_REPLY_UNAVAILABLE,
+      });
+      expect(interactions.startReply).not.toHaveBeenCalled();
+      expect(graph.privateReply).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a failed private answer frees it, and public answers have no limit", async () => {
+    const failed = makeInteraction({ replies: [privateReply("FAILED")] });
+    const again = setup(failed);
+    await again.sut.execute(
+      input(failed.id, { reply: { kind: "PRIVATE", text: "de novo" } }),
+    );
+    expect(again.graph.privateReply).toHaveBeenCalledOnce();
+
+    const answered = makeInteraction({ replies: [privateReply("SERVER_ACK")] });
+    const inPublic = setup(answered);
+    await inPublic.sut.execute(input(answered.id));
+    expect(inPublic.graph.replyToComment).toHaveBeenCalledOnce();
+  });
+
+  it("two private answers at once: the database takes one, and the other leaves nothing", async () => {
+    const { sut, graph, interactions, interaction } = setup();
+    interactions.startReply.mockRejectedValue(
+      new ConflictError(
+        "taken",
+        undefined,
+        ErrorCodes.INSTAGRAM_REPLY_UNAVAILABLE,
+      ),
+    );
+    await expect(
+      sut.execute(
+        input(interaction.id, { reply: { kind: "PRIVATE", text: "x" } }),
+      ),
+    ).rejects.toMatchObject({ code: ErrorCodes.INSTAGRAM_REPLY_UNAVAILABLE });
+    expect(graph.privateReply).not.toHaveBeenCalled();
+    expect(interactions.finishReply).not.toHaveBeenCalled();
   });
 
   it("a token limited to some recipients answers nothing", async () => {

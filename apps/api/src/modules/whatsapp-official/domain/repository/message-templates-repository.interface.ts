@@ -36,6 +36,26 @@ export interface IMessageTemplatesRepository {
   /** When the one that is running ends, another one starts. False when none is
    *  running. */
   requestAnotherSync(officialAccountId: string): Promise<boolean>;
+  /** The newest import of each WABA that had one. */
+  lastSyncs(
+    officialAccountIds: string[],
+  ): Promise<Map<string, TemplateSyncDTO>>;
+
+  // ── Tenant-scoped ───────────────────────────────────────────────────────
+  /** The templates of every WABA of the account, or of one, by name; at most
+   *  `limit`. */
+  listByAccount(
+    accountId: string,
+    officialAccountId: string | null,
+    limit: number,
+  ): Promise<MessageTemplate[]>;
+  /** How many messages each template has had since `since`, failed ones left
+   *  out: of one device, or of every one. By template id. */
+  countSends(
+    accountId: string,
+    since: Date,
+    deviceId: string | null,
+  ): Promise<Map<string, number>>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** Null when the sync is over, or when this is not its next page. */
@@ -70,4 +90,18 @@ export interface IMessageTemplatesRepository {
     change: TemplateChange,
   ): Promise<void>;
   purgeSyncs(before: Date): Promise<number>;
+  /** The WABAs with a device that works (active, or waiting for Meta's first
+   *  webhook) that never had an import, or whose newest one is due again: the
+   *  oldest first. */
+  listStaleInternal(due: StaleSyncCutoffs, limit: number): Promise<string[]>;
+}
+
+/** When the newest import of a WABA is due again. */
+export interface StaleSyncCutoffs {
+  /** Any import that started before it. */
+  startedBefore: Date;
+  /** A failed one that ended before it, unless it failed for one of
+   *  `waitingReasons`: those wait for `startedBefore`. */
+  failedBefore: Date;
+  waitingReasons: readonly string[];
 }

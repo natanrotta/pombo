@@ -6,23 +6,17 @@ import type {
   SearchOfficialMessagesDTO,
 } from "@modules/conversations/application/dto/conversation.dto";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
-import type {
-  IConversationsRepository,
-  MessagePosition,
-} from "@modules/conversations/domain/repository/conversations-repository.interface";
+import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
+import { toPrefixQuery } from "@modules/conversations/domain/value-object/search-terms";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
-const BATCH_SIZE = 500;
-/** How far back one search looks, so a busy number cannot hold the API busy. */
-const MAX_SCANNED = 5000;
-
 /**
- * Finds text in recent messages, newest first. The content is JSON
- * without an index, so the messages are searched here, in batches. The retention
- * window is what keeps that affordable. As in `ListChatsUseCase`, the
- * caller says which type of device it is for.
+ * Finds the messages with every word searched (each also as the start of a
+ * longer one: "orc" finds "orçamento"), in the whole history, newest first,
+ * through the index of their words. As in `ListChatsUseCase`, the caller says
+ * which type of device it is for.
  */
 @injectable()
 export class SearchMessagesUseCase {
@@ -55,31 +49,25 @@ export class SearchMessagesUseCase {
     const { chatId, chatJid }: { chatId?: string; chatJid?: string } = target;
     let chat: Chat | null = null;
     if (chatId !== undefined) {
-      chat = await this.conversations.findChatById(device.id, chatId);
+      chat = await this.conversations.findChatById(
+        accountId,
+        device.id,
+        chatId,
+      );
       if (!chat) return [];
     } else if (chatJid !== undefined) {
-      chat = await this.conversations.findChat(device.id, chatJid);
+      chat = await this.conversations.findChat(accountId, device.id, chatJid);
       if (!chat) return [];
     }
 
-    const term = query.toLowerCase();
-    const matches: ChatMessageDTO[] = [];
-    let before: MessagePosition | undefined;
-    for (let scanned = 0; scanned < MAX_SCANNED; scanned += BATCH_SIZE) {
-      const batch = await this.conversations.listMessages(device.id, {
-        chatId: chat?.id,
-        before,
-        limit: BATCH_SIZE,
-      });
-      for (const message of batch) {
-        if (!message.matches(term)) continue;
-        matches.push(message.toJSON());
-        if (matches.length === limit) return matches;
-      }
-      const last = batch.at(-1);
-      if (!last || batch.length < BATCH_SIZE) break;
-      before = { sentAt: last.sentAt, id: last.id };
-    }
-    return matches;
+    const words = toPrefixQuery(query);
+    if (words === null) return [];
+    const found = await this.conversations.searchMessages(accountId, {
+      deviceIds: [device.id],
+      chatId: chat?.id,
+      query: words,
+      limit,
+    });
+    return found.map((message) => message.toJSON());
   }
 }

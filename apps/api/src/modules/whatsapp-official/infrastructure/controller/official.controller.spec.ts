@@ -1,4 +1,3 @@
-import { Readable, Writable } from "node:stream";
 import type { Request, Response } from "express";
 import { container } from "tsyringe";
 import {
@@ -8,15 +7,14 @@ import {
   UpdateOfficialCredentialsUseCase,
 } from "@modules/whatsapp-official/application/use-case/devices";
 import {
-  DownloadOfficialMediaUseCase,
-  GetOfficialMessageUseCase,
   MarkOfficialChatReadUseCase,
   SendOfficialMessageUseCase,
   UploadOfficialMediaUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import {
+  ListAccountTemplatesUseCase,
   ListTemplatesUseCase,
-  SyncTemplatesUseCase,
+  SyncAccountTemplatesUseCase,
 } from "@modules/whatsapp-official/application/use-case/templates";
 import { BadRequestError } from "@shared/error";
 import { OfficialController } from "./official.controller";
@@ -47,28 +45,6 @@ function setup({ body = {}, params = {}, headers = {} }: RequestParts = {}) {
     send: vi.fn().mockReturnThis(),
   };
   return { req, res, response: res as unknown as Response };
-}
-
-/** A response that can be written to. */
-class FakeResponse extends Writable {
-  statusCode = 0;
-  headers: Record<string, string> = {};
-  readonly chunks: Buffer[] = [];
-
-  status(code: number): this {
-    this.statusCode = code;
-    return this;
-  }
-
-  set(headers: Record<string, string>): this {
-    this.headers = headers;
-    return this;
-  }
-
-  override _write(chunk: Buffer, _encoding: string, done: () => void): void {
-    this.chunks.push(chunk);
-    done();
-  }
 }
 
 describe("OfficialController", () => {
@@ -174,16 +150,6 @@ describe("OfficialController", () => {
     );
   });
 
-  it("getMessage", async () => {
-    const { req, res, response } = setup({ params: { id: "message-1" } });
-    await controller.getMessage(req, response);
-
-    expect(container.resolve).toHaveBeenCalledWith(GetOfficialMessageUseCase);
-    expect(execute).toHaveBeenCalledWith("account-1", "message-1");
-    expect(res.status).toHaveBeenCalledWith(200);
-    expect(res.json).toHaveBeenCalledWith({ ok: true, data });
-  });
-
   it("markRead", async () => {
     const { req, res, response } = setup({ body: { chatId: "chat-1" } });
     await controller.markRead(req, response);
@@ -194,17 +160,49 @@ describe("OfficialController", () => {
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });
 
-  it.each([
-    ["listTemplates", ListTemplatesUseCase, 200],
-    ["syncTemplates", SyncTemplatesUseCase, 202],
-  ] as const)("%s", async (action, useCase, status) => {
+  it("listTemplates", async () => {
     const { req, res, response } = setup();
-    await controller[action](req, response);
+    await controller.listTemplates(req, response);
 
-    expect(container.resolve).toHaveBeenCalledWith(useCase);
+    expect(container.resolve).toHaveBeenCalledWith(ListTemplatesUseCase);
     expect(execute).toHaveBeenCalledWith("account-1", "device-1");
-    expect(res.status).toHaveBeenCalledWith(status);
+    expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+  });
+
+  describe("listAccountTemplates", () => {
+    it.each([
+      [{ deviceId: "device-2" }, "device-2"],
+      [{}, null],
+    ])("lists those of %j", async (query, deviceId) => {
+      const { req, res, response } = setup();
+      (req as { query: unknown }).query = query;
+      await controller.listAccountTemplates(req, response);
+
+      expect(container.resolve).toHaveBeenCalledWith(
+        ListAccountTemplatesUseCase,
+      );
+      expect(execute).toHaveBeenCalledWith("account-1", deviceId);
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+    });
+  });
+
+  describe("syncAccountTemplates", () => {
+    it.each([
+      [{ deviceId: "device-2" }, "device-2"],
+      [{}, null],
+    ])("imports those of %j", async (body, deviceId) => {
+      const { req, res, response } = setup({ body });
+      await controller.syncAccountTemplates(req, response);
+
+      expect(container.resolve).toHaveBeenCalledWith(
+        SyncAccountTemplatesUseCase,
+      );
+      expect(execute).toHaveBeenCalledWith("account-1", deviceId);
+      expect(res.status).toHaveBeenCalledWith(202);
+      expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+    });
   });
 
   describe("uploadMedia", () => {
@@ -267,85 +265,6 @@ describe("OfficialController", () => {
         { statusCode: 400 },
       );
       expect(execute).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("downloadMedia", () => {
-    const download = async (
-      body: Readable,
-      fileName: string | null,
-    ): Promise<FakeResponse> => {
-      execute.mockResolvedValue({ body, fileName });
-      const { req } = setup({ params: { messageId: "message-1" } });
-      const res = new FakeResponse();
-      await controller.downloadMedia(req, res as unknown as Response);
-      return res;
-    };
-
-    it("is always a download, whatever the file claims to be", async () => {
-      const name = 'página".html\r\nX-Other: 1';
-      const res = await download(Readable.from([Buffer.from("<html>")]), name);
-
-      expect(container.resolve).toHaveBeenCalledWith(
-        DownloadOfficialMediaUseCase,
-      );
-      expect(execute).toHaveBeenCalledWith(
-        "account-1",
-        "device-1",
-        "message-1",
-      );
-      expect(res.statusCode).toBe(200);
-      expect(res.headers).toEqual({
-        "Content-Type": "application/octet-stream",
-        "Content-Disposition": `attachment; filename*=UTF-8''p%C3%A1gina%22.html%0D%0AX-Other%3A%201`,
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, no-store",
-      });
-      expect(Buffer.concat(res.chunks).toString()).toBe("<html>");
-      expect(res.writableFinished).toBe(true);
-    });
-
-    it("has a name even when the file has none", async () => {
-      const res = await download(Readable.from([]), null);
-      expect(res.headers["Content-Disposition"]).toBe(
-        "attachment; filename*=UTF-8''media",
-      );
-    });
-
-    it("cuts the connection when the file stops halfway", async () => {
-      const body = Readable.from(
-        (async function* () {
-          yield Buffer.from("half");
-          throw new Error("Meta stopped");
-        })(),
-      );
-      const res = await download(body, "a.png");
-      expect(res.destroyed).toBe(true);
-      expect(res.writableFinished).toBe(false);
-    });
-
-    it("stops the download when the person leaves", async () => {
-      const body = new Readable({ read() {} });
-      execute.mockResolvedValue({ body, fileName: null });
-      const { req } = setup({ params: { messageId: "message-1" } });
-      const res = new FakeResponse();
-      const done = controller.downloadMedia(req, res as unknown as Response);
-      body.push("half");
-      await vi.waitFor(() => expect(res.chunks).toHaveLength(1));
-      res.destroy();
-      await done;
-      expect(body.destroyed).toBe(true);
-    });
-
-    it("answers with an error when there is no file", async () => {
-      const error = new Error("gone");
-      execute.mockRejectedValue(error);
-      const { req } = setup({ params: { messageId: "message-1" } });
-      const res = new FakeResponse();
-      await expect(
-        controller.downloadMedia(req, res as unknown as Response),
-      ).rejects.toBe(error);
-      expect(res.statusCode).toBe(0);
     });
   });
 });

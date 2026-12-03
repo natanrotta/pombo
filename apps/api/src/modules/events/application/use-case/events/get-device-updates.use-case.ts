@@ -76,7 +76,7 @@ export class GetDeviceUpdatesUseCase {
     );
     const page = found.slice(0, query.limit);
     return {
-      events: await this.withMessages(device.id, page),
+      events: await this.withMessages(device.accountId, device.id, page),
       cursor: page.at(-1)?.seq ?? cursor,
       hasMore: found.length > query.limit,
       gap,
@@ -115,6 +115,7 @@ export class GetDeviceUpdatesUseCase {
   }
 
   private async withMessages(
+    accountId: string,
     deviceId: string,
     events: DeviceEvent[],
   ): Promise<DeviceEventDTO[]> {
@@ -125,10 +126,9 @@ export class GetDeviceUpdatesUseCase {
         : [],
     );
     const messages = new Map(
-      (await this.conversations.findMessages(deviceId, ids)).map((message) => [
-        message.id,
-        message.toJSON(),
-      ]),
+      (await this.conversations.findMessages(accountId, deviceId, ids)).map(
+        (message) => [message.id, message.toJSON()],
+      ),
     );
     return events.map(
       ({ seq, type, payload, createdAt }) =>

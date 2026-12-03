@@ -20,19 +20,12 @@ const MotionBox = motion.create(
 interface SectionCardProps extends Omit<BoxProps, keyof MotionProps> {
   isInteractive?: boolean;
   accentColor?: string;
-  variant?: "default" | "glass" | "sunken";
+  variant?: "default" | "sunken";
 }
 
 const variantStyles = {
   default: {
     bg: "bg.surface",
-    borderWidth: "1px",
-    borderColor: "border.subtle",
-    boxShadow: "shadow.card",
-  },
-  glass: {
-    bg: "bg.glass",
-    backdropFilter: "blur(12px)",
     borderWidth: "1px",
     borderColor: "border.subtle",
     boxShadow: "shadow.card",

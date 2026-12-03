@@ -21,6 +21,8 @@ export class FakeWhatsAppGateway implements IWhatsAppGateway {
     fileName: null,
   };
   unread = 0;
+  /** By JID. A JID that is not here has no photo. */
+  readonly avatars = new Map<string, DownloadedMedia>();
   /** `method:deviceId[:argument]`, in order. */
   readonly calls: string[] = [];
   /** Runs during a call, to play what the connector writes to the database. */
@@ -72,6 +74,14 @@ export class FakeWhatsAppGateway implements IWhatsAppGateway {
   async markRead(deviceId: string, chatJid: string): Promise<number> {
     this.record(`markRead:${deviceId}:${chatJid}`);
     return this.unread;
+  }
+
+  async fetchAvatar(
+    deviceId: string,
+    jid: string,
+  ): Promise<DownloadedMedia | null> {
+    this.record(`fetchAvatar:${deviceId}:${jid}`);
+    return this.avatars.get(jid) ?? null;
   }
 
   async downloadMedia(

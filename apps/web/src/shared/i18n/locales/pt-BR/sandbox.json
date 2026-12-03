@@ -1,15 +1,64 @@
 {
-  "title": "Sandbox",
-  "description": "Teste o envio de mensagens por um dispositivo conectado.",
-  "empty": {
-    "title": "Nenhum dispositivo conectado",
-    "description": "Conecte um dispositivo para testar o envio de mensagens.",
-    "action": "Ir para dispositivos"
+  "title": "Enviar teste",
+  "description": "Sai de verdade por {{name}}, com digitação e pausas de uma pessoa.",
+  "typeLabel": "Tipo de envio",
+  "type": {
+    "text": "Texto",
+    "image": "Imagem",
+    "audio": "Áudio",
+    "video": "Vídeo",
+    "document": "Documento",
+    "sticker": "Figurinha",
+    "gif": "GIF",
+    "location": "Local",
+    "contacts": "Contato",
+    "buttons": "Botões",
+    "list": "Lista",
+    "cta_url": "Link",
+    "heart": "Coração",
+    "template": "Modelo"
+  },
+  "recipient": {
+    "label": "Destino",
+    "mode": "Enviar para",
+    "modes": {
+      "phone": "Número",
+      "group": "Grupo",
+      "chat": "Conversa"
+    },
+    "chat": "Conversa",
+    "chatPlaceholder": "Escolha uma conversa",
+    "chatLoading": "Carregando conversas...",
+    "chatEmpty": "Ninguém escreveu para esta conta ainda",
+    "chatError": "Não foi possível carregar as conversas",
+    "chatHint": "O Instagram só deixa escrever para quem já mandou mensagem para a conta."
   },
   "fields": {
-    "device": "Dispositivo",
-    "type": "Tipo da mensagem",
-    "phone": "Número de destino",
+    "text": "Mensagem",
+    "body": "Texto",
+    "textCount": "{{count}} caracteres",
+    "caption": "Legenda",
+    "optional": "(opcional)",
+    "captionPlaceholder": "Texto que vai junto com o arquivo",
+    "fileName": "Nome do arquivo",
+    "fileNamePlaceholder": "O nome do arquivo escolhido",
+    "latitude": "Latitude",
+    "longitude": "Longitude",
+    "placeName": "Nome do lugar",
+    "address": "Endereço",
+    "contactName": "Nome do contato",
+    "contactPhone": "Telefone do contato",
+    "header": "Cabeçalho",
+    "footer": "Rodapé",
+    "buttons": "Botões",
+    "rows": "Opções",
+    "optionsHint": "Uma por linha, até {{max}}.",
+    "buttonText": "Texto do botão",
+    "sectionTitle": "Título da seção",
+    "url": "Link",
+    "urlPlaceholder": "https://",
+    "count": "Quantidade",
+    "heartHint": "Um coração grande, como o Instagram mostra.",
     "phonePlaceholder": "(11) 99999-9999",
     "group": "Grupo de destino",
     "groupPlaceholder": "Selecione um grupo",
@@ -17,66 +66,115 @@
     "groupEmpty": "Nenhum grupo encontrado",
     "groupError": "Não foi possível carregar os grupos",
     "groupOffline": "O dispositivo está offline — reconecte-o para listar os grupos",
-    "text": "Mensagem",
-    "textPlaceholder": "Digite a mensagem de teste...",
-    "media": {
-      "image": "URL da imagem",
-      "audio": "URL do áudio",
-      "video": "URL do vídeo",
-      "document": "URL do documento"
-    },
-    "mediaPlaceholder": "https://... ou base64",
-    "mediaHelper": "Já vem com um arquivo de exemplo. Para usar outro, cole uma URL pública ou o conteúdo em base64.",
-    "fileName": "Nome do arquivo",
-    "fileNamePlaceholder": "documento.pdf",
-    "caption": "Legenda",
-    "captionPlaceholder": "Legenda opcional",
-    "count": "Quantidade",
-    "countHelper": "Enfileira várias mensagens para ver a fila e o ritmo humanizado (digitando + variação) na prática.",
-    "textCount": "{{count}} caracteres",
     "chooseTemplate": "Escolher modelo",
     "changeTemplate": "Trocar modelo",
     "useTemplate": "Usar modelo",
     "finalPhone": "Vai para {{phone}}.",
     "otherCountry": "Para outro país, comece com + e o código dele. Sem isso, o número pode ser lido como brasileiro."
   },
-  "type": {
-    "text": "Texto",
-    "image": "Imagem",
-    "audio": "Áudio",
-    "video": "Vídeo",
-    "document": "Documento",
-    "group": "Grupo",
-    "template": "Modelo"
+  "file": {
+    "label": "Arquivo",
+    "choose": "Escolher {{noun}}",
+    "limits": "{{formats}}, até {{max}}",
+    "remove": "Remover",
+    "uploading": "Enviando {{percent}}%",
+    "nouns": {
+      "image": "imagem",
+      "audio": "áudio",
+      "video": "vídeo",
+      "document": "documento",
+      "sticker": "figurinha",
+      "gif": "GIF"
+    },
+    "errors": {
+      "type": "Este canal não envia este tipo de arquivo assim.",
+      "empty": "O arquivo está vazio.",
+      "size": "O arquivo passa de {{max}}.",
+      "failed": "O arquivo não subiu. Tente de novo."
+    }
   },
-  "recent": {
-    "title": "Números recentes",
-    "remove": "Remover das sugestões"
-  },
-  "ready": {
-    "title": "Mensagens prontas",
+  "presets": {
+    "label": "Mensagens prontas",
     "names": {
       "greeting": "Saudação",
       "question": "Pergunta",
       "formatted": "Com formatação",
-      "long": "Texto longo",
-      "withCaption": "Com legenda",
-      "noCaption": "Sem legenda",
-      "sample": "Áudio de exemplo"
+      "long": "Texto longo"
     },
     "texts": {
       "greeting": "Olá! Esta é uma mensagem de teste do Pingo. 🐧",
       "question": "Oi, tudo bem? Pode me confirmar se esta mensagem chegou?",
       "formatted": "*Negrito*, _itálico_ e ~riscado~.\n\n- Primeiro item\n- Segundo item",
       "long": "Esta é uma mensagem de teste mais longa, para ver como o texto aparece no celular.\n\nEla tem mais de um parágrafo, acentuação (ação, café, você) e emojis 🎉✅.\n\nSe você leu até aqui, o envio de textos longos está funcionando."
-    },
-    "captions": {
-      "image": "Imagem de teste do Pingo 🐧",
-      "video": "Vídeo de teste do Pingo",
-      "document": "Documento de teste do Pingo"
-    },
-    "fileName": "pingo-exemplo.pdf"
+    }
   },
+  "errors": {
+    "phoneInvalid": "Informe um número com DDD.",
+    "phoneNotOnWhatsApp": "Este número não está no WhatsApp.",
+    "groupRequired": "Selecione um grupo.",
+    "chatRequired": "Escolha uma conversa.",
+    "textRequired": "Digite o texto.",
+    "fileRequired": "Escolha um arquivo.",
+    "latitudeInvalid": "Use um número entre -90 e 90.",
+    "longitudeInvalid": "Use um número entre -180 e 180.",
+    "contactNameRequired": "Informe o nome.",
+    "optionsRequired": "Escreva pelo menos uma.",
+    "optionsTooMany": "Use até {{max}}.",
+    "optionTooLong": "Cada uma com até {{max}} caracteres.",
+    "optionsRepeated": "Não repita uma opção.",
+    "buttonTextRequired": "Informe o texto do botão.",
+    "sectionRequired": "Informe o título.",
+    "urlInvalid": "Use um link que comece com https://.",
+    "templateRequired": "Escolha um modelo.",
+    "countInvalid": "De 1 a {{max}}.",
+    "tooLong": "Use até {{max}} caracteres."
+  },
+  "actions": {
+    "send": "Enviar teste",
+    "clear": "Limpar"
+  },
+  "offline": "{{name}} está offline. Conecte o dispositivo para enviar.",
+  "refusal": {
+    "default": "O envio foi recusado",
+    "unknown": "Não deu para enviar. Tente de novo.",
+    "codes": {
+      "DEVICE_OFFLINE": "Dispositivo offline",
+      "WINDOW_CLOSED": "Fora da janela de 24 horas",
+      "NUMBER_NOT_ON_WHATSAPP": "Número sem WhatsApp",
+      "FIRST_CONTACT_LIMIT": "Limite de novos contatos",
+      "OUTREACH_PAUSED": "Envios a novos contatos pausados",
+      "UPLOAD_QUOTA_EXCEEDED": "Cota de arquivos esgotada",
+      "RECIPIENT_NOT_ALLOWED": "Destino não permitido",
+      "CHANNEL_NOT_SUPPORTED": "O canal não envia isto",
+      "CHAT_NOT_FOUND": "Conversa não encontrada",
+      "MEDIA_NOT_FOUND": "O arquivo expirou",
+      "MEDIA_TOO_LARGE": "Arquivo grande demais",
+      "TEMPLATE_NOT_SENDABLE": "Modelo indisponível",
+      "TEMPLATE_VARIABLES_INVALID": "Variáveis do modelo",
+      "VALIDATION_ERROR": "Conteúdo inválido",
+      "RATE_LIMIT": "Muitos envios seguidos"
+    }
+  },
+  "rateLimit": {
+    "wait_one": "Dá para enviar de novo em {{count}} segundo.",
+    "wait_other": "Dá para enviar de novo em {{count}} segundos.",
+    "hint": "Cada envio sai com o ritmo de uma pessoa. Pedidos demais em pouco tempo esperam alguns segundos."
+  },
+  "unanswered": {
+    "title": "Sem resposta do servidor",
+    "body": "A mensagem pode ter sido enviada. Envie de novo sem mudar nada para conferir: ela não sai duas vezes."
+  },
+  "preview": {
+    "label": "Prévia do envio",
+    "idle": "Prévia do que chega no celular",
+    "typing": "digitando",
+    "today": "Hoje",
+    "empty": "Nenhum envio ainda.",
+    "stats": "{{queued}} na fila · {{delivered}} entregues",
+    "to": "Destino",
+    "unanswered": "Sem resposta: pode ter sido enviada"
+  },
+  "windowHint": "Na API oficial, isto só chega a quem escreveu para este número nas últimas 24 horas. Para os outros, envie um modelo.",
   "status": {
     "PENDING": "Pendente",
     "SERVER_ACK": "Enviada",
@@ -91,39 +189,6 @@
     "DELIVERY_ACK": "Entregue a pelo menos uma pessoa",
     "READ": "Lida por pelo menos uma pessoa"
   },
-  "errors": {
-    "deviceRequired": "Selecione um dispositivo.",
-    "phoneInvalid": "Informe um número válido.",
-    "phoneNotOnWhatsApp": "Este número não está no WhatsApp.",
-    "textRequired": "Digite uma mensagem.",
-    "mediaRequired": "Informe a URL ou o base64 da mídia.",
-    "groupRequired": "Selecione um grupo.",
-    "countInvalid": "Informe de 1 a 20.",
-    "templateRequired": "Escolha um modelo.",
-    "tooLong": "Use até {{max}} caracteres.",
-    "fileRequired": "Escolha um arquivo."
-  },
-  "actions": {
-    "send": "Enviar",
-    "clear": "Limpar"
-  },
-  "queue": {
-    "title": "Fila em tempo real",
-    "item": "Mensagem {{index}}/{{total}}",
-    "dismiss": {
-      "title": "Descartar este envio?",
-      "description": "A mensagem pode ter sido enviada. Depois de descartar, não dá mais para verificar, e enviar de novo pode mandá-la duas vezes."
-    },
-    "pacingPending": "Na fila: o Pingo espera um intervalo entre os envios para proteger o número.",
-    "empty": {
-      "title": "Nenhum envio ainda",
-      "description": "Envie uma ou mais mensagens de teste para acompanhar a fila drenar aqui em tempo real."
-    },
-    "subtitle": "Acompanhe cada mensagem sair"
-  },
-  "success": "{{total}} mensagem(ns) na fila de envio.",
-  "ready_one": "{{count}} device pronto",
-  "ready_other": "{{count}} devices prontos",
   "failure": {
     "rejected": "Não foi aprovada, então não foi enviada",
     "expired": "O prazo para enviar acabou",
@@ -152,5 +217,8 @@
     "not_in_group": "Este número não está no grupo",
     "group_not_found": "O grupo não foi encontrado"
   },
-  "windowHint": "Na API oficial, isto só chega a quem escreveu para este número nas últimas 24 horas. Para os outros, envie um modelo."
+  "recent": {
+    "title": "Números recentes",
+    "remove": "Remover das sugestões"
+  }
 }

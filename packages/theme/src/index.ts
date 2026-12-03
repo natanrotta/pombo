@@ -1,14 +1,15 @@
 import { defineConfig } from "@chakra-ui/react";
 
-import { animationStyles, keyframes } from "./foundations/animations";
+import { animationStyles, easings, keyframes } from "./foundations/animations";
 import { colors } from "./foundations/colors";
-import { typographyGlobalCss } from "./foundations/global-css";
+import { motionGlobalCss, typographyGlobalCss } from "./foundations/global-css";
 import { radii } from "./foundations/radii";
 import {
   badgeRecipe,
   buttonRecipe,
   headingRecipe,
   inputRecipe,
+  skeletonRecipe,
   textareaRecipe,
 } from "./foundations/recipes";
 import { semanticTokens } from "./foundations/semantic-tokens";
@@ -19,23 +20,28 @@ import {
   drawerSlotRecipe,
   hoverCardSlotRecipe,
   menuSlotRecipe,
+  numberInputSlotRecipe,
   popoverSlotRecipe,
   selectSlotRecipe,
   tabsSlotRecipe,
   tooltipSlotRecipe,
 } from "./foundations/slot-recipes";
 import { textStyles } from "./foundations/text-styles";
-import { fonts, fontSizes, fontWeights } from "./foundations/typography";
+import {
+  fonts,
+  fontSizes,
+  fontWeights,
+  letterSpacings,
+} from "./foundations/typography";
 
 /**
  * The Pingo design system, as a Chakra v3 config fragment.
  *
  * This package owns WHAT the brand looks like — palettes, semantic aliases,
  * type scale, radii, elevation, motion and the component recipes. The only
- * `globalCss` it ships is the typography baseline (`h1–h6` on the heading
- * family, `em`/`i` upright). Anything about a specific surface (`body`,
- * color-mode plumbing, app-only overrides) stays in the app. A consumer
- * composes its own system on top:
+ * `globalCss` it ships is the typography baseline and the reduced-motion rule.
+ * Anything about a specific surface (`body`, color-mode plumbing, app-only
+ * overrides) stays in the app. A consumer composes its own system on top:
  *
  * ```ts
  * export const system = createSystem(defaultConfig, pingoThemeConfig, appConfig);
@@ -47,7 +53,15 @@ import { fonts, fontSizes, fontWeights } from "./foundations/typography";
  */
 export const pingoThemeConfig = defineConfig({
   theme: {
-    tokens: { colors, fonts, fontSizes, fontWeights, radii },
+    tokens: {
+      colors,
+      fonts,
+      fontSizes,
+      fontWeights,
+      letterSpacings,
+      radii,
+      easings,
+    },
     semanticTokens,
     textStyles,
     keyframes,
@@ -57,6 +71,7 @@ export const pingoThemeConfig = defineConfig({
       button: buttonRecipe,
       heading: headingRecipe,
       input: inputRecipe,
+      skeleton: skeletonRecipe,
       textarea: textareaRecipe,
     },
     slotRecipes: {
@@ -66,24 +81,28 @@ export const pingoThemeConfig = defineConfig({
       drawer: drawerSlotRecipe,
       hoverCard: hoverCardSlotRecipe,
       menu: menuSlotRecipe,
+      numberInput: numberInputSlotRecipe,
       popover: popoverSlotRecipe,
       select: selectSlotRecipe,
       tabs: tabsSlotRecipe,
       tooltip: tooltipSlotRecipe,
     },
   },
-  globalCss: typographyGlobalCss,
+  globalCss: { ...typographyGlobalCss, ...motionGlobalCss },
 });
 
+export { easings } from "./foundations/animations";
 export { colors } from "./foundations/colors";
-export { typographyGlobalCss } from "./foundations/global-css";
+export { motionGlobalCss, typographyGlobalCss } from "./foundations/global-css";
 export { radii } from "./foundations/radii";
 export {
   badgeRecipe,
   buttonRecipe,
+  FIELD_HEIGHT,
   fieldBase,
   headingRecipe,
   inputRecipe,
+  skeletonRecipe,
   textareaRecipe,
 } from "./foundations/recipes";
 export { semanticTokens } from "./foundations/semantic-tokens";
@@ -94,10 +113,16 @@ export {
   drawerSlotRecipe,
   hoverCardSlotRecipe,
   menuSlotRecipe,
+  numberInputSlotRecipe,
   popoverSlotRecipe,
   selectSlotRecipe,
   tabsSlotRecipe,
   tooltipSlotRecipe,
 } from "./foundations/slot-recipes";
 export { textStyles } from "./foundations/text-styles";
-export { fonts, fontSizes, fontWeights } from "./foundations/typography";
+export {
+  fonts,
+  fontSizes,
+  fontWeights,
+  letterSpacings,
+} from "./foundations/typography";
