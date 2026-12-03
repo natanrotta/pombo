@@ -1,70 +1,70 @@
 import { httpClient } from "@/core/http/httpClient";
-import { newIdempotencyKey } from "@/shared/utils/idempotencyKey";
 import type { MessagingRepository } from "@/modules/messaging/domain/repositories/MessagingRepository";
 import type {
-  SendTextInput,
-  SendImageInput,
-  SendAudioInput,
-  SendVideoInput,
-  SendDocumentInput,
-  SendGroupInput,
-  SendChatInput,
-  SendMessageResult,
   MessageStatusResult,
+  SendChatInput,
+  SendDeviceMessageInput,
+  SendMessageResult,
+  SentMessage,
+  SentMessageAck,
+  UploadOptions,
+  UploadedMedia,
 } from "@/modules/messaging/domain/entities/Message";
 
 // The httpClient response interceptor unwraps `{ ok, data }` → each call
 // resolves to the inner `data` directly.
 export class HttpMessagingRepository implements MessagingRepository {
-  sendText(deviceId: string, input: SendTextInput): Promise<SendMessageResult> {
-    return this.send(`/devices/${deviceId}/messages`, input);
-  }
-
   sendToChat(
     deviceId: string,
     input: SendChatInput,
     idempotencyKey: string,
   ): Promise<SendMessageResult> {
-    return this.send(
+    return httpClient.post<SendChatInput, SendMessageResult>(
       `/devices/${deviceId}/messages/chat`,
       input,
-      idempotencyKey,
+      { headers: { "Idempotency-Key": idempotencyKey } },
     );
   }
 
-  sendGroupText(
+  send(
     deviceId: string,
-    input: SendGroupInput,
-  ): Promise<SendMessageResult> {
-    return this.send(`/devices/${deviceId}/messages/group`, input);
+    input: SendDeviceMessageInput,
+    idempotencyKey: string,
+  ): Promise<SentMessageAck> {
+    return httpClient.post<SendDeviceMessageInput, SentMessageAck>(
+      `/devices/${deviceId}/messages`,
+      input,
+      { headers: { "Idempotency-Key": idempotencyKey } },
+    );
   }
 
-  sendImage(
+  getSent(
     deviceId: string,
-    input: SendImageInput,
-  ): Promise<SendMessageResult> {
-    return this.send(`/devices/${deviceId}/messages/image`, input);
+    messageId: string,
+    signal?: AbortSignal,
+  ): Promise<SentMessage> {
+    return httpClient.get<never, SentMessage>(
+      `/devices/${deviceId}/messages/${messageId}`,
+      { signal },
+    );
   }
 
-  sendAudio(
-    deviceId: string,
-    input: SendAudioInput,
-  ): Promise<SendMessageResult> {
-    return this.send(`/devices/${deviceId}/messages/audio`, input);
-  }
-
-  sendVideo(
-    deviceId: string,
-    input: SendVideoInput,
-  ): Promise<SendMessageResult> {
-    return this.send(`/devices/${deviceId}/messages/video`, input);
-  }
-
-  sendDocument(
-    deviceId: string,
-    input: SendDocumentInput,
-  ): Promise<SendMessageResult> {
-    return this.send(`/devices/${deviceId}/messages/document`, input);
+  uploadMedia(
+    file: File,
+    mimeType: string,
+    { onProgress, signal }: UploadOptions,
+  ): Promise<UploadedMedia> {
+    return httpClient.post<File, UploadedMedia>("/media", file, {
+      signal,
+      // Up to 100 MB: only the person decides when it took too long.
+      timeout: 0,
+      headers: {
+        "Content-Type": mimeType,
+        // A header only carries ASCII.
+        "X-File-Name": encodeURIComponent(file.name),
+      },
+      onUploadProgress: ({ progress }) => onProgress(progress ?? 0),
+    });
   }
 
   getStatus(
@@ -75,17 +75,5 @@ export class HttpMessagingRepository implements MessagingRepository {
       `/messages/${messageId}`,
       { signal },
     );
-  }
-
-  /** Every send needs an Idempotency-Key. In the Sandbox each click is a new
-   *  message, so it gets a fresh one. */
-  private send<TInput>(
-    path: string,
-    input: TInput,
-    idempotencyKey = newIdempotencyKey(),
-  ): Promise<SendMessageResult> {
-    return httpClient.post<TInput, SendMessageResult>(path, input, {
-      headers: { "Idempotency-Key": idempotencyKey },
-    });
   }
 }

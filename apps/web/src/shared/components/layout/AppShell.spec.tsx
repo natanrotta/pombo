@@ -66,11 +66,11 @@ describe("AppShell on a wide screen", () => {
     useWideScreen();
     renderShell(ROUTE_PATHS.profile);
 
-    expect(within(nav()).getAllByRole("link")).toHaveLength(5);
+    expect(within(nav()).getAllByRole("link")).toHaveLength(4);
     expect(document.querySelector("[aria-current]")).not.toBeInTheDocument();
   });
 
-  it("lists Conversas, Dispositivos, Modelos, API e MCP and the Sandbox, and the account menu", () => {
+  it("lists Conversas, Dispositivos, Modelos and API e MCP (the Sandbox is a tab of a device), and the account menu", () => {
     useWideScreen();
     renderShell("/inbox");
 
@@ -78,7 +78,7 @@ describe("AppShell on a wide screen", () => {
       within(nav())
         .getAllByRole("link")
         .map((item) => item.getAttribute("aria-label")),
-    ).toEqual(["Conversas", "Dispositivos", "Modelos", "API e MCP", "Sandbox"]);
+    ).toEqual(["Conversas", "Dispositivos", "Modelos", "API e MCP"]);
     expect(screen.getByRole("button", { name: "Sua conta" })).toBeVisible();
     expect(screen.getByText("page")).toBeInTheDocument();
   });
@@ -91,11 +91,11 @@ describe("AppShell on a wide screen", () => {
     await userEvent.keyboard("{ArrowDown}");
     expect(link(/^Dispositivos$/)).toHaveFocus();
     await userEvent.keyboard("{End}");
-    expect(link(/^Sandbox$/)).toHaveFocus();
+    expect(link(/^API e MCP$/)).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     expect(link(/^Conversas$/)).toHaveFocus();
     await userEvent.keyboard("{ArrowUp}");
-    expect(link(/^Sandbox$/)).toHaveFocus();
+    expect(link(/^API e MCP$/)).toHaveFocus();
     await userEvent.keyboard("{Home}");
     expect(link(/^Conversas$/)).toHaveFocus();
     await userEvent.keyboard("{Enter}");

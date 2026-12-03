@@ -41,9 +41,8 @@ import { isPaired } from "@/modules/devices/presentation/utils/deviceDisplay";
 
 const deviceDetailPath = (id: string) =>
   ROUTE_PATHS.deviceDetail.replace(":id", id);
-/** The sandbox with this device chosen (`?device=`). */
-const sandboxPath = (id: string) =>
-  `${ROUTE_PATHS.sandbox}?${new URLSearchParams({ device: id })}`;
+/** The device, on its Sandbox tab. */
+const sandboxPath = (id: string) => `${deviceDetailPath(id)}?tab=sandbox`;
 
 /**
  * Dispositivos: every channel of the account in one table, searchable and

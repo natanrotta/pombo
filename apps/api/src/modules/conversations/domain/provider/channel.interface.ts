@@ -87,6 +87,8 @@ export interface ChannelSendInput {
   allowMediaUrls: boolean;
   /** Nothing is sent when the chat has a newer message (CHAT_CHANGED). */
   lastMessageId?: string;
+  /** Who sent it from the dashboard, for the audit; a token has no user. */
+  userId?: string;
 }
 
 export interface ChannelDeleteInput {

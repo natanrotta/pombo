@@ -76,6 +76,14 @@ describe("SendChannelMessageUseCase", () => {
     );
   });
 
+  it("names who sent it from the dashboard; a token has nobody", async () => {
+    await useCase.execute(input({ source: "dashboard", userId: "u-1" }), NOW);
+    await useCase.execute(input(), NOW);
+    const [dashboard, api] = whatsapp.send.mock.calls.map(([call]) => call);
+    expect(dashboard).toMatchObject({ source: "dashboard", userId: "u-1" });
+    expect(api).not.toHaveProperty("userId");
+  });
+
   it("names a chat by its jid on a WhatsApp device", async () => {
     await useCase.execute(input({ to: { chatId: chatIdOf("ana@lid") } }), NOW);
     expect(whatsapp.send).toHaveBeenCalledWith(

@@ -1,11 +1,6 @@
 export type {
   MessageType,
   MessageStatus,
-  SendTextInput,
-  SendImageInput,
-  SendAudioInput,
-  SendVideoInput,
-  SendDocumentInput,
   SendMessageResult,
   MessageStatusResult,
 } from "@/modules/messaging/domain/entities/Message";
@@ -15,5 +10,4 @@ export {
   type SendMessageArgs,
 } from "@/modules/messaging/presentation/hooks/useSendMessage";
 export { MessageStatusIcon } from "@/modules/messaging/presentation/components/MessageStatusIcon";
-export { MessageStatusBadge } from "@/modules/messaging/presentation/components/MessageStatusBadge";
-export { SandboxPage } from "@/modules/messaging/presentation/pages/SandboxPage";
+export { DeviceSandbox } from "@/modules/messaging/presentation/components/DeviceSandbox";

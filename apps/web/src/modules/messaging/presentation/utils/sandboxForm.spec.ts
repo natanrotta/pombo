@@ -1,524 +1,317 @@
 import { describe, expect, it } from "vitest";
-import { makeTemplate } from "@/test/factories";
+import type { DeviceType } from "@pingo/shared-types";
+import type { UploadedMedia } from "@/modules/messaging/domain/entities/Message";
 import {
-  INITIAL_SANDBOX_FORM,
-  MAX_BURST,
-  buildOfficialContent,
-  buildSendArgs,
+  buildMessage,
+  buildRecipient,
   clampCount,
-  isMediaType,
-  officialPhone,
+  fileError,
+  initialSandboxForm,
+  recipientModesOf,
+  sandboxTypesOf,
   sandboxValidators,
+  withType,
   type SandboxForm,
 } from "./sandboxForm";
 
-const formWith = (overrides: Partial<SandboxForm> = {}): SandboxForm => ({
-  ...INITIAL_SANDBOX_FORM,
-  deviceId: "device-1",
-  ...overrides,
+const formOf = (
+  channel: DeviceType,
+  fields: Partial<SandboxForm> = {},
+): SandboxForm => ({
+  ...initialSandboxForm(channel),
+  phone: "(48) 99999-9999",
+  ...fields,
 });
 
-/** Runs the schema's validator for `field` against `form` (the value under
- *  test is the form's own value, exactly as `useFormState.validate` does). */
-function validateField<K extends keyof SandboxForm>(
-  field: K,
-  form: SandboxForm,
-): string | null {
-  const validator = sandboxValidators[field];
-  if (!validator) throw new Error(`no validator for ${String(field)}`);
-  return validator(form[field], form);
-}
+/** Every error of a form, by field. */
+const errorsOf = (form: SandboxForm) =>
+  Object.fromEntries(
+    Object.entries(sandboxValidators).flatMap(([field, validate]) => {
+      const error = validate?.(form[field as keyof SandboxForm] as never, form);
+      return error ? [[field, error]] : [];
+    }),
+  );
 
-const MEDIA_TYPES = ["image", "audio", "video", "document"] as const;
+const upload: UploadedMedia = {
+  id: "3f2b8c1e-8f5e-4b8a-9b51-6f3c2d1e0a9b",
+  kind: "image",
+  mimeType: "image/png",
+  sizeBytes: 10,
+  fileName: "foto.png",
+  usableUntil: "2026-12-03T00:00:00.000Z",
+};
 
-describe("clampCount", () => {
-  it("keeps values inside the 1..MAX_BURST range untouched", () => {
-    expect(clampCount(1)).toBe(1);
-    expect(clampCount(7)).toBe(7);
-    expect(clampCount(MAX_BURST)).toBe(MAX_BURST);
+describe("the types of each channel", () => {
+  it("are what the channel sends, but a reaction", () => {
+    expect(sandboxTypesOf("WHATSAPP")).toEqual([
+      "text",
+      "image",
+      "audio",
+      "video",
+      "document",
+      "sticker",
+      "gif",
+      "location",
+      "contacts",
+    ]);
+    expect(sandboxTypesOf("WHATSAPP_OFFICIAL")).toEqual(
+      expect.arrayContaining(["buttons", "list", "cta_url", "template"]),
+    );
+    expect(sandboxTypesOf("WHATSAPP_OFFICIAL")).not.toContain("reaction");
+    expect(sandboxTypesOf("INSTAGRAM")).toEqual([
+      "text",
+      "image",
+      "audio",
+      "video",
+      "document",
+      "gif",
+      "buttons",
+      "cta_url",
+      "heart",
+    ]);
   });
 
-  it("raises zero and negative values to 1", () => {
+  it("send to a phone, a group of a QR number, or an Instagram chat", () => {
+    expect(recipientModesOf("WHATSAPP")).toEqual(["phone", "group"]);
+    expect(recipientModesOf("WHATSAPP_OFFICIAL")).toEqual(["phone"]);
+    expect(recipientModesOf("INSTAGRAM")).toEqual(["chat"]);
+  });
+});
+
+describe("the validation of each type", () => {
+  it("wants a phone with its country", () => {
+    expect(errorsOf(formOf("WHATSAPP", { text: "oi", phone: "123" }))).toEqual({
+      phone: "phoneInvalid",
+    });
+    expect(errorsOf(formOf("WHATSAPP", { text: "oi" }))).toEqual({});
+  });
+
+  it("wants a group, or a chat, in their modes", () => {
+    expect(
+      errorsOf(formOf("WHATSAPP", { text: "oi", recipientMode: "group" })),
+    ).toEqual({ groupJid: "groupRequired" });
+    expect(errorsOf(formOf("INSTAGRAM", { text: "oi" }))).toEqual({
+      chatId: "chatRequired",
+    });
+  });
+
+  it("keeps a text, with the suffix of the burst, within the channel", () => {
+    expect(errorsOf(formOf("WHATSAPP", { text: " " }))).toEqual({
+      text: "textRequired",
+    });
+    const text = "a".repeat(4090);
+    expect(errorsOf(formOf("WHATSAPP", { text }))).toEqual({});
+    expect(errorsOf(formOf("WHATSAPP", { text, count: 10 }))).toEqual({
+      text: "tooLong:4088",
+    });
+    // Instagram counts bytes: 300 emoji are 1200.
+    expect(
+      errorsOf(formOf("INSTAGRAM", { chatId: "c1", text: "🐧".repeat(300) })),
+    ).toEqual({ text: "tooLong:1000" });
+  });
+
+  it("checks a location", () => {
+    const form = withType(formOf("WHATSAPP"), "location");
+    expect(errorsOf({ ...form, latitude: "91", longitude: "x" })).toEqual({
+      latitude: "latitudeInvalid",
+      longitude: "longitudeInvalid",
+    });
+    expect(
+      errorsOf({ ...form, latitude: "-27,59", longitude: "-48.54" }),
+    ).toEqual({});
+  });
+
+  it("checks a contact", () => {
+    const form = withType(formOf("WHATSAPP"), "contacts");
+    expect(errorsOf({ ...form, contactPhone: "12" })).toEqual({
+      contactName: "contactNameRequired",
+      contactPhone: "phoneInvalid",
+    });
+  });
+
+  it("checks buttons against the channel's limits", () => {
+    const official = withType(formOf("WHATSAPP_OFFICIAL"), "buttons");
+    expect(errorsOf({ ...official, text: "Escolha" })).toEqual({
+      options: "optionsRequired",
+    });
+    expect(
+      errorsOf({ ...official, text: "Escolha", options: "a\nb\nc\nd" }),
+    ).toEqual({ options: "optionsTooMany:3" });
+    expect(
+      errorsOf({ ...official, text: "Escolha", options: "Sim\nSim" }),
+    ).toEqual({ options: "optionsRepeated" });
+    // Thirteen quick replies on Instagram.
+    const instagram = withType(
+      formOf("INSTAGRAM", { chatId: "c1" }),
+      "buttons",
+    );
+    const options = Array.from({ length: 13 }, (_, i) => `op ${i}`).join("\n");
+    expect(errorsOf({ ...instagram, text: "Escolha", options })).toEqual({});
+  });
+
+  it("checks a list and a link button", () => {
+    const list = withType(formOf("WHATSAPP_OFFICIAL"), "list");
+    expect(errorsOf({ ...list, text: "Menu", options: "a" })).toEqual({
+      buttonText: "buttonTextRequired",
+      sectionTitle: "sectionRequired",
+    });
+    const link = withType(formOf("WHATSAPP_OFFICIAL"), "cta_url");
+    expect(
+      errorsOf({
+        ...link,
+        text: "Veja",
+        buttonText: "Abrir",
+        url: "http://pingo.test",
+      }),
+    ).toEqual({ url: "urlInvalid" });
+  });
+
+  it("wants a template, and a file for the types with one", () => {
+    expect(errorsOf(withType(formOf("WHATSAPP_OFFICIAL"), "template"))).toEqual(
+      { template: "templateRequired" },
+    );
+    const image = withType(formOf("WHATSAPP"), "image");
+    expect(fileError(image, null)).toBe("fileRequired");
+    expect(fileError(image, upload)).toBeNull();
+    expect(fileError(withType(image, "location"), null)).toBeNull();
+  });
+
+  it("keeps the count between 1 and 10", () => {
     expect(clampCount(0)).toBe(1);
-    expect(clampCount(-5)).toBe(1);
-  });
-
-  it("caps values above the burst ceiling at MAX_BURST", () => {
-    expect(clampCount(MAX_BURST + 1)).toBe(MAX_BURST);
-    expect(clampCount(500)).toBe(MAX_BURST);
-    expect(clampCount(Number.POSITIVE_INFINITY)).toBe(MAX_BURST);
-  });
-
-  it("rounds fractional values to the nearest integer", () => {
-    expect(clampCount(2.4)).toBe(2);
-    expect(clampCount(2.5)).toBe(3);
-    expect(clampCount(0.4)).toBe(1);
-  });
-
-  it("falls back to 1 for NaN (an emptied number input)", () => {
-    expect(clampCount(Number.NaN)).toBe(1);
-  });
-});
-
-describe("isMediaType", () => {
-  it.each(MEDIA_TYPES)("treats %s as a media type", (type) => {
-    expect(isMediaType(type)).toBe(true);
-  });
-
-  it.each(["text", "group"] as const)("does not treat %s as media", (type) => {
-    expect(isMediaType(type)).toBe(false);
-  });
-});
-
-describe("sandboxValidators", () => {
-  describe("deviceId", () => {
-    it("requires a device", () => {
-      expect(validateField("deviceId", formWith({ deviceId: "" }))).toBe(
-        "required",
-      );
-    });
-
-    it("accepts a selected device", () => {
-      expect(validateField("deviceId", formWith())).toBeNull();
-    });
-  });
-
-  describe("phone", () => {
-    it("rejects a number with fewer than 10 digits", () => {
-      expect(
-        validateField("phone", formWith({ phone: "(11) 9999-999" })),
-      ).toBe("invalid");
-    });
-
-    it("rejects an empty number on a phone-targeted send", () => {
-      expect(
-        validateField("phone", formWith({ messageType: "image", phone: "" })),
-      ).toBe("invalid");
-    });
-
-    it("accepts a masked number once it has at least 10 digits", () => {
-      expect(
-        validateField("phone", formWith({ phone: "(11) 9999-8888" })),
-      ).toBeNull();
-      expect(
-        validateField("phone", formWith({ phone: "+55 (11) 99999-8888" })),
-      ).toBeNull();
-    });
-
-    it("skips the phone check for a group send", () => {
-      expect(
-        validateField("phone", formWith({ messageType: "group", phone: "" })),
-      ).toBeNull();
-    });
-  });
-
-  describe("groupJid", () => {
-    it("requires a group only for the group type", () => {
-      expect(
-        validateField(
-          "groupJid",
-          formWith({ messageType: "group", groupJid: "" }),
-        ),
-      ).toBe("required");
-    });
-
-    it("accepts a chosen group on a group send", () => {
-      expect(
-        validateField(
-          "groupJid",
-          formWith({ messageType: "group", groupJid: "123-456@g.us" }),
-        ),
-      ).toBeNull();
-    });
-
-    it.each(["text", ...MEDIA_TYPES] as const)(
-      "ignores an empty group on a %s send",
-      (messageType) => {
-        expect(
-          validateField("groupJid", formWith({ messageType, groupJid: "" })),
-        ).toBeNull();
-      },
-    );
-  });
-
-  describe("text", () => {
-    it.each(["text", "group"] as const)(
-      "requires non-blank text on a %s send",
-      (messageType) => {
-        expect(validateField("text", formWith({ messageType, text: "" }))).toBe(
-          "required",
-        );
-        expect(
-          validateField("text", formWith({ messageType, text: "   " })),
-        ).toBe("required");
-      },
-    );
-
-    it.each(["text", "group"] as const)(
-      "accepts text on a %s send",
-      (messageType) => {
-        expect(
-          validateField("text", formWith({ messageType, text: "Olá" })),
-        ).toBeNull();
-      },
-    );
-
-    it.each(MEDIA_TYPES)("ignores empty text on a %s send", (messageType) => {
-      expect(
-        validateField("text", formWith({ messageType, text: "" })),
-      ).toBeNull();
-    });
-  });
-
-  describe("mediaUrl", () => {
-    it.each(MEDIA_TYPES)(
-      "requires a non-blank media URL on a %s send",
-      (messageType) => {
-        expect(
-          validateField("mediaUrl", formWith({ messageType, mediaUrl: "" })),
-        ).toBe("required");
-        expect(
-          validateField("mediaUrl", formWith({ messageType, mediaUrl: "  " })),
-        ).toBe("required");
-      },
-    );
-
-    it.each(MEDIA_TYPES)("accepts a media URL on a %s send", (messageType) => {
-      expect(
-        validateField(
-          "mediaUrl",
-          formWith({ messageType, mediaUrl: "https://cdn.test/file" }),
-        ),
-      ).toBeNull();
-    });
-
-    it.each(["text", "group"] as const)(
-      "ignores an empty media URL on a %s send",
-      (messageType) => {
-        expect(
-          validateField("mediaUrl", formWith({ messageType, mediaUrl: "" })),
-        ).toBeNull();
-      },
-    );
-  });
-
-  describe("count", () => {
-    it("accepts the bounds of the burst range", () => {
-      expect(validateField("count", formWith({ count: 1 }))).toBeNull();
-      expect(validateField("count", formWith({ count: MAX_BURST }))).toBeNull();
-    });
-
-    it("rejects values outside the burst range", () => {
-      expect(validateField("count", formWith({ count: 0 }))).toBe("invalid");
-      expect(validateField("count", formWith({ count: MAX_BURST + 1 }))).toBe(
-        "invalid",
-      );
+    expect(clampCount(25)).toBe(10);
+    expect(errorsOf(formOf("WHATSAPP", { text: "oi", count: 11 }))).toEqual({
+      count: "countInvalid:10",
     });
   });
 });
 
-describe("buildSendArgs", () => {
-  const PHONE = "+55 (11) 99999-8888";
-  const PHONE_DIGITS = "5511999998888";
-
-  describe("text", () => {
-    const form = formWith({ phone: PHONE, text: "  Olá mundo  " });
-
-    it("sends the trimmed text to the unformatted phone", () => {
-      expect(buildSendArgs(form, 1, 1)).toStrictEqual({
-        deviceId: "device-1",
-        type: "text",
-        input: { phone: PHONE_DIGITS, text: "Olá mundo" },
-      });
+describe("the send", () => {
+  it("goes to a phone with its country, a group or a chat", () => {
+    expect(buildRecipient(formOf("WHATSAPP"))).toEqual({
+      phone: "5548999999999",
     });
-
-    it("appends the (i/N) suffix inside a real burst", () => {
-      expect(buildSendArgs(form, 2, 3)).toStrictEqual({
-        deviceId: "device-1",
-        type: "text",
-        input: { phone: PHONE_DIGITS, text: "Olá mundo (2/3)" },
-      });
-    });
-  });
-
-  describe("group", () => {
-    const form = formWith({
-      messageType: "group",
-      phone: PHONE,
-      groupJid: "123-456@g.us",
-      text: " Oi grupo ",
-    });
-
-    it("targets the group JID and carries no phone", () => {
-      expect(buildSendArgs(form, 1, 1)).toStrictEqual({
-        deviceId: "device-1",
-        type: "group",
-        input: { groupJid: "123-456@g.us", text: "Oi grupo" },
-      });
-    });
-
-    it("appends the (i/N) suffix inside a real burst", () => {
-      expect(buildSendArgs(form, 3, 4)).toStrictEqual({
-        deviceId: "device-1",
-        type: "group",
-        input: { groupJid: "123-456@g.us", text: "Oi grupo (3/4)" },
-      });
-    });
-  });
-
-  describe("image", () => {
-    it("sends the trimmed URL and caption, unchanged by the burst index", () => {
-      const form = formWith({
-        messageType: "image",
-        phone: PHONE,
-        mediaUrl: " https://cdn.test/a.png ",
-        caption: " Foto ",
-      });
-
-      expect(buildSendArgs(form, 2, 5)).toStrictEqual({
-        deviceId: "device-1",
-        type: "image",
-        input: {
-          phone: PHONE_DIGITS,
-          image: "https://cdn.test/a.png",
-          caption: "Foto",
-        },
-      });
-    });
-
-    it("drops a blank caption", () => {
-      const form = formWith({
-        messageType: "image",
-        phone: PHONE,
-        mediaUrl: "https://cdn.test/a.png",
-        caption: "   ",
-      });
-
-      expect(buildSendArgs(form, 1, 1)?.input).toStrictEqual({
-        phone: PHONE_DIGITS,
-        image: "https://cdn.test/a.png",
-        caption: undefined,
-      });
-    });
-  });
-
-  describe("audio", () => {
-    it("sends only the phone and the trimmed URL, ignoring caption and burst index", () => {
-      const form = formWith({
-        messageType: "audio",
-        phone: PHONE,
-        mediaUrl: " https://cdn.test/a.ogg ",
-        caption: "stale caption",
-        text: "stale text",
-      });
-
-      expect(buildSendArgs(form, 1, 3)).toStrictEqual({
-        deviceId: "device-1",
-        type: "audio",
-        input: { phone: PHONE_DIGITS, audio: "https://cdn.test/a.ogg" },
-      });
-    });
-  });
-
-  describe("video", () => {
-    it("sends the trimmed URL and caption", () => {
-      const form = formWith({
-        messageType: "video",
-        phone: PHONE,
-        mediaUrl: " https://cdn.test/a.mp4 ",
-        caption: " Vídeo ",
-      });
-
-      expect(buildSendArgs(form, 3, 3)).toStrictEqual({
-        deviceId: "device-1",
-        type: "video",
-        input: {
-          phone: PHONE_DIGITS,
-          video: "https://cdn.test/a.mp4",
-          caption: "Vídeo",
-        },
-      });
-    });
-
-    it("drops a blank caption", () => {
-      const form = formWith({
-        messageType: "video",
-        phone: PHONE,
-        mediaUrl: "https://cdn.test/a.mp4",
-        caption: "",
-      });
-
-      expect(buildSendArgs(form, 1, 1)?.input).toStrictEqual({
-        phone: PHONE_DIGITS,
-        video: "https://cdn.test/a.mp4",
-        caption: undefined,
-      });
-    });
-  });
-
-  describe("document", () => {
-    it("sends the trimmed URL, file name and caption", () => {
-      const form = formWith({
-        messageType: "document",
-        phone: PHONE,
-        mediaUrl: " https://cdn.test/a.pdf ",
-        fileName: " contrato.pdf ",
-        caption: " Segue ",
-      });
-
-      expect(buildSendArgs(form, 1, 2)).toStrictEqual({
-        deviceId: "device-1",
-        type: "document",
-        input: {
-          phone: PHONE_DIGITS,
-          document: "https://cdn.test/a.pdf",
-          fileName: "contrato.pdf",
-          caption: "Segue",
-        },
-      });
-    });
-
-    it("drops a blank file name and caption", () => {
-      const form = formWith({
-        messageType: "document",
-        phone: PHONE,
-        mediaUrl: "https://cdn.test/a.pdf",
-        fileName: "  ",
-        caption: "  ",
-      });
-
-      expect(buildSendArgs(form, 1, 1)?.input).toStrictEqual({
-        phone: PHONE_DIGITS,
-        document: "https://cdn.test/a.pdf",
-        fileName: undefined,
-        caption: undefined,
-      });
-    });
-  });
-});
-
-describe("official sends", () => {
-  const media = {
-    mediaId: "media-1",
-    type: "document" as const,
-    mimeType: "application/pdf",
-    fileName: "conta.pdf",
-    sizeBytes: 10,
-  };
-  const filled = {
-    template: makeTemplate(),
-    variables: { "body.1": " Ana " },
-    headerMedia: null,
-  };
-  const officialForm = (overrides: Partial<SandboxForm> = {}) =>
-    formWith({ deviceType: "WHATSAPP_OFFICIAL", ...overrides });
-
-  it("builds the content of each type", () => {
     expect(
-      buildOfficialContent(officialForm({ text: " oi " }), 2, 3),
-    ).toEqual({ type: "text", text: "oi (2/3)" });
-    expect(
-      buildOfficialContent(
-        officialForm({ messageType: "document", media, caption: " Conta " }),
-        1,
-        1,
+      buildRecipient(
+        formOf("WHATSAPP", { recipientMode: "group", groupJid: "1@g.us" }),
       ),
-    ).toEqual({
-      type: "document",
-      media: { mediaId: "media-1" },
-      fileName: "conta.pdf",
-      caption: "Conta",
-    });
-    expect(
-      buildOfficialContent(
-        officialForm({ messageType: "audio", media, caption: "x" }),
-        1,
-        1,
-      ),
-    ).toEqual({ type: "audio", media: { mediaId: "media-1" } });
-    expect(
-      buildOfficialContent(
-        officialForm({ messageType: "template", template: filled }),
-        1,
-        1,
-      ),
-    ).toEqual({
-      type: "template",
-      templateId: "t1",
-      variables: { "body.1": "Ana" },
+    ).toEqual({ chatJid: "1@g.us" });
+    expect(buildRecipient(formOf("INSTAGRAM", { chatId: "c1" }))).toEqual({
+      chatId: "c1",
     });
   });
 
-  it("asks for a file or a template, and not for a link", () => {
-    const image = officialForm({ messageType: "image" });
-    expect(validateField("media", image)).toBe("required");
-    expect(validateField("mediaUrl", image)).toBeNull();
-    const template = officialForm({ messageType: "template" });
-    expect(validateField("template", template)).toBe("required");
-    expect(validateField("text", template)).toBeNull();
-    // An unofficial send takes a link.
+  it("numbers the texts of a burst", () => {
+    const form = formOf("WHATSAPP", { text: " Oi " });
+    expect(buildMessage(form, null, 1, 1)).toEqual({
+      type: "text",
+      text: "Oi",
+    });
+    expect(buildMessage(form, null, 2, 3)).toEqual({
+      type: "text",
+      text: "Oi (2/3)",
+    });
+  });
+
+  it("names the uploaded file, without a caption on Instagram", () => {
+    const official = withType(formOf("WHATSAPP_OFFICIAL"), "gif");
     expect(
-      validateField("media", formWith({ messageType: "image" })),
-    ).toBeNull();
+      buildMessage({ ...official, caption: "olha" }, upload, 1, 1),
+    ).toEqual({ type: "gif", media: { id: upload.id }, caption: "olha" });
+    const instagram = withType(formOf("INSTAGRAM"), "image");
+    expect(
+      buildMessage({ ...instagram, caption: "olha" }, upload, 1, 1),
+    ).toEqual({ type: "image", media: { id: upload.id } });
+    expect(buildMessage(instagram, null, 1, 1)).toBeNull();
   });
 
-  it.each([
-    ["(11) 99999-8888", "5511999998888"],
-    ["+55 (11) 99999-8888", "5511999998888"],
-    ["+1 202 555 0123", "12025550123"],
-  ])("sends %s as %s", (phone, digits) => {
-    expect(officialPhone(formWith({ phone }))).toBe(digits);
-  });
-
-  describe("the limits of the API", () => {
-    const text = (length: number) => "a".repeat(length);
-    const digits = (length: number) => `+${"1".repeat(length)}`;
-    const file = (fileName: string) => ({ ...media, fileName });
-    const document = { messageType: "document" as const };
-
-    it.each<[keyof SandboxForm, Partial<SandboxForm>, string | null]>([
-      ["phone", { phone: digits(7) }, "invalid"],
-      ["phone", { phone: digits(8) }, null],
-      ["phone", { phone: digits(15) }, null],
-      ["phone", { phone: digits(16) }, "invalid"],
-      ["text", { text: ` ${text(4096)} ` }, null],
-      ["text", { text: text(4097) }, "tooLong"],
-      ["text", { text: text(4090), count: 2 }, null],
-      ["text", { text: text(4091), count: 2 }, "tooLong"],
-      ["text", { text: text(4088), count: 20 }, null],
-      ["text", { text: text(4089), count: 20 }, "tooLong"],
-      ["caption", { ...document, caption: ` ${text(1024)} ` }, null],
-      ["caption", { ...document, caption: text(1025) }, "tooLong"],
-      ["caption", { messageType: "audio", caption: text(1025) }, null],
-      ["fileName", { ...document, fileName: ` ${text(240)} ` }, null],
-      ["fileName", { ...document, fileName: text(241) }, "tooLong"],
-      ["fileName", { ...document, media: file(text(241)) }, "tooLong"],
-      [
-        "fileName",
-        { ...document, fileName: "a.pdf", media: file(text(241)) },
-        null,
+  it("builds interactive messages, without a frame on Instagram", () => {
+    const form = {
+      ...withType(formOf("INSTAGRAM"), "buttons"),
+      text: "Escolha",
+      header: "Topo",
+      options: "Sim\n\n Não ",
+    };
+    expect(buildMessage(form, null, 1, 1)).toEqual({
+      type: "buttons",
+      text: "Escolha",
+      buttons: [
+        { id: "opcao_1", title: "Sim" },
+        { id: "opcao_2", title: "Não" },
       ],
-    ])("%s (case %#)", (field, values, problem) => {
-      expect(validateField(field, officialForm(values))).toBe(problem);
     });
+    const list = {
+      ...withType(formOf("WHATSAPP_OFFICIAL"), "list"),
+      text: "Menu",
+      footer: "Pingo",
+      buttonText: "Ver",
+      sectionTitle: "Planos",
+      options: "Básico",
+    };
+    expect(buildMessage(list, null, 1, 1)).toEqual({
+      type: "list",
+      text: "Menu",
+      header: undefined,
+      footer: "Pingo",
+      buttonText: "Ver",
+      sections: [
+        { title: "Planos", rows: [{ id: "opcao_1", title: "Básico" }] },
+      ],
+    });
+  });
 
-    it("the longest message of a burst fits exactly", () => {
-      const content = buildOfficialContent(
-        officialForm({ text: text(4088) }),
-        20,
-        20,
-      );
-      expect(content).toHaveProperty("text.length", 4096);
+  it("builds a location and a contact", () => {
+    expect(
+      buildMessage(
+        {
+          ...withType(formOf("WHATSAPP"), "location"),
+          latitude: "-27,59",
+          longitude: "-48.54",
+          placeName: "Pingo",
+        },
+        null,
+        1,
+        1,
+      ),
+    ).toEqual({
+      type: "location",
+      location: {
+        latitude: -27.59,
+        longitude: -48.54,
+        name: "Pingo",
+        address: undefined,
+      },
     });
+    expect(
+      buildMessage(
+        {
+          ...withType(formOf("WHATSAPP"), "contacts"),
+          contactName: "Ana",
+          contactPhone: "+55 (48) 99999-0000",
+        },
+        null,
+        1,
+        1,
+      ),
+    ).toEqual({
+      type: "contacts",
+      contacts: [{ name: "Ana", phones: ["5548999990000"] }],
+    });
+  });
 
-    it.each<[keyof SandboxForm, Partial<SandboxForm>, string | null]>([
-      ["phone", { phone: digits(9) }, "invalid"],
-      ["phone", { phone: digits(16) }, null],
-      ["text", { text: text(5000) }, null],
-      ["caption", { ...document, caption: text(5000) }, null],
-      ["fileName", { ...document, fileName: text(500) }, null],
-    ])("not for an unofficial send: %s", (field, values, problem) => {
-      expect(validateField(field, formWith(values))).toBe(problem);
-    });
+  it("leaves a template to its own route, and clears the content on a new type", () => {
+    expect(
+      buildMessage(
+        withType(formOf("WHATSAPP_OFFICIAL"), "template"),
+        null,
+        1,
+        1,
+      ),
+    ).toBeNull();
+    const changed = withType(
+      formOf("WHATSAPP", { text: "oi", count: 3 }),
+      "image",
+    );
+    expect(changed).toMatchObject({ type: "image", text: "", count: 3 });
+    expect(changed.phone).toBe("(48) 99999-9999");
   });
 });

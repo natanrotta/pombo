@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AppError } from "./AppError";
+import { AppError, retryAfterSeconds } from "./AppError";
 
 describe("AppError", () => {
   it("captures message, code, statusCode and details on construction", () => {
@@ -30,5 +30,24 @@ describe("AppError", () => {
     const err = new AppError("Boom");
     expect(err.stack).toBeTruthy();
     expect(err.stack).toContain("AppError");
+  });
+});
+
+describe("retryAfterSeconds", () => {
+  const limited = (retryAfter: unknown) =>
+    new AppError("Calma", "RATE_LIMIT", 429, { retryAfter });
+
+  it("reads the wait of a 429, rounded up", () => {
+    expect(retryAfterSeconds(limited(12.2))).toBe(13);
+  });
+
+  it("is null without a usable wait, or for any other error", () => {
+    expect(retryAfterSeconds(limited(undefined))).toBeNull();
+    expect(retryAfterSeconds(limited(Number.NaN))).toBeNull();
+    expect(retryAfterSeconds(limited(0))).toBeNull();
+    expect(
+      retryAfterSeconds(new AppError("x", "X", 400, { retryAfter: 5 })),
+    ).toBeNull();
+    expect(retryAfterSeconds(new Error("x"))).toBeNull();
   });
 });

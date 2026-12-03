@@ -37,62 +37,13 @@ describe("MessageController", () => {
 
   beforeEach(() => vi.clearAllMocks());
 
-  it.each<[string, () => unknown, unknown, object]>([
-    [
-      "send",
-      () => controller.send,
-      { phone: "5511", text: "oi" },
-      { recipient: { phone: "5511" }, message: { type: "text", text: "oi" } },
-    ],
-    [
-      "sendToChat",
-      () => controller.sendToChat,
-      { chatJid: "1@lid", text: "oi", quotedMessageId: "q" },
-      {
-        recipient: { chatJid: "1@lid" },
-        message: { type: "text", text: "oi", quotedMessageId: "q" },
-      },
-    ],
-    [
-      "sendToGroup",
-      () => controller.sendToGroup,
-      { groupJid: "1@g.us", text: "oi" },
-      {
-        recipient: { chatJid: "1@g.us" },
-        message: { type: "text", text: "oi" },
-      },
-    ],
-    [
-      "sendDocument",
-      () => controller.sendDocument,
-      { phone: "5511", document: "https://e.com", fileName: "a.pdf" },
-      {
-        recipient: { phone: "5511" },
-        message: {
-          type: "document",
-          media: "https://e.com",
-          fileName: "a.pdf",
-        },
-      },
-    ],
-    [
-      "sendImage",
-      () => controller.sendImage,
-      { phone: "5511", image: "https://e.com", caption: "c" },
-      {
-        recipient: { phone: "5511" },
-        message: { type: "image", media: "https://e.com", caption: "c" },
-      },
-    ],
-  ])("%s → 202, as the dashboard", async (_name, action, body, expected) => {
+  it("sendToChat → 202, as the dashboard", async () => {
     mockExecute.mockResolvedValue({ messageId: "m" });
-    const { req, res, status, json } = mockReqRes(withKey(body));
-
-    await (action() as (a: Request, b: Response) => Promise<unknown>).call(
-      controller,
-      req,
-      res,
+    const { req, res, status, json } = mockReqRes(
+      withKey({ chatJid: "1@lid", text: "oi", quotedMessageId: "q" }),
     );
+
+    await controller.sendToChat(req, res);
 
     expect(mockExecute).toHaveBeenCalledWith({
       accountId: "acc-1",
@@ -100,27 +51,110 @@ describe("MessageController", () => {
       idempotencyKey: "key-1",
       source: "dashboard",
       userId: "u-1",
-      ...expected,
+      recipient: { chatJid: "1@lid" },
+      message: { type: "text", text: "oi", quotedMessageId: "q" },
     });
     expect(status).toHaveBeenCalledWith(202);
     expect(json).toHaveBeenCalledWith({ ok: true, data: { messageId: "m" } });
   });
 
-  it("refuses a send without an Idempotency-Key", async () => {
-    const { req, res } = mockReqRes({ body: { phone: "5511", text: "oi" } });
-    await expect(controller.send(req, res)).rejects.toMatchObject({
-      code: ErrorCodes.BAD_REQUEST,
+  it("send goes through the channel of the device, with no token limits", async () => {
+    mockExecute.mockResolvedValue({ messageId: "m", status: "PENDING" });
+    const body = {
+      to: { chatJid: "1@g.us" },
+      message: { type: "sticker", media: { id: "u-1" } },
+    };
+    const { req, res, status, json } = mockReqRes(withKey(body));
+
+    await controller.send(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith({
+      accountId: "acc-1",
+      deviceId: "d1",
+      to: body.to,
+      message: body.message,
+      idempotencyKey: "key-1",
+      source: "dashboard",
+      allowedRecipients: [],
+      allowMediaUrls: true,
+      userId: "u-1",
     });
-    expect(mockExecute).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(202);
+    expect(json).toHaveBeenCalledWith({
+      ok: true,
+      data: {
+        messageId: "m",
+        status: "PENDING",
+        chatId: null,
+        recipient: null,
+      },
+    });
   });
 
-  it("the reads are scoped to the session's account", async () => {
+  it.each(["send", "sendToChat"] as const)(
+    "%s refuses a send without an Idempotency-Key",
+    async (action) => {
+      const { req, res } = mockReqRes({ body: {} });
+      await expect(controller[action](req, res)).rejects.toMatchObject({
+        code: ErrorCodes.BAD_REQUEST,
+      });
+      expect(mockExecute).not.toHaveBeenCalled();
+    },
+  );
+
+  it("getSent reads a send of the session's account", async () => {
+    mockExecute.mockResolvedValue({ messageId: "m1", status: "READ" });
+    const { req, res, json } = mockReqRes({
+      params: { id: "d1", messageId: "m1" },
+    });
+
+    await controller.getSent(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1", "m1");
+    expect(json).toHaveBeenCalledWith({
+      ok: true,
+      data: { messageId: "m1", status: "READ" },
+    });
+  });
+
+  it("upload keeps the body as the account's file, as 201", async () => {
+    mockExecute.mockResolvedValue({ id: "u-1" });
+    const headers: Record<string, string> = {
+      "content-type": "image/webp",
+      "content-length": "2048",
+      "x-file-name": "figurinha%20%C3%A9.webp",
+    };
+    const { req, res, status } = mockReqRes({
+      header: ((name: string) =>
+        headers[name.toLowerCase()]) as Request["header"],
+    });
+
+    await controller.upload(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", {
+      body: req,
+      contentType: "image/webp",
+      fileName: "figurinha é.webp",
+      sizeBytes: 2048,
+    });
+    expect(status).toHaveBeenCalledWith(201);
+  });
+
+  it("an upload without a name has none", async () => {
+    mockExecute.mockResolvedValue({ id: "u-1" });
+    const { req, res } = mockReqRes();
+    await controller.upload(req, res);
+    expect(mockExecute).toHaveBeenCalledWith(
+      "acc-1",
+      expect.objectContaining({ fileName: null }),
+    );
+  });
+
+  it("the read is scoped to the session's account", async () => {
     mockExecute.mockResolvedValue({});
     const { req, res } = mockReqRes({ params: { id: "m1" } });
 
     await controller.getStatus(req, res);
     expect(mockExecute).toHaveBeenLastCalledWith("acc-1", "m1");
-    await controller.getQueueSummary(req, res);
-    expect(mockExecute).toHaveBeenLastCalledWith("acc-1");
   });
 });

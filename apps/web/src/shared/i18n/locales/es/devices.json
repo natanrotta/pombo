@@ -279,11 +279,6 @@
       "title": "Eliminar dispositivo",
       "description": "Quita el canal y las conversaciones guardadas en Pingo."
     },
-    "sandbox": {
-      "title": "Enviar una prueba",
-      "description": "Prueba un envío real por {{name}}. Por ahora, el Sandbox se abre en su propia página.",
-      "open": "Abrir el Sandbox"
-    },
     "deleteConfirm": {
       "keeps": {
         "WHATSAPP_OFFICIAL": "El número sigue en tu cuenta de Meta.",

@@ -88,7 +88,7 @@ export type CreateDeviceInput = RegisterDeviceRequestDTO;
 export type UpdateDeviceWebhooksInput = UpdateDeviceWebhooksRequestDTO;
 ```
 
-**Rules:** the wire contract (request/response DTOs, status/type unions, the `ErrorCodes` catalog, the `{ ok, data }` / `{ ok: false, error }` envelope) is declared **once** in `packages/shared-types` and the API types its projections with it. A module entity file only **aliases** those DTOs into the module's vocabulary — never redeclare a wire field. Types that exist only in the UI (`SandboxMessageType`, `AuthUser`) are declared in the entity file. A new endpoint adds its DTOs to the package first. The web reads the package from its TypeScript source (alias in `apps/web/aliases.ts` + `tsconfig` paths) — never add it back to `optimizeDeps`.
+**Rules:** the wire contract (request/response DTOs, status/type unions, the `ErrorCodes` catalog, the `{ ok, data }` / `{ ok: false, error }` envelope) is declared **once** in `packages/shared-types` and the API types its projections with it. A module entity file only **aliases** those DTOs into the module's vocabulary — never redeclare a wire field. Types that exist only in the UI (`SandboxSendType`, `AuthUser`) are declared in the entity file. A new endpoint adds its DTOs to the package first. The web reads the package from its TypeScript source (alias in `apps/web/aliases.ts` + `tsconfig` paths) — never add it back to `optimizeDeps`.
 
 ### Repository Interface (Domain)
 
@@ -162,7 +162,7 @@ devices: {
   qr: (id: string) => [...queryKeys.devices.all, "qr", id] as const,
   groups: (id: string) => [...queryKeys.devices.all, "groups", id] as const,
 },
-// the other namespaces: account (apiTokens()) · messaging (messageStatus(id)) · official (messageStatus(id)) · templates (list(deviceId)) · conversations (chats(deviceId, search), messages(chatId)). A chat is known by its `id` everywhere (keys, selection, React keys); its `jid` is `null` in an official chat and only goes to unofficial sends
+// the other namespaces: account (apiTokens()) · messaging (messageStatus(id), sentMessage(deviceId, messageId), recipients(deviceId)) · official (messageStatus(id)) · templates (list(deviceId)) · conversations (chats(deviceId, search), messages(chatId)). A chat is known by its `id` everywhere (keys, selection, React keys); its `jid` is `null` in an official chat and only goes to unofficial sends
 ```
 
 **Rules:** factory pattern (functions for parameterized keys); hierarchical (`all` is the root, narrow keys nest under it); **never** invalidate a broader key than necessary; **never** `queryClient.invalidateQueries()` without a `queryKey`.
@@ -349,7 +349,7 @@ const form = useFormState<{ name: string }>(
 | **state change** (`useDisconnectDevice`) | — | `detail(id)` + `list()` |
 | **delete** (`useDeleteDevice`) | optimistic remove from `list()`, put back on error; `removeQueries` (inactive only) for `detail`/`qr`/`groups` | `list()` once the last overlapping delete settles |
 | **secret in or out** (`useCreateApiToken`, `useRegisterOfficialDevice`, `useUpdateOfficialToken`) | — (`gcTime: 0`, so the secret leaves the mutation cache; the caller also calls `reset()`) | `apiTokens()` |
-| **fire and report** (`useSendMessage`) | — | — |
+| **fire and report** (`useSendMessage`, `useSandboxSend`) | — | — |
 
 **Rules:**
 - **Never** invalidate `all` — clears the whole entity tree, refetches everything, kills perf
@@ -669,7 +669,7 @@ Navigation lives in one file, `navigation.ts` (`navigationItems` and `activeNavi
 | Entity | `{Entity}.ts` | `Device.ts` |
 | Repo interface | `{Entity}Repository.ts` | `DeviceRepository.ts` |
 | Repo impl | `Http{Entity}Repository.ts` | `HttpDeviceRepository.ts` |
-| Page | `{Feature}{Action}Page.tsx`, or `{Feature}Page.tsx` when there is only one | `DevicesListPage.tsx`, `DeviceDetailPage.tsx`, `SandboxPage.tsx` |
+| Page | `{Feature}{Action}Page.tsx`, or `{Feature}Page.tsx` when there is only one | `DevicesListPage.tsx`, `DeviceDetailPage.tsx`, `TemplatesPage.tsx` |
 | i18n namespace | `{feature}.json` | `devices.json` |
 | Constants | `UPPER_SNAKE_CASE` | `TRANSITION_DEFAULT` |
 

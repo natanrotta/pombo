@@ -48,56 +48,12 @@ export const MESSAGE_SOURCES = ["dashboard", "api", "mcp"] as const;
 
 export type MessageSource = (typeof MESSAGE_SOURCES)[number];
 
-// Media fields accept a URL or base64, but the API caps JSON bodies — in
-// practice they are URLs.
-
-/** `POST /devices/:id/messages` body. */
-export interface SendTextMessageRequestDTO {
-  phone: string;
-  text: string;
-}
-
 /** `POST /devices/:id/messages/chat` body: a message to a conversation of the
  *  inbox, optionally quoting one of its messages. */
 export interface SendChatMessageRequestDTO {
   chatJid: string;
   text: string;
   quotedMessageId?: string;
-}
-
-/** `POST /devices/:id/messages/group` body. `groupJid` comes from
- *  `GET /devices/:id/groups`. */
-export interface SendGroupMessageRequestDTO {
-  groupJid: string;
-  text: string;
-}
-
-/** `POST /devices/:id/messages/image` body. */
-export interface SendImageMessageRequestDTO {
-  phone: string;
-  image: string;
-  caption?: string;
-}
-
-/** `POST /devices/:id/messages/audio` body. */
-export interface SendAudioMessageRequestDTO {
-  phone: string;
-  audio: string;
-}
-
-/** `POST /devices/:id/messages/video` body. */
-export interface SendVideoMessageRequestDTO {
-  phone: string;
-  video: string;
-  caption?: string;
-}
-
-/** `POST /devices/:id/messages/document` body. */
-export interface SendDocumentMessageRequestDTO {
-  phone: string;
-  document: string;
-  fileName?: string;
-  caption?: string;
 }
 
 /** Who a message really goes to, after WhatsApp resolved the number. */
@@ -114,12 +70,6 @@ export interface SendMessageResponseDTO {
   messageId: string;
   status: MessageStatus;
   recipient: MessageRecipientDTO;
-}
-
-/** `GET /messages/queue` — the account's send backlog, for the counters. */
-export interface QueueSummaryResponseDTO {
-  /** Accepted but not yet handed to WhatsApp. */
-  pending: number;
 }
 
 /** `GET /messages/:id` — the authoritative, pollable status. Never carries the

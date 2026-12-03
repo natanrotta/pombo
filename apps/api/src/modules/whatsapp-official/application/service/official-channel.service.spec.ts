@@ -52,6 +52,23 @@ describe("OfficialChannel", () => {
     });
   });
 
+  it("keeps who sent it from the dashboard", async () => {
+    await sut.send({
+      accountId: "a",
+      deviceId: "d",
+      to: "5511999990000",
+      message: { type: "text", text: "oi" },
+      idempotencyKey: "k",
+      source: "dashboard",
+      allowedRecipients: [],
+      allowMediaUrls: true,
+      userId: "u-1",
+    });
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "u-1" }),
+    );
+  });
+
   it("sends a reaction to the message it names", async () => {
     await send({ type: "reaction", targetMessageId: TARGET, emoji: "👍" });
     expect(sent()).toEqual({

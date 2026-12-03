@@ -119,6 +119,50 @@ export interface SendLinkButton extends InteractiveFrame {
   url: string;
 }
 
+/** A file a send names: an upload of `POST /media`, or a URL the channel
+ *  fetches. */
+export type ChannelMediaRef = { id: string } | { url: string };
+
+/** Who a send goes to: a chat (a group is a chat, by its jid), or a phone, in
+ *  E.164 (a new conversation). */
+export type ChannelRecipient =
+  { chatId: string } | { chatJid: string } | { phone: string };
+
+/** What a send of any channel carries. `reaction` has its own route. */
+export type ChannelMessageRequest =
+  | { type: "text"; text: string }
+  | {
+      type: "image" | "video" | "gif";
+      media: ChannelMediaRef;
+      caption?: string | undefined;
+    }
+  | { type: "audio" | "sticker"; media: ChannelMediaRef }
+  | {
+      type: "document";
+      media: ChannelMediaRef;
+      fileName?: string | undefined;
+      caption?: string | undefined;
+    }
+  | { type: "location"; location: SharedLocation }
+  | { type: "contacts"; contacts: SharedContact[] }
+  | ({ type: "buttons" } & SendButtons)
+  | ({ type: "list" } & SendList)
+  | ({ type: "cta_url" } & SendLinkButton)
+  | { type: "heart" }
+  | {
+      type: "template";
+      templateId: string;
+      variables?: Record<string, string> | undefined;
+      headerMedia?: ChannelMediaRef | undefined;
+    };
+
+/** `POST /devices/:id/messages` body (dashboard): 202, queued, NOT
+ *  delivered (`SentMessageResponseDTO`). */
+export interface SendDeviceMessageRequestDTO {
+  to: ChannelRecipient;
+  message: ChannelMessageRequest;
+}
+
 /** What one type of device can do. The API refuses what is not here, the
  *  dashboard hides it, and the MCP describes it. */
 export interface ChannelCapabilities {

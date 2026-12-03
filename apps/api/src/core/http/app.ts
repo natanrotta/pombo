@@ -117,8 +117,14 @@ app.use(cookieParser());
 // A 4096-character message in emoji, plus its envelope, does not fit in 10 KB.
 // The default parser below skips a body that was already parsed.
 app.use(["/api/v1", "/api/mcp"], express.json({ limit: "64kb" }));
-// The same text, sent from the dashboard.
-app.use("/api/official", express.json({ limit: "64kb" }));
+// The same text, sent from the dashboard: the official routes, and the one
+// send of any device (`/api/devices/:id/messages`, exactly). The regex leaves
+// out `/messages/chat` (the inbox's reply, a short text) and every read under
+// `/messages/:messageId`, which keep the 10 KB default.
+app.use(
+  ["/api/official", /^\/api\/devices\/[^/]+\/messages$/],
+  express.json({ limit: "64kb" }),
+);
 app.use(express.json({ limit: "10kb" }));
 
 app.use(httpLogger);

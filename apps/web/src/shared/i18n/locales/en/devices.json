@@ -279,11 +279,6 @@
       "title": "Delete device",
       "description": "Removes the channel and the conversations kept in Pingo."
     },
-    "sandbox": {
-      "title": "Send a test",
-      "description": "Try a real send through {{name}}. For now, the Sandbox opens on its own page.",
-      "open": "Open the Sandbox"
-    },
     "deleteConfirm": {
       "keeps": {
         "WHATSAPP_OFFICIAL": "The number stays in your Meta account.",

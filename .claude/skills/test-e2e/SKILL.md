@@ -36,7 +36,7 @@ Pingo's UI is in pt-BR; users describe modules by label, not folder name. Resolv
 |---|---|---|
 | "Login" / "Entrar" / "Autenticação" / "Cadastro" | `auth` | `ROUTE_PATHS.signIn` / `register` / `forgotPassword` / `resetPassword` / `verifyEmail` |
 | "Dispositivos" / "Devices" / "QR" / "Webhooks" | `devices` | `ROUTE_PATHS.devices` / `deviceDetail` (the index route redirects here) |
-| "Sandbox" / "Enviar mensagem" / "Mensagens" | `messaging` | `ROUTE_PATHS.sandbox` |
+| "Sandbox" / "Enviar mensagem" / "Mensagens" | `messaging` | `ROUTE_PATHS.deviceDetail` with `?tab=sandbox` |
 | "API" / "Token" / "Integração" | `account` | `ROUTE_PATHS.api` |
 | "Perfil" / "Configurações" | `settings` | `ROUTE_PATHS.profile` (`/perfil`; `/settings` is a legacy redirect) |
 

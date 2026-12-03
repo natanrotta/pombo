@@ -77,4 +77,34 @@ describe("SegmentedControl", () => {
       "true",
     );
   });
+
+  it("lays out tiles in a grid that keeps the same radio semantics", async () => {
+    const options = ["a", "b", "c", "d"].map((value) => ({
+      value,
+      label: value.toUpperCase(),
+      icon: <span>•</span>,
+    }));
+    function Tiles() {
+      const [value, setValue] = useState("a");
+      return (
+        <SegmentedControl
+          variant="grid"
+          ariaLabel="Tipo"
+          value={value}
+          onChange={setValue}
+          options={options}
+        />
+      );
+    }
+    renderWithProviders(<Tiles />);
+
+    const group = screen.getByRole("radiogroup", { name: "Tipo" });
+    expect(group).toHaveAttribute("data-variant", "grid");
+    screen.getByRole("radio", { name: "A" }).focus();
+    await userEvent.keyboard("{End}");
+    expect(screen.getByRole("radio", { name: "D" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
 });

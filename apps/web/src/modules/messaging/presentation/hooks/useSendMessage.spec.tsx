@@ -16,12 +16,7 @@ import type { SendMessageArgs } from "./useSendMessage";
 // assertions read (the factories run before this module's body).
 const { messaging, handleErrorMock } = vi.hoisted(() => ({
   messaging: {
-    sendText: vi.fn(),
-    sendGroupText: vi.fn(),
-    sendImage: vi.fn(),
-    sendAudio: vi.fn(),
-    sendVideo: vi.fn(),
-    sendDocument: vi.fn(),
+    sendToChat: vi.fn(),
     getStatus: vi.fn(),
   },
   handleErrorMock: vi.fn(),
@@ -73,86 +68,30 @@ beforeEach(() => {
 });
 
 describe("useSendMessage", () => {
-  const cases: Array<{
-    args: SendMessageArgs;
-    method: keyof typeof messaging;
-  }> = [
-    {
-      args: {
-        deviceId: "dev-1",
-        type: "text",
-        input: { phone: "5511999998888", text: "Olá" },
-      },
-      method: "sendText",
-    },
-    {
-      args: {
-        deviceId: "dev-1",
-        type: "group",
-        input: { groupJid: "123@g.us", text: "Olá grupo" },
-      },
-      method: "sendGroupText",
-    },
-    {
-      args: {
-        deviceId: "dev-1",
-        type: "image",
-        input: { phone: "5511999998888", image: "https://cdn.test/a.png" },
-      },
-      method: "sendImage",
-    },
-    {
-      args: {
-        deviceId: "dev-1",
-        type: "audio",
-        input: { phone: "5511999998888", audio: "https://cdn.test/a.ogg" },
-      },
-      method: "sendAudio",
-    },
-    {
-      args: {
-        deviceId: "dev-1",
-        type: "video",
-        input: { phone: "5511999998888", video: "https://cdn.test/a.mp4" },
-      },
-      method: "sendVideo",
-    },
-    {
-      args: {
-        deviceId: "dev-1",
-        type: "document",
-        input: {
-          phone: "5511999998888",
-          document: "https://cdn.test/a.pdf",
-          fileName: "a.pdf",
-        },
-      },
-      method: "sendDocument",
-    },
-  ];
+  const args: SendMessageArgs = {
+    deviceId: "dev-1",
+    input: { chatJid: "99@lid", text: "Olá" },
+    idempotencyKey: "key-1",
+  };
 
-  it.each(cases)(
-    "dispatches a $args.type send to repository.$method",
-    async ({ args, method }) => {
-      messaging[method].mockResolvedValue(accepted);
-      const { wrapper } = createWrapper();
-      const { result } = renderHook(() => useSendMessage(), { wrapper });
+  it("sends to the chat with the caller's idempotency key", async () => {
+    messaging.sendToChat.mockResolvedValue(accepted);
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useSendMessage(), { wrapper });
 
-      let returned: unknown;
-      await act(async () => {
-        returned = await result.current.mutateAsync(args);
-      });
+    let returned: unknown;
+    await act(async () => {
+      returned = await result.current.mutateAsync(args);
+    });
 
-      expect(returned).toEqual(accepted);
-      expect(messaging[method]).toHaveBeenCalledTimes(1);
-      expect(messaging[method]).toHaveBeenCalledWith(args.deviceId, args.input);
-      for (const other of Object.keys(messaging) as Array<
-        keyof typeof messaging
-      >) {
-        if (other !== method) expect(messaging[other]).not.toHaveBeenCalled();
-      }
-    },
-  );
+    expect(returned).toEqual(accepted);
+    expect(messaging.sendToChat).toHaveBeenCalledWith(
+      "dev-1",
+      args.input,
+      "key-1",
+    );
+    expect(handleErrorMock).not.toHaveBeenCalled();
+  });
 
   it("hands a failed send to the shared error handler and still rejects", async () => {
     const error = new AppError(
@@ -160,30 +99,16 @@ describe("useSendMessage", () => {
       ErrorCodes.NUMBER_NOT_ON_WHATSAPP,
       422,
     );
-    messaging.sendText.mockRejectedValue(error);
+    messaging.sendToChat.mockRejectedValue(error);
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useSendMessage(), { wrapper });
 
     await act(async () => {
-      await expect(result.current.mutateAsync(cases[0]!.args)).rejects.toBe(
-        error,
-      );
+      await expect(result.current.mutateAsync(args)).rejects.toBe(error);
     });
 
     expect(handleErrorMock).toHaveBeenCalledTimes(1);
     expect(handleErrorMock).toHaveBeenCalledWith(error);
-  });
-
-  it("does not call the error handler on success", async () => {
-    messaging.sendText.mockResolvedValue(accepted);
-    const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useSendMessage(), { wrapper });
-
-    await act(async () => {
-      await result.current.mutateAsync(cases[0]!.args);
-    });
-
-    expect(handleErrorMock).not.toHaveBeenCalled();
   });
 });
 

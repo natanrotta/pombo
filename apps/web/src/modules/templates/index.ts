@@ -3,6 +3,7 @@ export { TemplatePreview } from "@/modules/templates/presentation/components/Tem
 export { TemplateFooter } from "@/modules/templates/presentation/components/TemplateFooter";
 export { TemplatesPage } from "@/modules/templates/presentation/pages/TemplatesPage";
 export {
+  fillText,
   toTemplateContent,
   type FilledTemplate,
 } from "@/modules/templates/presentation/utils/fillTemplate";

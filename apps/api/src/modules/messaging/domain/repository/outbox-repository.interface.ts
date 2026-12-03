@@ -1,7 +1,4 @@
-import type {
-  MessageSource,
-  QueueSummaryResponseDTO,
-} from "@pingo/shared-types";
+import type { MessageSource } from "@pingo/shared-types";
 import { OutboxMessage } from "../entity/outbox-message.entity";
 import { type MessageType } from "../value-object/message-type";
 import type { OutgoingContent } from "../value-object/outgoing-content";
@@ -45,7 +42,6 @@ export interface IOutboxRepository {
     accountId: string,
     id: string,
   ): Promise<{ messageId: string; chatId: string } | null>;
-  summarize(accountId: string): Promise<QueueSummaryResponseDTO>;
 
   // ── The caller has resolved the device ──────────────────────────────────
   findByIdempotencyKey(

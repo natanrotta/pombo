@@ -14,19 +14,10 @@ const eventHooksOf = (type: DeviceType): readonly EventHook[] =>
     (hook): hook is EventHook => hook !== "onWaiting",
   );
 
-/** What the sandbox can send. */
-type SendType =
-  "text" | "image" | "audio" | "video" | "document" | "group" | "template";
-
 interface DeviceCapabilities {
   /** The webhooks the type calls (`DEVICE_TYPE_WEBHOOKS`), but `onWaiting`.
    *  Only these are shown and saved. */
   webhooks: readonly EventHook[];
-  sendTypes: readonly SendType[];
-  /** Files are uploaded first. Otherwise, a send takes a URL or base64. */
-  uploadsMedia: boolean;
-  /** A phone needs its country code, because nothing looks the number up. */
-  needsCountryCode: boolean;
   /** Message templates, the only thing to send out of the 24 h window. */
   hasTemplates: boolean;
   /** A person can only be answered freely for 24 h. It also has no groups. */
@@ -50,9 +41,6 @@ interface DeviceCapabilities {
 export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
   WHATSAPP: {
     webhooks: eventHooksOf("WHATSAPP"),
-    sendTypes: ["text", "image", "audio", "video", "document", "group"],
-    uploadsMedia: false,
-    needsCountryCode: false,
     hasTemplates: false,
     hasMessagingWindow: false,
     showsUnread: false,
@@ -63,9 +51,6 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
   },
   WHATSAPP_OFFICIAL: {
     webhooks: eventHooksOf("WHATSAPP_OFFICIAL"),
-    sendTypes: ["text", "image", "audio", "document", "template"],
-    uploadsMedia: true,
-    needsCountryCode: true,
     hasTemplates: true,
     hasMessagingWindow: true,
     showsUnread: true,
@@ -76,11 +61,6 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
   },
   INSTAGRAM: {
     webhooks: eventHooksOf("INSTAGRAM"),
-    // The sandbox sends to a phone number, which an account of Instagram has
-    // no use for: it only answers whoever wrote to it.
-    sendTypes: [],
-    uploadsMedia: true,
-    needsCountryCode: false,
     hasTemplates: false,
     hasMessagingWindow: true,
     showsUnread: true,

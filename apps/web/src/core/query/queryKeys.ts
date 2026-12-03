@@ -48,6 +48,12 @@ export const queryKeys = {
     all: ["messaging"] as const,
     messageStatus: (id: string) =>
       [...queryKeys.messaging.all, "message-status", id] as const,
+    /** A send of the Sandbox, of any channel, polled until it settles. */
+    sentMessage: (deviceId: string, messageId: string) =>
+      [...queryKeys.messaging.all, "sent", deviceId, messageId] as const,
+    /** The conversations an Instagram Sandbox can write to. */
+    recipients: (deviceId: string) =>
+      [...queryKeys.messaging.all, "recipients", deviceId] as const,
   },
   conversations: {
     all: ["conversations"] as const,

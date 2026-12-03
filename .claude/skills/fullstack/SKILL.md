@@ -247,7 +247,7 @@ Frontend mutation
 ### New message variant (the outbox)
 
 - **Backend:** extend the one send use case (`OutgoingMessage` + `toContent`) and the connector (`apps/connector/internal/outbox/build.go`) together, never add a parallel flow: `.claude/patterns/backend.md` § "Use Case" and `connector.md`
-- **Frontend:** `MESSAGE_TYPES` and the per-type request DTOs come from `@pingo/shared-types`; the sandbox composer (`modules/messaging`) is the reference
+- **Frontend:** the types of each channel come from `CHANNEL_CAPABILITIES` and the request from `ChannelMessageRequest` (`@pingo/shared-types`); the device's Sandbox tab (`modules/messaging`, `DeviceSandbox` + `utils/sandboxForm.ts`) is the reference
 
 ### Bulk Operations
 

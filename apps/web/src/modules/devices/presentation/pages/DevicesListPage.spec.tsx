@@ -283,11 +283,11 @@ describe("DevicesListPage", () => {
     menu = within(await openMenuOf("Suporte"));
     expect(menu.getByRole("menuitem", { name: "Conectar" })).toBeVisible();
 
-    // Instagram has no session and sends nothing from the sandbox.
+    // Instagram has no session, but has its Sandbox.
     menu = within(await openMenuOf("Loja no Instagram"));
     expect(
       menu.getAllByRole("menuitem").map((item) => item.textContent),
-    ).toEqual(["Editar", "Excluir"]);
+    ).toEqual(["Editar", "Testar envio", "Excluir"]);
   });
 
   it("disconnects a number once, however often it is asked", async () => {
@@ -322,7 +322,7 @@ describe("DevicesListPage", () => {
     expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
   });
 
-  it("tests a send with the device already chosen", async () => {
+  it("tests a send on the device's Sandbox tab", async () => {
     render();
     await table();
     await openMenuOf("Vendas");
@@ -330,7 +330,7 @@ describe("DevicesListPage", () => {
       screen.getByRole("menuitem", { name: "Testar envio" }),
     );
     expect(screen.getByTestId("location")).toHaveTextContent(
-      "/sandbox?device=d1",
+      /^\/devices\/d1\?tab=sandbox$/,
     );
   });
 

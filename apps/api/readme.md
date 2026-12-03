@@ -65,8 +65,8 @@ GET  /api/health                     { ok, version, uptimeSeconds, gateway? } �
                 POST /:id/connect · /:id/disconnect · /:id/unlink · /:id/pairing-code · DELETE /:id
                 POST /:id/chats/{list,messages,read} · GET /:id/chats/media/:messageId
                 GET /:id/webhook-deliveries · POST /:id/webhook-deliveries/:deliveryId/resend
-/api            POST /devices/:id/messages[/chat|/group|/image|/audio|/video|/document]
-                GET /messages/queue · GET /messages/:id
+/api            POST /devices/:id/messages (any channel, the Sandbox) · GET /devices/:id/messages/:messageId
+                POST /devices/:id/messages/chat (the inbox's reply) · POST /media · GET /messages/:id
 /api/v1         GET /devices · GET /devices/:deviceId/updates · GET /messages/:id
                 POST /devices/:deviceId/chats/{list,messages,search,read} · GET /devices/:deviceId/chats/media/:messageId
                 POST /devices/:deviceId/send-{text,chat,image,audio,video,document}

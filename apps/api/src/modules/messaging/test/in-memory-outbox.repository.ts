@@ -1,4 +1,3 @@
-import type { QueueSummaryResponseDTO } from "@pingo/shared-types";
 import {
   OutboxMessage,
   type OutboxMessageProps,
@@ -8,7 +7,6 @@ import type {
   EnqueueResult,
   IOutboxRepository,
 } from "@modules/messaging/domain/repository/outbox-repository.interface";
-import type { MessageStatus } from "@modules/messaging/domain/value-object/message-status";
 import { makeOutboxMessage } from "./outbox-message.factory";
 
 type Row = OutboxMessageProps & { accountId: string };
@@ -56,15 +54,6 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
   ): Promise<{ messageId: string; chatId: string } | null> {
     if (this.rows.get(id)?.accountId !== accountId) return null;
     return this.stored.get(id) ?? null;
-  }
-
-  async summarize(accountId: string): Promise<QueueSummaryResponseDTO> {
-    const count = (statuses: MessageStatus[]): number =>
-      this.all().filter(
-        (row) =>
-          (row as Row).accountId === accountId && statuses.includes(row.status),
-      ).length;
-    return { pending: count(["PENDING", "SENDING"]) };
   }
 
   async findByIdempotencyKey(

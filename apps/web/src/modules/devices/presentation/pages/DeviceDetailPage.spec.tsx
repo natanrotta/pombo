@@ -61,13 +61,19 @@ function Location() {
   );
 }
 
+/** What the router composes in: the messaging module's Sandbox. */
+const renderSandbox = (device: Device) => <p>Sandbox de {device.name}</p>;
+
 /** Opens the device's page, with `search` (`?tab=…`) when given. */
 const render = (device: Device, search = "") => {
   devices.getById.mockResolvedValue(device);
   return renderWithProviders(
     <>
       <Routes>
-        <Route path="/devices/:id" element={<DeviceDetailPage />} />
+        <Route
+          path="/devices/:id"
+          element={<DeviceDetailPage renderSandbox={renderSandbox} />}
+        />
         <Route path="/devices" element={<p>Lista</p>} />
       </Routes>
       <Location />
@@ -182,9 +188,7 @@ describe("the tabs", () => {
 
     await userEvent.click(within(tabs).getByRole("tab", { name: "Sandbox" }));
     expect(location()).toBe("/devices/d1?tab=sandbox");
-    expect(
-      await screen.findByRole("link", { name: "Abrir o Sandbox" }),
-    ).toHaveAttribute("href", "/sandbox?device=d1");
+    expect(await screen.findByText("Sandbox de Vendas")).toBeInTheDocument();
 
     await userEvent.click(
       within(tabs).getByRole("tab", { name: "Visão geral" }),
@@ -267,8 +271,27 @@ describe("the tabs", () => {
     expect(within(tab).queryByRole("img")).not.toBeInTheDocument();
   });
 
-  it("have no Sandbox for an Instagram account, even in the URL", async () => {
-    render(makeInstagramDevice(), "?tab=sandbox");
+  it("have a Sandbox for an Instagram account too, which sends to its chats", async () => {
+    const device = makeInstagramDevice();
+    render(device, "?tab=sandbox");
+    const tabs = await screen.findByRole("tablist");
+    expect(within(tabs).getByRole("tab", { name: "Sandbox" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(
+      await screen.findByText(`Sandbox de ${device.name}`),
+    ).toBeInTheDocument();
+  });
+
+  it("have no Sandbox when the router composes none, even in the URL", async () => {
+    devices.getById.mockResolvedValue(makeWhatsAppDevice());
+    renderWithProviders(
+      <Routes>
+        <Route path="/devices/:id" element={<DeviceDetailPage />} />
+      </Routes>,
+      { initialEntries: ["/devices/d1?tab=sandbox"] },
+    );
     const tabs = await screen.findByRole("tablist");
     expect(
       within(tabs).queryByRole("tab", { name: "Sandbox" }),

@@ -47,6 +47,14 @@ describe("WhatsAppChannel", () => {
     ).toEqual([{ phone: "5511999990000" }, { chatJid: "ana@lid" }]);
   });
 
+  it("keeps who sent it, for the outbox's audit", async () => {
+    await channel.send(input({ userId: "u-1" }));
+    await channel.send(input());
+    expect(sendMessage.execute.mock.calls.map(([call]) => call.userId)).toEqual(
+      ["u-1", undefined],
+    );
+  });
+
   it("sends an upload as its link, naming the upload and its file", async () => {
     await channel.send(
       input({

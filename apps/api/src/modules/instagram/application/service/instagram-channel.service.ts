@@ -156,6 +156,7 @@ export class InstagramChannel implements IChannel {
       allowMediaUrls: input.allowMediaUrls,
       lastMessageId: input.lastMessageId,
       mediaUploadId: upload?.id,
+      userId: input.userId,
     });
   }
 

@@ -68,6 +68,8 @@ export interface SendChannelMessageInput {
   source: MessageSource;
   allowedRecipients: string[];
   allowMediaUrls: boolean;
+  /** Who sent it from the dashboard; the API and the MCP have none. */
+  userId?: string | undefined;
 }
 
 /**
@@ -125,6 +127,7 @@ export class SendChannelMessageUseCase {
       allowedRecipients: input.allowedRecipients,
       allowMediaUrls: input.allowMediaUrls,
       lastMessageId: input.lastMessageId,
+      ...(input.userId && { userId: input.userId }),
     });
   }
 

@@ -141,6 +141,7 @@ export class OfficialChannel implements IChannel {
       allowMediaUrls: input.allowMediaUrls,
       lastMessageId: input.lastMessageId,
       mediaUploadId: uploadOf(input.message),
+      userId: input.userId,
     });
   }
 

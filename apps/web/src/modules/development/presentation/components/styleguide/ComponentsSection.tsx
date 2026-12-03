@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Box,
   Button,
   Flex,
   SimpleGrid,
@@ -30,10 +31,16 @@ import { TableSkeleton } from "@/shared/components/skeletons/TableSkeleton";
 import { rowMenuPlacement } from "@/shared/utils/menuPlacement";
 import {
   FiCode,
+  FiFile,
+  FiFilm,
+  FiHeart,
+  FiImage,
   FiInbox,
   FiList,
   FiMessageCircle,
+  FiMic,
   FiSettings,
+  FiType,
 } from "@/shared/components/icons";
 import { StyleguideLabel } from "./StyleguideLabel";
 import { StyleguideSection } from "./StyleguideSection";
@@ -213,6 +220,7 @@ function PillsAndTags() {
 function Switches() {
   const [mode, setMode] = useState<"reply" | "comment" | "note">("reply");
   const [range, setRange] = useState<"7d" | "30d" | "90d">("7d");
+  const [kind, setKind] = useState("text");
   const [tab, setTab] = useState("overview");
   return (
     <Stack gap={4}>
@@ -239,6 +247,27 @@ function Switches() {
           ]}
         />
       </Flex>
+      <Box maxW="352px">
+        <SegmentedControl
+          variant="grid"
+          ariaLabel="Tipo de envio"
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: "text", label: "Texto", icon: <FiType /> },
+            { value: "image", label: "Imagem", icon: <FiImage /> },
+            { value: "audio", label: "Áudio", icon: <FiMic /> },
+            { value: "video", label: "Vídeo", icon: <FiFilm /> },
+            { value: "document", label: "Documento", icon: <FiFile /> },
+            {
+              value: "heart",
+              label: "Coração",
+              icon: <FiHeart />,
+              disabled: true,
+            },
+          ]}
+        />
+      </Box>
       <PageTabs
         ariaLabel="Seções do dispositivo"
         value={tab}

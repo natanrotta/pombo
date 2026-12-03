@@ -1,5 +1,4 @@
 import { injectable } from "tsyringe";
-import type { QueueSummaryResponseDTO } from "@pingo/shared-types";
 import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
@@ -70,22 +69,6 @@ export class PrismaOutboxRepository implements IOutboxRepository {
         LIMIT 1`;
       const row = rows[0];
       return row ? { messageId: row.id, chatId: row.chat_id } : null;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async summarize(accountId: string): Promise<QueueSummaryResponseDTO> {
-    const count = (statuses: MessageStatus[]): Promise<number> =>
-      prisma.outbox_message.count({
-        where: {
-          status: { in: statuses },
-          expires_at: { gt: new Date() },
-          device: { account_id: accountId },
-        },
-      });
-    try {
-      return { pending: await count(["PENDING", "SENDING"]) };
     } catch (error) {
       throw mapPrismaError(error);
     }

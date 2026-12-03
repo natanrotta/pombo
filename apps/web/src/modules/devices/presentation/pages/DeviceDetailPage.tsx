@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from "react";
-import { Box, Button } from "@chakra-ui/react";
+import { Suspense, useCallback, useMemo, type ReactNode } from "react";
+import { Box, Button, Skeleton } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import {
   Link as RouterLink,
@@ -20,14 +20,12 @@ import {
   PAGE_GUTTER_X_BLEED,
 } from "@/shared/constants/layout";
 import { DeviceOverview } from "@/modules/devices/presentation/components/DeviceOverview";
-import { DeviceSandboxTab } from "@/modules/devices/presentation/components/DeviceSandboxTab";
 import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
 import { DeviceWebhooksTab } from "@/modules/devices/presentation/components/DeviceWebhooksTab";
 import {
   useDeviceDetail,
   useWebhookDeliveries,
 } from "@/modules/devices/presentation/hooks/useDevices";
-import { DEVICE_CAPABILITIES } from "@/modules/devices/presentation/utils/deviceCapabilities";
 import type { Device } from "@/modules/devices/domain/entities/Device";
 
 const TABS = ["overview", "webhooks", "sandbox"] as const;
@@ -36,9 +34,15 @@ type DeviceTab = (typeof TABS)[number];
 const isTab = (value: string | null): value is DeviceTab =>
   TABS.includes(value as DeviceTab);
 
+interface DeviceDetailPageProps {
+  /** The Sandbox tab, which belongs to the messaging module: the router
+   *  composes it in. Without it, the device has no such tab. */
+  renderSandbox?: (device: Device) => ReactNode;
+}
+
 /** One device: a header with the way back, and its tabs. The tab is in the
  *  URL (`?tab=`), so a link can open the device on one of them. */
-export function DeviceDetailPage() {
+export function DeviceDetailPage({ renderSandbox }: DeviceDetailPageProps) {
   const { t } = useTranslation("devices");
   const { id = "" } = useParams();
   const { data: device, isLoading, error } = useDeviceDetail(id);
@@ -52,7 +56,7 @@ export function DeviceDetailPage() {
       skeletonVariant="two-column"
       notFoundMessage={t("detail.notFound")}
     >
-      {device && <DeviceDetail device={device} />}
+      {device && <DeviceDetail device={device} renderSandbox={renderSandbox} />}
     </DetailPageGuard>
   );
 }
@@ -61,11 +65,14 @@ const isMissing = (error: unknown) =>
   error instanceof AppError &&
   (error.code === ErrorCodes.DEVICE_NOT_FOUND || error.statusCode === 404);
 
-function DeviceDetail({ device }: { device: Device }) {
+function DeviceDetail({
+  device,
+  renderSandbox,
+}: { device: Device } & DeviceDetailPageProps) {
   const { t } = useTranslation("devices");
   const [params, setParams] = useSearchParams();
-  // An Instagram account has nothing the Sandbox can send yet.
-  const hasSandbox = DEVICE_CAPABILITIES[device.type].sendTypes.length > 0;
+  // Every channel sends something (`CHANNEL_CAPABILITIES`).
+  const hasSandbox = renderSandbox !== undefined;
   // A webhook nobody received puts a dot on its tab, wherever the user is.
   const { data: failed = [] } = useWebhookDeliveries(device.id);
   const hasFailures = failed.length > 0;
@@ -147,7 +154,9 @@ function DeviceDetail({ device }: { device: Device }) {
             ) : tab === "webhooks" ? (
               <DeviceWebhooksTab device={device} />
             ) : (
-              <DeviceSandboxTab device={device} />
+              <Suspense fallback={<Skeleton h="560px" borderRadius="2xl" />}>
+                {renderSandbox?.(device)}
+              </Suspense>
             )}
           </Box>
         </PageTabs>

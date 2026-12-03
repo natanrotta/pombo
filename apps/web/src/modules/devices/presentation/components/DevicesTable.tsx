@@ -195,13 +195,12 @@ export const DevicesTable = memo(function DevicesTable({
               },
         );
       }
-      if (capabilities.sendTypes.length > 0) {
-        items.push({
-          label: t("list.actions.sandbox"),
-          icon: FiSend,
-          onClick: () => onTestSend(device),
-        });
-      }
+      // Every channel sends something: each device has its Sandbox.
+      items.push({
+        label: t("list.actions.sandbox"),
+        icon: FiSend,
+        onClick: () => onTestSend(device),
+      });
       items.push({
         label: t("list.actions.delete"),
         icon: FiTrash2,

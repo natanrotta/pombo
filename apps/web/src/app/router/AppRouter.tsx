@@ -10,6 +10,7 @@ import { PageTransition } from "@/shared/components/animations/PageTransition";
 import { AppShell } from "@/shared/components/layout/AppShell";
 import { RouteContentSkeleton } from "@/shared/components/skeletons/RouteContentSkeleton";
 import { useInboxSummary } from "@/modules/conversations";
+import type { Device } from "@/modules/devices";
 
 // Lazy-loaded pages — each becomes a separate chunk
 const RegisterPage = lazyWithRetry(() =>
@@ -59,6 +60,17 @@ const DeviceDetailPage = lazyWithRetry(() =>
     default: m.DeviceDetailPage,
   })),
 );
+// The Sandbox tab of a device is the messaging module's: composed here,
+// because `devices` does not read `messaging`.
+const DeviceSandbox = lazyWithRetry(() =>
+  import("@/modules/messaging/presentation/components/DeviceSandbox").then(
+    (m) => ({ default: m.DeviceSandbox }),
+  ),
+);
+// Keyed by the device: another device starts with a clean form and preview.
+const renderDeviceSandbox = (device: Device) => (
+  <DeviceSandbox key={device.id} device={device} />
+);
 const InboxPage = lazyWithRetry(() =>
   import("@/modules/conversations/presentation/pages/InboxPage").then((m) => ({
     default: m.InboxPage,
@@ -67,11 +79,6 @@ const InboxPage = lazyWithRetry(() =>
 const TemplatesPage = lazyWithRetry(() =>
   import("@/modules/templates/presentation/pages/TemplatesPage").then((m) => ({
     default: m.TemplatesPage,
-  })),
-);
-const SandboxPage = lazyWithRetry(() =>
-  import("@/modules/messaging/presentation/pages/SandboxPage").then((m) => ({
-    default: m.SandboxPage,
   })),
 );
 
@@ -180,11 +187,13 @@ export function AppRouter() {
         />
 
         <Route path={ROUTE_PATHS.devices} element={<DevicesListPage />} />
-        <Route path={ROUTE_PATHS.deviceDetail} element={<DeviceDetailPage />} />
+        <Route
+          path={ROUTE_PATHS.deviceDetail}
+          element={<DeviceDetailPage renderSandbox={renderDeviceSandbox} />}
+        />
 
         <Route path={ROUTE_PATHS.inbox} element={<InboxPage />} />
         <Route path={ROUTE_PATHS.templates} element={<TemplatesPage />} />
-        <Route path={ROUTE_PATHS.sandbox} element={<SandboxPage />} />
 
         <Route path={ROUTE_PATHS.profile} element={<ProfilePage />} />
         <Route path={ROUTE_PATHS.api} element={<ApiPage />} />

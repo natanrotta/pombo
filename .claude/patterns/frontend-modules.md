@@ -122,7 +122,7 @@ specs live in `apps/web/e2e/` (`e2e.md`).
 
 A module takes the name of the API module when it is the same area: `auth`, `account`, `devices`,
 `conversations`, `messaging`, `instagram`. `official`, `templates`, `settings` and `development` exist only in the web. The URL does not follow the module
-name (`/templates` is `templates`, `/sandbox` is `messaging`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
+name (`/templates` is `templates`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
 authority.
 
 ### 2.4 `modules/development` (never ships)
@@ -157,8 +157,10 @@ quick login of the sign-in page. Three rules keep it out of production:
 - **`components/ui` is a leaf**: it imports only `app/theme` (in `provider.tsx`) and the shared
   icons (in `toaster.tsx` and `menu.tsx`).
 - **No cycle between modules.** When A must show something of B and B already depends on A,
-  pass it as a prop or compose both in `app/`. A hook may read another module's repository from
-  `core/di` when it is the only owner of that query key (`templates` reads `repositories.official`).
+  pass it as a prop or compose both in `app/`: the device's Sandbox tab is `messaging`'s
+  `DeviceSandbox`, which `AppRouter` hands to `DeviceDetailPage` as `renderSandbox`. A hook may read
+  another module's repository from `core/di` when it is the only owner of that query key (`templates`
+  reads `repositories.official`; the Sandbox sends a template through `repositories.official`).
 - **The modules of the devices go one way**: `official` ← `devices` ← `instagram` ← `templates` ← `messaging` ←
   `conversations` (each one may use any of the ones before it), and `account` → `devices`.
 
@@ -192,7 +194,7 @@ Instagram professional account, through Meta's Graph API):
   comments and mentions, the pictures of posts) and the reply and hide flows (`InteractionReplyModal`,
   namespace `instagram`). There is no comments page: a comment, a mention or a share is a message, and
   the Instagram thread of the inbox (`conversations`, `InstagramPostBubble`) draws it with these.
-- **`templates`** owns the page, the import and `TemplatePicker`, which the inbox and the sandbox use.
+- **`templates`** owns the page, the import and `TemplatePicker`, which the inbox and the Sandbox tab use.
 - **`shared/components/ui/DeviceTypeIcon`** is the only icon of a type. It always has a name, and its
   seal means "official API", never Meta's verification of the business.
 

@@ -50,7 +50,6 @@ export function useReplies({
         try {
           const { messageId, status } = await sendMessage({
             deviceId,
-            type: "chat",
             input: { chatJid, text },
             idempotencyKey: id,
           });

@@ -113,6 +113,14 @@ describe("InstagramChannel", () => {
     );
   });
 
+  it("keeps who sent it from the dashboard", async () => {
+    const { sut, send } = setup();
+    await sut.send({ ...input({ type: "heart" }), userId: "u-1" });
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "u-1" }),
+    );
+  });
+
   it("a GIF goes from a GIF file, linked to its upload", async () => {
     const { sut, send } = setup();
     await sut.send(input({ type: "gif", media: { upload: UPLOAD } }));

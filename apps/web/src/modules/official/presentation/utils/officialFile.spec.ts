@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OFFICIAL_MEDIA } from "@pingo/shared-types";
-import { acceptOf, checkFile, formatFileSize } from "./officialFile";
+import { acceptOf, checkFile } from "./officialFile";
 
 const ALL = ["image", "document", "audio"] as const;
 
@@ -81,10 +81,4 @@ it("the picker offers the accepted types, and their other names", () => {
   );
   expect(accept).not.toContain("image/jpeg");
   expect(accept).not.toContain(".png");
-});
-
-it("formats a size", () => {
-  expect(formatFileSize(10)).toBe("1 KB");
-  expect(formatFileSize(2048)).toBe("2 KB");
-  expect(formatFileSize(1.5 * 1024 * 1024)).toBe("1.5 MB");
 });
