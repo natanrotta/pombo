@@ -105,7 +105,7 @@ export const DevicesTable = memo(function DevicesTable({
       {
         key: "device",
         header: t("list.columns.device"),
-        width: "minmax(180px, 1.6fr)",
+        width: "minmax(200px, 1.4fr)",
         render: (device) => (
           <Flex align="center" gap="3" minW={0}>
             <DeviceAvatar device={device} />
@@ -118,7 +118,7 @@ export const DevicesTable = memo(function DevicesTable({
       {
         key: "status",
         header: t("list.columns.status"),
-        width: "minmax(150px, 1fr)",
+        width: "140px",
         render: (device) => <DeviceStatusBadge status={device.status} />,
       },
       {
@@ -131,7 +131,7 @@ export const DevicesTable = memo(function DevicesTable({
       {
         key: "handle",
         header: t("list.columns.handle"),
-        width: "minmax(150px, 1fr)",
+        width: "minmax(180px, 1fr)",
         render: (device) => {
           const handle = deviceHandle(device);
           return (
@@ -149,7 +149,7 @@ export const DevicesTable = memo(function DevicesTable({
       {
         key: "since",
         header: t("list.columns.since"),
-        width: "minmax(140px, 0.9fr)",
+        width: "160px",
         align: "end",
         render: (device) => {
           const since = connectedSince(device);

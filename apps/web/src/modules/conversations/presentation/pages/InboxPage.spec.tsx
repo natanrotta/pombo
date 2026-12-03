@@ -1,3 +1,4 @@
+import { dayOf } from "@/modules/conversations/presentation/utils/inboxPeriod";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -184,34 +185,58 @@ describe("InboxPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("filters by a period from the menu, in the URL, shown as a tag that removes it", async () => {
+  it("filters by a range of days picked on the menu's calendar, in the URL, shown as a tag that removes it", async () => {
     renderInbox();
     await row("Vendas");
     await userEvent.click(screen.getByRole("button", { name: "Filtros" }));
-    await userEvent.click(
-      await screen.findByRole("menuitemradio", { name: "Últimos 7 dias" }),
+    const calendar = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(
+        '[data-cy="inbox-period-calendar"]',
+      );
+      if (!found) throw new Error("no calendar");
+      return found;
+    });
+    // No shortcuts: the period is only the calendar.
+    expect(
+      screen.queryByRole("menuitemradio", { name: "Últimos 7 dias" }),
+    ).not.toBeInTheDocument();
+    const dayCell = (day: number) =>
+      within(calendar)
+        .getAllByText(String(day))
+        .find((cell) => !cell.closest("[data-outside-range]")) as HTMLElement;
+    const today = new Date();
+    const month = dayOf(today).slice(0, 8);
+    await userEvent.click(dayCell(1));
+    await userEvent.click(dayCell(today.getDate()));
+    const last = dayOf(today);
+    await waitFor(() =>
+      expect(lastLocation).toBe(`?period=custom&from=${month}01&to=${last}`),
     );
-    await waitFor(() => expect(lastLocation).toBe("?period=7d"));
-    await waitFor(() => expect(lastFilter().from).not.toBeNull());
-    expect(lastFilter().to).toBeNull();
-    expect(lastLocation).toBe("?period=7d");
+    await waitFor(() =>
+      expect(lastFilter().from).toBe(
+        new Date(today.getFullYear(), today.getMonth(), 1).toISOString(),
+      ),
+    );
+    expect(lastFilter().to).not.toBeNull();
 
     await userEvent.click(
-      screen.getByRole("button", { name: "Remover Últimos 7 dias" }),
+      screen.getByRole("button", { name: /^Remover .+ – .+/ }),
     );
     await waitFor(() => expect(lastFilter().from).toBeNull());
     expect(lastLocation).toBe("");
   });
 
-  it("takes the days of a custom period from the link, with fields to change them", async () => {
+  it("takes the days of a custom period from the link, shown on the menu's calendar", async () => {
     renderInbox("/inbox?period=custom&from=2026-11-01&to=2026-11-15");
     await row("Vendas");
     expect(lastFilter().from).toBe(new Date(2026, 10, 1).toISOString());
     expect(lastFilter().to).toBe(
       new Date(new Date(2026, 10, 16).getTime() - 1).toISOString(),
     );
-    expect(screen.getByLabelText("De")).toHaveValue("2026-11-01");
-    expect(screen.getByLabelText("Até")).toHaveValue("2026-11-15");
+    await userEvent.click(screen.getByRole("button", { name: /^Filtros/ }));
+    expect(
+      (await screen.findAllByText("novembro de 2026")).length,
+    ).toBeGreaterThan(0);
     expect(
       screen.getByRole("button", { name: /^Remover .+ – .+/ }),
     ).toBeInTheDocument();

@@ -28,8 +28,7 @@ const TICK_ICON = {
 
 /**
  * The corner of a bubble (`.bm`): "Editada", the time and, on ours, how far
- * it got. It floats at the end of the last line of text, so a short message
- * keeps a single line. Read and played ticks are blue; a failed one is red.
+ * it got, in the bottom corner of the bubble. Read and played ticks are blue; a failed one is red.
  */
 export function BubbleMeta({
   time,
@@ -46,27 +45,8 @@ export function BubbleMeta({
         ? "status.error.fg"
         : "chat.meta";
 
-  return (
-    <chakra.span
-      data-cy="bubble-meta"
-      display="inline-flex"
-      alignItems="center"
-      gap="3px"
-      whiteSpace="nowrap"
-      textStyle="bubbleMeta"
-      color="chat.meta"
-      fontVariantNumeric="tabular-nums"
-      {...(isDetached
-        ? { alignSelf: "flex-end", mt: "1" }
-        : {
-            float: "right",
-            position: "relative",
-            top: "5px",
-            mt: "-2px",
-            me: "-3px",
-            ms: "3",
-          })}
-    >
+  const content = (
+    <>
       {isEdited ? <chakra.span>{t("chat.edited")}</chakra.span> : null}
       <chakra.time>{time}</chakra.time>
       {TickIcon && tick ? (
@@ -85,6 +65,63 @@ export function BubbleMeta({
           </Icon>
         </chakra.span>
       ) : null}
-    </chakra.span>
+    </>
+  );
+  const shape = {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "3px",
+    whiteSpace: "nowrap",
+    textStyle: "bubbleMeta",
+    fontVariantNumeric: "tabular-nums",
+  } as const;
+
+  if (isDetached) {
+    return (
+      <chakra.span
+        data-cy="bubble-meta"
+        {...shape}
+        color="chat.meta"
+        alignSelf="flex-end"
+        mt="1"
+      >
+        {content}
+      </chakra.span>
+    );
+  }
+
+  // As on WhatsApp: the corner is pinned to the bottom of the bubble, under
+  // the baseline of the last line, and an invisible spacer as wide as it at
+  // the end of the text keeps its room, so a short message stays on one line
+  // and a long one pushes the corner to a line of its own. The spacer's text
+  // is drawn by CSS: the time is in the page once.
+  const spacerText = [isEdited ? t("chat.edited") : null, time]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <>
+      <chakra.span
+        aria-hidden
+        {...shape}
+        display="inline-block"
+        visibility="hidden"
+        ms="2"
+        // The tick: its 14px and the gap before it.
+        pe={TickIcon ? "17px" : undefined}
+        h="2"
+        data-spacer={spacerText}
+        _after={{ content: "attr(data-spacer)" }}
+      />
+      <chakra.span
+        data-cy="bubble-meta"
+        {...shape}
+        color="chat.meta"
+        position="absolute"
+        insetEnd="9px"
+        bottom="5px"
+      >
+        {content}
+      </chakra.span>
+    </>
   );
 }

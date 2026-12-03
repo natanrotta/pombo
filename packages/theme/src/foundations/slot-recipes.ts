@@ -251,7 +251,9 @@ export const tabsSlotRecipe = defineSlotRecipe({
       fontWeight: "500",
       transitionProperty: "color, background-color, box-shadow",
       transitionDuration: "150ms",
-      _focusVisible: { outlineColor: "border.brand" },
+      // Inside the trigger: the strip scrolls sideways, which would clip a
+      // ring drawn outside it.
+      _focusVisible: { outlineColor: "border.brand", outlineOffset: "-2px" },
     },
   },
   variants: {
@@ -269,6 +271,9 @@ export const tabsSlotRecipe = defineSlotRecipe({
             fontWeight: "600",
             _horizontal: {
               "--indicator-color": "colors.text.primary",
+              // Over the strip's hairline, inside the trigger: the strip
+              // scrolls sideways, and a line hanging below it was clipped.
+              "--indicator-offset-y": "0px",
               _before: {
                 borderTopRadius: "2px",
                 animationStyle: "pingo-tab-in",

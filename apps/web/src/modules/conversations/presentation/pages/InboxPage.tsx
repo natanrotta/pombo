@@ -21,7 +21,6 @@ import { ChatSendsProvider } from "@/modules/conversations/presentation/context/
 import { ChatListView } from "@/modules/conversations/presentation/components/ChatListView";
 import { InboxFilterMenu } from "@/modules/conversations/presentation/components/InboxFilterMenu";
 import { NewChatModal } from "@/modules/conversations/presentation/components/NewChatModal";
-import { InboxPeriodFields } from "@/modules/conversations/presentation/components/InboxPeriodFields";
 import { usePrefetchChatMessages } from "@/modules/conversations/presentation/hooks/useChatMessages";
 import {
   useInboxChat,
@@ -257,7 +256,8 @@ export function InboxPage() {
               channel={filter.channel}
               onChannelChange={filters.setChannel}
               period={period}
-              onPeriodChange={filters.setPeriod}
+              days={days}
+              onDaysChange={filters.setDays}
               devices={devices}
               deviceIds={filter.deviceIds}
               onToggleDevice={filters.toggleDevice}
@@ -280,13 +280,6 @@ export function InboxPage() {
             ariaLabel={t("tabs.label")}
             px={4}
           />
-          {period === "custom" ? (
-            <InboxPeriodFields
-              from={days.from}
-              to={days.to}
-              onChange={filters.setDays}
-            />
-          ) : null}
           {filter.channel || periodLabel || chosenDevices.length > 0 ? (
             <Flex gap="1.5" wrap="wrap" px={3} pt="2.5" data-cy="inbox-tags">
               {periodLabel ? (

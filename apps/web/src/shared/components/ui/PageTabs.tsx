@@ -65,7 +65,7 @@ export const PageTabs = memo(function PageTabs({
             key={item.value}
             value={item.value}
             disabled={item.disabled}
-            h="12"
+            h="full"
             flexShrink={0}
           >
             {item.icon ? (

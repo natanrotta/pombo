@@ -74,7 +74,8 @@ function RecipientNumberFieldComponent({
     () =>
       isFiltering && typedDigits
         ? recents.filter(
-            (digits) => digits.includes(typedDigits) &&
+            (digits) =>
+              digits.includes(typedDigits) &&
               unformatPhone(digits) !== typedDigits,
           )
         : recents,
@@ -97,7 +98,7 @@ function RecipientNumberFieldComponent({
       >
         {/* F-H6 exception: `FormField` can't host an input wrapped in
             `PopoverAnchor`, so this composes `Field` + `Input` directly. */}
-        <PopoverAnchor>
+        <PopoverAnchor w="full">
           <Input
             value={value}
             onChange={(event) => {
@@ -115,6 +116,9 @@ function RecipientNumberFieldComponent({
               onCommit();
             }}
             autoComplete="off"
+            // The whole width of its column (a dialog, a form): a field's
+            // items start-align, which shrank it to its content.
+            w="full"
             {...inputProps}
           />
         </PopoverAnchor>

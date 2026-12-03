@@ -15,20 +15,20 @@ import {
 } from "@/components/ui/menu";
 import { FiFilter, FiGrid } from "@/shared/components/icons";
 import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
-import {
-  INBOX_PERIODS,
-  type InboxPeriod,
-} from "@/modules/conversations/presentation/utils/inboxPeriod";
+import { InboxPeriodCalendar } from "@/modules/conversations/presentation/components/InboxPeriodCalendar";
+import type { InboxPeriod } from "@/modules/conversations/presentation/utils/inboxPeriod";
 
 const ALL_CHANNELS = "all";
-const ANY_DATE = "any";
 
 interface InboxFilterMenuProps {
   channel: DeviceType | null;
   onChannelChange: (channel: DeviceType | null) => void;
   /** On the date of the last message; `null`: any date. */
   period: InboxPeriod | null;
-  onPeriodChange: (period: InboxPeriod | null) => void;
+  /** The days of the period (`YYYY-MM-DD`), picked on the calendar: the
+   *  only way to choose one here. */
+  days: { from: string | null; to: string | null };
+  onDaysChange: (from: string, to: string) => void;
   devices: readonly { id: string; name: string; type: DeviceType }[];
   deviceIds: readonly string[];
   onToggleDevice: (deviceId: string) => void;
@@ -36,12 +36,13 @@ interface InboxFilterMenuProps {
 }
 
 /** The filters of the inbox, behind one button: a channel, a period and any
- *  number of devices. A dot on the button says that one is on. */
+ *  number of devices. The period is a range of days on a calendar. A dot on the button says that one is on. */
 export const InboxFilterMenu = memo(function InboxFilterMenu({
   channel,
   onChannelChange,
   period,
-  onPeriodChange,
+  days,
+  onDaysChange,
   devices,
   deviceIds,
   onToggleDevice,
@@ -79,7 +80,11 @@ export const InboxFilterMenu = memo(function InboxFilterMenu({
           ) : null}
         </IconButton>
       </MenuTrigger>
-      <MenuContent w="260px">
+      <MenuContent
+        w="280px"
+        maxH="min(640px, var(--available-height))"
+        overflowY="auto"
+      >
         <MenuItemGroup title={t("filters.channel")}>
           <MenuRadioItemGroup
             value={channel ?? ALL_CHANNELS}
@@ -105,21 +110,11 @@ export const InboxFilterMenu = memo(function InboxFilterMenu({
         </MenuItemGroup>
         <MenuSeparator />
         <MenuItemGroup title={t("filters.period")}>
-          <MenuRadioItemGroup
-            value={period ?? ANY_DATE}
-            onValueChange={({ value }) =>
-              onPeriodChange(value === ANY_DATE ? null : (value as InboxPeriod))
-            }
-          >
-            <MenuRadioItem value={ANY_DATE}>
-              {t("period.anyDate")}
-            </MenuRadioItem>
-            {INBOX_PERIODS.map((value) => (
-              <MenuRadioItem key={value} value={value}>
-                {t(`period.${value}`)}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioItemGroup>
+          <InboxPeriodCalendar
+            from={period === "custom" ? days.from : null}
+            to={period === "custom" ? days.to : null}
+            onChange={onDaysChange}
+          />
         </MenuItemGroup>
         {devices.length > 0 ? (
           <>
