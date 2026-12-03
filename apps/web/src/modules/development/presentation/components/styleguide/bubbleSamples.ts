@@ -1,4 +1,4 @@
-import type { DeviceType } from "@pingo/shared-types";
+import type { DeviceType, MediaStatus } from "@pingo/shared-types";
 import type { BubbleMessage } from "@/shared/components/chat/bubbleKind";
 import type { BubbleQuoteData } from "@/shared/components/chat/BubbleQuote";
 
@@ -15,11 +15,18 @@ export interface BubbleSample {
   isFirst?: boolean;
   showAuthor?: boolean;
   quote?: BubbleQuoteData;
+  /** The file's address and where the API has it. */
+  mediaSrc?: string;
+  mediaStatus?: MediaStatus;
   errorText?: string;
   canRetry?: boolean;
 }
 
 const AT = "2026-03-12T14:05:00.000Z";
+
+/** An address the dev server answers with a page, not a picture: the bubble
+ *  shows how it reacts to a file that does not load. */
+const BROKEN_SRC = "/dev/styleguide/missing-file.jpg";
 
 function message(overrides: Partial<BubbleMessage>): BubbleMessage {
   return {
@@ -136,6 +143,12 @@ export const BUBBLE_SAMPLES: BubbleSample[] = [
     }),
   },
   {
+    id: "quote-missing",
+    caption: "resposta a uma mensagem não carregada (sem ir até ela)",
+    quote: { text: "Mensagem anterior não carregada", fromMe: false },
+    message: message({ content: { text: "Pode ser amanhã então." } }),
+  },
+  {
     id: "group",
     caption: "grupo · autor",
     isFirst: true,
@@ -168,6 +181,45 @@ export const BUBBLE_SAMPLES: BubbleSample[] = [
         text: "Olha o espaço novo",
         media: { mimeType: "image/jpeg", width: 1080, height: 720 },
       },
+    }),
+  },
+  {
+    id: "image-tall",
+    caption: "imagem vertical · caixa pela proporção (limite de altura)",
+    message: message({
+      type: "image",
+      fromMe: true,
+      status: "READ",
+      content: { media: { mimeType: "image/jpeg", width: 720, height: 1280 } },
+    }),
+  },
+  {
+    id: "image-preparing",
+    caption: "mídia sendo guardada (aguarda o aviso ao vivo)",
+    mediaSrc: BROKEN_SRC,
+    mediaStatus: "pending",
+    message: message({
+      type: "image",
+      content: { media: { mimeType: "image/jpeg", width: 1080, height: 1080 } },
+    }),
+  },
+  {
+    id: "image-failed",
+    caption: "mídia que não carregou · tentar de novo",
+    mediaSrc: BROKEN_SRC,
+    mediaStatus: "stored",
+    message: message({
+      type: "image",
+      content: { media: { mimeType: "image/jpeg" } },
+    }),
+  },
+  {
+    id: "image-unavailable",
+    caption: "mídia indisponível (o canal não tem mais)",
+    mediaStatus: "unavailable",
+    message: message({
+      type: "image",
+      content: { text: "Foto da fachada", media: { mimeType: "image/jpeg" } },
     }),
   },
   {
@@ -227,6 +279,15 @@ export const BUBBLE_SAMPLES: BubbleSample[] = [
     }),
   },
   {
+    id: "audio-unavailable",
+    caption: "áudio indisponível",
+    mediaStatus: "unavailable",
+    message: message({
+      type: "audio",
+      content: { media: { mimeType: "audio/ogg", voice: true, seconds: 8 } },
+    }),
+  },
+  {
     id: "document",
     caption: "documento",
     message: message({
@@ -239,6 +300,26 @@ export const BUBBLE_SAMPLES: BubbleSample[] = [
           sizeBytes: 248_000,
         },
       },
+    }),
+  },
+  {
+    id: "document-unavailable",
+    caption: "documento indisponível",
+    mediaStatus: "unavailable",
+    message: message({
+      type: "document",
+      content: {
+        media: { mimeType: "application/pdf", fileName: "boleto-marco.pdf" },
+      },
+    }),
+  },
+  {
+    id: "sticker-unavailable",
+    caption: "figurinha indisponível",
+    mediaStatus: "unavailable",
+    message: message({
+      type: "sticker",
+      content: { media: { mimeType: "image/webp" } },
     }),
   },
   {
@@ -314,7 +395,7 @@ export const BUBBLE_SAMPLES: BubbleSample[] = [
   },
   {
     id: "list",
-    caption: "lista",
+    caption: "lista (o botão mostra as opções)",
     message: message({
       type: "interactive",
       fromMe: true,
@@ -323,10 +404,19 @@ export const BUBBLE_SAMPLES: BubbleSample[] = [
         text: "Escolha um horário disponível.",
         interactive: {
           kind: "list",
+          header: "Agenda",
           footer: "Horários de sábado",
           list: {
             button: "Ver horários",
-            sections: [{ rows: [{ id: "8", title: "8h" }] }],
+            sections: [
+              {
+                title: "Manhã",
+                rows: [
+                  { id: "8", title: "8h", description: "Turma iniciante" },
+                  { id: "10", title: "10h" },
+                ],
+              },
+            ],
           },
         },
       },

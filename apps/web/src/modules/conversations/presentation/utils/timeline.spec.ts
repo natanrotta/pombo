@@ -57,4 +57,23 @@ describe("buildTimeline", () => {
       ["d", false, true, false],
     ]);
   });
+
+  it("finds the line a message answers, or says it is not loaded", () => {
+    const entries = buildTimeline(
+      [
+        row("a", "2026-01-01T12:00:00Z", { waMessageId: "WA-A" }),
+        row("b", "2026-01-01T12:01:00Z", {
+          content: { text: "sim", quotedWaMessageId: "WA-A" },
+        }),
+        row("c", "2026-01-01T12:02:00Z", {
+          content: { text: "e isso?", quotedWaMessageId: "WA-OLD" },
+        }),
+      ],
+      false,
+    );
+
+    expect(entries[0]).not.toHaveProperty("quoted");
+    expect(entries[1]?.quoted?.key).toBe("a");
+    expect(entries[2]?.quoted).toBeNull();
+  });
 });

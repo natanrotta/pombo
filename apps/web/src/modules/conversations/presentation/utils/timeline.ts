@@ -20,6 +20,10 @@ export interface TimelineEntry extends TimelineRow {
   isFirst: boolean;
   /** In a group, the author's name above the first of their run. */
   showAuthor: boolean;
+  /** The line it answers (`quotedWaMessageId`): found among the lines
+   *  loaded, or `null` when it answers one that is not loaded. Absent when it
+   *  answers nothing. */
+  quoted?: TimelineRow | null;
 }
 
 const author = (message: ChatMessage): string | null =>
@@ -27,12 +31,17 @@ const author = (message: ChatMessage): string | null =>
 
 /**
  * Lays the lines out as the prototype groups them: a new day starts a run, and
- * so does a change of side or, in a group, of author.
+ * so does a change of side or, in a group, of author. A line that answers
+ * another one finds it by WhatsApp's id.
  */
 export function buildTimeline(
   rows: readonly TimelineRow[],
   isGroup: boolean,
 ): TimelineEntry[] {
+  const byProviderId = new Map<string, TimelineRow>();
+  for (const row of rows) {
+    if (row.message.waMessageId) byProviderId.set(row.message.waMessageId, row);
+  }
   return rows.map((row, index) => {
     const previous = rows[index - 1]?.message;
     const { message } = row;
@@ -43,11 +52,15 @@ export function buildTimeline(
       startsDay ||
       previous.fromMe !== message.fromMe ||
       (isGroup && author(previous) !== author(message));
+    const quotedId = message.content?.quotedWaMessageId;
     return {
       ...row,
       startsDay,
       isFirst,
       showAuthor: isGroup && isFirst && !message.fromMe,
+      ...(quotedId && {
+        quoted: byProviderId.get(quotedId) ?? null,
+      }),
     };
   });
 }

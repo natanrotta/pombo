@@ -1,5 +1,5 @@
 import { chakra, Icon } from "@chakra-ui/react";
-import type { StoredMedia } from "@pingo/shared-types";
+import type { MediaStatus, StoredMedia } from "@pingo/shared-types";
 import { useTranslation } from "react-i18next";
 import { FiDownload } from "@/shared/components/icons";
 import { formatBytes, safeMediaSrc } from "./bubbleKind";
@@ -8,6 +8,8 @@ interface BubbleDocumentProps {
   media?: StoredMedia;
   /** The file, when the caller has it: the chip becomes a download. */
   src?: string;
+  /** Where the API has the file (`MessageMediaDTO.status`). */
+  status?: MediaStatus;
 }
 
 /** The short name of a file's kind, from its name or its MIME type. */
@@ -21,14 +23,26 @@ function extensionOf(media: StoredMedia | undefined): string {
 
 /**
  * A document (`.bdoc`): a tinted chip with the file's kind on a small page,
- * its name, its size and, with the file at hand, a download.
+ * its name, its size and, with the file at hand, a download (in a new tab:
+ * the API may answer with a link of the storage). One the channel no longer
+ * has says so instead of its size.
  */
-export function BubbleDocument({ media, src: rawSrc }: BubbleDocumentProps) {
+export function BubbleDocument({
+  media,
+  src: rawSrc,
+  status,
+}: BubbleDocumentProps) {
   const { t, i18n } = useTranslation("common");
-  const src = safeMediaSrc(rawSrc);
+  const isUnavailable = status === "unavailable";
+  const src = isUnavailable ? undefined : safeMediaSrc(rawSrc);
   const extension = extensionOf(media);
   const name = media?.fileName || t("chat.document");
-  const details = [extension, formatBytes(media?.sizeBytes, i18n.language)]
+  const details = [
+    extension,
+    isUnavailable
+      ? t("chat.mediaState.unavailable")
+      : formatBytes(media?.sizeBytes, i18n.language),
+  ]
     .filter(Boolean)
     .join(" · ");
   const isPdf = extension === "PDF";
@@ -86,7 +100,9 @@ export function BubbleDocument({ media, src: rawSrc }: BubbleDocumentProps) {
       {src ? (
         <chakra.a
           href={src}
-          download={media?.fileName}
+          download={media?.fileName ?? ""}
+          target="_blank"
+          rel="noopener noreferrer"
           aria-label={t("chat.download", { name })}
           flexShrink={0}
           boxSize="7"

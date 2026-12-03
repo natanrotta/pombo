@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { chakra, Icon } from "@chakra-ui/react";
+import type { MediaStatus } from "@pingo/shared-types";
 import { useTranslation } from "react-i18next";
 import {
   FiCornerUpLeft,
@@ -18,6 +19,8 @@ interface BubbleBodyProps {
   kind: BubbleKind;
   message: BubbleMessage;
   mediaSrc?: string;
+  /** Where the API has the file (`MessageMediaDTO.status`). */
+  mediaStatus?: MediaStatus;
   /** WhatsApp's `*bold*`, `~strike~` and code apply; Instagram has none, so
    *  its `*` and `_` are only characters. */
   isFormatted?: boolean;
@@ -73,6 +76,7 @@ export function BubbleBody({
   kind,
   message,
   mediaSrc,
+  mediaStatus,
   isFormatted = false,
 }: BubbleBodyProps) {
   const { t } = useTranslation("common");
@@ -115,6 +119,7 @@ export function BubbleBody({
             kind={kind}
             media={content.media}
             src={mediaSrc}
+            status={mediaStatus}
             alt={content.text}
           />
           {text}
@@ -126,13 +131,18 @@ export function BubbleBody({
         <BubbleAudio
           media={content.media}
           src={mediaSrc}
+          status={mediaStatus}
           isVoice={kind === "voice"}
         />
       );
     case "document":
       return (
         <>
-          <BubbleDocument media={content.media} src={mediaSrc} />
+          <BubbleDocument
+            media={content.media}
+            src={mediaSrc}
+            status={mediaStatus}
+          />
           {text}
         </>
       );
@@ -189,6 +199,7 @@ export function BubbleBody({
     case "unsupported":
       return (
         <chakra.span
+          data-cy="bubble-unsupported"
           display="inline-flex"
           alignItems="center"
           gap="1.5"

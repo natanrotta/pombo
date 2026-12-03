@@ -124,7 +124,7 @@
       "failed": "Not sent"
     },
     "failed": "Not sent",
-    "unsupported": "This kind of message can't be shown here",
+    "unsupported": "Unsupported message",
     "unsupportedKind": "Unsupported message ({{kind}})",
     "location": "Location",
     "liveLocation": "Live location",
@@ -137,8 +137,6 @@
     "playGif": "Play GIF: {{name}}",
     "voice": "Voice message",
     "audio": "Audio",
-    "play": "Play",
-    "pause": "Pause",
     "image": "Image",
     "video": "Video",
     "sticker": "Sticker",
@@ -160,6 +158,41 @@
       "open": "Open on Instagram",
       "viewStory": "View story",
       "untitledPost": "Post without a caption"
+    },
+    "mediaState": {
+      "ready": "Media ready",
+      "preparing": "Preparing the media…",
+      "failed": "Couldn't load",
+      "unavailable": "Media unavailable"
+    },
+    "viewer": {
+      "download": "Download",
+      "openImage": "Enlarge image",
+      "openGif": "Enlarge GIF",
+      "playVideo": "Play video",
+      "openSticker": "Enlarge sticker",
+      "named": "{{action}}: {{name}}"
+    },
+    "playSticker": "Play sticker",
+    "audioPositionValue": "{{position}} of {{length}}",
+    "quoteOpen": {
+      "named": "Go to {{author}}'s message: {{text}}",
+      "own": "Go to your message: {{text}}",
+      "unnamed": "Go to the quoted message: {{text}}"
+    },
+    "quoteMissing": "Earlier message not loaded",
+    "listEmpty": "List with no options",
+    "player": {
+      "voice": {
+        "play": "Play voice message",
+        "pause": "Pause voice message",
+        "position": "Position in the voice message"
+      },
+      "audio": {
+        "play": "Play audio",
+        "pause": "Pause audio",
+        "position": "Position in the audio"
+      }
     }
   }
 }

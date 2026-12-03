@@ -328,4 +328,86 @@ describe("ChatConversation", () => {
       ),
     );
   });
+
+  it("goes from a quote to the message it answers, and marks it", async () => {
+    // Newest first, as the API pages them.
+    conversations.listMessages.mockResolvedValue(
+      page([
+        makeMessage({
+          id: "m2",
+          waMessageId: "WA-2",
+          fromMe: true,
+          content: { text: "Às 10h", quotedWaMessageId: "WA-1" },
+        }),
+        makeMessage({
+          id: "m1",
+          waMessageId: "WA-1",
+          senderName: "Ana",
+          content: { text: "Que horas?" },
+        }),
+      ]),
+    );
+    renderConversation(
+      <ChatConversation
+        device={makeWhatsAppDevice({ id: "d1" })}
+        chat={makeChat({ id: "c1", deviceId: "d1" })}
+        {...props}
+      />,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Ir para a mensagem de Ana: Que horas?",
+      }),
+    );
+
+    const original = screen
+      .getAllByText("Que horas?")
+      .map((text) => text.closest<HTMLElement>('[data-cy="chat-row"]'))
+      .find((row) => row && !row.querySelector('[data-cy="bubble-quote"]'));
+    await waitFor(() =>
+      expect(original).toHaveAttribute("data-highlighted", "true"),
+    );
+    expect(original).toHaveFocus();
+
+    // The same quote again, while the line is still tinted: it goes back.
+    const quote = screen.getByRole("button", {
+      name: "Ir para a mensagem de Ana: Que horas?",
+    });
+    quote.focus();
+    await userEvent.click(quote);
+    await waitFor(() => expect(original).toHaveFocus());
+  });
+
+  it("draws a file by where the API has it", async () => {
+    conversations.listMessages.mockResolvedValue(
+      page([
+        makeMessage({
+          id: "m2",
+          type: "image",
+          content: { media: { mimeType: "image/jpeg" } },
+          media: { id: "f2", status: "unavailable" },
+        }),
+        makeMessage({
+          id: "m1",
+          type: "image",
+          content: { media: { mimeType: "image/jpeg" } },
+          media: { id: "f1", status: "failed" },
+        }),
+      ]),
+    );
+    renderConversation(
+      <ChatConversation
+        device={makeWhatsAppDevice({ id: "d1" })}
+        chat={makeChat({ id: "c1", deviceId: "d1" })}
+        {...props}
+      />,
+    );
+
+    // A copy that gave up is still read live from the channel.
+    expect(
+      await screen.findByRole("img", { name: "Imagem", hidden: true }),
+    ).toHaveAttribute("src", expect.stringMatching(/\/media\/f1$/));
+    expect(screen.getByText("Mídia indisponível")).toBeInTheDocument();
+  });
 });

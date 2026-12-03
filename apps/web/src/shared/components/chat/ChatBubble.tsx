@@ -1,13 +1,12 @@
 import type { ReactNode } from "react";
 import { chakra, Icon } from "@chakra-ui/react";
-import type { DeviceType } from "@pingo/shared-types";
+import type {
+  DeviceType,
+  MediaStatus,
+  StoredInteractive,
+} from "@pingo/shared-types";
 import { useTranslation } from "react-i18next";
-import {
-  FiCornerUpLeft,
-  FiFileText,
-  FiHeart,
-  LuSticker,
-} from "@/shared/components/icons";
+import { FiCornerUpLeft, FiFileText, FiHeart } from "@/shared/components/icons";
 import { formatTime } from "@/shared/utils/date";
 import { BubbleActions, type BubbleAction } from "./BubbleActions";
 import { BubbleBody } from "./BubbleBody";
@@ -15,6 +14,7 @@ import { BubbleFailure } from "./BubbleFailure";
 import { BubbleMeta } from "./BubbleMeta";
 import { BubbleQuote, type BubbleQuoteData } from "./BubbleQuote";
 import { BubbleReactions } from "./BubbleReactions";
+import { BubbleSticker } from "./BubbleSticker";
 import {
   InstagramContextCard,
   type InstagramCardKind,
@@ -43,6 +43,10 @@ interface ChatBubbleProps {
   quote?: BubbleQuoteData;
   /** The file of the message, when the caller has it. */
   mediaSrc?: string;
+  /** Where the API has that file (`ChatMessageDTO.media.status`): still
+   *  being copied, gone from the channel... Without it the file is taken as
+   *  there (a send's own file, a preview). */
+  mediaStatus?: MediaStatus;
   /** The picture of the Instagram post or story it is about. */
   previewSrc?: string;
   /** Why it failed, worded by the caller from `message.error.reason`. */
@@ -76,6 +80,7 @@ export function ChatBubble({
   showAuthor = false,
   quote,
   mediaSrc: rawMediaSrc,
+  mediaStatus,
   previewSrc: rawPreviewSrc,
   errorText,
   onRetry,
@@ -169,28 +174,12 @@ export function ChatBubble({
               <FiHeart />
             </Icon>
           </chakra.span>
-        ) : mediaSrc ? (
-          <chakra.img
-            src={mediaSrc}
-            alt={t("chat.sticker")}
-            boxSize="128px"
-            objectFit="contain"
-          />
         ) : (
-          <chakra.span
-            role="img"
-            aria-label={t("chat.sticker")}
-            boxSize="128px"
-            borderRadius="2xl"
-            bg="chat.media"
-            color="chat.meta"
-            display="grid"
-            placeItems="center"
-          >
-            <Icon boxSize="8" strokeWidth={1.4} aria-hidden>
-              <LuSticker />
-            </Icon>
-          </chakra.span>
+          <BubbleSticker
+            media={content.media}
+            src={mediaSrc}
+            status={mediaStatus}
+          />
         )}
         <chakra.span
           px="1.5"
@@ -268,6 +257,7 @@ export function ChatBubble({
         kind={kind}
         message={message}
         mediaSrc={mediaSrc}
+        mediaStatus={mediaStatus}
         isFormatted={channel !== undefined && channel !== "INSTAGRAM"}
       />
       {meta(false)}
@@ -319,12 +309,15 @@ function badgeOf(
 function actionsOf(
   kind: BubbleKind,
   content: NonNullable<BubbleMessage["content"]>,
-): { actions: BubbleAction[]; listLabel?: string } | null {
+): {
+  actions: BubbleAction[];
+  list?: StoredInteractive["list"];
+} | null {
   if (kind === "template" && content.template?.buttons?.length) {
     return { actions: content.template.buttons.map((title) => ({ title })) };
   }
   if (kind === "list" && content.interactive?.list) {
-    return { actions: [], listLabel: content.interactive.list.button };
+    return { actions: [], list: content.interactive.list };
   }
   if (
     (kind === "buttons" || kind === "cta_url") &&

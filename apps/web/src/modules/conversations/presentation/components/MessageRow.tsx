@@ -1,14 +1,16 @@
-import { memo, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { Box, chakra } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { ErrorCodes, type DeviceType } from "@pingo/shared-types";
 import { apiUrl } from "@/core/http/apiUrl";
 import { ChatBubble } from "@/shared/components/chat/ChatBubble";
+import type { BubbleQuoteData } from "@/shared/components/chat/BubbleQuote";
 import { ChatDaySeparator } from "@/shared/components/chat/ChatDaySeparator";
 import { resolveBubbleKind } from "@/shared/components/chat/bubbleKind";
 import { messageErrorText } from "@/modules/official";
 import { usePostPreview, type PreviewSource } from "@/modules/instagram";
 import { dayLabel } from "@/modules/conversations/presentation/utils/chatDates";
+import { messageText } from "@/modules/conversations/presentation/utils/messageText";
 import { hasFailed } from "@/modules/conversations/presentation/utils/pendingSend";
 import type { TimelineEntry } from "@/modules/conversations/presentation/utils/timeline";
 import type { ChatMessage } from "@/modules/conversations/domain/entities/Conversation";
@@ -22,13 +24,37 @@ const CARD_KINDS = new Set([
   "story_mention",
 ]);
 
-/** The file of a stored message, while the API can still give it. */
+/** The file of a stored message. The API serves it whatever its status but
+ *  `unavailable`: one not copied yet (or whose copy gave up) is read live
+ *  from the channel. */
 function storedSrc(message: ChatMessage): string | undefined {
   const { media } = message;
-  if (!media || media.status === "failed" || media.status === "unavailable") {
-    return undefined;
-  }
+  if (!media || media.status === "unavailable") return undefined;
   return apiUrl(`/media/${encodeURIComponent(media.id)}`);
+}
+
+type Translate = (key: string, options?: Record<string, string>) => string;
+
+/** The line a quote shows of the message it answers. */
+function quoteOf(
+  quoted: TimelineEntry["quoted"],
+  channel: DeviceType,
+  t: Translate,
+  tc: Translate,
+  onOpen: (() => void) | undefined,
+): BubbleQuoteData | undefined {
+  if (quoted === undefined) return undefined;
+  if (quoted === null) return { text: tc("chat.quoteMissing"), fromMe: false };
+  const { message } = quoted;
+  const text = message.deletedAt
+    ? tc("chat.deleted")
+    : (messageText(message, t, channel) ?? t(`type.${message.type}`));
+  return {
+    author: message.senderName,
+    text,
+    fromMe: message.fromMe,
+    onOpen,
+  };
 }
 
 /** The picture of what a card is about: a shared post or a story comes with
@@ -48,11 +74,18 @@ function previewSourceOf(message: ChatMessage): PreviewSource | null {
 interface BubbleProps {
   entry: TimelineEntry;
   channel: DeviceType;
+  quote: BubbleQuoteData | undefined;
   errorText: string | undefined;
   onRetry: (() => void) | undefined;
 }
 
-function PlainBubble({ entry, channel, errorText, onRetry }: BubbleProps) {
+function PlainBubble({
+  entry,
+  channel,
+  quote,
+  errorText,
+  onRetry,
+}: BubbleProps) {
   const { message, send } = entry;
   return (
     <ChatBubble
@@ -60,7 +93,9 @@ function PlainBubble({ entry, channel, errorText, onRetry }: BubbleProps) {
       channel={channel}
       isFirst={entry.isFirst}
       showAuthor={entry.showAuthor}
+      quote={quote}
       mediaSrc={send ? (send.localSrc ?? undefined) : storedSrc(message)}
+      mediaStatus={send ? undefined : message.media?.status}
       errorText={errorText}
       onRetry={onRetry}
     />
@@ -83,12 +118,21 @@ function CardBubble({
       channel={props.channel}
       isFirst={props.entry.isFirst}
       showAuthor={props.entry.showAuthor}
+      quote={props.quote}
       mediaSrc={storedSrc(message)}
+      mediaStatus={message.media?.status}
       previewSrc={preview.url ?? undefined}
       errorText={props.errorText}
       onRetry={props.onRetry}
     />
   );
+}
+
+/** A line reached from a quote: one jump (`id`), and whether the line was
+ *  drawn and focused for it. */
+export interface RowHighlight {
+  id: number;
+  isReached: boolean;
 }
 
 interface MessageRowProps {
@@ -101,6 +145,13 @@ interface MessageRowProps {
   onRetry: (key: string) => void;
   /** Must be stable. */
   onDiscard: (key: string) => void;
+  /** Goes to the line a quote answers. Must be stable. */
+  onOpenQuote?: (key: string) => void;
+  /** It was just reached from a quote: it is tinted, and takes the focus once
+   *  per jump (`id`) while the jump is not `isReached`. */
+  highlight?: RowHighlight;
+  /** Told once a highlighted line is drawn and focused. Must be stable. */
+  onReached?: (id: number) => void;
   /** Under the bubble: what can be done about it (an Instagram comment's
    *  answers, later a message's actions). */
   actions?: ReactNode;
@@ -112,7 +163,7 @@ interface MessageRowProps {
  * A message written here that failed offers to try again and to discard it;
  * a stored one of ours says why it failed. Its height comes from its content
  * only (the picture's place is kept before it loads), so the list measures it
- * once.
+ * once. A quote of a loaded message goes to it.
  */
 export const MessageRow = memo(function MessageRow({
   entry,
@@ -121,10 +172,28 @@ export const MessageRow = memo(function MessageRow({
   now,
   onRetry,
   onDiscard,
+  onOpenQuote,
+  highlight,
+  onReached,
   actions,
 }: MessageRowProps) {
   const { t } = useTranslation("conversations");
+  const { t: tc } = useTranslation("common");
   const { t: to } = useTranslation("official");
+  const line = useRef<HTMLDivElement>(null);
+
+  // Reached from a quote: a screen reader goes on from here. Only once per
+  // jump: a line that the list draws again (it left the window and came back)
+  // while still tinted does not take the focus back.
+  const jumpId = highlight && !highlight.isReached ? highlight.id : null;
+  const focusedJump = useRef<number | null>(null);
+  useEffect(() => {
+    if (jumpId === null || focusedJump.current === jumpId) return;
+    focusedJump.current = jumpId;
+    line.current?.focus({ preventScroll: true });
+    onReached?.(jumpId);
+  }, [jumpId, onReached]);
+  const isHighlighted = highlight !== undefined;
   const { message, send } = entry;
   const isCard = CARD_KINDS.has(resolveBubbleKind(message, channel));
 
@@ -154,21 +223,40 @@ export const MessageRow = memo(function MessageRow({
     errorText = messageErrorText(message.error, to);
   }
 
+  const { quoted } = entry;
   const bubbleProps: BubbleProps = {
     entry,
     channel,
+    quote: quoteOf(
+      quoted,
+      channel,
+      t,
+      tc,
+      quoted && onOpenQuote ? () => onOpenQuote(quoted.key) : undefined,
+    ),
     errorText,
     onRetry: retry,
   };
 
   return (
     <Box
+      ref={line}
       px="6"
       // Padding, not margin: the list measures the line's own box.
       pt={entry.startsDay ? undefined : entry.isFirst ? "10px" : "2px"}
       display="flex"
       flexDirection="column"
       data-cy="chat-row"
+      data-highlighted={isHighlighted || undefined}
+      // Focusable by script only: a quote takes the reader here.
+      tabIndex={-1}
+      bg={isHighlighted ? "chat.wash" : "transparent"}
+      transition="background-color 600ms ease"
+      _focusVisible={{
+        outline: "2px solid",
+        outlineColor: "border.focus",
+        outlineOffset: "-2px",
+      }}
     >
       {entry.startsDay ? (
         <ChatDaySeparator label={dayLabel(message.sentAt, t, now)} />

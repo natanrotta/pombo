@@ -2,10 +2,12 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type HTMLAttributes,
   type ReactNode,
+  type Ref,
 } from "react";
 import { Box, Button, chakra, Flex, Icon, Skeleton } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
@@ -83,6 +85,13 @@ const Scroller = forwardRef<
   );
 });
 
+/** What the conversation can ask of its timeline. */
+export interface MessageTimelineHandle {
+  /** Brings a loaded line to the middle of the screen. False when it is not
+   *  among the loaded lines. */
+  scrollToKey: (key: string) => boolean;
+}
+
 interface MessageTimelineProps {
   entries: readonly TimelineEntry[];
   /** The accessible name of the conversation. */
@@ -97,6 +106,8 @@ interface MessageTimelineProps {
   sentCount: number;
   /** Whether the newest message is on screen. Must be stable. */
   onAtBottomChange?: (atBottom: boolean) => void;
+  /** `scrollToKey`, for a quote that goes to the message it answers. */
+  ref?: Ref<MessageTimelineHandle>;
 }
 
 /**
@@ -104,7 +115,8 @@ interface MessageTimelineProps {
  * are in the page, however many are loaded, each measured as drawn. It opens
  * at the newest; the older page loads as the top comes near, and stays where
  * the eye was. A new message follows the end only when the end is on screen;
- * otherwise a pill counts what came and goes down to it.
+ * otherwise a pill counts what came and goes down to it. A quote asks it to
+ * bring the line it answers into view (`scrollToKey`).
  */
 export function MessageTimeline({
   entries,
@@ -116,9 +128,26 @@ export function MessageTimeline({
   renderEntry,
   sentCount,
   onAtBottomChange,
+  ref,
 }: MessageTimelineProps) {
   const { t } = useTranslation("conversations");
   const virtuoso = useRef<VirtuosoHandle>(null);
+
+  // Virtuoso takes the position in `data` here, whatever `firstItemIndex` is.
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToKey: (key) => {
+        const index = entries.findIndex((entry) => entry.key === key);
+        if (index < 0 || !virtuoso.current) return false;
+        // A jump, not a glide: the lines between may not be measured yet,
+        // and Virtuoso corrects an instant scroll until the line is there.
+        virtuoso.current.scrollToIndex({ index, align: "center" });
+        return true;
+      },
+    }),
+    [entries],
+  );
 
   // The first line keeps its number; lines put above it take the ones before.
   const firstKey = entries[0]?.key ?? null;

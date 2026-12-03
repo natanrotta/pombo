@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Flex, Skeleton, Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { FiInbox } from "@/shared/components/icons";
@@ -19,8 +19,14 @@ import {
 } from "@/modules/conversations/presentation/components/ConversationComposer";
 import { ConversationHeader } from "@/modules/conversations/presentation/components/ConversationHeader";
 import { InteractionActions } from "@/modules/conversations/presentation/components/InteractionActions";
-import { MessageRow } from "@/modules/conversations/presentation/components/MessageRow";
-import { MessageTimeline } from "@/modules/conversations/presentation/components/MessageTimeline";
+import {
+  MessageRow,
+  type RowHighlight,
+} from "@/modules/conversations/presentation/components/MessageRow";
+import {
+  MessageTimeline,
+  type MessageTimelineHandle,
+} from "@/modules/conversations/presentation/components/MessageTimeline";
 import {
   interactionIdOf,
   useChatInteractions,
@@ -52,6 +58,11 @@ interface ChatConversationProps {
   /** Phones show one panel at a time. */
   onBack: () => void;
 }
+
+/** How long a line reached from a quote stays tinted, from when it is drawn. */
+const HIGHLIGHT_MS = 2_000;
+/** A line asked for and never drawn (the list changed under it) gives up. */
+const REACH_TIMEOUT_MS = 5_000;
 
 /** The first page loading: a few bubbles on the wall. */
 function TimelineSkeleton() {
@@ -132,6 +143,38 @@ export function ChatConversation({
   );
   const hidingId = hide.isPending ? hide.variables?.interaction.id : undefined;
 
+  // A quote goes to the line it answers, which is tinted for a moment once it
+  // is drawn (the line says when: `onReached`). Every jump is a new one (`id`),
+  // so the same quote taken again focuses its line again.
+  const timeline = useRef<MessageTimelineHandle>(null);
+  const jumps = useRef(0);
+  const [highlight, setHighlight] = useState<
+    (RowHighlight & { key: string }) | null
+  >(null);
+  useEffect(() => {
+    if (highlight === null) return;
+    const timer = setTimeout(
+      () => setHighlight(null),
+      highlight.isReached ? HIGHLIGHT_MS : REACH_TIMEOUT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [highlight]);
+  const handleOpenQuote = useCallback((key: string) => {
+    if (timeline.current?.scrollToKey(key)) {
+      jumps.current += 1;
+      setHighlight({ key, id: jumps.current, isReached: false });
+    }
+  }, []);
+  const handleReached = useCallback(
+    (id: number) =>
+      setHighlight((current) =>
+        current?.id === id && !current.isReached
+          ? { ...current, isReached: true }
+          : current,
+      ),
+    [],
+  );
+
   const { id: chatId, jid, isGroup } = chat;
   const entries = useMemo(() => {
     const rows: TimelineRow[] = [
@@ -173,6 +216,9 @@ export function ChatConversation({
           now={today}
           onRetry={retry}
           onDiscard={discard}
+          onOpenQuote={handleOpenQuote}
+          highlight={entry.key === highlight?.key ? highlight : undefined}
+          onReached={handleReached}
           actions={
             interaction ? (
               <InteractionActions
@@ -198,6 +244,9 @@ export function ChatConversation({
       today,
       retry,
       discard,
+      handleOpenQuote,
+      handleReached,
+      highlight,
       replyTarget,
       handleReply,
       handleToggleHidden,
@@ -237,6 +286,7 @@ export function ChatConversation({
     }
     return (
       <MessageTimeline
+        ref={timeline}
         entries={entries}
         label={t("thread", { name: chatTitle(chat, t) })}
         hasOlder={thread.hasOlder}

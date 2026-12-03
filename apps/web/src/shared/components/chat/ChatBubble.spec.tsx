@@ -348,6 +348,160 @@ describe("ChatBubble", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows a list's sections and options, read-only, from its button", async () => {
+    renderWithProviders(
+      <ChatBubble
+        message={message({
+          type: "interactive",
+          content: {
+            text: "Escolha um horário",
+            interactive: {
+              kind: "list",
+              header: "Agenda",
+              footer: "Sábado",
+              list: {
+                button: "Ver horários",
+                sections: [
+                  {
+                    title: "Manhã",
+                    rows: [
+                      { id: "8", title: "8h", description: "Turma iniciante" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByText("Agenda")).toBeInTheDocument();
+    expect(screen.getByText("Sábado")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Ver horários" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(byCy("bubble-list-menu")).not.toBeVisible();
+
+    await userEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const menu = byCy("bubble-list-menu");
+    expect(menu).toBeVisible();
+    expect(within(menu).getByText("Manhã")).toBeInTheDocument();
+    expect(within(menu).getByText("8h")).toBeInTheDocument();
+    expect(within(menu).getByText("Turma iniciante")).toBeInTheDocument();
+    expect(within(menu).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("goes to the quoted message when the caller can", async () => {
+    const onOpen = vi.fn();
+    renderWithProviders(
+      <ChatBubble
+        message={message({ content: { text: "Combinado" } })}
+        quote={{ author: "Ana", text: "Às 10h?", fromMe: false, onOpen }}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Ir para a mensagem de Ana: Às 10h?",
+      }),
+    );
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it("names whose message a quote goes to: ours, or one without a name", () => {
+    const onOpen = vi.fn();
+    const { unmount } = renderWithProviders(
+      <ChatBubble
+        message={message({ content: { text: "Isso" } })}
+        quote={{ author: "Ana", text: "Às 10h?", fromMe: true, onOpen }}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Ir para a sua mensagem: Às 10h?" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(
+      <ChatBubble
+        message={message({ content: { text: "Isso" } })}
+        quote={{ author: null, text: "Às 10h?", fromMe: false, onOpen }}
+      />,
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Ir para a mensagem respondida: Às 10h?",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a quote it cannot reach as plain text, without a name", () => {
+    renderWithProviders(
+      <ChatBubble
+        message={message({ content: { text: "Combinado" } })}
+        quote={{ text: "Mensagem anterior não carregada", fromMe: false }}
+      />,
+    );
+
+    expect(byCy("bubble-quote").tagName).not.toBe("BUTTON");
+    expect(byCy("bubble-quote")).toHaveTextContent(
+      "Mensagem anterior não carregada",
+    );
+  });
+
+  it("opens a sticker larger", async () => {
+    renderWithProviders(
+      <ChatBubble
+        message={message({
+          type: "sticker",
+          content: { media: { mimeType: "image/webp" } },
+        })}
+        mediaSrc="/media/3"
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ampliar figurinha" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Figurinha" });
+    expect(within(dialog).getByRole("img")).toHaveAttribute("src", "/media/3");
+  });
+
+  it("keeps a sticker's square when the channel no longer has it", () => {
+    renderWithProviders(
+      <ChatBubble
+        message={message({
+          type: "sticker",
+          content: { media: { mimeType: "image/webp" } },
+        })}
+        mediaSrc="/media/3"
+        mediaStatus="unavailable"
+      />,
+    );
+
+    expect(byCy("bubble-sticker")).toHaveTextContent("Mídia indisponível");
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("says a document is gone instead of offering it", () => {
+    renderWithProviders(
+      <ChatBubble
+        message={message({
+          type: "document",
+          content: {
+            media: { fileName: "contrato.pdf", mimeType: "application/pdf" },
+          },
+        })}
+        mediaSrc="/media/2"
+        mediaStatus="unavailable"
+      />,
+    );
+
+    expect(screen.getByText("PDF · Mídia indisponível")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("puts the card of an Instagram comment above the text", () => {
     renderWithProviders(
       <ChatBubble
@@ -547,7 +701,9 @@ describe("ChatBubble", () => {
       screen.getByRole("img", { name: "Mensagem de voz" }),
     ).toBeInTheDocument();
     expect(screen.getByText("0:14")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reproduzir" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Reproduzir mensagem de voz" }),
+    ).toBeDisabled();
   });
 
   it("shows the person's choice", () => {

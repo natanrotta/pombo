@@ -1,0 +1,63 @@
+import { describe, expect, it, vi } from "vitest";
+import { makeMessage } from "@/test/factories";
+import { renderWithProviders } from "@/test/render";
+import { buildTimeline } from "@/modules/conversations/presentation/utils/timeline";
+import { MessageRow, type RowHighlight } from "./MessageRow";
+
+const [entry] = buildTimeline(
+  [{ key: "m1", message: makeMessage({ id: "m1" }), send: null }],
+  false,
+);
+
+const row = (highlight: RowHighlight | undefined, onReached = vi.fn()) => (
+  <MessageRow
+    entry={entry}
+    deviceId="d1"
+    channel="WHATSAPP"
+    now={new Date("2026-01-01T15:00:00Z")}
+    onRetry={() => undefined}
+    onDiscard={() => undefined}
+    highlight={highlight}
+    onReached={onReached}
+  />
+);
+
+const lineOf = () =>
+  document.querySelector<HTMLElement>('[data-cy="chat-row"]');
+
+describe("MessageRow", () => {
+  it("takes the focus once per jump from a quote, and says it was reached", () => {
+    const onReached = vi.fn();
+    const { rerender } = renderWithProviders(
+      row({ id: 1, isReached: false }, onReached),
+    );
+
+    expect(lineOf()).toHaveFocus();
+    expect(lineOf()).toHaveAttribute("data-highlighted", "true");
+    expect(onReached).toHaveBeenCalledOnce();
+    expect(onReached).toHaveBeenCalledWith(1);
+
+    // The same jump drawn again does not ask for the focus again.
+    lineOf()?.blur();
+    rerender(row({ id: 1, isReached: false }, onReached));
+    expect(lineOf()).not.toHaveFocus();
+    expect(onReached).toHaveBeenCalledOnce();
+
+    // A new jump to the same line does.
+    rerender(row({ id: 2, isReached: false }, onReached));
+    expect(lineOf()).toHaveFocus();
+    expect(onReached).toHaveBeenLastCalledWith(2);
+  });
+
+  it("stays tinted without taking the focus back when the list draws it again", () => {
+    const onReached = vi.fn();
+    const first = renderWithProviders(row({ id: 1, isReached: false }));
+    first.unmount();
+
+    // It left the list's window and came back while still tinted.
+    renderWithProviders(row({ id: 1, isReached: true }, onReached));
+    expect(lineOf()).toHaveAttribute("data-highlighted", "true");
+    expect(lineOf()).not.toHaveFocus();
+    expect(onReached).not.toHaveBeenCalled();
+  });
+});

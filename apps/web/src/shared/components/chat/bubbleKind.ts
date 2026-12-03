@@ -3,6 +3,7 @@ import type {
   DeviceType,
   MessageStatus,
   StoredContent,
+  StoredMedia,
   StoredMessageType,
 } from "@pingo/shared-types";
 
@@ -236,6 +237,42 @@ export function authorToneOf(name: string): (typeof AUTHOR_TONES)[number] {
   let hash = 0;
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) | 0;
   return AUTHOR_TONES[Math.abs(hash) % AUTHOR_TONES.length];
+}
+
+/** The picture's width inside its 240px bubble (a 4px frame each side). */
+const MEDIA_BOX_W = 232;
+/** A picture with no size known keeps the prototype's tile. */
+const MEDIA_FALLBACK_H = 150;
+/** A very wide picture is cropped to this height at least, a very tall one
+ *  to this at most, so one message never fills the screen. */
+const MEDIA_MIN_H = 120;
+const MEDIA_MAX_H = 320;
+
+/**
+ * The shape of a picture's box (width / height), known before the file
+ * loads: from the size the channel told, kept between a strip and a tall
+ * box, else the prototype's tile. The list measures the line once and it
+ * never jumps when the picture arrives.
+ */
+export function mediaAspectRatio(
+  media: Pick<StoredMedia, "width" | "height"> | undefined,
+): number {
+  const width = media?.width;
+  const height = media?.height;
+  const isKnown =
+    width !== undefined &&
+    height !== undefined &&
+    Number.isFinite(width) &&
+    Number.isFinite(height) &&
+    width > 0 &&
+    height > 0;
+  const boxHeight = isKnown
+    ? Math.min(
+        MEDIA_MAX_H,
+        Math.max(MEDIA_MIN_H, (MEDIA_BOX_W * height) / width),
+      )
+    : MEDIA_FALLBACK_H;
+  return Math.round((MEDIA_BOX_W / boxHeight) * 10_000) / 10_000;
 }
 
 /** Seconds as "m:ss". */

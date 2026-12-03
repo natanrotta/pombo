@@ -124,7 +124,7 @@
       "failed": "No enviado"
     },
     "failed": "No enviado",
-    "unsupported": "Este tipo de mensaje no se puede mostrar aquí",
+    "unsupported": "Mensaje no compatible",
     "unsupportedKind": "Mensaje no compatible ({{kind}})",
     "location": "Ubicación",
     "liveLocation": "Ubicación en tiempo real",
@@ -137,8 +137,6 @@
     "playGif": "Reproducir GIF: {{name}}",
     "voice": "Mensaje de voz",
     "audio": "Audio",
-    "play": "Reproducir",
-    "pause": "Pausar",
     "image": "Imagen",
     "video": "Video",
     "sticker": "Sticker",
@@ -160,6 +158,41 @@
       "open": "Abrir en Instagram",
       "viewStory": "Ver historia",
       "untitledPost": "Publicación sin texto"
+    },
+    "mediaState": {
+      "ready": "Medio listo",
+      "preparing": "Preparando el archivo…",
+      "failed": "No se pudo cargar",
+      "unavailable": "Archivo no disponible"
+    },
+    "viewer": {
+      "download": "Descargar",
+      "openImage": "Ampliar imagen",
+      "openGif": "Ampliar GIF",
+      "playVideo": "Reproducir video",
+      "openSticker": "Ampliar sticker",
+      "named": "{{action}}: {{name}}"
+    },
+    "playSticker": "Reproducir sticker",
+    "audioPositionValue": "{{position}} de {{length}}",
+    "quoteOpen": {
+      "named": "Ir al mensaje de {{author}}: {{text}}",
+      "own": "Ir a tu mensaje: {{text}}",
+      "unnamed": "Ir al mensaje respondido: {{text}}"
+    },
+    "quoteMissing": "Mensaje anterior no cargado",
+    "listEmpty": "Lista sin opciones",
+    "player": {
+      "voice": {
+        "play": "Reproducir mensaje de voz",
+        "pause": "Pausar mensaje de voz",
+        "position": "Posición en el mensaje de voz"
+      },
+      "audio": {
+        "play": "Reproducir audio",
+        "pause": "Pausar audio",
+        "position": "Posición en el audio"
+      }
     }
   }
 }

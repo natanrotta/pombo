@@ -12,6 +12,7 @@ import {
   authorToneOf,
   formatBytes,
   formatDuration,
+  mediaAspectRatio,
   phonesOfVcard,
   resolveBubbleKind,
   safeHref,
@@ -305,5 +306,30 @@ describe("safeHref", () => {
     expect(safeHref("data:text/html,hi")).toBeNull();
     expect(safeHref("not a url")).toBeNull();
     expect(safeHref(undefined)).toBeNull();
+  });
+});
+
+describe("mediaAspectRatio", () => {
+  it("keeps the shape the channel told", () => {
+    // 1080×720 at 232px wide: 154.67px tall.
+    expect(mediaAspectRatio({ width: 1080, height: 720 })).toBeCloseTo(1.5, 3);
+  });
+
+  it("caps a tall picture and a wide strip", () => {
+    expect(mediaAspectRatio({ width: 720, height: 1280 })).toBeCloseTo(
+      232 / 320,
+      3,
+    );
+    expect(mediaAspectRatio({ width: 2000, height: 200 })).toBeCloseTo(
+      232 / 120,
+      3,
+    );
+  });
+
+  it("falls back to the prototype's tile without a size", () => {
+    const tile = 232 / 150;
+    expect(mediaAspectRatio(undefined)).toBeCloseTo(tile, 3);
+    expect(mediaAspectRatio({ width: 0, height: 100 })).toBeCloseTo(tile, 3);
+    expect(mediaAspectRatio({ width: 640 })).toBeCloseTo(tile, 3);
   });
 });
