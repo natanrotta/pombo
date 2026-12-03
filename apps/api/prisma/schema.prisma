@@ -107,6 +107,13 @@ enum message_deleted_scope {
   ME
 }
 
+/// Who an API token may send to: anyone, or only who already wrote to the
+/// device (`known`).
+enum api_token_recipient_rule {
+  anyone
+  known
+}
+
 /// Where an outbound message came from. `phone` was typed on another device.
 enum message_source {
   dashboard
@@ -209,11 +216,12 @@ model account {
   updated_at DateTime  @updatedAt
   deleted_at DateTime?
 
-  users             user[]
-  devices           device[]
-  api_tokens        api_token[]
-  official_accounts whatsapp_official_account[]
-  media_uploads     media_upload[]
+  users              user[]
+  devices            device[]
+  api_tokens         api_token[]
+  api_request_counts api_request_count[]
+  official_accounts  whatsapp_official_account[]
+  media_uploads      media_upload[]
 
   @@map("account")
 }
@@ -232,26 +240,42 @@ model account {
 /// (digits) or a chat JID. The CHECK `api_token_scopes_chk` (not modeled by
 /// Prisma) guards `scopes`. Do not drop it.
 model api_token {
-  id                 String    @id @default(uuid())
+  id                 String                   @id @default(uuid())
   account_id         String
-  name               String    @default("API")
+  name               String                   @default("API")
   scopes             String[]
-  device_ids         String[]  @default([])
-  allowed_recipients String[]  @default([])
+  device_ids         String[]                 @default([])
+  allowed_recipients String[]                 @default([])
+  recipient_rule     api_token_recipient_rule @default(anyone)
   /// An MCP send may carry a file from a URL. Off by default: whoever tricks the
   /// agent could leak data in the URL that is fetched.
-  allow_media_urls   Boolean   @default(false)
-  token_hash         String    @unique
+  allow_media_urls   Boolean                  @default(false)
+  token_hash         String                   @unique
   token_prefix       String
   created_by_user_id String
   last_used_at       DateTime?
   revoked_at         DateTime?
-  created_at         DateTime  @default(now())
+  created_at         DateTime                 @default(now())
 
   account account @relation(fields: [account_id], references: [id], onDelete: Cascade)
 
   @@index([account_id])
   @@map("api_token")
+}
+
+/// The requests that the tokens of an account made to `/api/v1` and
+/// `/api/mcp`, one row per hour (`hour` is its start, in UTC). The primary key
+/// starts with `account_id`, so it is also the account's index. Rows older
+/// than two days are purged every night.
+model api_request_count {
+  account_id String
+  hour       DateTime
+  count      Int      @default(0)
+
+  account account @relation(fields: [account_id], references: [id], onDelete: Cascade)
+
+  @@id([account_id, hour])
+  @@map("api_request_count")
 }
 
 // ============================================================

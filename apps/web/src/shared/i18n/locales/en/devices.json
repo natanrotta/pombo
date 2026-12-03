@@ -410,7 +410,7 @@
   },
   "receiveSecret": {
     "title": "Secret of who receives the messages",
-    "description": "Optional, for a receiver of \"When a message arrives\" that requires a Standard Webhooks signature, such as an OpenBot routine. Paste the secret created there. Once saved, it is never shown again.",
+    "description": "Optional, for a receiver of \"When a message arrives\" that requires a Standard Webhooks signature. Paste the secret created there. Once saved, it is never shown again.",
     "configured": "Secret saved. To replace it, remove this one and paste the new one.",
     "invalid": "Paste the whole secret, as it was created (it starts with whsec_).",
     "save": "Save secret",
@@ -435,7 +435,7 @@
     "windowNote": "The bot can only answer with text until 24 hours after the person's last message. After that, the chat stays on the list, but it only accepts a message template, which MCP does not send.",
     "bothOn": "\"When a message arrives\" is also on. If both URLs call the same bot, clear that one so it does not wake up for every message.",
     "secretTitle": "Secret of the chats notification",
-    "secretDescription": "Optional, for a receiver that requires a Standard Webhooks signature, such as an OpenBot routine. Paste the secret created in the routine that receives this URL. Once saved, it is never shown again.",
+    "secretDescription": "Optional, for a receiver that requires a Standard Webhooks signature. Paste the secret created in the system that receives this URL. Once saved, it is never shown again.",
     "url": "Notification URL",
     "windowNoteNoTemplate": "The bot can only answer up to 24 hours after the person's last message. After that, the conversation stays on the list, but takes no answer until the person writes again.",
     "urlHelper": "Only messages sent after you set the URL count.",

@@ -1,7 +1,8 @@
 import { inject, injectable } from "tsyringe";
-import type { MessageSource } from "@pingo/shared-types";
+import type { ApiTokenRecipientRule, MessageSource } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import { ChannelRegistry } from "@modules/conversations/application/service/channel-registry.service";
+import { assertKnownChat } from "@modules/conversations/application/service/known-recipient";
 import { messageNotDeletable } from "@modules/conversations/domain/entity/chat-message.entity";
 import type { ChannelSendResult } from "@modules/conversations/domain/provider/channel.interface";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
@@ -20,6 +21,9 @@ export interface DeleteMessageInput {
   scope: DeleteScope;
   /** A token limited to some people deletes only in their chats. */
   allowedRecipients?: string[] | undefined;
+  /** `known`: deletes for everyone only where the person already wrote (a
+   *  token's rule; the dashboard passes `anyone`). "For me" is only Pingo's. */
+  recipientRule: ApiTokenRecipientRule;
   /** Who asks for a delete for everyone, which is queued like a send. */
   source: MessageSource;
   /** Of the delete for everyone: a retry with the same key follows the first
@@ -99,6 +103,7 @@ export class DeleteMessageUseCase {
     }
 
     if (scope === "everyone") {
+      assertKnownChat(input.recipientRule, chat);
       const to = capabilities.chatKey === "jid" ? chat?.jid : chat?.id;
       if (!to) throw notFound();
       // Checked again where it is queued; here, so that no channel is asked.

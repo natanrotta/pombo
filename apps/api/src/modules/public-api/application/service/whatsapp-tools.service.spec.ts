@@ -108,6 +108,7 @@ describe("WHATSAPP_TOOLS", () => {
     scopes: ["read", "send"],
     deviceIds: [],
     allowedRecipients: ["5511999990000"],
+    recipientRule: "anyone",
     allowMediaUrls: false,
   };
   const { signal } = new AbortController();
@@ -125,6 +126,7 @@ describe("WHATSAPP_TOOLS", () => {
     content[0]!.type === "text" ? content[0]!.text : "";
 
   const byMessage = vi.fn();
+  let conversations: InMemoryConversationsRepository;
   const uploads = mockMediaUploadsRepository();
   const storage = mockStorageProvider();
 
@@ -142,7 +144,7 @@ describe("WHATSAPP_TOOLS", () => {
           (await listDevices(accountId)) as { id: string; type: DeviceType }[]
         ).find((device) => device.id === id) ?? null,
     } as unknown as IDevicesRepository;
-    const conversations = new InMemoryConversationsRepository("a");
+    conversations = new InMemoryConversationsRepository("a");
     const registry = instances.get(ChannelRegistry) as ChannelRegistry;
     instances
       .set(
@@ -353,6 +355,65 @@ describe("WHATSAPP_TOOLS", () => {
         ...key,
         ...expected,
       });
+    });
+  });
+
+  describe("a token that sends only to who already wrote", () => {
+    const send = (to: string) =>
+      call(
+        "whatsapp_send",
+        { to, text: "oi", idempotencyKey: "12345678" },
+        { recipientRule: "known", allowedRecipients: [] },
+      );
+
+    it("refuses anyone else, and sends nothing", async () => {
+      conversations.addChat({
+        deviceId: D1,
+        jid: "7@lid",
+        phone: "5511777770000",
+        lastInboundAt: null, // only the number wrote to them
+      });
+      for (const to of ["5511999990000", "9@lid", "5511777770000"]) {
+        await expect(send(to)).rejects.toMatchObject({
+          statusCode: 403,
+          code: ErrorCodes.RECIPIENT_NOT_KNOWN,
+        });
+      }
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("sends to a person who wrote, by jid or by phone", async () => {
+      conversations.addChat({
+        deviceId: D1,
+        jid: "8@lid",
+        phone: "5511888880000",
+      });
+      await send("8@lid");
+      await send("+55 11 88888-0000");
+      await send("5511888880000@s.whatsapp.net");
+      expect(execute).toHaveBeenCalledTimes(3);
+    });
+
+    it("marks as read only a chat of a person who wrote", async () => {
+      const known: Partial<ApiAccess> = {
+        recipientRule: "known",
+        allowedRecipients: [],
+      };
+      conversations.addChat({
+        deviceId: D1,
+        jid: "7@lid",
+        lastInboundAt: null,
+      });
+      conversations.addChat({ deviceId: D1, jid: "8@lid" });
+      await expect(
+        call("whatsapp_mark_read", { chatJid: "7@lid" }, known),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        code: ErrorCodes.RECIPIENT_NOT_KNOWN,
+      });
+      expect(execute).not.toHaveBeenCalled();
+      await call("whatsapp_mark_read", { chatJid: "8@lid" }, known);
+      expect(execute).toHaveBeenCalledOnce();
     });
   });
 
@@ -762,6 +823,18 @@ describe("WHATSAPP_TOOLS", () => {
         }),
       ).rejects.toMatchObject({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED });
       expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("answers a comment with a token that sends only to who wrote", async () => {
+      // A commenter is not "known" for a DM, but answering the comment is allowed.
+      await call(
+        "instagram_reply",
+        { interactionId: CHAT, kind: "PRIVATE", text: "oi", ...key },
+        { recipientRule: "known" },
+      );
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({ interactionId: CHAT, source: "mcp" }),
+      );
     });
 
     it("marks as read with Meta", async () => {

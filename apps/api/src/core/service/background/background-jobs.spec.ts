@@ -4,6 +4,11 @@ import { startRepeating } from "./start-repeating";
 const stop = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("./start-repeating", () => ({ startRepeating: vi.fn(() => stop) }));
 vi.mock("@core/http/logger", () => ({ logger: { error: vi.fn() } }));
+const flushApiUsage = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@modules/account/infrastructure/job/api-usage.job", () => ({
+  API_USAGE_FLUSH_INTERVAL_MS: 10_000,
+  flushApiUsage,
+}));
 vi.mock("@modules/alerts/infrastructure/job/alerts.job", () => ({
   runAlerts: vi.fn(),
 }));
@@ -27,14 +32,21 @@ const started = () =>
 describe("startBackgroundJobs", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("only looks for problems in a web process", () => {
+  it("a web process looks for problems and writes its API request counts", () => {
     startBackgroundJobs("web");
-    expect(started()).toEqual(["alerts"]);
+    expect(started()).toEqual(["alerts", "api-usage"]);
+    expect(startRepeating).toHaveBeenCalledWith(
+      "api-usage",
+      10_000,
+      flushApiUsage,
+      expect.anything(),
+    );
   });
 
   it("runs every job in a worker", () => {
     startBackgroundJobs("worker");
     expect(started()).toEqual([
+      // A worker serves no API: it has no requests to count.
       "alerts",
       "replies",
       "queues",
@@ -52,8 +64,17 @@ describe("startBackgroundJobs", () => {
     );
   });
 
-  it("stops every job it started", async () => {
+  it("stops every job it started, then writes the last API counts", async () => {
     await startBackgroundJobs("all")();
-    expect(stop).toHaveBeenCalledTimes(4);
+    expect(stop).toHaveBeenCalledTimes(5);
+    expect(flushApiUsage).toHaveBeenCalledTimes(1);
+    expect(flushApiUsage.mock.invocationCallOrder[0]).toBeGreaterThan(
+      Math.max(...stop.mock.invocationCallOrder),
+    );
+  });
+
+  it("a worker has no counts to write when it stops", async () => {
+    await startBackgroundJobs("worker")();
+    expect(flushApiUsage).not.toHaveBeenCalled();
   });
 });

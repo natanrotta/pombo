@@ -55,8 +55,8 @@ describe("useApiTokens", () => {
       result.current.mutateAsync({
         name: "t",
         scopes: ["read"],
-        deviceIds: [],
-        allowedRecipients: [],
+        deviceIds: ["d1"],
+        recipientRule: "known",
         allowMediaUrls: false,
       }),
     );

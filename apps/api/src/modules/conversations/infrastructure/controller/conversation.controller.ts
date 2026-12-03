@@ -79,6 +79,7 @@ export class ConversationController {
       idempotencyKey: idempotencyKeyOf(req),
       source: "dashboard",
       allowedRecipients: [],
+      recipientRule: "anyone",
     });
     return res.status(202).json({ ok: true, data: queued(sent) });
   }
@@ -91,6 +92,7 @@ export class ConversationController {
       deviceId: id,
       messageId,
       scope: (req.query as { for: DeleteScope }).for,
+      recipientRule: "anyone",
       source: "dashboard",
       idempotencyKey: idempotencyKeyOf(req),
     });

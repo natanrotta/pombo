@@ -30,8 +30,8 @@ interface WebhookSecretFieldProps {
 }
 
 /**
- * The secret of who receives a webhook (an OpenBot routine, for example), the
- * last row of its panel. Once saved, it is never seen again: the API does not
+ * The secret of who receives a webhook (Standard Webhooks), the last row of its
+ * panel. Once saved, it is never seen again: the API does not
  * return it, so there is nothing to show or copy, only to remove (and paste
  * another). Saved by a click, never by autosave: half a secret must not be
  * stored.

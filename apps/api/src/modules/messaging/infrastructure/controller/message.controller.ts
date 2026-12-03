@@ -35,6 +35,7 @@ export class MessageController {
       idempotencyKey: this.requireIdempotencyKey(req),
       source: "dashboard",
       allowedRecipients: [],
+      recipientRule: "anyone",
       allowMediaUrls: true,
       // The outbox keeps who sent it, for the audit.
       userId: req.auth.userId,

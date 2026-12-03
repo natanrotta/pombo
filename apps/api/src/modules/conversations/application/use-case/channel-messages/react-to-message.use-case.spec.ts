@@ -16,6 +16,7 @@ describe("ReactToMessageUseCase", () => {
     idempotencyKey: "12345678",
     source: "api" as const,
     allowedRecipients: ["ana@lid"],
+    recipientRule: "known" as const,
   };
 
   beforeEach(() => {
@@ -45,6 +46,8 @@ describe("ReactToMessageUseCase", () => {
       deviceId: "qr-1",
       message: { type: "reaction", emoji: "👍", targetMessageId: "msg-1" },
       allowedRecipients: ["ana@lid"],
+      // The send checks the token's rule on the chat.
+      recipientRule: "known",
       allowMediaUrls: false,
     });
     expect(sent.to).toEqual({ chatId: expect.any(String) });

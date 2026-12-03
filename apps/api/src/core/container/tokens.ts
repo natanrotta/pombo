@@ -19,6 +19,10 @@ export const DI_TOKENS = {
 
   // Account (tenancy + public-API credential)
   ApiTokenRepository: "ApiTokenRepository",
+  /** Requests per account and hour on `/api/v1` and `/api/mcp`. */
+  ApiUsageRepository: "ApiUsageRepository",
+  /** One per process: counts the requests in memory and writes them in bulk. */
+  ApiUsageRecorder: "ApiUsageRecorder",
 
   // WhatsApp
   DevicesRepository: "DevicesRepository",

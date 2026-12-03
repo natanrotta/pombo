@@ -13,6 +13,7 @@ const access: ApiAccess = {
   scopes: ["read"],
   deviceIds: [],
   allowedRecipients: [],
+  recipientRule: "anyone",
   allowMediaUrls: false,
 };
 

@@ -26,6 +26,7 @@ describe("DeleteMessageUseCase", () => {
     deviceId: "qr-1",
     messageId: "msg-1",
     scope: "me",
+    recipientRule: "anyone",
     source: "api",
     idempotencyKey: "key-1",
     ...overrides,
@@ -160,5 +161,59 @@ describe("DeleteMessageUseCase", () => {
     await expect(
       useCase.execute(input({ allowedRecipients: ["ana@lid"] }), NOW),
     ).resolves.toBeNull();
+  });
+
+  describe("a token that acts only where the person already wrote", () => {
+    beforeEach(() => {
+      // The number wrote first; the person never answered.
+      conversations.addChat({
+        deviceId: "qr-1",
+        jid: "caio@lid",
+        lastInboundAt: null,
+      });
+      conversations.addMessage({
+        id: "ours-2",
+        deviceId: "qr-1",
+        chatJid: "caio@lid",
+        fromMe: true,
+        sentAt: new Date(NOW.getTime() - HOUR),
+      });
+    });
+
+    it("does not delete for everyone in a chat where the person never wrote", async () => {
+      await expect(
+        useCase.execute(
+          input({
+            messageId: "ours-2",
+            scope: "everyone",
+            recipientRule: "known",
+          }),
+          NOW,
+        ),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        code: ErrorCodes.RECIPIENT_NOT_KNOWN,
+      });
+      expect(deleted).toEqual([]);
+    });
+
+    it("deletes for everyone where the person wrote, and for me anywhere", async () => {
+      await useCase.execute(
+        input({
+          messageId: "ours-1",
+          scope: "everyone",
+          recipientRule: "known",
+        }),
+        NOW,
+      );
+      expect(deleted).toHaveLength(1);
+      // Only Pingo sees a delete for me: nobody is contacted.
+      await expect(
+        useCase.execute(
+          input({ messageId: "ours-2", recipientRule: "known" }),
+          NOW,
+        ),
+      ).resolves.toBeNull();
+    });
   });
 });

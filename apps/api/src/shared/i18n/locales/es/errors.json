@@ -56,6 +56,7 @@
   "API_TOKEN_NOT_FOUND": "Token de API no encontrado",
   "API_TOKEN_SCOPE_REQUIRED": "Este token de API no tiene permiso para esta operación",
   "RECIPIENT_NOT_ALLOWED": "Este token de API no puede enviar mensajes a este destinatario",
+  "RECIPIENT_NOT_KNOWN": "Este token de API solo envía a quien ya escribió al dispositivo",
   "MEDIA_URL_NOT_ALLOWED": "Este token no puede enviar archivos desde una URL",
   "BAD_REQUEST": "Solicitud inválida",
   "UNAUTHORIZED": "No autorizado",

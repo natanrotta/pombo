@@ -39,6 +39,7 @@ declare global {
         scopes: ApiTokenScope[];
         deviceIds: string[];
         allowedRecipients: string[];
+        recipientRule: "anyone" | "known";
         allowMediaUrls: boolean;
       };
     }

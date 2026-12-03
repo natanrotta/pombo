@@ -1,5 +1,5 @@
 import { inject, injectable } from "tsyringe";
-import type { MessageSource } from "@pingo/shared-types";
+import type { ApiTokenRecipientRule, MessageSource } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { ChannelSendResult } from "@modules/conversations/domain/provider/channel.interface";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
@@ -17,6 +17,7 @@ export interface ReactToMessageInput {
   idempotencyKey: string;
   source: MessageSource;
   allowedRecipients: string[];
+  recipientRule: ApiTokenRecipientRule;
 }
 
 /** Reacts to a message, in its own chat. A channel that cannot react refuses
@@ -58,6 +59,7 @@ export class ReactToMessageUseCase {
       idempotencyKey: input.idempotencyKey,
       source: input.source,
       allowedRecipients: input.allowedRecipients,
+      recipientRule: input.recipientRule,
       // A reaction carries no file.
       allowMediaUrls: false,
     });

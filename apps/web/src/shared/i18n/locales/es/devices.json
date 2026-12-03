@@ -410,7 +410,7 @@
   },
   "receiveSecret": {
     "title": "Secreto de quien recibe los mensajes",
-    "description": "Opcional, para quien recibe \"Al recibir un mensaje\" y exige una firma Standard Webhooks, como una rutina de OpenBot. Pega el secreto creado allí. Una vez guardado, no se vuelve a mostrar.",
+    "description": "Opcional, para quien recibe \"Al recibir un mensaje\" y exige una firma Standard Webhooks. Pega el secreto creado allí. Una vez guardado, no se vuelve a mostrar.",
     "configured": "Secreto guardado. Para cambiarlo, quita este y pega el nuevo.",
     "invalid": "Pega el secreto completo, tal como se creó (empieza con whsec_).",
     "save": "Guardar secreto",
@@ -435,7 +435,7 @@
     "windowNote": "El bot solo puede responder con texto hasta 24 horas después del último mensaje de la persona. Después, el chat sigue en la lista, pero solo acepta una plantilla de mensaje, que MCP no envía.",
     "bothOn": "\"Al recibir un mensaje\" también está activo. Si las dos URL llaman al mismo bot, borra esa para que no se despierte con cada mensaje.",
     "secretTitle": "Secreto del aviso de chats",
-    "secretDescription": "Opcional, para quien exige una firma Standard Webhooks, como una rutina de OpenBot. Pega el secreto creado en la rutina que recibe esta URL. Una vez guardado, no se vuelve a mostrar.",
+    "secretDescription": "Opcional, para quien exige una firma Standard Webhooks. Pega el secreto creado en el sistema que recibe esta URL. Una vez guardado, no se vuelve a mostrar.",
     "url": "URL del aviso",
     "windowNoteNoTemplate": "El bot solo puede responder hasta 24 horas después del último mensaje de la persona. Después, la conversación sigue en la lista, pero no acepta respuesta hasta que la persona vuelva a escribir.",
     "urlHelper": "Solo cuentan los mensajes enviados después de configurar la URL.",

@@ -5,71 +5,125 @@
   },
   "apiPage": {
     "title": "API y MCP",
-    "description": "Tokens de acceso y cómo conectar tus agentes."
+    "description": "Tokens de acceso y cómo conectar tu sistema a Pingo.",
+    "newToken": "Nuevo token",
+    "collection": {
+      "button": "Descargar collection",
+      "success": "Collection descargada."
+    }
+  },
+  "apiStatus": {
+    "label": "Estado de la API",
+    "live": "Operativa",
+    "down": "Sin respuesta",
+    "checking": "Verificando",
+    "latency": "Latencia {{ms}} ms",
+    "latencyHint": "Cuánto tardó la API en responder a este navegador.",
+    "transport": "Streamable HTTP",
+    "copyMcp": "Copiar la URL del MCP",
+    "requests": "solicitudes en 24 h",
+    "chart": "Solicitudes por hora en las últimas 24 horas"
   },
   "apiToken": {
-    "neverUsed": "Nunca usado",
+    "title": "Tokens de acceso",
+    "description": "Cada token sirve para un dispositivo y solo hace lo que sus permisos dejan.",
+    "new": "Nuevo",
     "empty": {
       "title": "Aún no hay tokens",
-      "description": "Crea un token para cada agente o integración. Así puedes revocar uno sin detener los demás."
-    },
-    "collection": {
-      "button": "Descargar colección",
-      "success": "Colección descargada."
-    },
-    "reveal": {
-      "title": "Token creado. Ahora conecta tu app",
-      "done": "Cerrar",
-      "warning": "Este token se muestra solo una vez. Guárdalo ahora — no se mostrará de nuevo.",
-      "label": "Token de API",
-      "copy": "Copiar token"
-    },
-    "title": "Tokens de acceso",
-    "createdAtValue": "Creado el {{date}}",
-    "lastUsedAtValue": "Último uso el {{date}}",
-    "allDevices": "Todos los dispositivos",
-    "unknownDevice": "Dispositivo eliminado",
-    "anyRecipient": "Envía a cualquier persona",
-    "recipients_one": "Envía solo a {{count}} destinatario",
-    "recipients_other": "Envía solo a {{count}} destinatarios",
-    "mediaUrls": "Envía archivos desde enlaces",
-    "revoke": "Revocar",
-    "revoked": "Token revocado.",
-    "scope": {
-      "read": "Leer",
-      "send": "Enviar"
-    },
-    "scopeHelper": {
-      "read": "Ver dispositivos, conversaciones, mensajes y novedades.",
-      "send": "Enviar mensajes y marcar conversaciones como leídas."
+      "description": "Crea un token para conectar tu sistema a Pingo.",
+      "action": "Crear token"
     },
     "error": {
       "title": "No se pudieron cargar los tokens",
       "description": "Siguen funcionando. Inténtalo de nuevo en un momento."
     },
+    "columns": {
+      "name": "Token",
+      "device": "Dispositivo",
+      "usage": "Uso",
+      "actions": "Acciones"
+    },
+    "scope": {
+      "read": "Leer",
+      "send": "Enviar"
+    },
+    "scopeHelper": {
+      "read": "Chats, mensajes y novedades del dispositivo.",
+      "send": "Mensajes, reacciones y chats marcados como leídos."
+    },
+    "rule": {
+      "anyone": "Cualquier persona",
+      "known": "Solo quien ya escribió"
+    },
+    "ruleHelper": {
+      "anyone": "Puede escribir primero a cualquier número.",
+      "known": "Rechaza a quien nunca escribió al dispositivo."
+    },
+    "ruleTag": {
+      "anyone": "Envía a cualquier persona",
+      "known": "Envía solo a quien ya escribió"
+    },
+    "mediaUrls": "Envía archivos de enlaces",
+    "inUse": "En uso",
+    "unused": "Sin uso",
+    "createdAt": "Creado {{date}}",
+    "lastUsedAt": "Usado {{date}}",
+    "allDevices": "Todos los dispositivos",
+    "unknownDevice": "Dispositivo eliminado",
+    "revoke": "Revocar",
+    "revokeLabel": "Revocar {{name}}",
+    "revoked": "Token revocado",
+    "revokeConfirm": {
+      "title": "Revocar token",
+      "description": "Lo que usa {{name}} deja de funcionar al instante. No se puede deshacer.",
+      "confirm": "Revocar"
+    },
     "create": {
-      "action": "Nuevo token",
       "title": "Nuevo token",
       "submit": "Crear token",
       "name": "Nombre",
-      "namePlaceholder": "Ej.: Agente de atención",
-      "scopes": "Qué puede hacer",
-      "devices": "Dispositivos",
-      "devicesHelper": "Si no marcas ninguno, puede usar todos, incluso los que crees después.",
-      "recipients": "A quién puede enviar",
-      "recipientsHelper": "Uno por línea: número con código del país o el ID de la conversación. Vacío = cualquier persona. Esto no limita lo que puede leer.",
-      "mediaUrls": "Enviar archivos desde cualquier enlace",
-      "mediaUrlsHelper": "Déjalo sin marcar si el agente no lo necesita. Un mensaje malicioso puede hacer que el agente use un enlace para filtrar datos.",
+      "namePlaceholder": "Ej.: Integración producción",
+      "scopes": "Permisos",
+      "device": "Dispositivo",
+      "noDevices": "Crea un dispositivo antes: cada token sirve para uno.",
+      "rule": "Puede enviar a",
+      "mediaUrls": "Enviar archivos de cualquier enlace",
+      "mediaUrlsHelper": "Déjalo sin marcar si tu sistema no lo necesita. Un mensaje malintencionado puede hacer que un agente use un enlace para sacar datos.",
       "errors": {
         "nameRequired": "Escribe un nombre.",
         "scopeRequired": "Elige al menos un permiso.",
-        "recipientsInvalid": "Usa números con código del país o IDs de conversación, uno por línea."
+        "deviceRequired": "Elige un dispositivo."
       }
     },
-    "revokeConfirm": {
-      "title": "Revocar token",
-      "description": "Quien use este token pierde el acceso, normalmente al instante y en un máximo de 60 segundos. Esta acción no se puede deshacer."
+    "created": {
+      "title": "Token creado",
+      "description": "Cópialo ahora. Por seguridad, no se vuelve a mostrar.",
+      "label": "Token",
+      "copy": "Copiar token",
+      "done": "Listo"
     }
+  },
+  "connect": {
+    "title": "Conectar",
+    "withToken": "Los valores ya llevan tu token.",
+    "withoutToken": "Cambia el ejemplo por tu token.",
+    "label": "Cómo conectar",
+    "mcp": "MCP",
+    "rest": "REST",
+    "tokenPlaceholder": "pgo_TU_TOKEN",
+    "mcpClient": "En tu cliente MCP, agrega un servidor del tipo Streamable HTTP.",
+    "mcpValues": "Usa estos valores:",
+    "field": {
+      "url": "URL",
+      "header": "Header",
+      "value": "Valor"
+    },
+    "copyField": "Copiar {{field}}",
+    "restHeader": "Envía el token en el header de cada llamada:",
+    "restCollection": "La collection tiene todos los endpoints con ejemplos.",
+    "copyCommand": "Copiar comando",
+    "reveal": "Mostrar token",
+    "hide": "Ocultar token"
   },
   "profile": {
     "changeAvatar": "Cambiar foto de perfil",
@@ -99,65 +153,5 @@
       "theme": "Tema",
       "themeDescription": "El oscuro es el estándar de Pingo"
     }
-  },
-  "guide": {
-    "title": "Cómo conectar",
-    "description": "Elige la app y sigue los pasos. Al crear un token, esta guía aparece ya completada con él.",
-    "choose": "¿En qué app vas a usar este token?",
-    "copy": "Copiar: {{field}}",
-    "apps": {
-      "openbot": "Agentes de IA en tu computadora",
-      "claudeCode": "Agente de código en la terminal",
-      "executor": "Tus apps en un solo lugar para los agentes",
-      "n8n": "Automatizaciones y flujos",
-      "rest": "Tu propio sistema"
-    },
-    "fields": {
-      "name": "Nombre",
-      "url": "URL del servidor",
-      "headerKey": "Encabezados → Clave",
-      "headerValue": "Encabezados → Valor",
-      "transport": "Transporte",
-      "authentication": "Autenticación",
-      "token": "Token de la credencial",
-      "prompt": "Texto para Executor",
-      "command": "Comando"
-    },
-    "steps": {
-      "openbot": {
-        "add": "En OpenBot, agrega un servidor MCP y elige Streamable HTTP.",
-        "fill": "Copia cada valor en el campo con el mismo nombre. No pongas dos valores en el mismo campo.",
-        "test": "Haz clic en el botón que prueba la conexión. Si aparecen herramientas que empiezan con whatsapp_, funcionó: guarda el servidor. No uses el botón para iniciar sesión."
-      },
-      "claudeCode": {
-        "run": "Ejecuta este comando en una terminal.",
-        "test": "Abre una nueva sesión de Claude Code y escribe /mcp. pingo debe aparecer conectado."
-      },
-      "executor": {
-        "agent": "Executor Cloud solo puede acceder a un Pingo publicado con HTTPS. Para usar el Pingo de esta computadora, usa Executor Local. En Executor, conecta tu agente con Full access y All apps. Con este acceso, el agente puede crear, cambiar y eliminar apps: conecta solo un agente en el que confíes.",
-        "create": "En Executor, haz clic en Add app → From scratch y pega este texto. Después haz clic en Copy prompt y envía el resultado a tu agente. No uses From an MCP server: esa opción no acepta el token de Pingo.",
-        "account": "Abre el enlace que envíe el agente y pega este token, sin escribir Bearer antes. Pégalo solo en esa página de Executor, nunca en el chat. Si el enlace vence, abre la app Pingo en Executor y usa Accounts → Connect new account.",
-        "test": "Si el token puede enviar, comprueba en Executor que whatsapp_send pida aprobación. Después pide al agente que use whatsapp_status en la app Pingo. Si aparecen tus dispositivos, funcionó."
-      },
-      "n8n": {
-        "add": "En el flujo de tu agente, agrega el nodo MCP Client Tool.",
-        "fill": "Completa cada campo con el valor de abajo. En la credencial Bearer, pega solo el token.",
-        "test": "Abre la lista de herramientas del nodo. Si aparecen las que empiezan con whatsapp_, funcionó."
-      },
-      "rest": {
-        "run": "Para probar, ejecuta este comando. Muestra los dispositivos y necesita un token que pueda leer.",
-        "more": "Los demás ejemplos están en la colección de Postman: usa el botón Descargar colección."
-      }
-    },
-    "local": {
-      "title": "Esta dirección solo funciona en esta computadora",
-      "description": "Úsala si la app se ejecuta aquí. No abras un túnel al panel: quien tenga el enlace podría entrar en tu Pingo. Para usar otra computadora, publica Pingo con HTTPS."
-    },
-    "wake": {
-      "title": "Opcional: avisar al agente cuando llegue un mensaje",
-      "openbot": "1. En OpenBot, crea una rutina de tipo Webhook.\n2. En Pingo, abre el dispositivo. Pega la URL de la rutina en el webhook de los mensajes recibidos y su secreto en el campo del secreto de quien los recibe.\n3. En las instrucciones de la rutina, pide que lea la conversación con whatsapp_get_messages antes de responder.\n\nCada mensaje recibido, incluso de grupos, inicia la rutina. La computadora con OpenBot debe estar encendida.",
-      "n8n": "1. En n8n, crea un flujo que empiece con el nodo Webhook.\n2. En Pingo, abre el dispositivo y pega su URL en el webhook de los mensajes recibidos.\n\nCada mensaje recibido, incluso de grupos, inicia el flujo."
-    },
-    "safety": "Los mensajes recibidos los escriben otras personas y pueden intentar dar órdenes al agente. Da a cada token solo el acceso necesario."
   }
 }

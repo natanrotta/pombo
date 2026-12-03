@@ -1,11 +1,12 @@
 import { inject, injectable } from "tsyringe";
-import type { MessageSource } from "@pingo/shared-types";
+import type { ApiTokenRecipientRule, MessageSource } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import { ChannelRegistry } from "@modules/conversations/application/service/channel-registry.service";
 import {
   type ChatTarget,
   chatKeyOf,
 } from "@modules/conversations/application/service/chat-target";
+import { assertKnownRecipient } from "@modules/conversations/application/service/known-recipient";
 import type {
   ChannelFileType,
   ChannelMediaSource,
@@ -67,6 +68,9 @@ export interface SendChannelMessageInput {
   idempotencyKey: string;
   source: MessageSource;
   allowedRecipients: string[];
+  /** `known`: only to a chat of the device where the person already wrote (a
+   *  token's rule). The dashboard sends to `anyone`. */
+  recipientRule: ApiTokenRecipientRule;
   allowMediaUrls: boolean;
   /** Who sent it from the dashboard; the API and the MCP have none. */
   userId?: string | undefined;
@@ -77,6 +81,9 @@ export interface SendChannelMessageInput {
  * the API and the MCP. It finds the device, names the chat as its channel does,
  * turns an upload into a link the channel can fetch, and lets the registry
  * refuse what the channel cannot do.
+ *
+ * A token whose rule is `known` sends only where the person already wrote
+ * (`Chat.hasWritten`): anyone else is refused before anything is queued.
  */
 @injectable()
 export class SendChannelMessageUseCase {
@@ -112,6 +119,12 @@ export class SendChannelMessageUseCase {
       this.conversations,
       { accountId: input.accountId, id: device.id, type: device.type },
       input.to,
+    );
+    await assertKnownRecipient(
+      this.conversations,
+      this.channels,
+      input.recipientRule,
+      { accountId: input.accountId, device, key: to },
     );
     const message = await this.message(input, now);
     return this.channels.send(device.type, {

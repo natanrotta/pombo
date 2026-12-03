@@ -1,5 +1,9 @@
 import { env } from "@core/config";
 import { logger } from "@core/http/logger";
+import {
+  API_USAGE_FLUSH_INTERVAL_MS,
+  flushApiUsage,
+} from "@modules/account/infrastructure/job/api-usage.job";
 import { runAlerts } from "@modules/alerts/infrastructure/job/alerts.job";
 import { runQueueMaintenance } from "@modules/queues/infrastructure/job/queues.job";
 import { runReplies } from "@modules/replies/infrastructure/job/replies.job";
@@ -27,6 +31,18 @@ export function startBackgroundJobs(
   const jobs = [
     startRepeating("alerts", ALERTS_INTERVAL_MS, runAlerts, logger),
   ];
+  // Where the API is served, its requests are counted in memory.
+  const servesApi = role !== "worker";
+  if (servesApi) {
+    jobs.push(
+      startRepeating(
+        "api-usage",
+        API_USAGE_FLUSH_INTERVAL_MS,
+        flushApiUsage,
+        logger,
+      ),
+    );
+  }
   if (role !== "web") {
     jobs.push(
       startRepeating("replies", REPLIES_INTERVAL_MS, runReplies, logger),
@@ -41,5 +57,17 @@ export function startBackgroundJobs(
   }
   return async () => {
     await Promise.all(jobs.map((stop) => stop()));
+    // The server no longer takes requests: the last counts are written now.
+    if (servesApi) {
+      await flushApiUsage().catch((error: unknown) => {
+        logger.error(
+          {
+            job: "api-usage",
+            message: error instanceof Error ? error.message : String(error),
+          },
+          "background job failed",
+        );
+      });
+    }
   };
 }

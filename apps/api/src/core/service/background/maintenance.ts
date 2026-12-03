@@ -2,6 +2,7 @@ import { z } from "zod";
 import { container, type InjectionToken } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { logger } from "@core/http/logger";
+import type { IApiUsageRepository } from "@modules/account/domain/repository/api-usage-repository.interface";
 import type { IEmailVerificationPinRepository } from "@modules/auth/domain/repository/email-verification-pin-repository.interface";
 import type { IPasswordResetTokenRepository } from "@modules/auth/domain/repository/password-reset-token-repository.interface";
 import { PurgeStoredFilesUseCase } from "@modules/conversations/application/use-case/media";
@@ -67,6 +68,8 @@ export const RETENTION_DAYS = {
   expiredCredentials: 1,
   /** The provider's payload of a message whose file is settled (P15). */
   rawPayloads: 30,
+  /** The API screen shows the last 24 hours; a day more covers the edge. */
+  apiRequests: 2,
 } as const;
 
 type Resolve = <T>(token: InjectionToken<T>) => T;
@@ -140,6 +143,10 @@ export function maintenanceTasks(
       resolve<IConversationsRepository>(
         DI_TOKENS.ConversationsRepository,
       ).clearRawInternal(daysAgo(RETENTION_DAYS.rawPayloads)),
+    apiRequests: () =>
+      resolve<IApiUsageRepository>(DI_TOKENS.ApiUsageRepository).purgeInternal(
+        daysAgo(RETENTION_DAYS.apiRequests),
+      ),
     // Uploads that every send had its time to copy.
     mediaUploads: () =>
       resolve<IMediaUploadsRepository>(

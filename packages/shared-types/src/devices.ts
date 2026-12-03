@@ -231,8 +231,7 @@ export interface RegisterDeviceResponseDTO {
  *  only, and only for a hook of the type (`DEVICE_TYPE_WEBHOOKS`, otherwise
  *  `WEBHOOK_NOT_AVAILABLE`). */
 export interface UpdateDeviceWebhooksRequestDTO extends Partial<DeviceWebhooks> {
-  /** `whsec_<base64>`, created by who receives `onReceive` (an OpenBot routine,
-   *  for example). With it, that webhook also carries the Standard Webhooks
+  /** `whsec_<base64>`, created by the system that receives `onReceive`. With it, that webhook also carries the Standard Webhooks
    *  headers (https://www.standardwebhooks.com). */
   onReceiveSecret?: string | null;
   /** The same, for `onWaiting`. */

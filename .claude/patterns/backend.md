@@ -355,7 +355,7 @@ Rules:
 - **An error is stored without its message**, unless it is an `AppError`: a library's message can quote its input (`describeError`).
 - Never rely on `jobId` to avoid doing something twice: it only works while the job exists. The database does, with a constraint or a claim.
 
-`PROCESS_ROLE` says what a process does: `web` answers requests, `worker` runs the queues and the timers, and `all` (the default) does both. Every role registers the queues and looks for problems, because a worker that is gone cannot tell. `QUEUE_CONCURRENCY` changes the concurrency of some queues. The sweep and the rest of the periodic work use `startRepeating`, which never overlaps two runs.
+`PROCESS_ROLE` says what a process does: `web` answers requests, `worker` runs the queues and the timers, and `all` (the default) does both. Every role registers the queues and looks for problems, because a worker that is gone cannot tell. `QUEUE_CONCURRENCY` changes the concurrency of some queues. The sweep and the rest of the periodic work use `startRepeating`, which never overlaps two runs. A process that answers requests also writes the API request counts it keeps in memory (`api-usage`), and once more when it stops.
 
 A spec that needs the real thing is named `*.db.spec.ts` (`API_TEST_DATABASE_URL`) or `*.redis.spec.ts` (and `API_TEST_REDIS=host:port`). Both must be **disposable**.
 

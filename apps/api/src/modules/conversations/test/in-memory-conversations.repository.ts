@@ -130,11 +130,15 @@ export class InMemoryConversationsRepository implements IConversationsRepository
     deviceId: string,
     phone: string,
   ): Promise<Chat | null> {
-    return this.chat(
-      (chat) =>
-        chat.accountId === accountId &&
-        chat.deviceId === deviceId &&
-        chat.phone === phone,
+    const matches = (chat: ChatRow) =>
+      chat.accountId === accountId &&
+      chat.deviceId === deviceId &&
+      chat.phone === phone &&
+      !chat.isGroup;
+    // Like Prisma: the row where the person wrote comes first.
+    return (
+      this.chat((chat) => matches(chat) && chat.lastInboundAt !== null) ??
+      this.chat(matches)
     );
   }
 

@@ -175,6 +175,9 @@ export const ErrorCodes = {
   API_TOKEN_SCOPE_REQUIRED: "API_TOKEN_SCOPE_REQUIRED",
   /** The token may not send to this recipient. */
   RECIPIENT_NOT_ALLOWED: "RECIPIENT_NOT_ALLOWED",
+  /** The token sends only to who already wrote to the device (its recipient
+   *  rule is `known`), and this person never did. */
+  RECIPIENT_NOT_KNOWN: "RECIPIENT_NOT_KNOWN",
   MEDIA_URL_NOT_ALLOWED: "MEDIA_URL_NOT_ALLOWED",
 
   // Transport-level (HTTP status defaults). Used by AppError subclasses and by

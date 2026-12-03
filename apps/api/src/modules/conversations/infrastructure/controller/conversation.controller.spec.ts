@@ -112,6 +112,7 @@ describe("ConversationController", () => {
       idempotencyKey: "key-1",
       source: "dashboard",
       allowedRecipients: [],
+      recipientRule: "anyone",
     });
     expect(status).toHaveBeenCalledWith(202);
     expect(json).toHaveBeenCalledWith({
@@ -137,6 +138,7 @@ describe("ConversationController", () => {
       deviceId: "d1",
       messageId: "m-1",
       scope: "me",
+      recipientRule: "anyone",
       source: "dashboard",
       idempotencyKey: expect.any(String),
     });

@@ -268,7 +268,7 @@ any layer    ->  @pingo/shared-types (type-only in domain/, except re-exporting 
 the module graph has no cycle
 ```
 
-Today's graph is `alerts → devices, queues`, `auth → user`, `conversations → devices`, `events → conversations,
+Today's graph is `account → devices`, `alerts → devices, queues`, `auth → user`, `conversations → devices`, `events → conversations,
 devices`, `messaging → conversations, devices`, `webhooks → conversations, devices, events,
 queues`, `replies → conversations, devices`, `whatsapp-official → conversations, devices, queues`,
 `instagram → conversations, devices, queues`, and
@@ -299,7 +299,7 @@ dashboard, the public token API, MCP and signed outbound webhooks.
 
 | Module | Owns | Prisma models |
 |---|---|---|
-| `account` | the tenant's API tokens: named, hashed at rest, each with its scopes, devices and allowed recipients | `account`, `api_token` |
+| `account` | the tenant's API tokens: named, hashed at rest, each with its scopes, its one device (a token made by the dashboard; the device must be the account's), its recipient rule (`anyone`, or `known`: only who already wrote to the device, enforced on send, reactions, read receipts and delete for everyone) and an optional list of allowed recipients. Also the requests they make: one row per account and hour (`api_request_count`), counted in memory by `ApiUsageRecorder` (from `apiTokenAuthMiddleware`) and written in bulk by the `api-usage` job every 10 s and on shutdown, read by `GET /account/api-usage` (the last 24 hours) and purged after two days by the nightly task `apiRequests` | `account`, `api_token`, `api_request_count` |
 | `auth` | sign-in / sign-up / Google / refresh / sign-out, password reset, e-mail verification PIN, profile and avatar, account deletion, JWT scopes, the local-only quick login (`dev.routes.ts` + `localOnlyMiddleware` + `IDevUserRepository`) | `password_reset_token`, `email_verification_pin` |
 | `user` | the user entity and port, the cached repository, the sign-up transaction (which creates `account` + `user` together) | `user` |
 | `devices` | both types of device, as everybody reads them. `findById` only knows the unofficial ones, `findOfficial` the official ones, and only what serves both uses `findAny`. For the unofficial number: register, pairing (QR or code), connect, disconnect (pauses), unlink, webhook URLs, groups, connection history; the gateway port and its connector adapter | `device`, `device_whatsapp`, `device_webhook`, `device_connection_log` |

@@ -76,6 +76,7 @@ describe("MessageController", () => {
       idempotencyKey: "key-1",
       source: "dashboard",
       allowedRecipients: [],
+      recipientRule: "anyone",
       allowMediaUrls: true,
       userId: "u-1",
     });

@@ -581,7 +581,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
       "A QR code number also sends a sticker (a WebP file), a gif (an MP4 that loops without sound), a location and contact cards.",
       "An official number (type WHATSAPP_OFFICIAL) sends text, image, audio, video, document, sticker, gif (sent as a video), location, contact cards, reply buttons (buttons), a list of options (list), a button that opens a link (cta_url) and reactions, and only while the chat's 24-hour window is open (if not, WINDOW_CLOSED); it reacts only to a message the person sent in the last 30 days. Only an official number sends a list; with buttons, list and cta_url, text is the body, and header and footer are optional. An Instagram account (type INSTAGRAM) sends text, image, gif (sent as an image), audio, video, a PDF document, heart (the big heart, no other field), buttons (as quick replies: up to 13, no header or footer), cta_url (a button that opens a link, text up to 640 characters, no header or footer) and reactions, but only with emoji ❤ (an empty emoji removes it; any other is refused with CHANNEL_NOT_SUPPORTED), and only while the chat's 24-hour window is open; a comment is answered with instagram_reply instead. Its answer has the chatId, and not the recipient. A kind of message the device cannot send is refused (CHANNEL_NOT_SUPPORTED): see capabilities in whatsapp_status.",
       "A file is mediaId (a file uploaded with POST /api/v1/media, for 24 hours) or mediaUrl.",
-      "Prefer answering people who already wrote. Writing first to someone is limited per day, because it can get the number banned.",
+      "Prefer answering people who already wrote. Writing first to someone is limited per day, because it can get the number banned. A token that sends only to who already wrote refuses anyone else (RECIPIENT_NOT_KNOWN).",
     ].join(" "),
     scope: "send",
     properties: {
@@ -736,6 +736,7 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
           idempotencyKey: args.idempotencyKey,
           source: "mcp",
           allowedRecipients: access.allowedRecipients,
+          recipientRule: access.recipientRule,
           allowMediaUrls: access.allowMediaUrls,
           lastMessageId: args.lastMessageId,
         }),
@@ -755,14 +756,15 @@ export const WHATSAPP_TOOLS: WhatsAppTool[] = [
     run: async ({ chatJid }, { access, pick }) => {
       const { id } = await pick();
       return data(
-        await container
-          .resolve(MarkChannelChatReadUseCase)
-          .execute(
-            access.accountId,
-            id,
-            { key: chatJid },
-            access.allowedRecipients,
-          ),
+        await container.resolve(MarkChannelChatReadUseCase).execute(
+          access.accountId,
+          id,
+          { key: chatJid },
+          {
+            allowedRecipients: access.allowedRecipients,
+            recipientRule: access.recipientRule,
+          },
+        ),
       );
     },
   }),

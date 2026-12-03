@@ -106,10 +106,13 @@ export class PublicApiController {
 
   /** The other side sees the ticks: the token's limits apply. */
   async markRead(req: Request, res: Response): Promise<Response> {
-    const { accountId, allowedRecipients } = requireAccess(req);
+    const { accountId, allowedRecipients, recipientRule } = requireAccess(req);
     const data = await container
       .resolve(MarkChannelChatReadUseCase)
-      .execute(accountId, deviceOf(res).id, req.body, allowedRecipients);
+      .execute(accountId, deviceOf(res).id, req.body, {
+        allowedRecipients,
+        recipientRule,
+      });
     return res.status(200).json({ ok: true, data });
   }
 
@@ -127,6 +130,7 @@ export class PublicApiController {
       idempotencyKey: idempotencyKeyOf(req),
       source: "api",
       allowedRecipients: access.allowedRecipients,
+      recipientRule: access.recipientRule,
       allowMediaUrls: access.allowMediaUrls,
     });
     const data: SentMessageResponseDTO = {
@@ -147,7 +151,7 @@ export class PublicApiController {
   }
 
   async deleteMessage(req: Request, res: Response): Promise<Response> {
-    const { accountId, allowedRecipients } = requireAccess(req);
+    const { accountId, allowedRecipients, recipientRule } = requireAccess(req);
     const { messageId } = req.params as { messageId: string };
     const scope = (req.query as { for: DeleteScope }).for;
     const sent = await container.resolve(DeleteMessageUseCase).execute({
@@ -156,6 +160,7 @@ export class PublicApiController {
       messageId,
       scope,
       allowedRecipients,
+      recipientRule,
       source: "api",
       idempotencyKey: idempotencyKeyOf(req),
     });
@@ -181,6 +186,7 @@ export class PublicApiController {
       idempotencyKey: idempotencyKeyOf(req),
       source: "api",
       allowedRecipients: access.allowedRecipients,
+      recipientRule: access.recipientRule,
     });
     const data: SentMessageResponseDTO = {
       messageId: sent.messageId,

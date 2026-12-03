@@ -35,6 +35,7 @@ describe("SendChannelMessageUseCase", () => {
     idempotencyKey: "12345678",
     source: "api",
     allowedRecipients: [],
+    recipientRule: "anyone",
     allowMediaUrls: false,
     ...overrides,
   });
@@ -228,5 +229,108 @@ describe("SendChannelMessageUseCase", () => {
     ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_NOT_FOUND });
     expect(storage.getSignedUrl).not.toHaveBeenCalled();
     expect(whatsapp.send).not.toHaveBeenCalled();
+  });
+
+  describe("a token that sends only to who already wrote", () => {
+    const known = (to: SendChannelMessageInput["to"], deviceId = "qr-1") =>
+      useCase.execute(input({ to, deviceId, recipientRule: "known" }), NOW);
+
+    beforeEach(() => {
+      conversations.addChat({
+        deviceId: "qr-1",
+        jid: "bia@lid",
+        phone: "5511888880000",
+      });
+      // The number wrote first, and the person never answered.
+      conversations.addChat({
+        deviceId: "qr-1",
+        jid: "caio@lid",
+        phone: "5511777770000",
+        lastInboundAt: null,
+      });
+      conversations.addChat({
+        deviceId: "qr-1",
+        jid: "1-2@g.us",
+        lastInboundAt: null,
+      });
+      conversations.addChat({
+        deviceId: "ig-1",
+        jid: null,
+        id: "ig-chat",
+        type: "INSTAGRAM",
+      });
+    });
+
+    it.each<[string, SendChannelMessageInput["to"]]>([
+      ["a phone", { phone: "+55 11 88888-0000" }],
+      ["a chat id", { chatId: chatIdOf("bia@lid") }],
+      ["a jid", { chatJid: "bia@lid" }],
+      ["a tool's key", { key: "bia@lid" }],
+      ["a phone's jid", { key: "5511888880000@s.whatsapp.net" }],
+      ["a group the number is in", { chatJid: "1-2@g.us" }],
+    ])("sends to who wrote, named by %s", async (_, to) => {
+      await known(to);
+      expect(whatsapp.send).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends to who wrote on a channel that names chats by id", async () => {
+      await known({ chatId: "ig-chat" }, "ig-1");
+      expect(instagram.send).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<[string, SendChannelMessageInput["to"]]>([
+      ["a phone with no chat", { phone: "5511999990000" }],
+      ["a jid with no chat", { chatJid: "nobody@lid" }],
+      ["someone who never answered", { phone: "5511777770000" }],
+      ["someone who never answered, by jid", { key: "caio@lid" }],
+    ])("refuses %s, and queues nothing", async (_, to) => {
+      await expect(known(to)).rejects.toMatchObject({
+        statusCode: 403,
+        code: ErrorCodes.RECIPIENT_NOT_KNOWN,
+      });
+      expect(whatsapp.send).not.toHaveBeenCalled();
+    });
+
+    it("sends by a phone's jid when the person wrote from their LID chat", async () => {
+      // The phone's own chat exists, but the person only wrote from the LID one.
+      conversations.addChat({
+        deviceId: "qr-1",
+        jid: "5511666660000@s.whatsapp.net",
+        phone: null,
+        lastInboundAt: null,
+      });
+      conversations.addChat({
+        deviceId: "qr-1",
+        jid: "duda@lid",
+        phone: "5511666660000",
+      });
+      await known({ key: "5511666660000@s.whatsapp.net" });
+      expect(whatsapp.send).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a DM to an Instagram commenter who never sent a DM", async () => {
+      // Comments and mentions never set the chat's last inbound time.
+      conversations.addChat({
+        deviceId: "ig-1",
+        jid: null,
+        id: "ig-commenter",
+        type: "INSTAGRAM",
+        lastInboundAt: null,
+      });
+      await expect(
+        known({ chatId: "ig-commenter" }, "ig-1"),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        code: ErrorCodes.RECIPIENT_NOT_KNOWN,
+      });
+      expect(instagram.send).not.toHaveBeenCalled();
+    });
+
+    it("does not count a chat of another device", async () => {
+      devices.seed({ id: "qr-2", accountId: "account-1" });
+      await expect(
+        known({ phone: "5511888880000" }, "qr-2"),
+      ).rejects.toMatchObject({ code: ErrorCodes.RECIPIENT_NOT_KNOWN });
+    });
   });
 });

@@ -10,67 +10,51 @@ const form = (overrides: Partial<ApiTokenForm>): ApiTokenForm => ({
   ...INITIAL_API_TOKEN_FORM,
   ...overrides,
 });
-const recipientsError = (recipients: string) =>
-  apiTokenValidators.recipients!(
-    recipients,
-    form({ scopes: ["send"], recipients }),
-  );
 
 describe("apiTokenForm", () => {
-  it("starts as a token that can only read", () => {
+  it("starts as the safest token: it reads, and would send only to who wrote", () => {
     expect(INITIAL_API_TOKEN_FORM.scopes).toEqual(["read"]);
+    expect(INITIAL_API_TOKEN_FORM.recipientRule).toBe("known");
     expect(INITIAL_API_TOKEN_FORM.allowMediaUrls).toBe(false);
   });
 
-  it("needs a name and a scope", () => {
+  it("needs a name, a scope and a device", () => {
     expect(apiTokenValidators.name!(" ", form({}))).toBe("required");
     expect(apiTokenValidators.scopes!([], form({}))).toBe("required");
+    expect(apiTokenValidators.deviceId!("", form({}))).toBe("required");
+    expect(apiTokenValidators.deviceId!("d1", form({}))).toBeNull();
   });
 
-  it("accepts phones in any mask and chat ids", () => {
-    expect(recipientsError("")).toBeNull();
-    expect(
-      recipientsError("+55 (11) 99999-0000\n\n99@lid, 120363@g.us"),
-    ).toBeNull();
-  });
-
-  it.each(["Ana", "123", "5511999990000\nAna", "99@broadcast"])(
-    "refuses %j",
-    (recipients) => {
-      expect(recipientsError(recipients)).toBe("invalid");
-    },
-  );
-
-  it("builds the request", () => {
+  it("builds the body for one device, with the trimmed name", () => {
     expect(
       buildApiTokenInput(
         form({
           name: " Agente ",
-          scopes: ["send"],
-          deviceIds: ["d1"],
-          recipients: " 5511999990000 \n99@lid",
+          scopes: ["read", "send"],
+          deviceId: "d1",
+          recipientRule: "anyone",
           allowMediaUrls: true,
         }),
       ),
     ).toEqual({
       name: "Agente",
-      scopes: ["send"],
+      scopes: ["read", "send"],
       deviceIds: ["d1"],
-      allowedRecipients: ["5511999990000", "99@lid"],
+      recipientRule: "anyone",
       allowMediaUrls: true,
     });
   });
 
-  it("ignores what was left from before the send scope was removed", () => {
-    const input = form({
-      scopes: ["read"],
-      recipients: "Ana",
-      allowMediaUrls: true,
-    });
-    expect(apiTokenValidators.recipients!("Ana", input)).toBeNull();
-    expect(buildApiTokenInput(input)).toMatchObject({
-      allowedRecipients: [],
-      allowMediaUrls: false,
-    });
+  it("ignores the send settings of a token that cannot send", () => {
+    expect(
+      buildApiTokenInput(
+        form({
+          name: "Leitor",
+          deviceId: "d1",
+          recipientRule: "anyone",
+          allowMediaUrls: true,
+        }),
+      ),
+    ).toMatchObject({ recipientRule: "known", allowMediaUrls: false });
   });
 });

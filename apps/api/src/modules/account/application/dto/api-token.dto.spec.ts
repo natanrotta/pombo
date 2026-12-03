@@ -5,7 +5,8 @@ import { CreateApiTokenDTOSchema } from "./api-token.dto";
 const valid: CreateApiTokenRequestDTO = {
   name: "Agente",
   scopes: ["read", "send"],
-  deviceIds: [],
+  deviceIds: ["7c9e6679-7425-40de-944b-e07fc1f90ae7"],
+  recipientRule: "anyone",
   allowedRecipients: [],
   allowMediaUrls: false,
 };
@@ -43,7 +44,16 @@ describe("CreateApiTokenDTOSchema", () => {
     { scopes: ["admin"] },
     { deviceIds: ["not-a-uuid"] },
     { deviceIds: undefined },
-    { allowedRecipients: undefined },
+    // One device per token: none, or two, is refused.
+    { deviceIds: [] },
+    {
+      deviceIds: [
+        "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "16fd2706-8baf-433b-82eb-8c7fada847da",
+      ],
+    },
+    { recipientRule: undefined },
+    { recipientRule: "friends" },
     { allowMediaUrls: "true" },
     { allowMediaUrls: undefined },
     { accountId: "someone-else" },
@@ -51,6 +61,14 @@ describe("CreateApiTokenDTOSchema", () => {
     expect(
       CreateApiTokenDTOSchema.safeParse({ ...valid, ...change }).success,
     ).toBe(false);
+  });
+
+  it("defaults the recipient list to none: the rule alone decides", () => {
+    const { allowedRecipients } = CreateApiTokenDTOSchema.parse({
+      ...valid,
+      allowedRecipients: undefined,
+    });
+    expect(allowedRecipients).toEqual([]);
   });
 
   it("removes duplicates", () => {

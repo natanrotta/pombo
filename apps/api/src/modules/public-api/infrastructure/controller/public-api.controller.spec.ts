@@ -21,6 +21,7 @@ const access = {
   scopes: ["read", "send"],
   deviceIds: ["d1"],
   allowedRecipients: ["5511999990000"],
+  recipientRule: "known",
   allowMediaUrls: false,
 };
 
@@ -96,7 +97,7 @@ describe("PublicApiController", () => {
     );
   });
 
-  it("marks a chat as read within the token's recipients", async () => {
+  it("marks a chat as read within the token's recipients and rule", async () => {
     useCase.execute.mockResolvedValue({ read: 2 });
     const { req, res, json } = mockReqRes({ body: { chatJid: "ana@lid" } });
 
@@ -106,7 +107,7 @@ describe("PublicApiController", () => {
       "acc-1",
       "d1",
       { chatJid: "ana@lid" },
-      ["5511999990000"],
+      { allowedRecipients: ["5511999990000"], recipientRule: "known" },
     );
     expect(json).toHaveBeenCalledWith({ ok: true, data: { read: 2 } });
   });
@@ -140,6 +141,7 @@ describe("PublicApiController", () => {
         idempotencyKey: "key-1",
         source: "api",
         allowedRecipients: ["5511999990000"],
+        recipientRule: "known",
         allowMediaUrls: false,
       });
       expect(status).toHaveBeenCalledWith(202);
@@ -189,6 +191,7 @@ describe("PublicApiController", () => {
       messageId: "m-1",
       scope: "me",
       allowedRecipients: ["5511999990000"],
+      recipientRule: "known",
       source: "api",
       idempotencyKey: expect.any(String),
     });
@@ -230,6 +233,7 @@ describe("PublicApiController", () => {
       idempotencyKey: "key-1",
       source: "api",
       allowedRecipients: ["5511999990000"],
+      recipientRule: "known",
     });
     expect(status).toHaveBeenCalledWith(202);
   });

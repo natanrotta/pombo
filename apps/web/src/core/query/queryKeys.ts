@@ -47,6 +47,7 @@ export const queryKeys = {
   account: {
     all: ["account"] as const,
     apiTokens: () => [...queryKeys.account.all, "api-tokens"] as const,
+    apiUsage: () => [...queryKeys.account.all, "api-usage"] as const,
   },
   messaging: {
     all: ["messaging"] as const,

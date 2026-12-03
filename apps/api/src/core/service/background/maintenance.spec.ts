@@ -117,6 +117,12 @@ describe("maintenanceTasks", () => {
     ]);
   });
 
+  it("keeps the API request counts two days, a day past what the screen shows", () => {
+    expect(called(DI_TOKENS.ApiUsageRepository, "purgeInternal")).toEqual([
+      daysAgo(2),
+    ]);
+  });
+
   it("deletes the codes and links that expired a day ago", () => {
     expect(
       called(DI_TOKENS.EmailVerificationPinRepository, "purgeExpired"),

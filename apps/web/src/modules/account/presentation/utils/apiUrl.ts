@@ -7,3 +7,9 @@ export function resolveApiUrl(): string {
     : `${window.location.origin}${base}`;
   return absolute.replace(/\/$/, "");
 }
+
+/** Where a token is used: the REST API and the MCP server. */
+export function resolveApiEndpoints(): { rest: string; mcp: string } {
+  const base = resolveApiUrl();
+  return { rest: `${base}/v1`, mcp: `${base}/mcp` };
+}
