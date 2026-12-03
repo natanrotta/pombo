@@ -53,7 +53,6 @@ export const makeInteraction = (
     text: "Quanto custa?",
     permalink: "https://www.instagram.com/p/abc/",
     isOurs: false,
-    isHidden: false,
     occurredAt: new Date(),
     replies: [],
     messageId: null,

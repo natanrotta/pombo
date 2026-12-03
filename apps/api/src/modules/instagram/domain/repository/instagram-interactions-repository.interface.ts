@@ -59,7 +59,6 @@ export interface IInstagramInteractionsRepository {
   find(deviceId: string, id: string): Promise<InstagramInteraction | null>;
   /** The ones of the device among `ids`; the others are left out. */
   findMany(deviceId: string, ids: string[]): Promise<InstagramInteraction[]>;
-  setHidden(deviceId: string, id: string, hidden: boolean): Promise<void>;
   findReplyByKey(
     deviceId: string,
     idempotencyKey: string,

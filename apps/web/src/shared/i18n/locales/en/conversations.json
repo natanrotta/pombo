@@ -148,9 +148,7 @@
     "placeholder": {
       "default": "Write a message",
       "group": "Message the group",
-      "public": "Reply to the comment in public",
-      "direct": "Send a message in Direct",
-      "privateReply": "Reply in Direct"
+      "direct": "Send a message in Direct"
     },
     "attach": "Attach",
     "emoji": "Emoji",
@@ -168,17 +166,7 @@
     "never": "This person has not written to this number yet. Send a template to start.",
     "chooseTemplate": "Choose template",
     "instagram": "The 24 h window has closed. It opens again when the person writes in Direct.",
-    "publicOnly": "This chat only has comments and mentions, and none can be answered any more. Once the person writes in Direct, the chat takes messages."
-  },
-  "replyMode": {
-    "label": "How to reply",
-    "public": "In public",
-    "direct": "In Direct",
-    "publicHint": "Shows as a reply under the comment",
-    "directHint": "Only the person sees it",
-    "replyingTo": "Replying to {{name}}",
-    "cancel": "Cancel the reply to the comment",
-    "lost": "This answer can no longer go there. Choose where to answer before sending."
+    "publicOnly": "This conversation only has comments and mentions. Reply from each one's menu; once the person writes in the Direct, the conversation takes messages."
   },
   "details": {
     "title": "Details",

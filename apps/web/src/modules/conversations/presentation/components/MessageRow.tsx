@@ -11,12 +11,7 @@ import {
   type MessageMenuItem,
 } from "@/shared/components/chat/MessageActionBar";
 import { resolveBubbleKind } from "@/shared/components/chat/bubbleKind";
-import {
-  FiEye,
-  FiEyeOff,
-  FiInbox,
-  FiMessageCircle,
-} from "@/shared/components/icons";
+import { FiInbox, FiMessageCircle } from "@/shared/components/icons";
 import { messageErrorText } from "@/modules/official";
 import {
   usePostPreview,
@@ -209,8 +204,6 @@ export interface MessageActionHandlers {
   ) => void;
   /** Answers an Instagram comment or mention, in public or in private. */
   onAnswer?: (interaction: InstagramInteraction, kind: ReplyKind) => void;
-  /** Hides an Instagram comment, or shows it again. */
-  onToggleHidden?: (interaction: InstagramInteraction) => void;
 }
 
 /** A line reached from a quote: one jump (`id`), and whether the line was
@@ -240,8 +233,6 @@ interface MessageRowProps {
   /** The Instagram comment or mention it shows: its answers go in the
    *  bubble's menu, its state under it. */
   interaction?: InstagramInteraction;
-  /** That comment is being hidden or shown. */
-  isHiding?: boolean;
   /** Who the chat is with, for Instagram's "Você respondeu a Ana". */
   peerName?: string;
   /** A quiet line under the bubble ("Visto · há 2 h"). */
@@ -274,7 +265,6 @@ export const MessageRow = memo(function MessageRow({
   highlight,
   onReached,
   interaction,
-  isHiding = false,
   peerName = "",
   footnote,
   messageActions,
@@ -347,7 +337,7 @@ export const MessageRow = memo(function MessageRow({
     send || isDeleting || !messageActions
       ? null
       : messageActionsOf(stored, messageActions.context);
-  const { onAnswer, onToggleHidden } = messageActions ?? {};
+  const { onAnswer } = messageActions ?? {};
   const menuItems: MessageMenuItem[] = interaction
     ? [
         ...(onAnswer
@@ -365,17 +355,6 @@ export const MessageRow = memo(function MessageRow({
                 icon: FiInbox,
                 disabled: !interaction.canReplyInPrivate,
                 onSelect: () => onAnswer(interaction, "PRIVATE"),
-              },
-            ]
-          : []),
-        ...(onToggleHidden && interaction.canHide
-          ? [
-              {
-                value: "hide",
-                label: ti(interaction.isHidden ? "action.show" : "action.hide"),
-                icon: interaction.isHidden ? FiEye : FiEyeOff,
-                disabled: isHiding,
-                onSelect: () => onToggleHidden(interaction),
               },
             ]
           : []),

@@ -98,23 +98,6 @@ export function useReplyInteraction() {
   });
 }
 
-interface HideArgs {
-  interaction: Pick<InstagramInteraction, "id" | "deviceId">;
-  hidden: boolean;
-}
-
-/** Hides a comment from whoever reads the post, or shows it again. */
-export function useHideInteraction() {
-  const write = useWriteInteraction();
-  const { handleError } = useErrorHandler();
-  return useMutation({
-    mutationFn: ({ interaction, hidden }: HideArgs) =>
-      repositories.instagram.hide(interaction, hidden),
-    onSuccess: write,
-    onError: (error) => handleError(error),
-  });
-}
-
 export type PreviewSource =
   { kind: "post"; mediaId: string } | { kind: "message"; messageId: string };
 

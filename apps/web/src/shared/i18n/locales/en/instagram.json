@@ -1,5 +1,4 @@
 {
-  "hidden": "Hidden",
   "unknownUser": "Person with no @",
   "replies": "Replies",
   "repliesCount_one": "{{count}} reply",
@@ -16,9 +15,7 @@
   },
   "action": {
     "replyPublic": "Reply in public",
-    "replyPrivate": "Reply in private",
-    "hide": "Hide",
-    "show": "Show"
+    "replyPrivate": "Reply in private"
   },
   "counter": {
     "bytes": "{{used}}/{{max}} bytes",
@@ -31,5 +28,9 @@
   "replied": {
     "PUBLIC": "Reply posted.",
     "PRIVATE": "Private reply sent."
+  },
+  "replyHint": {
+    "PUBLIC": "Shows as a reply under the comment, for everyone.",
+    "PRIVATE": "Goes to the Direct, only the person sees it. Instagram allows one private reply per comment."
   }
 }

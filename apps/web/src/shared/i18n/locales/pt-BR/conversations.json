@@ -148,9 +148,7 @@
     "placeholder": {
       "default": "Escreva uma mensagem",
       "group": "Mensagem para o grupo",
-      "public": "Responder ao comentário em público",
-      "direct": "Enviar mensagem no Direct",
-      "privateReply": "Responder no Direct"
+      "direct": "Enviar mensagem no Direct"
     },
     "attach": "Anexar",
     "emoji": "Emoji",
@@ -168,17 +166,7 @@
     "never": "Esta pessoa ainda não escreveu para este número. Envie um modelo para começar.",
     "chooseTemplate": "Escolher modelo",
     "instagram": "A janela de 24 h fechou. Ela abre de novo quando a pessoa escrever no Direct.",
-    "publicOnly": "Esta conversa só tem comentários e menções, e nenhum pode mais ser respondido. Quando a pessoa escrever no Direct, a conversa passa a aceitar mensagens."
-  },
-  "replyMode": {
-    "label": "Como responder",
-    "public": "Em público",
-    "direct": "No Direct",
-    "publicHint": "Aparece como resposta embaixo do comentário",
-    "directHint": "Só a pessoa vê",
-    "replyingTo": "Respondendo a {{name}}",
-    "cancel": "Cancelar resposta ao comentário",
-    "lost": "Não dá mais para responder por aqui. Escolha onde responder antes de enviar."
+    "publicOnly": "Esta conversa só tem comentários e menções. Responda pelo menu de cada um; quando a pessoa escrever no Direct, a conversa passa a aceitar mensagens."
   },
   "details": {
     "title": "Detalhes",

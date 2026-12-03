@@ -20,8 +20,4 @@ export interface InstagramRepository {
     input: ReplyInteractionInput,
     idempotencyKey: string,
   ): Promise<InstagramInteraction>;
-  hide(
-    interaction: Pick<InstagramInteraction, "id" | "deviceId">,
-    hidden: boolean,
-  ): Promise<InstagramInteraction>;
 }

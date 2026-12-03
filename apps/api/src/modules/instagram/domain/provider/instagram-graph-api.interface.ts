@@ -175,11 +175,6 @@ export interface IInstagramGraphApi {
     commentId: string | null,
     text: string,
   ): Promise<string>;
-  hideComment(
-    access: InstagramAccess,
-    commentId: string,
-    hidden: boolean,
-  ): Promise<void>;
   mention(
     access: InstagramAccess,
     mediaId: string,

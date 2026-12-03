@@ -9,7 +9,6 @@ export {
   type TextBudget,
 } from "@/modules/instagram/presentation/utils/instagramText";
 export {
-  useHideInteraction,
   useInstagramInteractions,
   usePostPreview,
   useReplyInteraction,

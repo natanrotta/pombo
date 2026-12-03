@@ -7,7 +7,6 @@ import {
 } from "@core/http/middlewares";
 import { credentialsRateLimit } from "@core/http/middlewares/meta-credentials-rate-limit.middleware";
 import {
-  HideInstagramInteractionDTOSchema,
   InstagramInteractionParamSchema,
   InstagramInteractionsByIdsDTOSchema,
   InstagramPostParamSchema,
@@ -92,15 +91,6 @@ instagramRoutes.post(
     body: ReplyInstagramInteractionDTOSchema,
   }),
   asyncHandler(controller.reply.bind(controller)),
-);
-
-instagramRoutes.post(
-  "/devices/:id/interactions/:interactionId/hide",
-  validateRequest({
-    params: InstagramInteractionParamSchema,
-    body: HideInstagramInteractionDTOSchema,
-  }),
-  asyncHandler(controller.hide.bind(controller)),
 );
 
 export { instagramRoutes };

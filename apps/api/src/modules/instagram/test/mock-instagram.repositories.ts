@@ -127,9 +127,6 @@ export const mockInstagramInteractionsRepository = () => ({
   findMany: vi
     .fn<IInstagramInteractionsRepository["findMany"]>()
     .mockResolvedValue([]),
-  setHidden: vi
-    .fn<IInstagramInteractionsRepository["setHidden"]>()
-    .mockResolvedValue(undefined),
   findReplyByKey: vi
     .fn<IInstagramInteractionsRepository["findReplyByKey"]>()
     .mockResolvedValue(null),
@@ -194,9 +191,6 @@ export const mockInstagramGraphApi = () => ({
   replyToMention: vi
     .fn<IInstagramGraphApi["replyToMention"]>()
     .mockResolvedValue("comment-3"),
-  hideComment: vi
-    .fn<IInstagramGraphApi["hideComment"]>()
-    .mockResolvedValue(undefined),
   mention: vi.fn<IInstagramGraphApi["mention"]>().mockResolvedValue({
     text: "@cuidda.demo olha isso",
     username: "joao",

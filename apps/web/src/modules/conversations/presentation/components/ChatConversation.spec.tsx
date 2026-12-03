@@ -30,7 +30,6 @@ const repositories = vi.hoisted(() => ({
   instagram: {
     getInteractions: vi.fn(),
     reply: vi.fn(),
-    hide: vi.fn(),
     previewPost: vi.fn(),
     previewMessage: vi.fn(),
   },
@@ -288,7 +287,7 @@ describe("ChatConversation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("answers an Instagram comment from the menu of its bubble, in the Direct", async () => {
+  it("answers an Instagram comment from the menu of its bubble, in a dialog", async () => {
     const interaction = makeInteraction({
       id: "ix1",
       deviceId: "i1",
@@ -348,13 +347,19 @@ describe("ChatConversation", () => {
       await screen.findByRole("menuitem", { name: "Responder em público" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("menuitem", { name: "Ocultar" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("menuitem", { name: "Ocultar" }),
+    ).not.toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("menuitem", { name: "Responder no privado" }),
     );
-    expect(screen.getByRole("radio", { name: /No Direct/ })).toBeChecked();
-    await userEvent.type(field(), "Te chamei{Enter}");
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    await userEvent.type(
+      within(dialog).getByRole("textbox", {
+        name: "Responder no privado",
+        hidden: true,
+      }),
+      "Te chamei{Enter}",
+    );
     await waitFor(() =>
       expect(instagram.reply).toHaveBeenCalledWith(
         interaction,
@@ -362,6 +367,13 @@ describe("ChatConversation", () => {
         expect.any(String),
       ),
     );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { hidden: true }),
+      ).not.toBeInTheDocument(),
+    );
+    // The conversation's own field stays the chat.
+    expect(instagram.reply).toHaveBeenCalledTimes(1);
   });
 
   describe("an Instagram conversation", () => {

@@ -185,16 +185,6 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInteractionsRepository", () => {
     }
   });
 
-  it("hides", async () => {
-    await sut.save(target, comment());
-    const [interaction] = await sut.list([target.deviceId], { limit: 1 });
-    await sut.setHidden(target.deviceId, interaction!.id, true);
-    expect(
-      (await sut.find(target.deviceId, interaction!.id))?.toJSON(new Date())
-        .isHidden,
-    ).toBe(true);
-  });
-
   describe("in the chats", () => {
     const inbox = new PrismaInstagramInboxRepository();
     const chatsOf = () =>

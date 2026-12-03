@@ -81,16 +81,4 @@ describe("PublicInteractionController", () => {
       allowedRecipients: ["chat-1"],
     });
   });
-
-  it("hides within the token's recipients", async () => {
-    const { req, res } = mockReqRes({ body: { hidden: true } });
-    await controller.hide(req, res);
-    expect(useCase.execute).toHaveBeenCalledWith(
-      "acc-1",
-      "ig-1",
-      INTERACTION,
-      true,
-      ["chat-1"],
-    );
-  });
 });

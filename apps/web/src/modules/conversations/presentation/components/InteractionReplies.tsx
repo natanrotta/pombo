@@ -9,8 +9,8 @@ interface InteractionRepliesProps {
 }
 
 /**
- * Under an Instagram comment or mention, one quiet line: "Oculto" when it is
- * hidden, and "N respostas", which shows its answers so far. What can be done
+ * Under an Instagram comment or mention, one quiet line: "N respostas", which
+ * shows its answers so far. What can be done
  * about it is in the menu of its bubble. Nothing when there is nothing to
  * say. Every text here was written by somebody else: rendered as text.
  */
@@ -21,7 +21,7 @@ export const InteractionReplies = memo(function InteractionReplies({
   const [isOpen, setIsOpen] = useState(false);
   const listId = useId();
   const { replies } = interaction;
-  if (replies.length === 0 && !interaction.isHidden) return null;
+  if (replies.length === 0) return null;
 
   return (
     <Stack
@@ -32,19 +32,6 @@ export const InteractionReplies = memo(function InteractionReplies({
       data-cy="interaction-replies"
     >
       <Flex gap="2" align="center" fontSize="2xs" color="chat.meta">
-        {interaction.isHidden ? (
-          <Text
-            as="span"
-            px="2"
-            py="0.5"
-            borderRadius="full"
-            fontWeight="500"
-            bg="status.neutral.bg"
-            color="status.neutral.fg"
-          >
-            {t("hidden")}
-          </Text>
-        ) : null}
         {replies.length > 0 ? (
           <chakra.button
             type="button"

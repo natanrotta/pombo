@@ -399,10 +399,9 @@ describe("GraphInstagramApi", () => {
     });
   });
 
-  it("answers, hides and asks about mentions on the right paths", async () => {
+  it("answers and asks about mentions on the right paths", async () => {
     facebook.answer(200, { id: "c-2" });
     facebook.answer(200, { id: "c-3" });
-    facebook.answer(200, { success: true });
     facebook.answer(200, {
       mentioned_media: {
         caption: "@cuidda",
@@ -413,7 +412,6 @@ describe("GraphInstagramApi", () => {
     });
     expect(await sut.replyToComment(ACCESS, "178", "obrigado")).toBe("c-2");
     expect(await sut.replyToMention(ACCESS, "189", null, "valeu")).toBe("c-3");
-    await sut.hideComment(ACCESS, "178", true);
     expect(await sut.mention(ACCESS, "189", null)).toMatchObject({
       username: "joao",
       text: "@cuidda",
@@ -423,11 +421,9 @@ describe("GraphInstagramApi", () => {
     ).toEqual([
       "POST /v27.0/178/replies",
       `POST /v27.0/${IG}/mentions`,
-      "POST /v27.0/178",
       `GET /v27.0/${IG}`,
     ]);
     expect(facebook.received[1]!.query.get("media_id")).toBe("189");
-    expect(facebook.received[2]!.query.get("hide")).toBe("true");
   });
 
   it("reads a refusal with its subcode", async () => {

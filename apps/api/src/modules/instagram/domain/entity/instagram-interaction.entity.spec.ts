@@ -4,12 +4,11 @@ const NOW = new Date("2026-12-10T12:00:00.000Z");
 const day = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
 
 describe("InstagramInteraction", () => {
-  it("a recent comment can be answered both ways, and hidden", () => {
+  it("a recent comment can be answered both ways", () => {
     const json = makeInteraction({ occurredAt: day(1) }).toJSON(NOW);
     expect(json).toMatchObject({
       canReplyInPublic: true,
       canReplyInPrivate: true,
-      canHide: true,
     });
   });
 
@@ -51,17 +50,15 @@ describe("InstagramInteraction", () => {
     expect(failed.canReplyInPrivate(NOW)).toBe(true);
   });
 
-  it("a live comment has no public answer and cannot be hidden", () => {
+  it("a live comment has no public answer", () => {
     const live = makeInteraction({ kind: "LIVE_COMMENT" });
     expect(live.canReplyInPublic).toBe(false);
-    expect(live.canHide).toBe(false);
   });
 
   it("a mention is answered in the post, and nothing else", () => {
     const caption = makeInteraction({ kind: "MENTION", commentId: null });
     expect(caption.canReplyInPublic).toBe(true);
     expect(caption.canReplyInPrivate(NOW)).toBe(false);
-    expect(caption.canHide).toBe(false);
   });
 
   it("what the account wrote needs nothing", () => {

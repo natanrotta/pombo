@@ -8,19 +8,18 @@ import { useConfirm } from "@/shared/hooks/useConfirm";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { usePageVisible } from "@/shared/hooks/usePageVisible";
 import type { Device } from "@/modules/devices";
-import {
-  useHideInteraction,
-  type InstagramInteraction,
-  type ReplyKind,
-} from "@/modules/instagram";
+import type { InstagramInteraction, ReplyKind } from "@/modules/instagram";
 import type { PreviewContent } from "@/modules/messaging";
 import { ChatDetailsDrawer } from "@/modules/conversations/presentation/components/ChatDetailsDrawer";
 import { ChatGone } from "@/modules/conversations/presentation/components/ChatGone";
 import {
   ConversationComposer,
   type QuoteDraft,
-  type ReplyTarget,
 } from "@/modules/conversations/presentation/components/ConversationComposer";
+import {
+  InteractionReplyDialog,
+  type InteractionReplyAsk,
+} from "@/modules/conversations/presentation/components/InteractionReplyDialog";
 import { ConversationHeader } from "@/modules/conversations/presentation/components/ConversationHeader";
 import {
   MessageRow,
@@ -170,17 +169,14 @@ export function ChatConversation({
       : messagingWindow;
 
   const interactions = useChatInteractions(chat, thread.messages);
-  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
-  // The quoted message: an answer to a comment quotes nothing, and the other
-  // way round.
-  const [quotingId, setQuotingId] = useState<string | null>(null);
+  // The answer to a comment or a mention, asked from its message's menu.
+  const [replyAsk, setReplyAsk] = useState<InteractionReplyAsk | null>(null);
   const handleReply = useCallback(
-    (interaction: InstagramInteraction, kind: ReplyKind) => {
-      setQuotingId(null);
-      setReplyTarget({ interactionId: interaction.id, kind });
-    },
+    (interaction: InstagramInteraction, kind: ReplyKind) =>
+      setReplyAsk({ interaction, kind }),
     [],
   );
+  const [quotingId, setQuotingId] = useState<string | null>(null);
 
   // What each message allows now (D4, D9 and each channel's rules).
   const canWrite = writeStateOf(device) !== "blocked";
@@ -234,7 +230,6 @@ export function ChatConversation({
 
   const { react, chosenOf } = reactions;
   const handleQuote = useCallback((message: ChatMessage) => {
-    setReplyTarget(null);
     setQuotingId(message.id);
     setFocusRequest((count) => count + 1);
   }, []);
@@ -260,13 +255,6 @@ export function ChatConversation({
     },
     [],
   );
-  const { mutate: hideInteraction, ...hide } = useHideInteraction();
-  const handleToggleHidden = useCallback(
-    (interaction: InstagramInteraction) =>
-      hideInteraction({ interaction, hidden: !interaction.isHidden }),
-    [hideInteraction],
-  );
-  const hidingId = hide.isPending ? hide.variables?.interaction.id : undefined;
   const messageActions = useMemo<MessageActionHandlers>(
     () => ({
       context: actionContext,
@@ -275,17 +263,8 @@ export function ChatConversation({
       onCopy: handleCopy,
       onDelete: handleDelete,
       onAnswer: handleReply,
-      onToggleHidden: handleToggleHidden,
     }),
-    [
-      actionContext,
-      react,
-      handleQuote,
-      handleCopy,
-      handleDelete,
-      handleReply,
-      handleToggleHidden,
-    ],
+    [actionContext, react, handleQuote, handleCopy, handleDelete, handleReply],
   );
   const { remove, isDeleting } = deletes;
   const confirmDelete = () => {
@@ -389,7 +368,6 @@ export function ChatConversation({
           chosenReaction={entry.send ? undefined : chosenOf(entry.message.id)}
           isDeleting={!entry.send && isDeleting(entry.message.id)}
           interaction={interaction}
-          isHiding={interaction !== undefined && interaction.id === hidingId}
           peerName={peerName}
           footnote={entry.key === seen?.key ? seenLabel : undefined}
         />
@@ -408,7 +386,6 @@ export function ChatConversation({
       messageActions,
       chosenOf,
       isDeleting,
-      hidingId,
       peerName,
       seen?.key,
       seenLabel,
@@ -478,13 +455,14 @@ export function ChatConversation({
         chat={chat}
         device={device}
         messagingWindow={messagingWindow}
-        interactions={interactions.ordered}
-        replyTarget={replyTarget}
-        onReplyTargetChange={setReplyTarget}
         quote={quote}
         onQuoteClear={clearQuote}
         focusRequest={focusRequest}
         onSend={handleSend}
+      />
+      <InteractionReplyDialog
+        ask={replyAsk}
+        onClose={() => setReplyAsk(null)}
       />
       <ConfirmDialog
         isOpen={deleteAsk !== null}

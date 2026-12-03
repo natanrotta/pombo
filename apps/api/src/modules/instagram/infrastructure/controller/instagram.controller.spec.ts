@@ -8,7 +8,6 @@ import {
 } from "@modules/instagram/application/use-case/devices";
 import {
   GetInstagramInteractionsByIdsUseCase,
-  HideInstagramInteractionUseCase,
   ReplyInstagramInteractionUseCase,
 } from "@modules/instagram/application/use-case/interactions";
 import {
@@ -108,7 +107,7 @@ describe("InstagramController", () => {
     expect(execute).toHaveBeenCalledWith("account-1", "device-1", "chat-1");
   });
 
-  it("reads, answers and hides comments of the account only", async () => {
+  it("reads and answers comments of the account only", async () => {
     const list = setup({ body: { ids: ["i-1"] } });
     await controller.getInteractionsByIds(list.req, list.response);
     expect(container.resolve).toHaveBeenCalledWith(
@@ -134,16 +133,6 @@ describe("InstagramController", () => {
       source: "dashboard",
       userId: "user-1",
     });
-
-    const hide = setup({
-      body: { hidden: true },
-      params: { interactionId: "i-1" },
-    });
-    await controller.hide(hide.req, hide.response);
-    expect(container.resolve).toHaveBeenCalledWith(
-      HideInstagramInteractionUseCase,
-    );
-    expect(execute).toHaveBeenCalledWith("account-1", "device-1", "i-1", true);
   });
 
   it.each([

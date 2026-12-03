@@ -1,7 +1,6 @@
 import type { InstagramInteractionsByIdsRequestDTO } from "@pingo/shared-types";
 import type { z } from "zod";
 import {
-  HideInstagramInteractionDTOSchema,
   InstagramInteractionsByIdsDTOSchema,
   InstagramPostParamSchema,
   ListInstagramInteractionsDTOSchema,
@@ -138,7 +137,6 @@ describe("Instagram DTOs", () => {
     expect(
       ListInstagramInteractionsDTOSchema.safeParse({ kind: "STORY" }).success,
     ).toBe(false);
-    expect(HideInstagramInteractionDTOSchema.safeParse({}).success).toBe(false);
   });
 
   it("asks for 1 to 100 interactions by their ids", () => {

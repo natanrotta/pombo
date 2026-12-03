@@ -60,14 +60,4 @@ export class HttpInstagramRepository implements InstagramRepository {
       { headers: { "Idempotency-Key": idempotencyKey } },
     );
   }
-
-  hide(
-    interaction: InteractionRef,
-    hidden: boolean,
-  ): Promise<InstagramInteraction> {
-    return httpClient.post<{ hidden: boolean }, InstagramInteraction>(
-      `${interactionPath(interaction)}/hide`,
-      { hidden },
-    );
-  }
 }

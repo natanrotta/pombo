@@ -476,18 +476,6 @@ export class GraphInstagramApi implements IInstagramGraphApi {
     return created.id;
   }
 
-  async hideComment(
-    access: InstagramAccess,
-    commentId: string,
-    hidden: boolean,
-  ): Promise<void> {
-    await this.call(z.unknown(), access.api, access.token, {
-      method: "POST",
-      path: commentId,
-      query: { hide: String(hidden) },
-    });
-  }
-
   async mention(
     access: InstagramAccess,
     mediaId: string,

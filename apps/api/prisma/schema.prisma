@@ -1431,7 +1431,6 @@ model instagram_interaction {
   permalink   String?
   /// The account itself wrote it: nobody is told about it.
   is_ours     Boolean                    @default(false)
-  is_hidden   Boolean                    @default(false)
   /// Its message in the chat; null when Meta did not say who wrote it, and
   /// after the message is purged.
   message_id  String?                    @unique

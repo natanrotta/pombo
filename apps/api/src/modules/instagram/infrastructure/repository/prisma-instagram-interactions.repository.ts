@@ -107,21 +107,6 @@ export class PrismaInstagramInteractionsRepository implements IInstagramInteract
     }
   }
 
-  async setHidden(
-    deviceId: string,
-    id: string,
-    hidden: boolean,
-  ): Promise<void> {
-    try {
-      await prisma.instagram_interaction.updateMany({
-        where: { id, device_id: deviceId },
-        data: { is_hidden: hidden },
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
   async findReplyByKey(
     deviceId: string,
     idempotencyKey: string,
@@ -383,7 +368,6 @@ const toEntity = (row: Row): InstagramInteraction =>
     text: row.text,
     permalink: row.permalink,
     isOurs: row.is_ours,
-    isHidden: row.is_hidden,
     occurredAt: row.occurred_at,
     replies: row.replies.map(toReply),
     messageId: row.message_id,

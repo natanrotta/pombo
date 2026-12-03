@@ -1,5 +1,4 @@
 {
-  "hidden": "Oculto",
   "unknownUser": "Pessoa sem @",
   "replies": "Respostas",
   "repliesCount_one": "{{count}} resposta",
@@ -16,9 +15,7 @@
   },
   "action": {
     "replyPublic": "Responder em público",
-    "replyPrivate": "Responder no privado",
-    "hide": "Ocultar",
-    "show": "Mostrar"
+    "replyPrivate": "Responder no privado"
   },
   "counter": {
     "bytes": "{{used}}/{{max}} bytes",
@@ -31,5 +28,9 @@
   "replied": {
     "PUBLIC": "Resposta publicada.",
     "PRIVATE": "Resposta enviada no privado."
+  },
+  "replyHint": {
+    "PUBLIC": "Aparece como resposta embaixo do comentário, para todos.",
+    "PRIVATE": "Vai no Direct, só a pessoa vê. O Instagram permite uma resposta no privado por comentário."
   }
 }

@@ -2,7 +2,6 @@ import type { Request, Response } from "express";
 import { container } from "tsyringe";
 import {
   GetInstagramInteractionUseCase,
-  HideInstagramInteractionUseCase,
   ListInstagramInteractionsUseCase,
   ReplyInstagramInteractionUseCase,
 } from "@modules/instagram/application/use-case/interactions";
@@ -52,21 +51,6 @@ export class PublicInteractionController {
         source: "api",
         allowedRecipients,
       });
-    return res.status(200).json({ ok: true, data });
-  }
-
-  async hide(req: Request, res: Response): Promise<Response> {
-    const { accountId, allowedRecipients } = requireAccess(req);
-    const { interactionId } = req.params as { interactionId: string };
-    const data = await container
-      .resolve(HideInstagramInteractionUseCase)
-      .execute(
-        accountId,
-        deviceOf(res).id,
-        interactionId,
-        (req.body as { hidden: boolean }).hidden,
-        allowedRecipients,
-      );
     return res.status(200).json({ ok: true, data });
   }
 }

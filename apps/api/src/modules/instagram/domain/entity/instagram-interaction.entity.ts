@@ -29,7 +29,6 @@ export interface InstagramInteractionProps {
   text: string | null;
   permalink: string | null;
   isOurs: boolean;
-  isHidden: boolean;
   occurredAt: Date;
   replies: InstagramReplyProps[];
   /** Its message, and the chat it is in. */
@@ -97,11 +96,6 @@ export class InstagramInteraction {
     );
   }
 
-  /** Only a comment on a post of the account, and never on a live. */
-  get canHide(): boolean {
-    return this.kind === "COMMENT" && this.commentId !== null;
-  }
-
   public toJSON(now: Date): InstagramInteractionDTO {
     return {
       id: this.id,
@@ -113,11 +107,9 @@ export class InstagramInteraction {
       username: this.props.username,
       text: this.props.text,
       permalink: this.props.permalink,
-      isHidden: this.props.isHidden,
       occurredAt: this.occurredAt.toISOString(),
       canReplyInPublic: this.canReplyInPublic,
       canReplyInPrivate: this.canReplyInPrivate(now),
-      canHide: this.canHide,
       replies: this.props.replies.map((reply) => ({
         id: reply.id,
         kind: reply.kind,

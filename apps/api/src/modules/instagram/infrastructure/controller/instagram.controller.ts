@@ -9,7 +9,6 @@ import {
 } from "@modules/instagram/application/use-case/devices";
 import {
   GetInstagramInteractionsByIdsUseCase,
-  HideInstagramInteractionUseCase,
   ReplyInstagramInteractionUseCase,
 } from "@modules/instagram/application/use-case/interactions";
 import {
@@ -120,14 +119,6 @@ export class InstagramController {
         source: "dashboard",
         userId,
       });
-    return res.status(200).json({ ok: true, data });
-  }
-
-  async hide(req: Request, res: Response): Promise<Response> {
-    const { id, interactionId } = req.params as Params;
-    const data = await container
-      .resolve(HideInstagramInteractionUseCase)
-      .execute(req.auth.accountId, id, interactionId, req.body.hidden);
     return res.status(200).json({ ok: true, data });
   }
 }

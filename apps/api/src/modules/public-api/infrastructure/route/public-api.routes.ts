@@ -5,7 +5,6 @@ import { asyncHandler, validateRequest } from "@core/http/middlewares";
 import { ListChatsDTOSchema } from "@modules/conversations/application/dto/conversation.dto";
 import { GetUpdatesQuerySchema } from "@modules/events/application/dto/device-updates.dto";
 import {
-  HideInstagramInteractionDTOSchema,
   ListInstagramInteractionsDTOSchema,
   ReplyInstagramInteractionDTOSchema,
 } from "@modules/instagram/application/dto/instagram.dto";
@@ -195,15 +194,6 @@ device({
   body: ReplyInstagramInteractionDTOSchema,
   feature: "comments",
   handler: asyncHandler(interactions.reply.bind(interactions)),
-});
-device({
-  method: "post",
-  path: "/interactions/:interactionId/hide",
-  scope: "send",
-  params: PublicInteractionParamSchema,
-  body: HideInstagramInteractionDTOSchema,
-  feature: "comments",
-  handler: asyncHandler(interactions.hide.bind(interactions)),
 });
 
 // One upload for every channel of the account: no device in the path.

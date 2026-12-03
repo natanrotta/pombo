@@ -183,12 +183,10 @@ export interface InstagramInteractionDTO {
   text: string | null;
   /** Of the post. */
   permalink: string | null;
-  isHidden: boolean;
   occurredAt: string;
   /** What can still be done about it now. */
   canReplyInPublic: boolean;
   canReplyInPrivate: boolean;
-  canHide: boolean;
   replies: InstagramReplyDTO[];
   /** The message of the chat that shows it; `null` when Meta did not say who
    *  wrote it, or after the message was purged. */
@@ -222,9 +220,4 @@ export interface ReplyInstagramInteractionRequestDTO {
   /** `PRIVATE`: a message to the person, only for a comment. */
   kind: "PUBLIC" | "PRIVATE";
   text: string;
-}
-
-/** `POST /instagram/devices/:id/interactions/:interactionId/hide` body. */
-export interface HideInstagramInteractionRequestDTO {
-  hidden: boolean;
 }

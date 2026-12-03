@@ -15,7 +15,6 @@ const interaction = { id: "ix1", deviceId: "d1" };
 it("reads interactions by id with a POST, and acts on one under its device", async () => {
   await repository.getInteractions("d1", ["ix1", "ix2"]);
   await repository.reply(interaction, { kind: "PRIVATE", text: "oi" }, "key-2");
-  await repository.hide(interaction, true);
 
   expect(http.post.mock.calls.map(([url, body]) => [url, body])).toEqual([
     ["/instagram/devices/d1/interactions/by-ids", { ids: ["ix1", "ix2"] }],
@@ -23,7 +22,6 @@ it("reads interactions by id with a POST, and acts on one under its device", asy
       "/instagram/devices/d1/interactions/ix1/reply",
       { kind: "PRIVATE", text: "oi" },
     ],
-    ["/instagram/devices/d1/interactions/ix1/hide", { hidden: true }],
   ]);
   expect(http.post.mock.calls[1][2]).toEqual({
     headers: { "Idempotency-Key": "key-2" },
