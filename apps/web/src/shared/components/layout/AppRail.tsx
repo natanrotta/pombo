@@ -145,11 +145,11 @@ const RailItem = memo(function RailItem({
   );
 });
 
-/** The panel-colored tab behind the active item, with the two inverted
+/** The canvas-colored tab behind the active item (the tone of the open page), with the two inverted
  *  corners that join it to the panel. */
 function ActiveTab({ index }: { index: number }) {
   const corner = (at: string) =>
-    `radial-gradient(circle at ${at}, transparent 13.5px, {colors.bg.shell} 14px)`;
+    `radial-gradient(circle at ${at}, transparent 13.5px, {colors.bg.canvas} 14px)`;
 
   return (
     <Box
@@ -162,7 +162,7 @@ function ActiveTab({ index }: { index: number }) {
       top={`${Math.max(index, 0) * ITEM_STEP}px`}
       opacity={index >= 0 ? 1 : 0}
       borderStartRadius="22px"
-      bg="bg.shell"
+      bg="bg.canvas"
       pointerEvents="none"
       transition="top 0.55s cubic-bezier(0.34, 1.25, 0.5, 1), opacity 0.25s ease"
       _motionReduce={{ transition: "none" }}
