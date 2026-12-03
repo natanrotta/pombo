@@ -4,6 +4,7 @@ import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
 import type {
+  InstagramLoginSignupInput,
   InstagramSignupInput,
   RegisterInstagramDeviceInput,
 } from "@/modules/devices/domain/entities/Device";
@@ -57,6 +58,23 @@ export function useSignupInstagramDevice() {
     mutationFn: (input: InstagramSignupInput) =>
       repositories.devices.signupInstagram(input),
     // It carries the login and the webhook secret: do not keep them.
+    gcTime: 0,
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),
+    onError: (error) => {
+      if (!isInstagramOutcomeUnknown(error)) handleError(error);
+    },
+  });
+}
+
+/** An account of Instagram's own login (no Facebook Page). */
+export function useSignupInstagramLoginDevice() {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (input: InstagramLoginSignupInput) =>
+      repositories.devices.signupInstagramLogin(input),
+    // It carries the login's code and the webhook secret.
     gcTime: 0,
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),

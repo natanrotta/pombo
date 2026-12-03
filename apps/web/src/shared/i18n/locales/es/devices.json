@@ -134,11 +134,13 @@
     "signup": {
       "button": {
         "WHATSAPP_OFFICIAL": "Iniciar sesión con Facebook",
-        "INSTAGRAM": "Iniciar sesión con Instagram"
+        "INSTAGRAM": "Iniciar sesión con Facebook",
+        "INSTAGRAM_LOGIN": "Iniciar sesión con Instagram"
       },
       "helper": {
         "WHATSAPP_OFFICIAL": "Elige la cuenta de WhatsApp Business y el número en la ventana de Meta. El nombre de abajo es opcional.",
-        "INSTAGRAM": "Inicia sesión con Facebook y elige la Página vinculada a la cuenta profesional. El nombre de abajo es opcional."
+        "INSTAGRAM": "Para cuentas vinculadas a una Página de Facebook. El nombre de abajo es opcional.",
+        "INSTAGRAM_LOGIN": "Para cuentas sin Página de Facebook: inicia sesión directamente con Instagram."
       },
       "choose": {
         "WHATSAPP_OFFICIAL": "¿Qué número conectar?",
@@ -147,9 +149,15 @@
       "problem": {
         "sdkUnavailable": "No se pudo cargar el inicio de sesión de Meta. Desactiva los bloqueadores para facebook.com o completa los datos manualmente.",
         "nothingFound": "El inicio de sesión no dio acceso a nada para conectar. Inicia sesión de nuevo y marca la cuenta, o completa los datos manualmente.",
-        "noSelection": "Meta no informó qué número se eligió. Inicia sesión de nuevo o completa los datos manualmente."
+        "noSelection": "Meta no informó qué número se eligió. Inicia sesión de nuevo o completa los datos manualmente.",
+        "instagramRefused": "Instagram no completó el inicio de sesión. Permite las ventanas emergentes para este sitio e inténtalo de nuevo, o completa los datos manualmente."
       },
-      "orManual": "o completa manualmente"
+      "orManual": "o completa manualmente",
+      "instagramWaiting": "Termina el inicio de sesión en la ventana de Instagram.",
+      "instagramCallback": {
+        "done": "Inicio de sesión completado. Puedes cerrar esta ventana.",
+        "nothing": "Nada que completar aquí. Puedes cerrar esta ventana."
+      }
     }
   },
   "secret": {

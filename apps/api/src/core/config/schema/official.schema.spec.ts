@@ -33,6 +33,7 @@ describe("officialSchema", () => {
       META_GRAPH_API_VERSION: "v27.0",
       META_GRAPH_BASE_URL: "https://graph.facebook.com",
       INSTAGRAM_GRAPH_BASE_URL: "https://graph.instagram.com",
+      INSTAGRAM_OAUTH_BASE_URL: "https://api.instagram.com",
       API_PUBLIC_URL: "http://localhost:4444",
     });
     expect(issuesOf({ NODE_ENV: "production" })).toEqual([]);
@@ -149,5 +150,12 @@ describe("envSchema, with Instagram on", () => {
     expect(issuesOf({ ...env, NODE_ENV: "production" })).toEqual([
       "INSTAGRAM_GRAPH_BASE_URL",
     ]);
+    expect(
+      issuesOf({
+        ...INSTAGRAM,
+        INSTAGRAM_OAUTH_BASE_URL: "http://localhost:9",
+        NODE_ENV: "production",
+      }),
+    ).toEqual(["INSTAGRAM_OAUTH_BASE_URL"]);
   });
 });

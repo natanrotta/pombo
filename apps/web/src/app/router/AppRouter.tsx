@@ -65,6 +65,11 @@ const loadDeviceDetailPage = () =>
 const DeviceDetailPage = lazyWithRetry(() =>
   loadDeviceDetailPage().then((m) => ({ default: m.DeviceDetailPage })),
 );
+const InstagramLoginCallbackPage = lazyWithRetry(() =>
+  import("@/modules/devices/presentation/pages/InstagramLoginCallbackPage").then(
+    (m) => ({ default: m.InstagramLoginCallbackPage }),
+  ),
+);
 // The Sandbox tab of a device is the messaging module's: composed here,
 // because `devices` does not read `messaging`.
 const loadDeviceSandbox = () =>
@@ -169,6 +174,15 @@ function ProtectedLayout() {
 export function AppRouter() {
   return (
     <Routes>
+      {/* Inside Instagram's login window: no layout, no session check. */}
+      <Route
+        path={ROUTE_PATHS.instagramLoginCallback}
+        element={
+          <Suspense fallback={null}>
+            <InstagramLoginCallbackPage />
+          </Suspense>
+        }
+      />
       <Route element={<PublicLayout />}>
         <Route
           path={ROUTE_PATHS.signIn}

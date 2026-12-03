@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   INSTAGRAM_COMMENT_MAX,
+  INSTAGRAM_LOGIN_CALLBACK_PATH,
   INSTAGRAM_INTERACTION_KINDS,
   INSTAGRAM_INTERACTIVE_LIMITS as LIMITS,
   INSTAGRAM_TEXT_MAX_BYTES,
@@ -36,6 +37,39 @@ export const InstagramSignupDTOSchema = z
     name: z.string().trim().min(1).max(100),
     instagramId: metaId,
     accessToken: loginToken,
+  })
+  .strict();
+
+/** Where the login came back to: the web's callback, over https (or on this
+ *  machine). Meta only accepts the ones registered in its console anyway. */
+const redirectUri = z
+  .string()
+  .max(500)
+  .url()
+  .refine((value) => {
+    const url = new URL(value);
+    const isLocal = ["localhost", "127.0.0.1"].includes(url.hostname);
+    return (
+      (url.protocol === "https:" || (isLocal && url.protocol === "http:")) &&
+      url.pathname === INSTAGRAM_LOGIN_CALLBACK_PATH &&
+      url.search === "" &&
+      url.hash === "" &&
+      url.username === "" &&
+      url.password === ""
+    );
+  });
+
+export const InstagramLoginSignupDTOSchema = z
+  .object({
+    name: z.string().trim().max(100),
+    // Meta adds `#_` to it in the URL; the web takes it out.
+    code: z
+      .string()
+      .trim()
+      .min(10)
+      .max(2000)
+      .regex(/^[\w.-]+$/),
+    redirectUri,
   })
   .strict();
 
@@ -155,6 +189,9 @@ export const InstagramInteractionParamSchema = z.object({
 
 export type RegisterInstagramDeviceDTO = z.infer<
   typeof RegisterInstagramDeviceDTOSchema
+>;
+export type InstagramLoginSignupDTO = z.infer<
+  typeof InstagramLoginSignupDTOSchema
 >;
 export type InstagramSignupDTO = z.infer<typeof InstagramSignupDTOSchema>;
 export type SendInstagramMessageDTO = z.infer<

@@ -44,11 +44,25 @@ export class ReceiveInstagramWebhookUseCase {
 
   /** `body` is exactly what arrived: that is what Meta signed. */
   async execute(body: Buffer, signature: string | undefined): Promise<void> {
-    const secret = this.config.META_APP_SECRET;
-    const expected =
-      secret &&
-      `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
-    if (!expected || !signature || !isSame(signature, expected)) {
+    // The Meta app's secret, or the Instagram app's one for the accounts of
+    // Instagram's own login.
+    const secrets = [
+      this.config.META_APP_SECRET,
+      this.config.INSTAGRAM_APP_SECRET,
+    ].filter((secret): secret is string => Boolean(secret));
+    const isSigned =
+      signature !== undefined &&
+      secrets
+        .map(
+          (secret) =>
+            `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
+        )
+        // Every secret is compared, so the time says nothing of which one.
+        .reduce(
+          (found, expected) => isSame(signature, expected) || found,
+          false,
+        );
+    if (!isSigned) {
       throw new UnauthorizedError("Invalid signature");
     }
     const eventId = await this.inbox.saveEvent(

@@ -1,11 +1,13 @@
 import type {
   InstagramInteractionsByIdsRequestDTO,
+  InstagramLoginSignupRequestDTO,
   InstagramSignupRequestDTO,
   ListSignupInstagramAccountsRequestDTO,
 } from "@pingo/shared-types";
 import type { z } from "zod";
 import {
   InstagramInteractionsByIdsDTOSchema,
+  InstagramLoginSignupDTOSchema,
   InstagramPostParamSchema,
   InstagramSignupDTOSchema,
   ListInstagramInteractionsDTOSchema,
@@ -208,5 +210,41 @@ describe("Instagram signup DTOs", () => {
     expectTypeOf<
       z.input<typeof ListSignupInstagramAccountsDTOSchema>
     >().toEqualTypeOf<ListSignupInstagramAccountsRequestDTO>();
+  });
+});
+
+describe("InstagramLoginSignupDTOSchema", () => {
+  const valid = {
+    name: "",
+    code: "AQBx_the-code.1",
+    redirectUri: "https://app.pingo.test/oauth/instagram",
+  };
+  const accepts = (overrides: object) =>
+    InstagramLoginSignupDTOSchema.safeParse({ ...valid, ...overrides }).success;
+
+  it("takes the code and the callback of the web", () => {
+    expect(accepts({})).toBe(true);
+    expect(
+      accepts({ redirectUri: "http://localhost:4000/oauth/instagram" }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["http outside this machine", "http://app.pingo.test/oauth/instagram"],
+    ["another path", "https://app.pingo.test/oauth/other"],
+    ["a query", "https://app.pingo.test/oauth/instagram?x=1"],
+    ["credentials", "https://u:p@app.pingo.test/oauth/instagram"],
+  ])("refuses a callback with %s", (_name, redirectUri) => {
+    expect(accepts({ redirectUri })).toBe(false);
+  });
+
+  it("refuses a code with the #_ of the URL", () => {
+    expect(accepts({ code: "AQBx-the-code#_" })).toBe(false);
+  });
+
+  it("matches the shared contract", () => {
+    expectTypeOf<
+      z.input<typeof InstagramLoginSignupDTOSchema>
+    >().toEqualTypeOf<InstagramLoginSignupRequestDTO>();
   });
 });

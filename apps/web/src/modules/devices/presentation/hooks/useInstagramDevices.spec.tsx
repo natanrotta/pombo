@@ -56,6 +56,7 @@ describe("useInstagramSetup", () => {
       verifyToken: "v",
       fields: ["messages"],
       login: null,
+      instagramLogin: null,
     });
     const { result, rerender } = renderHook(
       ({ enabled }) => useInstagramSetup(enabled),

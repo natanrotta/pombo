@@ -16,9 +16,7 @@ export function NotFoundPage() {
         <Heading size="md" color="text.primary">
           {t("notFound.title")}
         </Heading>
-        <Text color="text.secondary">
-          {t("notFound.description")}
-        </Text>
+        <Text color="text.secondary">{t("notFound.description")}</Text>
         <Button
           data-cy="not-found-home"
           onClick={() => navigate(ROUTE_PATHS.devices)}

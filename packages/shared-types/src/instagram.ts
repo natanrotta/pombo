@@ -137,6 +137,28 @@ export interface InstagramSetupDTO {
   fields: string[];
   /** Null when the login with Facebook is not configured: only the form. */
   login: MetaLoginDTO | null;
+  /** The login of Instagram itself, for an account with no Facebook Page. Null
+   *  when the Instagram app is not configured. */
+  instagramLogin: InstagramLoginDTO | null;
+}
+
+/** What the web needs to open Instagram's login (`instagram.com/oauth/authorize`). */
+export interface InstagramLoginDTO {
+  /** The Instagram app's id, not the Meta app's. */
+  appId: string;
+  scopes: string[];
+}
+
+/** Where Instagram's login comes back to, on the web's own origin. */
+export const INSTAGRAM_LOGIN_CALLBACK_PATH = "/oauth/instagram";
+
+/** `POST /instagram/signup/instagram-login` body. */
+export interface InstagramLoginSignupRequestDTO {
+  /** Empty: the account's @username. */
+  name: string;
+  code: string;
+  /** The same one the login was opened with. */
+  redirectUri: string;
 }
 
 /** `POST /instagram/signup/accounts` body. */

@@ -70,6 +70,13 @@ describe("ReceiveInstagramWebhookUseCase", () => {
     expect(inbox.saveEvent).not.toHaveBeenCalled();
   });
 
+  it("also takes the signature of the Instagram app's secret", async () => {
+    const { sut, inbox } = setup({ INSTAGRAM_APP_SECRET: "instagram-secret" });
+    inbox.saveEvent.mockResolvedValue("event-1");
+    await sut.execute(body, sign(body, "instagram-secret"));
+    expect(inbox.saveEvent).toHaveBeenCalled();
+  });
+
   it("refuses everything without the app's secret", async () => {
     const { sut } = setup({ META_APP_SECRET: undefined });
     await expect(sut.execute(body, sign(body))).rejects.toBeInstanceOf(

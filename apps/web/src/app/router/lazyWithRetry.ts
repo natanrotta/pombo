@@ -22,7 +22,7 @@ import { reloadForStaleChunk } from "@/shared/utils/chunkReload";
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- mirrors React.lazy's own `ComponentType<any>` constraint so components with props are accepted
 export function lazyWithRetry<T extends ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
+  factory: () => Promise<{ default: T }>,
 ): LazyExoticComponent<T> {
   return lazy(async () => {
     try {

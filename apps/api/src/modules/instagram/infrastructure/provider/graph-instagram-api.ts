@@ -101,6 +101,21 @@ const loginPagesSchema = z.object({
   ),
 });
 const exchangedSchema = z.object({ access_token: z.string().min(1) });
+/** api.instagram.com answers the code with the token, alone or in a list. */
+const instagramCodeSchema = z.union([
+  z.object({ access_token: z.string().min(1) }),
+  z
+    .object({ data: z.array(z.object({ access_token: z.string().min(1) })) })
+    .transform(({ data }) => data[0])
+    .pipe(z.object({ access_token: z.string().min(1) })),
+]);
+const instagramOAuthErrorSchema = z.object({
+  code: z.number().nullish(),
+  error_message: z.string().nullish(),
+  error: z
+    .object({ code: z.number().nullish(), message: z.string().nullish() })
+    .nullish(),
+});
 /** A Page's token for the Instagram account, or that there is none. */
 const PAGE_TOKEN_TTL_MS = 60 * 60 * 1000;
 const sentSchema = z.object({
@@ -171,6 +186,68 @@ export class GraphInstagramApi implements IInstagramGraphApi {
       },
     );
     return access_token;
+  }
+
+  async exchangeInstagramLogin(
+    code: string,
+    redirectUri: string,
+  ): Promise<{ token: string; instagramId: string; username: string }> {
+    // The code is short-lived and works once: no retry.
+    const response = await this.fetch(
+      new URL("oauth/access_token", `${env.INSTAGRAM_OAUTH_BASE_URL}/`),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: env.INSTAGRAM_APP_ID ?? "",
+          client_secret: env.INSTAGRAM_APP_SECRET ?? "",
+          grant_type: "authorization_code",
+          redirect_uri: redirectUri,
+          code,
+        }).toString(),
+      },
+      REQUEST_TIMEOUT_MS,
+    );
+    const body: unknown = await response.json().catch(() => {
+      throw new InstagramUnreachableError(true);
+    });
+    if (!response.ok) {
+      const parsed = instagramOAuthErrorSchema.safeParse(body);
+      if (!parsed.success) throw new InstagramUnreachableError(true);
+      const { code: metaCode, error_message, error } = parsed.data;
+      const failure = new InstagramApiError(
+        error?.code ?? metaCode ?? 100,
+        null,
+        error?.message ?? error_message ?? null,
+      );
+      if (response.status >= 500 && failure.reason === "unknown_error") {
+        throw new InstagramUnreachableError(true);
+      }
+      throw failure;
+    }
+    const shortLived = instagramCodeSchema.safeParse(body);
+    if (!shortLived.success) throw new InstagramUnreachableError(true);
+
+    // An hour's token, for one of 60 days.
+    const { access_token: token } = await this.call(
+      exchangedSchema,
+      "INSTAGRAM",
+      shortLived.data.access_token,
+      {
+        path: "access_token",
+        query: {
+          grant_type: "ig_exchange_token",
+          client_secret: env.INSTAGRAM_APP_SECRET ?? "",
+        },
+      },
+      false,
+    );
+    // The id that the webhooks carry, which is not the one of the login.
+    const me = await this.call(meSchema, "INSTAGRAM", token, {
+      path: "me",
+      query: { fields: "user_id,username" },
+    });
+    return { token, instagramId: me.user_id, username: me.username };
   }
 
   async listLoginAccounts(token: string): Promise<InstagramLoginAccount[]> {

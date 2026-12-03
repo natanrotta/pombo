@@ -22,6 +22,9 @@ const { env } = vi.hoisted(() => ({
     META_GRAPH_API_VERSION: "v27.0",
     META_GRAPH_BASE_URL: "",
     INSTAGRAM_GRAPH_BASE_URL: "",
+    INSTAGRAM_OAUTH_BASE_URL: "",
+    INSTAGRAM_APP_ID: "555",
+    INSTAGRAM_APP_SECRET: "the-instagram-secret",
   },
 }));
 vi.mock("@core/config", () => ({ env }));
@@ -72,7 +75,11 @@ class FakeGraph {
       path: pathname,
       query: searchParams,
       authorization: req.headers.authorization,
-      body: raw ? JSON.parse(raw) : null,
+      body: !raw
+        ? null
+        : req.headers["content-type"]?.includes("json")
+          ? JSON.parse(raw)
+          : Object.fromEntries(new URLSearchParams(raw)),
     });
     const [status, body] = this.answers.shift() ?? [200, { success: true }];
     res.writeHead(status, { "Content-Type": "application/json" });
@@ -83,19 +90,99 @@ class FakeGraph {
 describe("GraphInstagramApi", () => {
   let facebook: FakeGraph;
   let instagram: FakeGraph;
+  let oauth: FakeGraph;
   let logger: ReturnType<typeof mockLoggerProvider>;
   let sut: GraphInstagramApi;
 
   beforeEach(async () => {
     facebook = new FakeGraph();
     instagram = new FakeGraph();
-    await Promise.all([facebook.start(), instagram.start()]);
+    oauth = new FakeGraph();
+    await Promise.all([facebook.start(), instagram.start(), oauth.start()]);
     env.META_GRAPH_BASE_URL = facebook.origin;
     env.INSTAGRAM_GRAPH_BASE_URL = instagram.origin;
+    env.INSTAGRAM_OAUTH_BASE_URL = oauth.origin;
     logger = mockLoggerProvider();
     sut = new GraphInstagramApi(logger);
   });
-  afterEach(() => Promise.all([facebook.stop(), instagram.stop()]));
+  afterEach(() =>
+    Promise.all([facebook.stop(), instagram.stop(), oauth.stop()]),
+  );
+
+  describe("the logins", () => {
+    it("Instagram's code becomes a token of 60 days, of the webhooks' id", async () => {
+      oauth.answer(200, {
+        data: [
+          { access_token: "short", user_id: "app-scoped", permissions: "" },
+        ],
+      });
+      instagram.answer(200, { access_token: "long", expires_in: 5183944 });
+      instagram.answer(200, { user_id: IG, username: "sem.pagina" });
+
+      await expect(
+        sut.exchangeInstagramLogin("the-code", "https://app/oauth/instagram"),
+      ).resolves.toEqual({
+        token: "long",
+        instagramId: IG,
+        username: "sem.pagina",
+      });
+      expect(oauth.received[0]).toMatchObject({
+        method: "POST",
+        path: "/oauth/access_token",
+        body: {
+          client_id: "555",
+          client_secret: "the-instagram-secret",
+          grant_type: "authorization_code",
+          redirect_uri: "https://app/oauth/instagram",
+          code: "the-code",
+        },
+      });
+      expect(instagram.received[0]).toMatchObject({
+        path: "/access_token",
+        authorization: "Bearer short",
+      });
+      expect(instagram.received[0]!.query.get("grant_type")).toBe(
+        "ig_exchange_token",
+      );
+      expect(instagram.received[1]).toMatchObject({
+        path: "/v27.0/me",
+        authorization: "Bearer long",
+      });
+    });
+
+    it("a code Instagram refuses is Meta's refusal", async () => {
+      oauth.answer(400, {
+        error_type: "OAuthException",
+        code: 400,
+        error_message: "Invalid authorization code",
+      });
+      await expect(
+        sut.exchangeInstagramLogin("used", "https://app/oauth/instagram"),
+      ).rejects.toBeInstanceOf(InstagramApiError);
+      expect(instagram.received).toEqual([]);
+    });
+
+    it("Facebook's token lasts 60 days, and its Pages name the accounts", async () => {
+      facebook.answer(200, { access_token: "long-fb" });
+      expect(await sut.exchangeLogin("short-fb")).toBe("long-fb");
+      expect(facebook.received[0]!.query.get("fb_exchange_token")).toBe(
+        "short-fb",
+      );
+
+      facebook.answer(200, {
+        data: [
+          {
+            name: "Loja",
+            instagram_business_account: { id: IG, username: "loja" },
+          },
+          { name: "Sem Instagram" },
+        ],
+      });
+      expect(await sut.listLoginAccounts("long-fb")).toEqual([
+        { instagramId: IG, username: "loja", pageName: "Loja" },
+      ]);
+    });
+  });
 
   describe("inspect", () => {
     it("a token of a login lists the account; our app is checked", async () => {

@@ -19,6 +19,11 @@ export const officialSchema = z.object({
   // manual form shows.
   META_WHATSAPP_SIGNUP_CONFIG_ID: optionalEnv(z.string().regex(/^\d+$/)),
   META_INSTAGRAM_SIGNUP_CONFIG_ID: optionalEnv(z.string().regex(/^\d+$/)),
+  // The login of Instagram itself (Instagram API with Instagram Login), for an
+  // account with no Facebook Page. Its id and secret are the Instagram app's,
+  // in the Instagram product of Meta's console: not META_APP_ID's.
+  INSTAGRAM_APP_ID: optionalEnv(z.string().regex(/^\d+$/)),
+  INSTAGRAM_APP_SECRET: optionalEnv(z.string().min(16)),
   // Any random text. Meta sends it back once, to prove who set the URL.
   META_WEBHOOK_VERIFY_TOKEN: optionalEnv(z.string().min(32)),
   // Seals the customers' tokens. It is not MESSAGE_ENCRYPTION_KEY on purpose:
@@ -41,6 +46,12 @@ export const officialSchema = z.object({
     .string()
     .url()
     .default("https://graph.instagram.com"),
+  // Where the code of Instagram's login is exchanged. Only tests point it
+  // somewhere else.
+  INSTAGRAM_OAUTH_BASE_URL: z
+    .string()
+    .url()
+    .default("https://api.instagram.com"),
   // Where Meta reaches this API, for the URL to paste in its console.
   API_PUBLIC_URL: z.string().url().default("http://localhost:4444"),
 });
@@ -66,6 +77,7 @@ export const refineOfficial = (
   for (const path of [
     "META_GRAPH_BASE_URL",
     "INSTAGRAM_GRAPH_BASE_URL",
+    "INSTAGRAM_OAUTH_BASE_URL",
   ] as const) {
     if (!isDeployed || cfg[path].startsWith("https://")) continue;
     ctx.addIssue({

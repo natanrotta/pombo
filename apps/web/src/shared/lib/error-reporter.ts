@@ -24,7 +24,9 @@ export function initErrorReporter(): void {
     // Dev-only notice. In production an absent key must be silent — never emit
     // console noise into the shipped browser bundle.
     if (import.meta.env.DEV) {
-      console.info("VITE_BUGSNAG_API_KEY not configured - error tracking disabled");
+      console.info(
+        "VITE_BUGSNAG_API_KEY not configured - error tracking disabled",
+      );
     }
     return;
   }
@@ -132,7 +134,10 @@ export const errorReporter = {
  * unambiguously an error; Bugsnag defaults handled notifications to "warning",
  * so the severity is set explicitly for correct triage.
  */
-export function reportRenderError(error: Error, componentStack?: string | null): void {
+export function reportRenderError(
+  error: Error,
+  componentStack?: string | null,
+): void {
   errorReporter.notify(error, (event) => {
     event.severity = "error";
     event.addMetadata("react", { componentStack });

@@ -142,6 +142,11 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
         ? (instagramSetupQuery.data?.login ?? null)
         : null;
 
+  const instagramLogin =
+    type === "INSTAGRAM"
+      ? (instagramSetupQuery.data?.instagramLogin ?? null)
+      : null;
+
   if (!type) {
     return (
       <AppModal
@@ -181,10 +186,11 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
     >
       {type !== "WHATSAPP" ? (
         <Stack gap={4}>
-          {metaLogin && (
+          {(metaLogin || instagramLogin) && (
             <MetaSignupSection
               kind={type}
               login={metaLogin}
+              instagramLogin={instagramLogin}
               name={
                 type === "INSTAGRAM"
                   ? instagramForm.formData.name

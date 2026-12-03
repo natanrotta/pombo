@@ -13,6 +13,8 @@ import type {
   HistorySyncProgressDTO,
   InstagramDeviceDTO,
   InstagramSetupDTO,
+  InstagramLoginDTO,
+  InstagramLoginSignupRequestDTO,
   InstagramSignupRequestDTO,
   MetaLoginDTO,
   OfficialSignupRequestDTO,
@@ -69,6 +71,9 @@ export type OfficialSignupInput = OfficialSignupRequestDTO;
 /** A professional account that a login with Facebook reaches. */
 export type SignupInstagramAccount = SignupInstagramAccountDTO;
 export type InstagramSignupInput = InstagramSignupRequestDTO;
+/** What the web needs to open Instagram's own login. */
+export type InstagramLogin = InstagramLoginDTO;
+export type InstagramLoginSignupInput = InstagramLoginSignupRequestDTO;
 export type CreateDeviceInput = RegisterDeviceRequestDTO;
 /** Returned once at registration — carries the one-time webhookSecret. */
 export type CreatedDevice = RegisterDeviceResponseDTO;

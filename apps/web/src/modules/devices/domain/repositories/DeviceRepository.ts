@@ -5,6 +5,7 @@ import type {
   DeviceRef,
   InstagramDevice,
   InstagramSetup,
+  InstagramLoginSignupInput,
   InstagramSignupInput,
   OfficialDevice,
   OfficialSetup,
@@ -93,4 +94,8 @@ export interface DeviceRepository {
   ): Promise<SignupInstagramAccount[]>;
   /** An account of a login with Facebook. */
   signupInstagram(input: InstagramSignupInput): Promise<CreatedDevice>;
+  /** An account of Instagram's own login (no Facebook Page). */
+  signupInstagramLogin(
+    input: InstagramLoginSignupInput,
+  ): Promise<CreatedDevice>;
 }

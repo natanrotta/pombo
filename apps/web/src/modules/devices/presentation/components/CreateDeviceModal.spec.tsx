@@ -20,6 +20,7 @@ const devices = vi.hoisted(() => ({
   signupOfficial: vi.fn(),
   listSignupInstagramAccounts: vi.fn(),
   signupInstagram: vi.fn(),
+  signupInstagramLogin: vi.fn(),
 }));
 const facebook = vi.hoisted(() => ({
   loadFacebookSdk: vi.fn(),
@@ -27,6 +28,8 @@ const facebook = vi.hoisted(() => ({
   loginWithFacebook: vi.fn(),
 }));
 vi.mock("@/shared/lib/facebook-sdk", () => facebook);
+const instagramLogin = vi.hoisted(() => ({ loginWithInstagram: vi.fn() }));
+vi.mock("@/shared/lib/instagram-login", () => instagramLogin);
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
 const showError = vi.hoisted(() => vi.fn());
 const showSuccess = vi.hoisted(() => vi.fn());
@@ -46,6 +49,7 @@ const SETUP = {
   verifyToken: "verify-me",
   fields: ["messages", "account_update"],
   login: null,
+  instagramLogin: null,
 };
 const LOGIN = { appId: "123", configId: "456", graphVersion: "v27.0" };
 const TOKEN = "fake-meta-token-for-the-specs";
@@ -213,7 +217,7 @@ describe("CreateDeviceModal", () => {
         await screen.findByLabelText("Nome do dispositivo"),
         "Direct",
       );
-      const login = await button("Logar com Instagram");
+      const login = await button("Logar com Facebook");
       await waitFor(() => expect(login).toBeEnabled());
       await userEvent.click(login);
 
@@ -229,6 +233,56 @@ describe("CreateDeviceModal", () => {
       });
     });
 
+    it("connects an account with no Page through Instagram's own login", async () => {
+      devices.getInstagramSetup.mockResolvedValue({
+        ...SETUP,
+        instagramLogin: { appId: "999", scopes: ["instagram_business_basic"] },
+      });
+      instagramLogin.loginWithInstagram.mockResolvedValue({
+        code: "the-code",
+        redirectUri: "http://localhost:3000/oauth/instagram",
+      });
+      devices.signupInstagramLogin.mockResolvedValue(CREATED);
+      render();
+      const option = await button(/^Instagram/);
+      await waitFor(() => expect(option).toBeEnabled());
+      await userEvent.click(option);
+      // Without the login with Facebook, only Instagram's.
+      expect(
+        screen.queryByRole("button", { name: "Logar com Facebook" }),
+      ).not.toBeInTheDocument();
+      await userEvent.click(await button("Logar com Instagram"));
+
+      await expectSecret();
+      expect(instagramLogin.loginWithInstagram).toHaveBeenCalledWith(
+        { appId: "999", scopes: ["instagram_business_basic"] },
+        expect.any(AbortSignal),
+      );
+      expect(devices.signupInstagramLogin).toHaveBeenCalledWith({
+        name: "",
+        code: "the-code",
+        redirectUri: "http://localhost:3000/oauth/instagram",
+      });
+    });
+
+    it("says so when Instagram's window gives no code", async () => {
+      devices.getInstagramSetup.mockResolvedValue({
+        ...SETUP,
+        instagramLogin: { appId: "999", scopes: [] },
+      });
+      instagramLogin.loginWithInstagram.mockResolvedValue(null);
+      render();
+      const option = await button(/^Instagram/);
+      await waitFor(() => expect(option).toBeEnabled());
+      await userEvent.click(option);
+      await userEvent.click(await button("Logar com Instagram"));
+
+      expect(
+        await screen.findByText(/O Instagram não concluiu o login/),
+      ).toBeInTheDocument();
+      expect(devices.signupInstagramLogin).not.toHaveBeenCalled();
+    });
+
     it("says so when the login reaches nothing", async () => {
       devices.getInstagramSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
       facebook.loginWithFacebook.mockResolvedValue({
@@ -240,7 +294,7 @@ describe("CreateDeviceModal", () => {
       const option = await button(/^Instagram/);
       await waitFor(() => expect(option).toBeEnabled());
       await userEvent.click(option);
-      const login = await button("Logar com Instagram");
+      const login = await button("Logar com Facebook");
       await waitFor(() => expect(login).toBeEnabled());
       await userEvent.click(login);
 

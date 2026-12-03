@@ -5,21 +5,22 @@ import {
   FACEBOOK_BLUE_ACTIVE,
   FacebookMark,
   FiChevronRight,
+  InstagramTile,
 } from "@/shared/components/icons";
 import { Notice } from "@/shared/components/ui/Notice";
 import type {
   CreatedDevice,
+  InstagramLogin,
   MetaLogin,
 } from "@/modules/devices/domain/entities/Device";
+import { useInstagramLoginSignup } from "@/modules/devices/presentation/hooks/useInstagramLoginSignup";
 import {
   useMetaSignup,
   type MetaSignupChoice,
   type MetaSignupKind,
 } from "@/modules/devices/presentation/hooks/useMetaSignup";
 
-interface MetaSignupSectionProps {
-  kind: MetaSignupKind;
-  login: MetaLogin;
+interface SignupCallbacks {
   /** The name typed in the form, if any. */
   name: string;
   disabled: boolean;
@@ -27,19 +28,103 @@ interface MetaSignupSectionProps {
   onOutcomeUnknown: () => void;
 }
 
+interface MetaSignupSectionProps extends SignupCallbacks {
+  kind: MetaSignupKind;
+  /** The login with Facebook; null when the server has none. */
+  login: MetaLogin | null;
+  /** Instagram's own login (no Facebook Page); only for Instagram. */
+  instagramLogin: InstagramLogin | null;
+}
+
 /**
- * The login with Facebook above the manual form: Meta's blue button, and the
- * numbers or accounts the login reaches when there is more than one. The manual
- * form stays below it.
+ * The logins above the manual form, which stays below them: Meta's blue
+ * button (with the numbers or accounts it reaches when there is more than one)
+ * and, for Instagram, the login of Instagram itself for an account with no
+ * Facebook Page.
  */
 export function MetaSignupSection({
+  kind,
+  login,
+  instagramLogin,
+  ...callbacks
+}: MetaSignupSectionProps) {
+  const { t } = useTranslation("devices");
+  return (
+    <Stack gap={4}>
+      {login && <FacebookSignup kind={kind} login={login} {...callbacks} />}
+      {instagramLogin && (
+        <InstagramLoginSignup login={instagramLogin} {...callbacks} />
+      )}
+      <Flex align="center" gap={3} aria-hidden>
+        <chakra.hr flex="1" borderColor="border.default" />
+        <Text fontSize="xs" color="text.muted">
+          {t("create.signup.orManual")}
+        </Text>
+        <chakra.hr flex="1" borderColor="border.default" />
+      </Flex>
+    </Stack>
+  );
+}
+
+const loginButtonStyle = {
+  bg: FACEBOOK_BLUE,
+  color: "white",
+  _hover: { bg: FACEBOOK_BLUE_ACTIVE },
+  _active: { bg: FACEBOOK_BLUE_ACTIVE },
+  size: "lg",
+  width: "full",
+} as const;
+
+function InstagramLoginSignup({
+  login,
+  name,
+  disabled,
+  onCreated,
+  onOutcomeUnknown,
+}: SignupCallbacks & { login: InstagramLogin }) {
+  const { t } = useTranslation("devices");
+  const signup = useInstagramLoginSignup({
+    login,
+    name,
+    onCreated,
+    onOutcomeUnknown,
+  });
+  return (
+    <Stack gap={2}>
+      <Button
+        data-cy="meta-signup-INSTAGRAM_LOGIN"
+        onClick={() => void signup.start()}
+        loading={signup.isBusy}
+        disabled={disabled}
+        {...loginButtonStyle}
+      >
+        <InstagramTile />
+        {t("create.signup.button.INSTAGRAM_LOGIN")}
+      </Button>
+      <Text fontSize="xs" color="text.muted" textAlign="center">
+        {t(
+          signup.isWaiting
+            ? "create.signup.instagramWaiting"
+            : "create.signup.helper.INSTAGRAM_LOGIN",
+        )}
+      </Text>
+      {signup.wasRefused && (
+        <Notice tone="warning">
+          {t("create.signup.problem.instagramRefused")}
+        </Notice>
+      )}
+    </Stack>
+  );
+}
+
+function FacebookSignup({
   kind,
   login,
   name,
   disabled,
   onCreated,
   onOutcomeUnknown,
-}: MetaSignupSectionProps) {
+}: SignupCallbacks & { kind: MetaSignupKind; login: MetaLogin }) {
   const { t } = useTranslation("devices");
   const signup = useMetaSignup({
     kind,
@@ -57,12 +142,7 @@ export function MetaSignupSection({
           onClick={() => void signup.start()}
           loading={signup.isBusy}
           disabled={disabled || !signup.isReady}
-          bg={FACEBOOK_BLUE}
-          color="white"
-          _hover={{ bg: FACEBOOK_BLUE_ACTIVE }}
-          _active={{ bg: FACEBOOK_BLUE_ACTIVE }}
-          size="lg"
-          width="full"
+          {...loginButtonStyle}
         >
           <FacebookMark />
           {t(`create.signup.button.${kind}`)}
@@ -97,14 +177,6 @@ export function MetaSignupSection({
           ))}
         </Stack>
       )}
-
-      <Flex align="center" gap={3} aria-hidden>
-        <chakra.hr flex="1" borderColor="border.default" />
-        <Text fontSize="xs" color="text.muted">
-          {t("create.signup.orManual")}
-        </Text>
-        <chakra.hr flex="1" borderColor="border.default" />
-      </Flex>
     </Stack>
   );
 }

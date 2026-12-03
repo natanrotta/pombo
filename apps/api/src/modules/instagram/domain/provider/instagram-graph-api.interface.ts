@@ -136,6 +136,13 @@ export interface IInstagramGraphApi {
   /** A user's token of the login with Facebook, which lasts an hour or two,
    *  for one of 60 days (graph.facebook.com). */
   exchangeLogin(accessToken: string): Promise<string>;
+  /** The code of Instagram's own login (graph.instagram.com) for a token of 60
+   *  days, and the account it is of. `redirectUri` is the one the login was
+   *  opened with. */
+  exchangeInstagramLogin(
+    code: string,
+    redirectUri: string,
+  ): Promise<{ token: string; instagramId: string; username: string }>;
   /** The professional accounts linked to the Pages that the token reaches. */
   listLoginAccounts(token: string): Promise<InstagramLoginAccount[]>;
   /** From then on, Meta calls our webhook about this account. */

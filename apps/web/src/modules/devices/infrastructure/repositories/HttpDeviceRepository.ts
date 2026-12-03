@@ -7,6 +7,7 @@ import type {
   DeviceRef,
   InstagramDevice,
   InstagramSetup,
+  InstagramLoginSignupInput,
   InstagramSignupInput,
   OfficialDevice,
   OfficialSetup,
@@ -232,6 +233,16 @@ export class HttpDeviceRepository implements DeviceRepository {
   signupInstagram(input: InstagramSignupInput): Promise<CreatedDevice> {
     return httpClient.post<InstagramSignupInput, CreatedDevice>(
       "/instagram/signup",
+      input,
+      { timeout: 120_000 },
+    );
+  }
+
+  signupInstagramLogin(
+    input: InstagramLoginSignupInput,
+  ): Promise<CreatedDevice> {
+    return httpClient.post<InstagramLoginSignupInput, CreatedDevice>(
+      "/instagram/signup/instagram-login",
       input,
       { timeout: 120_000 },
     );

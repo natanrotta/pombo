@@ -4,6 +4,7 @@ import { streamDownload } from "@core/http/helpers/file-transfer";
 import {
   DeleteInstagramDeviceUseCase,
   GetInstagramSetupUseCase,
+  InstagramLoginSignupUseCase,
   InstagramSignupUseCase,
   ListSignupInstagramAccountsUseCase,
   RegisterInstagramDeviceUseCase,
@@ -63,6 +64,14 @@ export class InstagramController {
     const { accountId, userId } = req.auth;
     const data = await container
       .resolve(InstagramSignupUseCase)
+      .execute(accountId, userId, req.body);
+    return res.status(201).json({ ok: true, data });
+  }
+
+  async instagramLoginSignup(req: Request, res: Response): Promise<Response> {
+    const { accountId, userId } = req.auth;
+    const data = await container
+      .resolve(InstagramLoginSignupUseCase)
       .execute(accountId, userId, req.body);
     return res.status(201).json({ ok: true, data });
   }

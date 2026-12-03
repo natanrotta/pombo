@@ -16,7 +16,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: originalLocation,
+  });
   vi.restoreAllMocks();
 });
 
@@ -36,7 +39,9 @@ class Catch extends Component<{ children: ReactNode }, { caught: boolean }> {
 }
 
 const chunkError = () =>
-  Promise.reject(new Error("Failed to fetch dynamically imported module: /assets/Page-x.js"));
+  Promise.reject(
+    new Error("Failed to fetch dynamically imported module: /assets/Page-x.js"),
+  );
 
 describe("lazyWithRetry", () => {
   it("renders the component when the import succeeds, without reloading", async () => {
@@ -45,7 +50,7 @@ describe("lazyWithRetry", () => {
     render(
       <Suspense fallback={<div>loading</div>}>
         <Comp />
-      </Suspense>
+      </Suspense>,
     );
 
     expect(await screen.findByText("loaded")).toBeInTheDocument();
@@ -60,7 +65,7 @@ describe("lazyWithRetry", () => {
         <Suspense fallback={<div>loading</div>}>
           <Comp />
         </Suspense>
-      </Catch>
+      </Catch>,
     );
 
     await waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
@@ -82,7 +87,7 @@ describe("lazyWithRetry", () => {
         <Suspense fallback={<div>loading</div>}>
           <Comp />
         </Suspense>
-      </Catch>
+      </Catch>,
     );
 
     expect(await screen.findByText("caught")).toBeInTheDocument();
@@ -92,7 +97,10 @@ describe("lazyWithRetry", () => {
   it("reloads again for a fresh stale-chunk event once the debounce window has passed", async () => {
     // An old reload timestamp (well beyond the 10s window) must not block a new
     // recovery — otherwise a later, unrelated re-optimization would be stuck.
-    window.sessionStorage.setItem("pingo:chunk-reload", String(Date.now() - 60_000));
+    window.sessionStorage.setItem(
+      "pingo:chunk-reload",
+      String(Date.now() - 60_000),
+    );
     const Comp = lazyWithRetry(chunkError);
 
     render(
@@ -100,7 +108,7 @@ describe("lazyWithRetry", () => {
         <Suspense fallback={<div>loading</div>}>
           <Comp />
         </Suspense>
-      </Catch>
+      </Catch>,
     );
 
     await waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
@@ -108,14 +116,16 @@ describe("lazyWithRetry", () => {
 
   it("does NOT reload on a non-chunk error and lets it surface", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const Comp = lazyWithRetry(() => Promise.reject(new Error("a genuine runtime bug")));
+    const Comp = lazyWithRetry(() =>
+      Promise.reject(new Error("a genuine runtime bug")),
+    );
 
     render(
       <Catch>
         <Suspense fallback={<div>loading</div>}>
           <Comp />
         </Suspense>
-      </Catch>
+      </Catch>,
     );
 
     expect(await screen.findByText("caught")).toBeInTheDocument();

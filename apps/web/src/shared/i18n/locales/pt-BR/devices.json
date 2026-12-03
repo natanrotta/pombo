@@ -134,11 +134,13 @@
     "signup": {
       "button": {
         "WHATSAPP_OFFICIAL": "Logar com Facebook",
-        "INSTAGRAM": "Logar com Instagram"
+        "INSTAGRAM": "Logar com Facebook",
+        "INSTAGRAM_LOGIN": "Logar com Instagram"
       },
       "helper": {
         "WHATSAPP_OFFICIAL": "Escolha a conta do WhatsApp Business e o número na janela da Meta. O nome abaixo é opcional.",
-        "INSTAGRAM": "Entre com o Facebook e escolha a Página ligada à conta profissional. O nome abaixo é opcional."
+        "INSTAGRAM": "Para contas ligadas a uma Página do Facebook. O nome abaixo é opcional.",
+        "INSTAGRAM_LOGIN": "Para contas sem Página do Facebook: entre direto com o Instagram."
       },
       "choose": {
         "WHATSAPP_OFFICIAL": "Qual número conectar?",
@@ -147,9 +149,15 @@
       "problem": {
         "sdkUnavailable": "Não foi possível carregar o login da Meta. Desative bloqueadores para facebook.com ou preencha os dados manualmente.",
         "nothingFound": "O login não deu acesso a nada para conectar. Entre de novo e marque a conta, ou preencha os dados manualmente.",
-        "noSelection": "A Meta não informou qual número foi escolhido. Entre de novo ou preencha os dados manualmente."
+        "noSelection": "A Meta não informou qual número foi escolhido. Entre de novo ou preencha os dados manualmente.",
+        "instagramRefused": "O Instagram não concluiu o login. Libere pop-ups para este site e tente de novo, ou preencha os dados manualmente."
       },
-      "orManual": "ou preencha manualmente"
+      "orManual": "ou preencha manualmente",
+      "instagramWaiting": "Termine o login na janela do Instagram.",
+      "instagramCallback": {
+        "done": "Login concluído. Pode fechar esta janela.",
+        "nothing": "Nada a concluir aqui. Pode fechar esta janela."
+      }
     }
   },
   "secret": {

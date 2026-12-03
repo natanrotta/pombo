@@ -9,6 +9,7 @@ import { credentialsRateLimit } from "@core/http/middlewares/meta-credentials-ra
 import {
   InstagramInteractionParamSchema,
   InstagramInteractionsByIdsDTOSchema,
+  InstagramLoginSignupDTOSchema,
   InstagramPostParamSchema,
   InstagramSignupDTOSchema,
   ListSignupInstagramAccountsDTOSchema,
@@ -51,6 +52,14 @@ instagramRoutes.post(
   credentialsRateLimit,
   validateRequest({ body: InstagramSignupDTOSchema }),
   asyncHandler(controller.signup.bind(controller)),
+);
+
+// Instagram's own login, for an account with no Facebook Page.
+instagramRoutes.post(
+  "/signup/instagram-login",
+  credentialsRateLimit,
+  validateRequest({ body: InstagramLoginSignupDTOSchema }),
+  asyncHandler(controller.instagramLoginSignup.bind(controller)),
 );
 
 instagramRoutes.patch(

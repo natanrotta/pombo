@@ -118,8 +118,14 @@ export const DevicesTable = memo(function DevicesTable({
       {
         key: "status",
         header: t("list.columns.status"),
-        width: "140px",
-        render: (device) => <DeviceStatusBadge status={device.status} />,
+        // Fits the longest status ("Aguardando o primeiro webhook"); each
+        // row is a grid of its own, so the column cannot grow to its content.
+        width: "240px",
+        render: (device) => (
+          <Flex minW={0} overflow="hidden">
+            <DeviceStatusBadge status={device.status} />
+          </Flex>
+        ),
       },
       {
         key: "channel",
@@ -238,7 +244,7 @@ export const DevicesTable = memo(function DevicesTable({
       onRowHover={onHover}
       renderRowActions={renderRowActions}
       rowHeight="64px"
-      minWidth="760px"
+      minWidth="860px"
       empty={empty}
     />
   );

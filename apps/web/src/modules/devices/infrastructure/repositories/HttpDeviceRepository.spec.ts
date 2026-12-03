@@ -80,6 +80,18 @@ it("calls the routes of the login with Facebook", async () => {
   expect(http.post).toHaveBeenCalledWith("/instagram/signup", instagram, {
     timeout: 120_000,
   });
+
+  const instagramLogin = {
+    name: "",
+    code: "the-code",
+    redirectUri: "https://app/oauth/instagram",
+  };
+  await repository.signupInstagramLogin(instagramLogin);
+  expect(http.post).toHaveBeenCalledWith(
+    "/instagram/signup/instagram-login",
+    instagramLogin,
+    { timeout: 120_000 },
+  );
 });
 
 it("renames a device of any type on the one route", async () => {
