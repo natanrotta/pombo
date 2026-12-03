@@ -7,6 +7,7 @@ import {
   Text,
   useDisclosure,
 } from "@chakra-ui/react";
+import { ActionMenu } from "@/shared/components/ui/ActionMenu";
 import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { AppDrawer } from "@/shared/components/ui/AppDrawer";
 import { CopyField } from "@/shared/components/ui/CopyField";
@@ -16,6 +17,8 @@ import {
   type DataTableColumn,
 } from "@/shared/components/ui/DataTable";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
+import { FilterBar } from "@/shared/components/ui/FilterBar";
+import { FilterMenu } from "@/shared/components/ui/FilterMenu";
 import { PageTabs } from "@/shared/components/ui/PageTabs";
 import { Panel } from "@/shared/components/ui/Panel";
 import { SegmentedControl } from "@/shared/components/ui/SegmentedControl";
@@ -24,6 +27,7 @@ import { Tag } from "@/shared/components/ui/Tag";
 import { SecretField } from "@/shared/components/forms/SecretField";
 import { NumberField } from "@/shared/components/forms/NumberField";
 import { TableSkeleton } from "@/shared/components/skeletons/TableSkeleton";
+import { rowMenuPlacement } from "@/shared/utils/menuPlacement";
 import {
   FiCode,
   FiInbox,
@@ -101,6 +105,78 @@ const COLUMNS: DataTableColumn<DemoDevice>[] = [
     ),
   },
 ];
+
+const GROUPS = [
+  {
+    key: "WHATSAPP",
+    label: "WhatsApp",
+    icon: <DeviceTypeIcon type="WHATSAPP" boxSize={3.5} />,
+    rows: [...DEVICES, ...DEVICES].map((device, index) => ({
+      ...device,
+      id: `wa-${index}`,
+    })),
+  },
+  {
+    key: "INSTAGRAM",
+    label: "Instagram",
+    icon: <DeviceTypeIcon type="INSTAGRAM" boxSize={3.5} />,
+    rows: DEVICES.slice(2),
+  },
+];
+
+/** The filters of a page header (`.srch` + `.fbtn`): a short search and a
+ *  menu per facet, which names the choice in force. */
+function HeaderFilters() {
+  const [search, setSearch] = useState("");
+  const [channel, setChannel] = useState("all");
+  const [status, setStatus] = useState("off");
+  return (
+    <Stack gap={3}>
+      <StyleguideLabel>Filtros do cabeçalho</StyleguideLabel>
+      <Flex gap={2} wrap="wrap" align="center">
+        <Flex w="240px">
+          <FilterBar
+            size="sm"
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Buscar nome ou número"
+            searchLabel="Buscar dispositivo"
+          />
+        </Flex>
+        <FilterMenu
+          label="Canal"
+          value={channel}
+          allValue="all"
+          onChange={setChannel}
+          options={[
+            { value: "all", label: "Todos" },
+            {
+              value: "WHATSAPP",
+              label: "WhatsApp",
+              icon: <DeviceTypeIcon type="WHATSAPP" />,
+            },
+            {
+              value: "INSTAGRAM",
+              label: "Instagram",
+              icon: <DeviceTypeIcon type="INSTAGRAM" />,
+            },
+          ]}
+        />
+        <FilterMenu
+          label="Status"
+          value={status}
+          allValue="all"
+          onChange={setStatus}
+          options={[
+            { value: "all", label: "Todos" },
+            { value: "on", label: "Conectados" },
+            { value: "off", label: "Desconectados" },
+          ]}
+        />
+      </Flex>
+    </Stack>
+  );
+}
 
 function PillsAndTags() {
   const [tags, setTags] = useState(["Oficial", "QR", "Instagram"]);
@@ -249,6 +325,7 @@ export function ComponentsSection() {
         <PillsAndTags />
         <Switches />
         <FieldsAndValues />
+        <HeaderFilters />
         <Stack gap={3}>
           <StyleguideLabel>
             Painel com tabela (cabeçalho fixo) e esqueleto
@@ -276,6 +353,35 @@ export function ComponentsSection() {
               <TableSkeleton rows={3} />
             </Panel>
           </SimpleGrid>
+          <Panel title="Por tipo, com menu por linha">
+            <DataTable
+              ariaLabel="Dispositivos por tipo"
+              columns={COLUMNS}
+              rows={DEVICES}
+              getRowId={(row) => row.id}
+              rowHeight="64px"
+              groups={GROUPS}
+              renderRowActions={(row) => {
+                const run = GROUPS.find((group) => group.rows.includes(row));
+                const rows = run?.rows ?? [];
+                return (
+                  <ActionMenu
+                    triggerLabel={`Ações de ${row.name}`}
+                    // The last two rows of a run open upward.
+                    placement={rowMenuPlacement(rows.indexOf(row), rows.length)}
+                    items={[
+                      { label: "Editar", onClick: () => undefined },
+                      {
+                        label: "Excluir",
+                        onClick: () => undefined,
+                        isDanger: true,
+                      },
+                    ]}
+                  />
+                );
+              }}
+            />
+          </Panel>
           <Panel title="Vazio">
             <DataTable
               ariaLabel="Sem itens"

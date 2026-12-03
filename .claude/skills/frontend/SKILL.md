@@ -115,9 +115,9 @@ If you find yourself reimplementing logic from one of these hooks, stop and use 
 Before creating any component, check `.claude/patterns/frontend.md` § "Reuse-First Catalog" (and `apps/web/src/shared/components/`):
 
 - **Layout / page-level:** `PageHeader`, `SectionCard`, `DetailPageGuard`
-- **Cards / display:** `EntityCard`, `StatTiles`, `StatusBadge`, `InfoRow`, `EmptyState`
+- **Cards / display:** `Panel`, `DataTable`, `StatusBadge`, `InfoRow`, `EmptyState`
 - **Actions:** `ActionMenu`, `ConfirmDialog`, `AppModal`, `SaveButton`
-- **Data display / filters:** `FilterBar`, `InlineSelect`, `ViewToggle`, `CopyButton`
+- **Data display / filters:** `FilterBar`, `FilterMenu`, `InlineSelect`, `SegmentedControl`, `CopyButton`
 - **Forms:** `FormField`, `SelectField`, `TextAreaField`, `NumberField`, `PasswordField`
 - **Chakra v3 primitives (`src/components/ui/*`):** `dialog`, `drawer`, `menu`, `popover`, `field`, `native-select`, `number-input`, `pin-input`, `tooltip`, `avatar`, `toaster`, `color-mode` — assemble a compound component ONLY through these
 - **Skeletons:** `ListPageSkeleton`, `DetailPageSkeleton` (variants), `EntityCardSkeleton`, `FilterBarSkeleton`, `SectionCardSkeleton`; shell-level `AppShellSkeleton`, `RouteContentSkeleton`
@@ -134,7 +134,7 @@ If a shared component is missing, propose it as a shared addition rather than du
 3. **Auto-save** — `useDetailPageController` (1500ms debounce) + `showAutoSaved()` toast on save. Inline saves should never need a Save button.
 4. **Unsaved-changes guard** — `useUnsavedChangesGuard(isDirty)` on every editable detail page.
 5. **Optimistic delete** — implement `onMutate`/`onError` rollback in the module's mutation hook (see `patterns/frontend.md` § Optimistic Updates).
-6. **Hover feedback on cards** — `_hover={{ boxShadow: "shadow.cardHover" }}` (see `EntityCard`).
+6. **Hover feedback on cards** — `_hover={{ boxShadow: "shadow.cardHover" }}`.
 7. **Quick-action reveal** — parent `className="group"`, child `<Flex opacity={0} _groupHover={{ opacity: 1 }} _focusWithin={{ opacity: 1 }} transition="opacity 0.15s ease">`.
 8. **Fetching fade** — `<Box opacity={isFetching ? 0.5 : 1} transition="opacity 0.15s ease">`.
 9. **Toast feedback** — every user action: `showSuccess` / `showError`. Silent operations are bugs.

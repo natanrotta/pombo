@@ -44,14 +44,13 @@ Before suggesting any component, consult what already exists:
 ### UI (`shared/components/ui/`)
 | Component | Usage |
 |-----------|-------|
-| `EntityCard` | Entity card in lists (with avatar, badges, actions) |
 | `PageHeader` | Page header with title, description, actions |
 | `SectionCard` | Content section inside a page |
-| `StatTiles` | Counters above a list, in one bordered block |
 | `StatusBadge` | Colored status badge |
 | `InfoRow` | Label/value row inside a section |
 | `FilterBar` | List filter row: query plus an optional trailing control |
-| `ViewToggle` | Cards / rows switch for a list |
+| `FilterMenu` | A page-header filter: a button with a menu of choices |
+| `DataTable` | The table of a list page (fixed header, groups, row actions) |
 | `EmptyState` | Empty state with icon, text and CTA |
 | `AppModal` | Standard modal (header, body, footer) |
 | `ConfirmDialog` | Confirmation dialog with destructive action |

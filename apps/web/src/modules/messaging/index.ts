@@ -8,7 +8,6 @@ export type {
   SendDocumentInput,
   SendMessageResult,
   MessageStatusResult,
-  QueueSummary,
 } from "@/modules/messaging/domain/entities/Message";
 export {
   useSendMessage,

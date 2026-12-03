@@ -11,7 +11,6 @@ import type {
   SendChatInput,
   SendMessageResult,
   MessageStatusResult,
-  QueueSummary,
 } from "@/modules/messaging/domain/entities/Message";
 
 // The httpClient response interceptor unwraps `{ ok, data }` → each call
@@ -76,10 +75,6 @@ export class HttpMessagingRepository implements MessagingRepository {
       `/messages/${messageId}`,
       { signal },
     );
-  }
-
-  getQueueSummary(signal?: AbortSignal): Promise<QueueSummary> {
-    return httpClient.get<never, QueueSummary>("/messages/queue", { signal });
   }
 
   /** Every send needs an Idempotency-Key. In the Sandbox each click is a new

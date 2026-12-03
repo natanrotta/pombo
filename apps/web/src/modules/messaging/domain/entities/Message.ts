@@ -6,7 +6,6 @@ import type {
   DeviceType,
   MessageStatus,
   MessageStatusResponseDTO,
-  QueueSummaryResponseDTO,
   MessageType,
   SendAudioMessageRequestDTO,
   SendChatMessageRequestDTO,
@@ -49,5 +48,3 @@ export interface SandboxSend {
 }
 /** `GET /messages/:id` — the authoritative, pollable status. */
 export type MessageStatusResult = MessageStatusResponseDTO;
-/** `GET /messages/queue` — how many sends are still waiting. */
-export type QueueSummary = QueueSummaryResponseDTO;

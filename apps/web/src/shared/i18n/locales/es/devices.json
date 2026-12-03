@@ -17,78 +17,67 @@
   },
   "list": {
     "title": "Dispositivos",
-    "description": "Conecta y gestiona tus dispositivos de WhatsApp.",
-    "add": "Agregar",
-    "searchPlaceholder": "Buscar por nombre o número...",
+    "description": "Números de WhatsApp y cuentas de Instagram conectados a Pingo.",
+    "add": "Nuevo dispositivo",
+    "searchLabel": "Buscar dispositivo",
+    "searchPlaceholder": "Buscar nombre o número",
+    "panelTitle": "Canales conectados",
     "neverConnected": "Nunca conectado",
     "notPaired": "Sin vincular",
-    "delete": "Eliminar",
-    "deleted": "Dispositivo eliminado.",
-    "disconnect": "Desconectar",
-    "disconnected": "Dispositivo desconectado.",
-    "stats": {
-      "total": "Total de dispositivos",
-      "totalHint": "Todos los dispositivos registrados",
-      "connected": "Conectados",
-      "connectedHint": "Dispositivos en línea ahora",
-      "disconnected": "Desconectados",
-      "disconnectedHint": "Dispositivos sin conexión",
-      "queued": "En cola"
+    "layout": {
+      "label": "Organización de la lista",
+      "list": "Lista",
+      "grouped": "Por tipo"
     },
     "filter": {
+      "channel": "Canal",
+      "status": "Estado",
       "all": "Todos",
       "connected": "Conectados",
-      "disconnected": "Desconectados",
-      "label": "Filtrar por estado",
-      "pairing": "En configuración"
+      "disconnected": "Desconectados"
     },
-    "empty": {
-      "title": "Aún no hay dispositivos",
-      "description": "Agrega tu primer dispositivo para conectar un número de WhatsApp."
-    },
-    "noResults": {
-      "title": "Sin resultados",
-      "description": "Ningún dispositivo coincide con la búsqueda o el filtro."
-    },
-    "deleteConfirm": {
-      "title": "Eliminar dispositivo",
-      "description": {
-        "WHATSAPP": "El dispositivo se desconectará y se eliminará de forma permanente. Esta acción no se puede deshacer.",
-        "WHATSAPP_OFFICIAL": "El dispositivo y sus conversaciones salen de Pingo. El número sigue en tu cuenta de Meta. Esta acción no se puede deshacer.",
-        "INSTAGRAM": "El dispositivo, sus conversaciones y sus comentarios salen de Pingo. La cuenta sigue en Instagram. Esta acción no se puede deshacer."
-      }
-    },
-    "disconnectConfirm": {
-      "title": "Desconectar dispositivo",
-      "description": "La sesión se pausa y el emparejamiento se mantiene. Para volver, haz clic en Conectar: no hace falta el código QR."
-    },
-    "view": {
-      "grid": "Ver en cuadrícula",
-      "list": "Ver en lista"
+    "group": {
+      "WHATSAPP": "WhatsApp",
+      "WHATSAPP_OFFICIAL": "WhatsApp · API oficial",
+      "INSTAGRAM": "Instagram"
     },
     "columns": {
       "device": "Dispositivo",
-      "status": "Estado"
+      "status": "Estado",
+      "channel": "Canal",
+      "handle": "Número / cuenta",
+      "since": "Conectado desde"
     },
-    "connect": {
-      "title": "Conectar número",
-      "hint": "WhatsApp o API oficial"
+    "actions": {
+      "label": "Acciones de {{name}}",
+      "edit": "Editar",
+      "connect": "Conectar",
+      "disconnect": "Desconectar",
+      "sandbox": "Probar envío",
+      "delete": "Eliminar"
     },
-    "meta": {
-      "since": "Activo desde {{date}}",
-      "left": "Salió el {{date}}",
-      "created": "Creado el {{date}}"
+    "deleted": "{{name}} eliminado",
+    "disconnected": "{{name}} desconectado",
+    "empty": {
+      "title": "Aún no hay dispositivos",
+      "description": "Conecta un número de WhatsApp o una cuenta de Instagram para empezar."
     },
-    "action": {
-      "open": "Abrir",
-      "reconnect": "Reconectar",
-      "qr": "Ver código QR",
-      "fix": "Ver qué falta"
+    "noResults": {
+      "title": "Sin resultados",
+      "description": "Ningún dispositivo con esos filtros.",
+      "clear": "Limpiar filtros"
+    },
+    "error": {
+      "title": "No se pudieron cargar los dispositivos",
+      "description": "Revisa la conexión e inténtalo de nuevo."
+    },
+    "deleteConfirm": {
+      "title": "¿Eliminar {{name}}?",
+      "description": "Las conversaciones de este canal salen de Pingo y los tokens vinculados a él dejan de enviar. No se puede deshacer."
     }
   },
   "create": {
     "title": "Nuevo dispositivo",
-    "submit": "Crear",
     "success": "Dispositivo creado.",
     "nameLabel": "Nombre del dispositivo",
     "namePlaceholder": "Ej.: Atención",
@@ -103,38 +92,44 @@
       "title": "No sabemos si se creó el dispositivo",
       "description": "El registro no se confirmó, pero es posible que el dispositivo se haya creado. Cierra esta ventana, espera unos segundos y revisa la lista. Si no está allí, regístralo de nuevo. Si está, elimínalo y regístralo de nuevo: el secreto del webhook solo se muestra durante el registro y no se puede ver después."
     },
-    "officialTitle": "Nuevo dispositivo oficial",
     "chooseType": "Tipo de dispositivo",
     "type": {
       "WHATSAPP": {
         "title": "WhatsApp",
-        "description": "Conecta un número con el código QR, como en WhatsApp Web. No es la API oficial."
+        "description": "Conecta un número con código QR, como en WhatsApp Web."
       },
       "WHATSAPP_OFFICIAL": {
-        "title": "WhatsApp Oficial (API oficial)",
-        "description": "Usa la API de Meta, con plantillas y ventana de 24 h. Necesita una cuenta de WhatsApp Business."
+        "title": "WhatsApp · API oficial",
+        "description": "API de Meta, con plantillas y ventana de 24 h."
       },
       "INSTAGRAM": {
         "title": "Instagram",
-        "description": "Responde los mensajes directos, comentarios y menciones de una cuenta profesional, con la API de Meta."
+        "description": "Direct, comentarios y menciones de una cuenta profesional."
       }
     },
     "officialDisabled": "No está configurado en este servidor. Quien administra Pingo debe registrar la app de Meta en las variables de entorno.",
     "tokenLabel": "Token de acceso",
-    "tokenHelper": "De preferencia, el token permanente de un usuario del sistema. No se vuelve a mostrar después de guardarlo.",
-    "businessIdLabel": "ID de la cuenta de WhatsApp Business (WABA)",
+    "tokenHelper": "De preferencia, el token permanente de un usuario del sistema.",
+    "businessIdLabel": "ID de la cuenta de WhatsApp Business",
     "businessIdHelper": "No es el ID del portafolio comercial.",
     "phoneIdLabel": "ID del número de teléfono",
-    "phoneIdHelper": "No es el número en sí. Está junto al ID de la cuenta, en la consola de Meta.",
-    "instagramTitle": "Nueva cuenta de Instagram",
+    "phoneIdHelper": "Está junto al ID de la cuenta, en la consola de Meta.",
     "instagramDisabled": "Instagram está apagado en este servidor. Quien administra Pingo debe activar Instagram y registrar la app de Meta en las variables de entorno.",
     "instagramIdLabel": "ID de la cuenta de Instagram",
-    "instagramIdHelper": "El número de la cuenta profesional, como aparece en la consola de Meta. No es el @usuario.",
-    "instagramTokenHelper": "El token de la cuenta profesional generado en la app de Meta. No se vuelve a mostrar después de guardarlo."
+    "instagramIdHelper": "El número de la cuenta profesional. No es el @usuario.",
+    "instagramTokenHelper": "Generado en la app de Meta. No se vuelve a mostrar después de guardarlo.",
+    "connect": "Conectar",
+    "generateQr": "Generar código QR",
+    "nameHelper": "Aparece en la lista de dispositivos y en las conversaciones.",
+    "stepTitle": {
+      "WHATSAPP": "WhatsApp",
+      "WHATSAPP_OFFICIAL": "API oficial",
+      "INSTAGRAM": "Instagram"
+    }
   },
   "secret": {
     "title": "Guarda el secreto del webhook",
-    "goToDevice": "Ir al dispositivo",
+    "goToDevice": "Abrir dispositivo",
     "warning": "Este secreto firma tus webhooks y se muestra solo una vez. Guárdalo ahora — no se mostrará de nuevo.",
     "label": "Secreto del webhook",
     "copy": "Copiar secreto"
@@ -155,7 +150,20 @@
     "reconnecting": "Reconectando con el emparejamiento guardado...",
     "stopped": "La conexión se detuvo antes de terminar. Cierra para ver el motivo en el historial o inténtalo de nuevo.",
     "useCode": "Conectar con un código",
-    "useQr": "Usar el código QR"
+    "useQr": "Usar el código QR",
+    "pair": {
+      "title": "Escanea el código QR",
+      "step1": "Abre WhatsApp en el celular",
+      "step2": "Dispositivos vinculados",
+      "step3": "Vincular un dispositivo",
+      "waiting": "Esperando el escaneo",
+      "starting": "Generando el código QR",
+      "scanned": "Ya lo escaneé",
+      "later": "Conectar después",
+      "connectedTitle": "Conectado",
+      "connectedDescription": "El número ya está en Pingo y empieza a recibir mensajes.",
+      "stepsLabel": "Cómo conectar"
+    }
   },
   "webhooks": {
     "title": "Webhooks",

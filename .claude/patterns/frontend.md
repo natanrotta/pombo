@@ -162,7 +162,7 @@ devices: {
   qr: (id: string) => [...queryKeys.devices.all, "qr", id] as const,
   groups: (id: string) => [...queryKeys.devices.all, "groups", id] as const,
 },
-// the other namespaces: account (apiTokens()) · messaging (messageStatus(id), queueSummary()) · official (messageStatus(id)) · templates (list(deviceId)) · conversations (chats(deviceId, search), messages(chatId)). A chat is known by its `id` everywhere (keys, selection, React keys); its `jid` is `null` in an official chat and only goes to unofficial sends
+// the other namespaces: account (apiTokens()) · messaging (messageStatus(id)) · official (messageStatus(id)) · templates (list(deviceId)) · conversations (chats(deviceId, search), messages(chatId)). A chat is known by its `id` everywhere (keys, selection, React keys); its `jid` is `null` in an official chat and only goes to unofficial sends
 ```
 
 **Rules:** factory pattern (functions for parameterized keys); hierarchical (`all` is the root, narrow keys nest under it); **never** invalidate a broader key than necessary; **never** `queryClient.invalidateQueries()` without a `queryKey`.
@@ -211,20 +211,20 @@ export function DevicesListPage() {
   const { data: devices = [], isLoading } = useDevicesList();
   const deleteDevice = useDeleteDevice();
   const createModal = useDisclosure();
-  const deleteConfirm = useConfirm();
+  const deleteDialog = useDisclosure();
 
   return (
     <>
-      <PageHeader title={t("list.title")} description={t("list.description")} actions={...} />
-      {isLoading ? (
-        <ListPageSkeleton />
-      ) : devices.length === 0 ? (
+      <PageHeader icon={FiSmartphone} title={t("list.title")} actions={<>{/* FilterBar size="sm", FilterMenu…, add */}</>} />
+      {!isLoading && devices.length === 0 ? (
         <EmptyState ... />
       ) : (
-        devices.map((device) => <DeviceCard key={device.id} device={device} ... />)
+        <Panel title={t("list.panelTitle")} actions={<SegmentedControl ... />} flexGrow={1} flexBasis="0px">
+          {isLoading ? <TableSkeleton /> : <DevicesTable devices={filtered} ... />}
+        </Panel>
       )}
       <CreateDeviceModal isOpen={createModal.open} onClose={createModal.onClose} />
-      <ConfirmDialog isOpen={deleteConfirm.isOpen} isLoading={deleteDevice.isPending} ... />
+      <ConfirmDialog isOpen={deleteDialog.open} ... />
     </>
   );
 }
@@ -406,7 +406,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 
 3. **Hooks focados (não kitchen-sink).** Hook de feature deve encapsular UMA query principal + suas mutations relacionadas. Se um hook tem >2 `useQuery` distintos, está virando kitchen-sink — quebrar em hooks menores. Uma query que nem sempre é necessária aceita `enabled` (precedentes: `useDeviceQr(id, enabled)`, `useDeviceGroups(id, enabled)`, `useMessageStatus(messageId, enabled)`).
 
-4. **Prefetch on hover.** Uma entidade que abre a partir de uma lista pode aquecer o próprio detalhe: `<EntityCard>` e `DeviceRow` expõem `onHover` (mouse e foco), e `usePrefetchDevice()` chama `prefetchQuery` com a mesma `queryKey`/`queryFn` de `useDeviceDetail`. Só para o item sob o cursor; nunca aba, página vizinha ou lista inteira. O prefetch usa o mesmo `staleTime` do hook que vai ler o cache — com outro valor o request sai duas vezes (`F-H30`).
+4. **Prefetch on hover.** Uma entidade que abre a partir de uma lista pode aquecer o próprio detalhe: o `DataTable` expõe `onRowHover` (mouse e foco), e `usePrefetchDevice()` chama `prefetchQuery` com a mesma `queryKey`/`queryFn` de `useDeviceDetail`. Só para o item sob o cursor; nunca aba, página vizinha ou lista inteira. O prefetch usa o mesmo `staleTime` do hook que vai ler o cache — com outro valor o request sai duas vezes (`F-H30`).
 
 5. **Stale tiers (`STALE_TIMES` em `core/query/staleTimes.ts`):**
    - `default: 60_000` — entidades transacionais (device, api token). Match com o `queryClient` default; passar é opcional.
@@ -431,9 +431,9 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 - Hook que retorna `device + groups + qr + messages` (kitchen sink) — quebrar em hooks focados.
 - Parent page que chama várias queries de relação no mount junto com o `useDetail` — mover para dentro das sections/sub-componentes que efetivamente consomem.
 - Painel/aba montando eagerly (sem `lazyMount`) sem justificativa.
-- `<EntityCard>` em list page sem `onHover` para prefetch (perde-se ganho gratuito de UX).
+- `DataTable` de list page sem `onRowHover` para prefetch (perde-se ganho gratuito de UX).
 - Mutation que invalida `queryKeys.X.all` quando dá pra ser cirúrgica (`.detail(id)`, `.list()`, `.groups(id)`) — `F-C6`.
-- Polling que não para sozinho: o intervalo depende de `enabled` (QR) ou do status terminal (mensagem), e o `queryClient` não re-busca por foco de janela (`refetchOnWindowFocus: false`).
+- Polling que não para sozinho: o intervalo depende de `enabled` e do status terminal (o QR para em conectado, parado ou erro; a mensagem no seu status final; a lista volta ao ritmo lento dois minutos depois de um pareamento começar), e o `queryClient` não re-busca por foco de janela (`refetchOnWindowFocus: false`).
 
 **Anchor codes:** `F-C6` (broad invalidation — Critical), `F-C20` (kitchen-sink hook — Critical), `F-H18` (painel lazy montado eagerly — High), `F-H19` (hook sem `enabled` opcional — High), `F-H20` (staleTime literal — High), `F-H21` (factory key extension — High), `F-H22` (placeholderData ausente em useInfiniteQuery — High), `F-H23` (gcTime ≤ staleTime — High), `F-H29` (query/mutation inline em componente — High), `F-H30` (resource key com N definições de query — High), `F-M13` (eager section fetch sem `enabled` — Medium), `F-M15` (ListPage duplica list+search — Medium).
 
@@ -566,7 +566,7 @@ Field text is `16px` on phones (`fieldBase`): below that, iOS Safari zooms the p
 
 ### Animations (`shared/constants/animation.ts`)
 
-Hover, focus and state changes are short transitions on background, border, text color, shadow or opacity. On hover a card raises its elevation (`shadow.card` → `shadow.cardHover`, see `EntityCard`) and stays where it is; a pressed button settles to 98%. (`SectionCard` still has an `isInteractive` lift; no screen uses it, so do not start.)
+Hover, focus and state changes are short transitions on background, border, text color, shadow or opacity. On hover a card raises its elevation (`shadow.card` → `shadow.cardHover`) and stays where it is; a pressed button settles to 98%. (`SectionCard` still has an `isInteractive` lift; no screen uses it, so do not start.)
 
 - **Entrances:** framer-motion, with `EASE_ORGANIC = [0.22, 1, 0.36, 1]` and `TRANSITION_FAST` (200ms), `TRANSITION_DEFAULT` (250ms), `TRANSITION_SLOW` (300ms), `TRANSITION_PAGE_SWAP` (400ms, auth cards). `EASE_ORGANIC` is typed as a 4-tuple because framer-motion 12 refuses a plain `number[]`. The shared components already animate in, so a screen rarely needs its own.
 - **Floating layers, modals and drawers:** `pingo-pop-*`, `pingo-dialog-*`, `pingo-drawer-*` and `pingo-fade-*`, in `packages/theme/src/foundations/animations.ts`, through the slot recipes, on the `easings` tokens (`standard`, `exit`, `spring`, `glide`). The tab underline (`pingo-tab-in`) and a reaction (`pingo-reaction-pop`) use the same file.
@@ -596,9 +596,6 @@ Hover, focus and state changes are short transitions on background, border, text
 |-----------|---------|
 | `PageHeader` | The ONE page header: a 56px band with an `icon` tile (required), an optional `parent={{ label, to }}` breadcrumb, `title`, `description`, `count`/`countLabel` pill, `actions` and `primaryAction` — use it on every list/detail page; never hand-roll a title row |
 | `SectionCard` | Content section (variants: `default` / `sunken`) |
-| `StatTiles` | The counters above a list: one bordered block split into tiles (tiny label + big number, tone-coloured) |
-| `EntityCard` | List card (avatar + title + badges + meta + actions; `hoverAction` reveals the call to action, `isLive` makes a live entity breathe) |
-| `ViewToggle` | Cards ⇄ rows switch for a list |
 | `InlineSelect` | Borderless select that sits inside another control's chrome (the `FilterBar`'s status picker). `variant="menu"` when the options have icons (the inbox device filter) |
 | `DeviceTypeIcon` | Which API a device uses: the WhatsApp glyph, with a seal for the official API. Neutral color, always named (`showLabel` shows the name) |
 | `ProgressBar` | How much of a known amount of work is done (an upload) |
@@ -608,19 +605,20 @@ Hover, focus and state changes are short transitions on background, border, text
 | `SegmentedControl` | The segmented control (`.seg`) as a `radiogroup`: arrows, Home and End move the choice; icon-only options keep their label as the name |
 | `PageTabs` | The underlined tabs of a page (Chakra `Tabs`, automatic activation): icon, gray count, a red alert dot; optional panel children |
 | `Panel` | The panel (`.panel`): surface, hairline, 14px radius, `shadow.card`, and an optional header band (icon, `sectionTitle`, description, actions) |
-| `DataTable` | The table with a fixed header (`role="table"`): grid columns, a selected row with an ink bar (said in words to a screen reader: `aria-selected` belongs to a `grid`, not a `table`), a row that opens on click/Enter/Space, actions revealed on hover and focus, an `empty` slot |
+| `DataTable` | The table with a fixed header (`role="table"`): grid columns, a selected row with an ink bar (said in words to a screen reader: `aria-selected` belongs to a `grid`, not a `table`), a row that opens on click/Enter/Space (`onRowHover` warms what it opens), actions revealed on hover and focus, `groups` (labelled `rowgroup`s with a count), an `empty` slot, a `minWidth` below which it scrolls sideways |
 | `AppDrawer` | The side panel on the right (Chakra `Drawer`): title, close, body, footer split by a hairline |
 | `CopyField` | A read-only value with a copy button (`.cf`, `md`; `.tcopy`, `sm`): the button turns into a check and a live region says it was copied; a refused clipboard is said in a short line under it |
 | `InfoRow` | Label/value row inside a section |
 | `Notice` | Tinted box for something the user must know where they are (`warning` / `error` / `info`, optional title) |
 | `EmptyState` | Plain empty state: icon, title, description, CTA |
-| `segmented.ts` | `segmentedTrack` and `segmentedItem(isActive)`: the look of every segmented control (`ViewToggle`, `ColorModeToggle`, `LanguageSelector`) |
-| `ActionMenu` | Dropdown 3-dot menu |
+| `segmented.ts` | `segmentedTrack` and `segmentedItem(isActive)`: the look of every segmented control (`SegmentedControl`, `ColorModeToggle`, `LanguageSelector`) |
+| `ActionMenu` | Dropdown 3-dot menu. `triggerLabel` names it ("Ações de Vendas"); in a table row, `placement={rowMenuPlacement(index, count)}` (`shared/utils/menuPlacement.ts`) opens the last two rows of a run upward, by position and never by measurement |
 | `ConfirmDialog` | Confirmation before a destructive action (`role="alertdialog"`) |
-| `AppModal` | Standard modal wrapper (header + body + cancel/primary footer) |
+| `AppModal` | Standard modal wrapper (header + body + cancel/primary footer). `titleIcon` puts a logo before the title; `hideFooter` drops the footer when the body itself is the way forward (a list of options) |
 | `SaveButton` | Save with isDirty/isSaving |
 | `CopyButton` | Copy-to-clipboard with a success toast |
-| `FilterBar` | The list filter row: search icon, query, clear affordance and an optional `trailing` control |
+| `FilterBar` | The list filter row: search icon, query, clear affordance and an optional `trailing` control. `size="sm"` (32px) sits in a `PageHeader`; `searchLabel` names the input when the placeholder is only a hint |
+| `FilterMenu` | A page-header filter (`.fbtn`): an outline button with a radio menu; while a choice other than "all" is on, the button names it and carries an ink edge |
 | `DetailPageGuard` | Loading/error/not-found wrapper for detail pages |
 | `ColorModeToggle` | Dark/light segmented control (`shape="pill"` on the auth screens) |
 | `toaster` (`components/ui/toaster.tsx`) | The bottom notice: an ink chip whose tone is only its icon color (`status.*.onInk`); reached through `useNotify` |
@@ -665,8 +663,8 @@ Navigation lives in one file, `navigation.ts` (`navigationItems` and `activeNavi
 
 | Type | Pattern | Example |
 |------|---------|---------|
-| Component | `PascalCase.tsx` | `EntityCard.tsx` |
-| Props | `{Component}Props` | `EntityCardProps` |
+| Component | `PascalCase.tsx` | `DevicesTable.tsx` |
+| Props | `{Component}Props` | `DevicesTableProps` |
 | Hook | `use{Name}.ts` | `useDevices.ts`, `useSendMessage.ts` |
 | Entity | `{Entity}.ts` | `Device.ts` |
 | Repo interface | `{Entity}Repository.ts` | `DeviceRepository.ts` |
@@ -705,7 +703,7 @@ Vitest traps:
 4. **DI registration** — add to `core/di/repositories.ts`
 5. **Query keys** — add namespace to `core/query/queryKeys.ts`
 6. **Module hooks** — `modules/{feature}/presentation/hooks/use{Entities}.ts`: one `useQuery` per resource key plus its mutations. Every `useQuery`/`useMutation` lives here, never inline in a page (`F-H29`)
-7. **List page** — `presentation/pages/{Feature}ListPage.tsx` (`PageHeader` + `FilterBar` + cards + `ListPageSkeleton` + `EmptyState`)
+7. **List page** — `presentation/pages/{Feature}ListPage.tsx` (`PageHeader` with `FilterBar`/`FilterMenu` + a `Panel` holding a `DataTable` + `TableSkeleton` + `EmptyState`)
 8. **Create modal** — `presentation/components/Create{Entity}Modal.tsx` (`AppModal` + `useFormState` or RHF)
 9. **Detail page** — `presentation/pages/{Feature}DetailPage.tsx` (`useDetailPageController` + `SectionCard` + `DetailPageGuard`)
 10. **Route paths** — add to `app/router/RoutePaths.ts`

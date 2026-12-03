@@ -91,4 +91,48 @@ describe("DataTable", () => {
 
     expect(screen.getByText("Nada aqui")).toBeInTheDocument();
   });
+
+  it("splits the rows under named groups", () => {
+    renderWithProviders(
+      <DataTable
+        ariaLabel="Dispositivos"
+        columns={COLUMNS}
+        rows={ROWS}
+        groups={[
+          { key: "a", label: "WhatsApp", rows: [ROWS[0]] },
+          { key: "b", label: "Instagram", rows: [ROWS[1]] },
+        ]}
+        getRowId={(row) => row.id}
+      />,
+    );
+
+    const whatsapp = screen.getByRole("rowgroup", { name: "WhatsApp" });
+    expect(within(whatsapp).getByText("Atendimento")).toBeInTheDocument();
+    expect(within(whatsapp).queryByText("Vendas")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("rowgroup", { name: "Instagram" })).getByText(
+        "Vendas",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("tells when a row is pointed at or focused", async () => {
+    const onRowHover = vi.fn();
+    renderWithProviders(
+      <DataTable
+        ariaLabel="Dispositivos"
+        columns={COLUMNS}
+        rows={ROWS}
+        getRowId={(row) => row.id}
+        onRowClick={vi.fn()}
+        onRowHover={onRowHover}
+      />,
+    );
+    const [, first, second] = screen.getAllByRole("row");
+
+    await userEvent.hover(first);
+    expect(onRowHover).toHaveBeenLastCalledWith(ROWS[0]);
+    second.focus();
+    expect(onRowHover).toHaveBeenLastCalledWith(ROWS[1]);
+  });
 });

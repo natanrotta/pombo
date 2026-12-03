@@ -1,8 +1,8 @@
 /**
  * The look of every segmented control (`.seg`): a gray track with a 2px
  * gutter, and the panel-colored chip, ringed by a hairline, under the active
- * option. `SegmentedControl`, `ViewToggle`, `ColorModeToggle` and
- * `LanguageSelector` all wear it.
+ * option. `SegmentedControl`, `ColorModeToggle` and `LanguageSelector` all
+ * wear it.
  */
 export const segmentedTrack = {
   display: "inline-flex",

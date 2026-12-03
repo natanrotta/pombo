@@ -5,10 +5,15 @@ import { useTranslation } from "react-i18next";
 
 interface FilterBarProps {
   searchPlaceholder?: string;
+  /** The input's accessible name, when the placeholder is only a hint
+   *  ("Buscar nome ou número" vs "Buscar dispositivo"). */
+  searchLabel?: string;
   searchValue: string;
   onSearchChange: (value: string) => void;
   /** Rendered inside the bar, after a rule — e.g. a status select. */
   trailing?: ReactNode;
+  /** `sm` (32px) sits in a page header beside the buttons (`.srch`). */
+  size?: "sm" | "md";
 }
 
 /**
@@ -20,9 +25,11 @@ interface FilterBarProps {
  */
 function FilterBarComponent({
   searchPlaceholder,
+  searchLabel,
   searchValue,
   onSearchChange,
   trailing,
+  size = "md",
 }: FilterBarProps) {
   const { t } = useTranslation("common");
   const placeholder = searchPlaceholder ?? t("filter.searchPlaceholder");
@@ -30,7 +37,7 @@ function FilterBarComponent({
   return (
     <Flex
       align="center"
-      h="38px"
+      h={size === "sm" ? "8" : "38px"}
       bg="bg.surface"
       borderWidth="1px"
       borderColor="border.default"
@@ -55,7 +62,7 @@ function FilterBarComponent({
         <chakra.input
           data-cy="filter-bar-search"
           type="text"
-          aria-label={placeholder}
+          aria-label={searchLabel ?? placeholder}
           placeholder={placeholder}
           value={searchValue}
           onChange={(e) => onSearchChange(e.target.value)}

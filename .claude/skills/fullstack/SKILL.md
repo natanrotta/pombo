@@ -71,9 +71,9 @@ Classify before coding.
 
 | Feature Type | Backend Pattern | Frontend Hooks | Key Components |
 |---|---|---|---|
-| Simple CRUD | One use case per operation | the module's hooks (`useDevicesList`, `useDeviceDetail`, one mutation hook per action) + `useDetailPageController` when editable | `PageHeader`, `FilterBar`, `EntityCard`, `SectionCard` |
+| Simple CRUD | One use case per operation | the module's hooks (`useDevicesList`, `useDeviceDetail`, one mutation hook per action) + `useDetailPageController` when editable | `PageHeader`, `FilterBar`, `Panel` + `DataTable`, `SectionCard` |
 | With a sub-resource | Sub-resource route (`GET /devices/:id/groups`) | Above + one query key per sub-resource | `SectionCard` per sub-resource, `SelectField` pickers |
-| Read-only metrics | Aggregation use case, no writes | a module hook wrapping `useQuery` | `StatTiles`, `SectionCard` |
+| Read-only metrics | Aggregation use case, no writes | a module hook wrapping `useQuery` | `SectionCard` |
 | Async / live status | Persisted row + status endpoint (the outbox) | Polling via `refetchInterval` (`useDeviceQr`, `useMessageStatus`) | `StatusBadge`, progress indicators |
 | Depends on the live WhatsApp socket | Gateway port; `503` while the device is offline | `staleTime: STALE_TIMES.volatile` + `retry: false` + its own `isError` state | `EmptyState` / placeholder that names the real cause |
 
@@ -193,7 +193,7 @@ useDevicesList()
   → Express: authMiddleware → controller → use case
   → repository.<list>(accountId): where { account_id, deleted_at: null } → Device[]
   → res.status(200).json({ ok: true, data })
-  → Axios unwraps → TanStack Query caches → the page renders the EntityCard grid
+  → Axios unwraps → TanStack Query caches → the page renders the DataTable
 ```
 
 ---

@@ -1,7 +1,7 @@
 import { Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { FormField } from "@/shared/components/forms/FormField";
-import { PasswordField } from "@/shared/components/forms/PasswordField";
+import { SecretField } from "@/shared/components/forms/SecretField";
 import type { InstagramDeviceForm } from "@/modules/devices/presentation/utils/instagramDeviceForm";
 
 interface InstagramDeviceFieldsProps {
@@ -42,6 +42,7 @@ export function InstagramDeviceFields({
       <FormField
         label={t("create.nameLabel")}
         placeholder={t("create.namePlaceholder")}
+        helperText={t("create.nameHelper")}
         value={formData.name}
         onChange={(value) => onChange("name", value)}
         error={errorOf("name")}
@@ -56,10 +57,9 @@ export function InstagramDeviceFields({
         onChange={(value) => onChange("instagramId", value)}
         error={errorOf("instagramId")}
       />
-      <PasswordField
+      <SecretField
         label={t("create.tokenLabel")}
         helperText={t("create.instagramTokenHelper")}
-        autoComplete="new-password"
         value={formData.token}
         onChange={(value) => onChange("token", value)}
         error={errorOf("token")}

@@ -1,7 +1,7 @@
 import { Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { FormField } from "@/shared/components/forms/FormField";
-import { PasswordField } from "@/shared/components/forms/PasswordField";
+import { SecretField } from "@/shared/components/forms/SecretField";
 import type { OfficialDeviceForm } from "@/modules/devices/presentation/utils/officialDeviceForm";
 
 interface OfficialDeviceFieldsProps {
@@ -42,15 +42,15 @@ export function OfficialDeviceFields({
       <FormField
         label={t("create.nameLabel")}
         placeholder={t("create.namePlaceholder")}
+        helperText={t("create.nameHelper")}
         value={formData.name}
         onChange={(value) => onChange("name", value)}
         error={errorOf("name")}
         autoFocus
       />
-      <PasswordField
+      <SecretField
         label={t("create.tokenLabel")}
         helperText={t("create.tokenHelper")}
-        autoComplete="new-password"
         value={formData.token}
         onChange={(value) => onChange("token", value)}
         error={errorOf("token")}

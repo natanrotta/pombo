@@ -32,9 +32,12 @@ const PENDING_STATUSES = new Set<Device["status"]>([
   "PENDING_WEBHOOK",
 ]);
 
+/** It works: the dot breathes a ring while it lasts. */
+const LIVE_STATUSES = new Set<Device["status"]>(["CONNECTED", "ACTIVE"]);
+
 interface DeviceStatusBadgeProps {
   status: Device["status"];
-  /** A status of the history: nothing is happening now, so nothing blinks. */
+  /** A status of the history: nothing is happening now, so nothing moves. */
   isPast?: boolean;
 }
 
@@ -47,6 +50,7 @@ export const DeviceStatusBadge = memo(function DeviceStatusBadge({
     <StatusBadge
       status={STATUS_TONE[status]}
       isPending={!isPast && PENDING_STATUSES.has(status)}
+      isLive={!isPast && LIVE_STATUSES.has(status)}
       label={t(`status.${status}`)}
     />
   );

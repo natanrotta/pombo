@@ -7,7 +7,7 @@ import {
   QueryClientProvider,
   type DefaultOptions,
 } from "@tanstack/react-query";
-import { makeWhatsAppDevice } from "@/test/factories";
+import { makeOfficialDevice, makeWhatsAppDevice } from "@/test/factories";
 import { queryKeys } from "@/core/query/queryKeys";
 import type {
   Device,
@@ -17,6 +17,7 @@ import type {
 } from "@/modules/devices/domain/entities/Device";
 import type { DeviceRepository } from "@/modules/devices/domain/repositories/DeviceRepository";
 import {
+  devicesPollInterval,
   useCreateDevice,
   useConnectDevice,
   useDeleteDevice,
@@ -121,6 +122,60 @@ beforeEach(() => {
 
 afterEach(() => {
   queryClient.clear();
+});
+
+describe("devicesPollInterval", () => {
+  const now = Date.parse("2026-12-02T12:00:00.000Z");
+  const ago = (ms: number) => new Date(now - ms).toISOString();
+
+  it("watches closely only while a session connects or pairs", () => {
+    expect(devicesPollInterval(undefined, now)).toBe(15_000);
+    expect(devicesPollInterval([deviceA], now)).toBe(15_000);
+    expect(
+      devicesPollInterval(
+        [
+          deviceA,
+          makeDevice("q", {
+            status: "QR_PENDING",
+            statusChangedAt: ago(5_000),
+          }),
+        ],
+        now,
+      ),
+    ).toBe(3_000);
+    expect(
+      devicesPollInterval(
+        [makeDevice("c", { status: "CONNECTING", statusChangedAt: ago(0) })],
+        now,
+      ),
+    ).toBe(3_000);
+    // Meta's first webhook can take days: no reason to hurry.
+    expect(
+      devicesPollInterval(
+        [
+          makeOfficialDevice({
+            status: "PENDING_WEBHOOK",
+            statusChangedAt: ago(0),
+          }),
+        ],
+        now,
+      ),
+    ).toBe(15_000);
+  });
+
+  it("goes back to the slow poll two minutes into a pairing", () => {
+    const pairing = (since: number) =>
+      makeDevice("q", { status: "QR_PENDING", statusChangedAt: ago(since) });
+    expect(devicesPollInterval([pairing(119_000)], now)).toBe(3_000);
+    expect(devicesPollInterval([pairing(120_000)], now)).toBe(15_000);
+    // No change on record: nothing says the pairing is recent.
+    expect(
+      devicesPollInterval(
+        [makeDevice("c", { status: "CONNECTING", statusChangedAt: null })],
+        now,
+      ),
+    ).toBe(15_000);
+  });
 });
 
 describe("useDevicesList", () => {
@@ -309,6 +364,26 @@ describe("useRefreshDevice", () => {
     expect(isInvalidated(queryClient, queryKeys.devices.groups("a"))).toBe(
       false,
     );
+  });
+
+  it("leaves the list alone while a delete is in flight", async () => {
+    queryClient.setQueryData(queryKeys.devices.list(), [deviceA, deviceB]);
+    queryClient.setQueryData(queryKeys.devices.detail("a"), deviceA);
+    devicesRepository.delete.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(
+      () => ({ remove: useDeleteDevice(), refresh: useRefreshDevice() }),
+      { wrapper: createWrapper(queryClient) },
+    );
+    act(() => result.current.remove.mutate({ id: "b", type: "WHATSAPP" }));
+    await waitFor(() => expect(result.current.remove.isPending).toBe(true));
+
+    act(() => result.current.refresh("a"));
+
+    expect(isInvalidated(queryClient, queryKeys.devices.detail("a"))).toBe(
+      true,
+    );
+    expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(false);
   });
 
   it("refetches an observed detail after the invalidation", async () => {
@@ -889,6 +964,67 @@ describe("useDeviceQr", () => {
       await act(() => vi.advanceTimersByTimeAsync(10_000));
 
       expect(devicesRepository.getQr).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["connected", { status: "CONNECTED", qr: null }],
+      ["stopped", { status: "NEEDS_OPERATOR", qr: null }],
+    ] as const)(
+      "stops polling once the pairing ended (%s)",
+      async (_name, answer: DeviceQr) => {
+        devicesRepository.getQr
+          .mockResolvedValueOnce(pendingQr)
+          .mockResolvedValue(answer);
+
+        renderHook(() => useDeviceQr("a", true), {
+          wrapper: createWrapper(queryClient),
+        });
+        await act(() => vi.advanceTimersByTimeAsync(3_000));
+        await waitFor(() =>
+          expect(devicesRepository.getQr).toHaveBeenCalledTimes(2),
+        );
+
+        await act(() => vi.advanceTimersByTimeAsync(15_000));
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it("stops polling when the status cannot be read", async () => {
+      devicesRepository.getQr.mockRejectedValue(new Error("offline"));
+
+      renderHook(() => useDeviceQr("a", true), {
+        wrapper: createWrapper(queryClient),
+      });
+      await waitFor(() =>
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(1),
+      );
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(devicesRepository.getQr).toHaveBeenCalledTimes(1);
+    });
+
+    it("polls again for a new attempt", async () => {
+      devicesRepository.getQr.mockResolvedValue({
+        status: "NEEDS_OPERATOR",
+        qr: null,
+      });
+      const { rerender } = renderHook(
+        ({ attempt }: { attempt: number }) => useDeviceQr("a", true, attempt),
+        { wrapper: createWrapper(queryClient), initialProps: { attempt: 0 } },
+      );
+      await waitFor(() =>
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(1),
+      );
+
+      devicesRepository.getQr.mockResolvedValue(pendingQr);
+      rerender({ attempt: 1 });
+      await waitFor(() =>
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(2),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(3_000));
+      await waitFor(() =>
+        expect(devicesRepository.getQr).toHaveBeenCalledTimes(3),
+      );
     });
   });
 });

@@ -16,13 +16,10 @@ import {
   type PingoSize,
   type PingoState,
 } from "@pingo/theme/mascot";
-import { FiClock, FiEdit2, FiTrash2, FiGrid } from "@/shared/components/icons";
+import { FiEdit2, FiGrid } from "@/shared/components/icons";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { SectionCard } from "@/shared/components/ui/SectionCard";
-import { EntityCard } from "@/shared/components/ui/EntityCard";
-import { StatTiles, type StatTileTone } from "@/shared/components/ui/StatTiles";
-import { ViewToggle } from "@/shared/components/ui/ViewToggle";
 import { InfoRow } from "@/shared/components/ui/InfoRow";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { FilterBar } from "@/shared/components/ui/FilterBar";
@@ -92,7 +89,6 @@ const MASCOT_QUIRKS = [
   "sleepy",
 ] as const;
 const STATUSES = ["success", "info", "warning", "error", "neutral"] as const;
-const STAT_TONES: StatTileTone[] = ["default", "success", "error", "info"];
 
 function TypographySection() {
   return (
@@ -330,24 +326,6 @@ function CardSection() {
           ))}
         </SimpleGrid>
         <SimpleGrid columns={{ base: 1, md: 2 }} gap={4}>
-          <EntityCard
-            title="Atendimento"
-            subtitle="+55 11 99999-0000"
-            badges={[
-              <StatusBadge key="s" status="success" label="Conectado" />,
-            ]}
-            metaItems={[{ icon: FiClock, label: "Conectado há 2 horas" }]}
-            actionItems={[
-              { label: "Editar", icon: FiEdit2, onClick: () => {} },
-              {
-                label: "Excluir",
-                icon: FiTrash2,
-                onClick: () => {},
-                isDanger: true,
-              },
-            ]}
-            onClick={() => {}}
-          />
           <SectionCard p={4}>
             <Stack gap={3}>
               <InfoRow label="Número" value="+55 11 99999-0000" />
@@ -361,27 +339,6 @@ function CardSection() {
             </Stack>
           </SectionCard>
         </SimpleGrid>
-        <StatTiles
-          items={STAT_TONES.map((tone, index) => ({
-            label: tone,
-            value: `0${index + 1}`,
-            tone,
-          }))}
-        />
-        <Flex gap={3} align="center">
-          <ViewToggle
-            value="grid"
-            onChange={() => {}}
-            gridLabel="Ver em grade"
-            listLabel="Ver em lista"
-          />
-          <ViewToggle
-            value="list"
-            onChange={() => {}}
-            gridLabel="Ver em grade"
-            listLabel="Ver em lista"
-          />
-        </Flex>
       </Stack>
     </StyleguideSection>
   );

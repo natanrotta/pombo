@@ -1,20 +1,24 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { AppModal } from "@/shared/components/ui/AppModal";
+import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { Notice } from "@/shared/components/ui/Notice";
 import { FormField } from "@/shared/components/forms/FormField";
+import { useNotify } from "@/shared/hooks/useNotify";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
-import { DeviceTypePicker } from "@/modules/devices/presentation/components/DeviceTypePicker";
+import { DeviceTypeOptions } from "@/modules/devices/presentation/components/DeviceTypeOptions";
 import { InstagramDeviceFields } from "@/modules/devices/presentation/components/InstagramDeviceFields";
 import { InstagramSetupChecklist } from "@/modules/devices/presentation/components/InstagramSetupChecklist";
 import { OfficialDeviceFields } from "@/modules/devices/presentation/components/OfficialDeviceFields";
 import { OfficialSetupChecklist } from "@/modules/devices/presentation/components/OfficialSetupChecklist";
+import { QrPairingStep } from "@/modules/devices/presentation/components/QrPairingStep";
 import { WebhookSecretReveal } from "@/modules/devices/presentation/components/WebhookSecretReveal";
 import { useCreateDeviceFlow } from "@/modules/devices/presentation/hooks/useCreateDeviceFlow";
 import { useInstagramSetup } from "@/modules/devices/presentation/hooks/useInstagramDevices";
 import { useOfficialSetup } from "@/modules/devices/presentation/hooks/useOfficialDevices";
+import { useQrPairing } from "@/modules/devices/presentation/hooks/useQrPairing";
 
 /** Whether this server has it. If the check fails, the registration itself
  *  says what is wrong. */
@@ -26,31 +30,42 @@ const isEnabled = ({
   isError: boolean;
 }): boolean | undefined => data?.enabled ?? (isError || undefined);
 
-const TITLES = {
-  WHATSAPP: "create.title",
-  WHATSAPP_OFFICIAL: "create.officialTitle",
-  INSTAGRAM: "create.instagramTitle",
-} as const;
-
 interface CreateDeviceModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
 /**
- * Three steps: (1) the type → (2) its data → (3) the one-time webhookSecret
- * (and, for an official device, what is left to do in Meta's console), then the
- * new device's detail page. The secret is shown exactly once — the modal never
- * re-fetches it.
+ * Novo dispositivo, in steps: (1) the channel → (2) its data → (3) for a QR
+ * number, the code to read, which turns into "connected" by itself (polled
+ * every 3 s, `useQrPairing`); for Meta's channels, what is left in Meta's
+ * console. The one-time webhook secret shows in that last step: the modal
+ * never fetches it again.
  */
 export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
   const { t } = useTranslation("devices");
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
+  const { showSuccess } = useNotify();
   const setupQuery = useOfficialSetup(isOpen);
   const instagramSetupQuery = useInstagramSetup(isOpen);
   const flow = useCreateDeviceFlow();
   const { type, created, close, nameForm, officialForm, instagramForm } = flow;
+
+  const isPairing = isOpen && created !== null && type === "WHATSAPP";
+  const pairing = useQrPairing(created?.id ?? "", isPairing);
+
+  // The toast once per new number, however long the modal stays open after.
+  const toastedRef = useRef(false);
+  useEffect(() => {
+    if (!isPairing) {
+      toastedRef.current = false;
+      return;
+    }
+    if (pairing.state !== "connected" || toastedRef.current) return;
+    toastedRef.current = true;
+    showSuccess(t("qr.connected"));
+  }, [isPairing, pairing.state, showSuccess, t]);
 
   const handleClose = useCallback(() => {
     close();
@@ -64,12 +79,46 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
     navigate(path);
   }, [created, handleClose, navigate]);
 
+  if (created && type === "WHATSAPP") {
+    const isConnected = pairing.state === "connected";
+    return (
+      <AppModal
+        isOpen={isOpen}
+        onClose={handleClose}
+        title={t(isConnected ? "qr.pair.connectedTitle" : "qr.pair.title")}
+        titleIcon={<DeviceTypeIcon type="WHATSAPP" />}
+        // The secret shows only here: a stray click must not lose it.
+        isDismissible={false}
+        primaryActionLabel={t(
+          isConnected ? "secret.goToDevice" : "qr.pair.scanned",
+        )}
+        onPrimaryAction={isConnected ? handleGoToDevice : pairing.checkNow}
+        isPrimaryDisabled={!isConnected && pairing.state !== "waiting"}
+        onCancelAction={handleClose}
+        cancelActionLabel={
+          isConnected ? tc("actions.close") : t("qr.pair.later")
+        }
+        scrollBehavior="inside"
+      >
+        <QrPairingStep
+          state={pairing.state}
+          qrDataUrl={pairing.qrDataUrl}
+          secret={created.webhookSecret}
+          onRetry={pairing.retry}
+        />
+      </AppModal>
+    );
+  }
+
   if (created) {
     return (
       <AppModal
         isOpen={isOpen}
-        onClose={handleGoToDevice}
+        onClose={handleClose}
         title={t("secret.title")}
+        titleIcon={type ? <DeviceTypeIcon type={type} /> : undefined}
+        isDismissible={false}
+        cancelActionLabel={tc("actions.close")}
         primaryActionLabel={t("secret.goToDevice")}
         onPrimaryAction={handleGoToDevice}
         scrollBehavior="inside"
@@ -89,9 +138,10 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
         isOpen={isOpen}
         onClose={handleClose}
         title={t("create.title")}
+        hideFooter
         scrollBehavior="inside"
       >
-        <DeviceTypePicker
+        <DeviceTypeOptions
           enabled={{
             WHATSAPP_OFFICIAL: isEnabled(setupQuery),
             INSTAGRAM: isEnabled(instagramSetupQuery),
@@ -106,8 +156,11 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
     <AppModal
       isOpen={isOpen}
       onClose={handleClose}
-      title={t(TITLES[type])}
-      primaryActionLabel={t("create.submit")}
+      title={t(`create.stepTitle.${type}`)}
+      titleIcon={<DeviceTypeIcon type={type} />}
+      primaryActionLabel={t(
+        type === "WHATSAPP" ? "create.generateQr" : "create.connect",
+      )}
       onPrimaryAction={() => void flow.submit()}
       isPrimaryLoading={flow.isSubmitting}
       // The answer has the secret, which nothing can show or create again.
@@ -141,6 +194,7 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
         <FormField
           label={t("create.nameLabel")}
           placeholder={t("create.namePlaceholder")}
+          helperText={t("create.nameHelper")}
           value={nameForm.formData.name}
           onChange={(value) => nameForm.setField("name", value)}
           error={nameForm.errors.name ? t("create.errors.required") : undefined}

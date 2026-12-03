@@ -32,7 +32,7 @@ Before creating ANYTHING new, walk this 5-question gate:
 
 1. **Does a shared component / hook / utility already cover this?**
    - Backend: `.claude/patterns/backend.md` § Reuse-First Tables (providers, services, shared utilities).
-   - Frontend: `.claude/patterns/frontend.md` § Reuse-First Catalog (`PageHeader`, `EntityCard`, `SectionCard`, `EmptyState`, `AppModal`, `useDetailPageController`, `FormField`, ...) **and** the Chakra v3 snippets in `src/components/ui/*`.
+   - Frontend: `.claude/patterns/frontend.md` § Reuse-First Catalog (`PageHeader`, `DataTable`, `SectionCard`, `EmptyState`, `AppModal`, `useDetailPageController`, `FormField`, ...) **and** the Chakra v3 snippets in `src/components/ui/*`.
 2. **Can the existing thing be extended (one extra prop, one extra method) instead of cloned?** Extension wins.
 3. **If extension is impossible, is the new thing reusable?** Place it in `shared/` (FE) or, on the backend, with `backend-modules.md` §2.4: `modules/<owner>/application/service/` (needs DI or I/O), `modules/<owner>/util/` (pure, business name) or `shared/util/` (pure, no domain) — never inside a feature module if any other module could need it.
 4. **Did you grep for the same string / behavior in the codebase?** If 2+ files implement the same logic, consolidate before adding the third.

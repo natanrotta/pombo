@@ -1,14 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import { queryKeys } from "@/core/query/queryKeys";
+import { useLocation } from "react-router-dom";
 import { renderWithProviders } from "@/test/render";
 
 const devices = vi.hoisted(() => ({
   create: vi.fn(),
+  connect: vi.fn(),
+  getQr: vi.fn(),
   registerOfficial: vi.fn(),
   getOfficialSetup: vi.fn(),
   registerInstagram: vi.fn(),
@@ -16,8 +19,13 @@ const devices = vi.hoisted(() => ({
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
 const showError = vi.hoisted(() => vi.fn());
+const showSuccess = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/hooks/useNotify", () => ({
-  useNotify: () => ({ showSuccess: vi.fn(), showError }),
+  useNotify: () => ({ showSuccess, showError }),
+}));
+// jsdom has no canvas to draw the code on.
+vi.mock("qrcode", () => ({
+  default: { toDataURL: () => Promise.resolve("data:image/png;base64,QR") },
 }));
 
 const { CreateDeviceModal } = await import("./CreateDeviceModal");
@@ -32,18 +40,32 @@ const TOKEN = "fake-meta-token-for-the-specs";
 const CREATED = { id: "new-1", webhookSecret: "whs_new" };
 
 const onClose = vi.fn();
+function Location() {
+  return <output data-testid="location">{useLocation().pathname}</output>;
+}
 function render() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return renderWithProviders(<CreateDeviceModal isOpen onClose={onClose} />, {
-    queryClient,
-  });
+  return renderWithProviders(
+    <>
+      <CreateDeviceModal isOpen onClose={onClose} />
+      <Location />
+    </>,
+    { queryClient },
+  );
 }
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const tokenField = () => screen.getByLabelText("Token de acesso");
+/** The one-time secret: there, behind dots until the eye shows it. */
+const expectSecret = async () => {
+  const field = await screen.findByLabelText("Segredo do webhook");
+  expect(field).toHaveValue("whs_new");
+  expect(field).toHaveAttribute("type", "password");
+  expect(field).toHaveAttribute("readonly");
+};
 const chooseOfficial = async () => {
-  const option = await button(/^WhatsApp Oficial/);
+  const option = await button(/^WhatsApp · API oficial/);
   await waitFor(() => expect(option).toBeEnabled());
   await userEvent.click(option);
 };
@@ -53,17 +75,24 @@ const fillOfficial = async () => {
     "Loja",
   );
   await userEvent.type(tokenField(), ` ${TOKEN} `);
-  await userEvent.type(screen.getByLabelText(/\(WABA\)/), "100100");
+  await userEvent.type(
+    screen.getByLabelText("ID da conta do WhatsApp Business"),
+    "100100",
+  );
   await userEvent.type(
     screen.getByLabelText("ID do número de telefone"),
     "200200",
   );
 };
-const submit = async () => userEvent.click(await button("Criar"));
+/** "Conectar" for Meta's channels, "Gerar QR Code" for a QR number. */
+const submit = async () =>
+  userEvent.click(await button(/^(Conectar|Gerar QR Code)$/));
 
 beforeEach(() => {
   vi.resetAllMocks();
   devices.getOfficialSetup.mockResolvedValue(SETUP);
+  devices.connect.mockResolvedValue({ id: CREATED.id, status: "CONNECTING" });
+  devices.getQr.mockResolvedValue({ status: "QR_PENDING", qr: "2@code" });
   devices.getInstagramSetup.mockResolvedValue({
     ...SETUP,
     callbackUrl: "https://api.pingo.test/instagram/webhook",
@@ -72,18 +101,162 @@ beforeEach(() => {
 });
 
 describe("CreateDeviceModal", () => {
-  it("creates an unofficial device as before, after its type", async () => {
-    devices.create.mockResolvedValue(CREATED);
-    render();
-    await userEvent.click(await button(/^WhatsApp Conecte/));
-    await userEvent.type(
-      await screen.findByLabelText("Nome do dispositivo"),
-      " Vendas ",
-    );
-    await submit();
-    expect(await screen.findByDisplayValue("whs_new")).toBeInTheDocument();
-    expect(devices.create).toHaveBeenCalledWith({ name: "Vendas" });
-    expect(screen.queryByText(/Falta configurar/)).not.toBeInTheDocument();
+  describe("a QR number", () => {
+    const chooseWhatsApp = async () =>
+      userEvent.click(await button(/^WhatsApp Conecte/));
+
+    it("is created, shows its code and turns connected by itself", async () => {
+      devices.create.mockResolvedValue(CREATED);
+      render();
+      await chooseWhatsApp();
+      await userEvent.type(
+        await screen.findByLabelText("Nome do dispositivo"),
+        " Vendas ",
+      );
+      await submit();
+
+      expect(devices.create).toHaveBeenCalledWith({ name: "Vendas" });
+      expect(
+        await screen.findByRole("img", { name: /QR Code para parear/ }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Leia o QR Code")).toBeInTheDocument();
+      expect(screen.getByText("Aparelhos conectados")).toBeInTheDocument();
+      expect(screen.getByText("Esperando a leitura")).toBeInTheDocument();
+      // The secret shows from the moment it exists.
+      await expectSecret();
+      expect(
+        screen.getByRole("button", { name: "Copiar segredo" }),
+      ).toBeVisible();
+      // Meta's checklist is not about a QR number.
+      expect(screen.queryByText(/Falta configurar/)).not.toBeInTheDocument();
+      expect(devices.connect).toHaveBeenCalledWith(CREATED.id);
+
+      // The phone read it: "Já escaneei" asks now instead of at the next poll.
+      devices.getQr.mockResolvedValue({ status: "CONNECTED", qr: null });
+      await userEvent.click(await button("Já escaneei"));
+      expect(
+        await screen.findByText(/começa a receber mensagens/),
+      ).toBeInTheDocument();
+      expect(showSuccess).toHaveBeenCalledWith("Dispositivo conectado.");
+
+      await userEvent.click(await button("Abrir dispositivo"));
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/devices/new-1",
+      );
+    });
+
+    it("cannot be lost to Esc while the secret is on screen", async () => {
+      devices.create.mockResolvedValue(CREATED);
+      render();
+      await chooseWhatsApp();
+      await userEvent.type(
+        await screen.findByLabelText("Nome do dispositivo"),
+        "Vendas",
+      );
+      await submit();
+      await expectSecret();
+      await userEvent.keyboard("{Escape}");
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Segredo do webhook")).toBeInTheDocument();
+    });
+
+    describe("the poll of the status", () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      const createAndPair = async (
+        user: ReturnType<typeof userEvent.setup>,
+      ) => {
+        devices.create.mockResolvedValue(CREATED);
+        await user.click(await button(/^WhatsApp Conecte/));
+        await user.type(
+          await screen.findByLabelText("Nome do dispositivo"),
+          "Vendas",
+        );
+        await user.click(await button("Gerar QR Code"));
+        await screen.findByRole("img", { name: /QR Code para parear/ });
+      };
+
+      it("stops once connected, and connected stays", async () => {
+        const user = userEvent.setup({
+          advanceTimers: vi.advanceTimersByTime,
+        });
+        render();
+        await createAndPair(user);
+
+        devices.getQr.mockResolvedValue({ status: "CONNECTED", qr: null });
+        await act(() => vi.advanceTimersByTimeAsync(3_000));
+        expect(await button("Abrir dispositivo")).toBeInTheDocument();
+        const calls = devices.getQr.mock.calls.length;
+
+        // Whatever the session does next is not this pairing's business.
+        devices.getQr.mockResolvedValue({ status: "QR_PENDING", qr: "3@x" });
+        await act(() => vi.advanceTimersByTimeAsync(15_000));
+        expect(devices.getQr).toHaveBeenCalledTimes(calls);
+        expect(
+          screen.getByRole("button", { name: "Abrir dispositivo" }),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByRole("img", { name: /QR Code para parear/ }),
+        ).not.toBeInTheDocument();
+      });
+
+      it("stops when the modal closes", async () => {
+        const user = userEvent.setup({
+          advanceTimers: vi.advanceTimersByTime,
+        });
+        const { rerender } = render();
+        await createAndPair(user);
+
+        rerender(<CreateDeviceModal isOpen={false} onClose={onClose} />);
+        const calls = devices.getQr.mock.calls.length;
+        await act(() => vi.advanceTimersByTimeAsync(15_000));
+        expect(devices.getQr).toHaveBeenCalledTimes(calls);
+      });
+    });
+
+    it("asks for a name before it creates anything", async () => {
+      render();
+      await chooseWhatsApp();
+      await screen.findByLabelText("Nome do dispositivo");
+      await submit();
+      expect(screen.getByText("Informe um nome.")).toBeInTheDocument();
+      expect(devices.create).not.toHaveBeenCalled();
+    });
+
+    it("offers a retry when the session cannot start", async () => {
+      devices.create.mockResolvedValue(CREATED);
+      devices.connect.mockRejectedValueOnce(new Error("offline"));
+      render();
+      await chooseWhatsApp();
+      await userEvent.type(
+        await screen.findByLabelText("Nome do dispositivo"),
+        "Vendas",
+      );
+      await submit();
+      await userEvent.click(await button("Tentar de novo"));
+      expect(
+        await screen.findByRole("img", { name: /QR Code para parear/ }),
+      ).toBeInTheDocument();
+      expect(devices.connect).toHaveBeenCalledTimes(2);
+    });
+
+    it("can be left to connect later", async () => {
+      devices.create.mockResolvedValue(CREATED);
+      render();
+      await chooseWhatsApp();
+      await userEvent.type(
+        await screen.findByLabelText("Nome do dispositivo"),
+        "Vendas",
+      );
+      await submit();
+      await userEvent.click(await button("Conectar depois"));
+      expect(onClose).toHaveBeenCalled();
+    });
   });
 
   it("registers an official one, and says what is left to do at Meta", async () => {
@@ -94,7 +267,7 @@ describe("CreateDeviceModal", () => {
     expect(tokenField()).toHaveAttribute("type", "password");
     await submit();
 
-    expect(await screen.findByDisplayValue("whs_new")).toBeInTheDocument();
+    await expectSecret();
     expect(devices.registerOfficial).toHaveBeenCalledWith({
       name: "Loja",
       token: TOKEN,
@@ -251,7 +424,7 @@ describe("CreateDeviceModal", () => {
     devices.getOfficialSetup.mockResolvedValue({ ...SETUP, enabled: false });
     render();
     await screen.findByText(/Não está configurado neste servidor/);
-    expect(await button(/^WhatsApp Oficial/)).toBeDisabled();
+    expect(await button(/^WhatsApp · API oficial/)).toBeDisabled();
     expect(await button(/^WhatsApp Conecte/)).toBeEnabled();
   });
 
@@ -285,7 +458,7 @@ describe("CreateDeviceModal", () => {
     expect(onClose).not.toHaveBeenCalled();
 
     answer(CREATED);
-    expect(await screen.findByDisplayValue("whs_new")).toBeInTheDocument();
+    await expectSecret();
   });
 
   it("can be closed again after an error", async () => {
@@ -297,6 +470,7 @@ describe("CreateDeviceModal", () => {
       "Vendas",
     );
     await submit();
+    await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
     const close = await button("Fechar");
     await waitFor(() => expect(close).toBeEnabled());
     await userEvent.click(close);
@@ -329,7 +503,7 @@ describe("CreateDeviceModal", () => {
       expect(tokenField()).toHaveAttribute("type", "password");
       await submit();
 
-      expect(await screen.findByDisplayValue("whs_new")).toBeInTheDocument();
+      await expectSecret();
       expect(devices.registerInstagram).toHaveBeenCalledWith({
         name: "Loja",
         instagramId: "17841400001",
@@ -381,7 +555,7 @@ describe("CreateDeviceModal", () => {
       render();
       await screen.findByText(/O Instagram está desligado neste servidor/);
       expect(await button(/^Instagram/)).toBeDisabled();
-      expect(await button(/^WhatsApp Oficial/)).toBeEnabled();
+      expect(await button(/^WhatsApp · API oficial/)).toBeEnabled();
     });
   });
 });

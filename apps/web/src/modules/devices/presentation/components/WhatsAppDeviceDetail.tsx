@@ -34,6 +34,7 @@ import { DeviceWebhooksSection } from "@/modules/devices/presentation/components
 import { WaitingChatsSection } from "@/modules/devices/presentation/components/WaitingChatsSection";
 import { FailedWebhooksSection } from "@/modules/devices/presentation/components/FailedWebhooksSection";
 import { QrConnectModal } from "@/modules/devices/presentation/components/QrConnectModal";
+import { isPaired } from "@/modules/devices/presentation/utils/deviceDisplay";
 import {
   useDisconnectDevice,
   useUnlinkDevice,
@@ -78,12 +79,11 @@ export function WhatsAppDeviceDetail({ device }: WhatsAppDeviceDetailProps) {
     });
   }, [unlinkConfirm, unlinkDevice, showSuccess, t]);
 
-  // The number stays on the device after the pairing is gone.
-  const isPaired = device.identifier !== null && device.status !== "LOGGED_OUT";
+  const hasPairing = isPaired(device);
   // Also while it reconnects by itself: that is when one may want it to stop.
   const canDisconnect =
     device.status === "CONNECTED" ||
-    (isPaired && device.status === "CONNECTING");
+    (hasPairing && device.status === "CONNECTING");
 
   return (
     <>
@@ -155,7 +155,7 @@ export function WhatsAppDeviceDetail({ device }: WhatsAppDeviceDetailProps) {
                   {t("detail.connect")}
                 </Button>
               )}
-              {isPaired && (
+              {hasPairing && (
                 <Button
                   variant="outline"
                   onClick={() => unlinkConfirm.requestConfirm(device.id)}
@@ -181,7 +181,7 @@ export function WhatsAppDeviceDetail({ device }: WhatsAppDeviceDetailProps) {
         isOpen={qrModal.open}
         onClose={qrModal.onClose}
         deviceId={device.id}
-        isPaired={isPaired}
+        isPaired={hasPairing}
       />
       <ConfirmDialog
         isOpen={disconnectConfirm.isOpen}

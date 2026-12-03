@@ -146,7 +146,7 @@ For full architectural context, see `.claude/patterns/backend.md` and `.claude/p
 
 | # | Anti-pattern | Fix |
 |---|--------------|-----|
-| F-M1 | Custom card built when `EntityCard` would work | Reuse `EntityCard` |
+| F-M1 | Custom card or list built when `SectionCard` / `Panel` + `DataTable` would work | Reuse `SectionCard`, `Panel` + `DataTable` |
 | F-M2 | Custom modal wrapper built when `AppModal` would work | Reuse `AppModal` |
 | F-M3 | Repository missing `bulkDelete` when the list page exposes bulk actions | Add and implement on backend too |
 | F-M4 | Page does not call `useUnsavedChangesGuard(isDirty)` when editable | Add to prevent accidental nav |

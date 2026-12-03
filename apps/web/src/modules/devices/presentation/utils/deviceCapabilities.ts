@@ -30,6 +30,9 @@ interface DeviceCapabilities {
   onlineStatus: Device["status"];
   /** Almost there: it waits for a person, or for Meta. */
   pendingStatuses: ReadonlySet<Device["status"]>;
+  /** A session of the connector: it is paired, connected and disconnected,
+   *  and its pending states settle in seconds. Meta's APIs have none. */
+  hasSession: boolean;
 }
 
 /**
@@ -54,6 +57,7 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
     sendableStatuses: new Set(["CONNECTED"]),
     onlineStatus: "CONNECTED",
     pendingStatuses: new Set(["QR_PENDING", "CONNECTING"]),
+    hasSession: true,
   },
   WHATSAPP_OFFICIAL: {
     webhooks: ["onReceive", "onSend", "onMessageStatus"],
@@ -66,6 +70,7 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
     sendableStatuses: new Set(["ACTIVE", "PENDING_WEBHOOK"]),
     onlineStatus: "ACTIVE",
     pendingStatuses: new Set(["PENDING_WEBHOOK"]),
+    hasSession: false,
   },
   INSTAGRAM: {
     webhooks: [
@@ -86,6 +91,7 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
     sendableStatuses: new Set(["ACTIVE", "PENDING_WEBHOOK"]),
     onlineStatus: "ACTIVE",
     pendingStatuses: new Set(["PENDING_WEBHOOK"]),
+    hasSession: false,
   },
 };
 
@@ -99,6 +105,11 @@ export function devicePhase({ type, status }: DeviceState): DevicePhase {
   if (status === onlineStatus) return "online";
   return pendingStatuses.has(status) ? "pending" : "offline";
 }
+
+/** A session on its way up or down: the list watches it closely. */
+export const isSettling = (device: DeviceState): boolean =>
+  DEVICE_CAPABILITIES[device.type].hasSession &&
+  devicePhase(device) === "pending";
 
 export const canSendNow = ({ type, status }: DeviceState): boolean =>
   DEVICE_CAPABILITIES[type].sendableStatuses.has(status);

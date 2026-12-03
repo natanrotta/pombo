@@ -158,7 +158,7 @@ quick login of the sign-in page. Three rules keep it out of production:
   icons (in `toaster.tsx` and `menu.tsx`).
 - **No cycle between modules.** When A must show something of B and B already depends on A,
   pass it as a prop or compose both in `app/`. A hook may read another module's repository from
-  `core/di` when it is the only owner of that query key (`useQueuedMessages`, in `devices`).
+  `core/di` when it is the only owner of that query key (`templates` reads `repositories.official`).
 - **The modules of the devices go one way**: `official` ← `devices` ← `instagram` ← `templates` ← `messaging` ←
   `conversations` (each one may use any of the ones before it), and `account` → `devices`.
 
@@ -181,7 +181,7 @@ Instagram professional account, through Meta's Graph API):
   (`devices/presentation/utils/deviceCapabilities.ts`), with `devicePhase()` and `canSendNow()`. Ask
   it instead of comparing `type`. Only two things compare it: code that needs the fields of one
   type, which narrows the union once at its root (`DeviceDetailPage`, `ChatThread`, the create
-  flow's form, `useDeviceSummary`, `deviceAlerts`, `useInstagramAccounts`); a repository that picks
+  flow's form, `deviceDisplay`, `deviceAlerts`, `useInstagramAccounts`); a repository that picks
   the route (`HttpDeviceRepository`, `HttpConversationRepository`). A behaviour
   that is not a field of the type (can it send, does it upload, which webhooks) goes in the map.
 - **`devices`** owns every type: registration, credentials, webhooks and deletion. The setup
@@ -203,7 +203,7 @@ Instagram professional account, through Meta's Graph API):
 | Query, mutation, cache | `presentation/hooks` (or `shared/hooks` when truly cross-module) | `F-H29`: never inline in a page, component or context |
 | Query keys | `core/query/queryKeys.ts` | no literal key arrays (`F-H2`, `F-H21`); `development` is the one exception (§ 2.4) |
 | Loading | `shared/components/skeletons` | no page-level `<Spinner>` (`F-H8`); a `size="xs"`/`"sm"` spinner may mark one busy item |
-| Entrance animation | `shared/components` (`PageTransition`, `PageHeader`, `SectionCard`, `EntityCard`, `EmptyState`) | a module gets it by using these; `AuthCard` is the one module file that imports framer-motion |
+| Entrance animation | `shared/components` (`PageTransition`, `PageHeader`, `SectionCard`, `EmptyState`) | a module gets it by using these; `AuthCard` is the one module file that imports framer-motion |
 | Ambient animation | `keyframes` in `app/theme/index.ts` | a loop means a live or pending state (`livePulse`, `statusBlink`) |
 | Web storage | `STORAGE_KEYS` in `shared/constants/storageKeys.ts` | no literal key in a module; a preference that survives sign-out is listed in `DEVICE_PREFERENCE_KEYS` |
 | Asset shared by the app | `apps/web/assets/`, through the `@assets` alias | Vite fingerprints it. `apps/web/public/` is only for a URL that must not change (see `frontend.md` § Styling System) |
