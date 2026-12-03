@@ -21,8 +21,6 @@ export const makeCredentials = (
   phoneNumberId: "200",
   status: "ACTIVE",
   token: "meta-token",
-  tokenExpiresAt: null,
-  tokenCheckedAt: FIXED,
   ...overrides,
 });
 

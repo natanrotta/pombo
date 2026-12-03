@@ -66,6 +66,14 @@ officialRoutes.patch(
   asyncHandler(controller.updateCredentials.bind(controller)),
 );
 
+// Asks Meta now how the number is: nothing checks it by the clock.
+officialRoutes.post(
+  "/devices/:id/health-check",
+  credentialsRateLimit,
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(controller.checkHealth.bind(controller)),
+);
+
 officialRoutes.delete(
   "/devices/:id",
   validateRequest({ params: UuidParamSchema }),

@@ -45,36 +45,14 @@ describe("CheckInstagramHealthUseCase", () => {
     );
     expect(INSTAGRAM_WEBHOOK_FIELDS).toContain("messaging_seen");
     graph.subscribe.mockRejectedValue(new InstagramApiError(10, null, null));
-    await expect(sut.execute("device-1", NOW)).resolves.toBeUndefined();
+    await expect(sut.execute("device-1", NOW)).resolves.toBe(true);
     expect(accounts.saveHealthInternal).toHaveBeenCalledTimes(2);
-  });
-
-  it("refreshes a week-old token of graph.instagram.com, and only that one", async () => {
-    const { sut, accounts, graph } = setup();
-    const old = new Date("2026-12-01T00:00:00.000Z");
-    accounts.findCredentialsInternal.mockResolvedValue(
-      makeCredentials({ api: "INSTAGRAM", tokenChangedAt: old }),
-    );
-    await sut.execute("device-1", NOW);
-    expect(graph.refreshToken).toHaveBeenCalledWith("ig-token");
-    expect(accounts.refreshTokenInternal).toHaveBeenCalledWith(
-      "device-1",
-      { token: "new-token", expiresAt: null },
-      old,
-    );
-
-    graph.refreshToken.mockClear();
-    accounts.findCredentialsInternal.mockResolvedValue(
-      makeCredentials({ api: "FACEBOOK", tokenChangedAt: old }),
-    );
-    await sut.execute("device-1", NOW);
-    expect(graph.refreshToken).not.toHaveBeenCalled();
   });
 
   it("an answer of Meta is saved, and is never a job to run again", async () => {
     const { sut, accounts, graph } = setup();
     graph.inspect.mockRejectedValue(new InstagramApiError(190, null, null));
-    await expect(sut.execute("device-1", NOW)).resolves.toBeUndefined();
+    await expect(sut.execute("device-1", NOW)).resolves.toBe(false);
     expect(accounts.setStatusInternal).toHaveBeenCalledWith(
       "device-1",
       "CREDENTIALS_INVALID",

@@ -56,6 +56,16 @@ it("replaces the token of a number with one typed or with a new login", async ()
   ]);
 });
 
+it("asks Meta to check a device now, each type on its own route", async () => {
+  const repository = new HttpDeviceRepository();
+  await repository.checkOfficialHealth("o1");
+  await repository.checkInstagramHealth("i1");
+  expect(http.post.mock.calls).toEqual([
+    ["/official/devices/o1/health-check", undefined, { timeout: 60_000 }],
+    ["/instagram/devices/i1/health-check", undefined, { timeout: 60_000 }],
+  ]);
+});
+
 it("calls the routes of the login with Facebook", async () => {
   const repository = new HttpDeviceRepository();
   const official = {

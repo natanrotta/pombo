@@ -89,8 +89,8 @@ describe("a token of Meta that expires", () => {
   const keysOf = (overrides: Parameters<typeof makeOfficialDevice>[0]) =>
     deviceAlerts(makeOfficialDevice(overrides), NOW).map(({ key }) => key);
 
-  it("warns 14 days before its end, and says when that is", () => {
-    const tokenExpiresAt = daysAhead(13);
+  it("warns 7 days before its end, and says when that is", () => {
+    const tokenExpiresAt = daysAhead(6);
     expect(deviceAlerts(makeOfficialDevice({ tokenExpiresAt }), NOW)).toEqual([
       { key: "tokenExpiring", tone: "warning", at: tokenExpiresAt },
     ]);
@@ -103,7 +103,7 @@ describe("a token of Meta that expires", () => {
   });
 
   it("is silent with time left, or for one that never expires", () => {
-    expect(keysOf({ tokenExpiresAt: daysAhead(15) })).toEqual([]);
+    expect(keysOf({ tokenExpiresAt: daysAhead(8) })).toEqual([]);
     expect(keysOf({ tokenExpiresAt: null })).toEqual([]);
   });
 

@@ -7,6 +7,7 @@ import {
   InstagramSignupUseCase,
   ListSignupInstagramAccountsUseCase,
   RegisterInstagramDeviceUseCase,
+  RunInstagramHealthCheckUseCase,
   UpdateInstagramCredentialsUseCase,
 } from "@modules/instagram/application/use-case/devices";
 import {
@@ -124,6 +125,17 @@ describe("InstagramController", () => {
       DeleteInstagramDeviceUseCase,
     );
     expect(remove.res.status).toHaveBeenCalledWith(204);
+  });
+
+  it("checks now the health of the caller's device only", async () => {
+    const { req, res, response } = setup();
+    await controller.checkHealth(req, response);
+    expect(container.resolve).toHaveBeenCalledWith(
+      RunInstagramHealthCheckUseCase,
+    );
+    expect(execute).toHaveBeenCalledWith("account-1", "device-1");
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });
 
   it("reply refuses a request without its key: a retry would repeat it", async () => {

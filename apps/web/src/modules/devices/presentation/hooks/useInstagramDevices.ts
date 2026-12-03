@@ -80,3 +80,17 @@ export function useUpdateInstagramToken(id: string) {
     onError: (error) => handleError(error),
   });
 }
+
+/** Asks Meta now how the device is. Nothing checks it by the clock. */
+export function useCheckInstagramHealth(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: () => repositories.devices.checkInstagramHealth(id),
+    onSuccess: (device) => {
+      queryClient.setQueryData(queryKeys.devices.detail(id), device);
+      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });
+    },
+    onError: (error) => handleError(error),
+  });
+}

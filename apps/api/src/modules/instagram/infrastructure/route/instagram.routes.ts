@@ -72,6 +72,15 @@ instagramRoutes.patch(
   asyncHandler(controller.updateCredentials.bind(controller)),
 );
 
+// Asks Meta now whether the token still reaches the account: nothing checks
+// it by the clock.
+instagramRoutes.post(
+  "/devices/:id/health-check",
+  credentialsRateLimit,
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(controller.checkHealth.bind(controller)),
+);
+
 instagramRoutes.delete(
   "/devices/:id",
   validateRequest({ params: UuidParamSchema }),

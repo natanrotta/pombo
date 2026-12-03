@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { PrismaDevicesRepository } from "@modules/devices/infrastructure/repository/prisma-devices.repository";
 import { eventTypes } from "@modules/instagram/test/instagram.seed";
@@ -120,22 +121,35 @@ describe.skipIf(noTestDatabase)("PrismaInstagramAccountsRepository", () => {
     ]);
   });
 
-  it("claims each device once per round of health checks", async () => {
-    const deviceId = await register();
+  it("lists only the tokens of Instagram's login that end in the window", async () => {
     const now = new Date();
-    const claimed = await sut.claimHealthChecksInternal(
-      new Date(now.getTime() + 1000),
-      now,
-      100,
-    );
-    expect(claimed).toContain(deviceId);
-    expect(
-      await sut.claimHealthChecksInternal(
-        new Date(now.getTime() - 1000),
-        now,
-        100,
-      ),
-    ).not.toContain(deviceId);
+    const days = (count: number) =>
+      new Date(now.getTime() + count * 24 * 60 * 60 * 1000);
+    const withToken = async (
+      api: "INSTAGRAM" | "FACEBOOK",
+      expiresAt: Date,
+    ) => {
+      const deviceId = await register(instagramId(), randomUUID());
+      await sut.updateToken(accountId, deviceId, {
+        token: "ig-token",
+        api,
+        expiresAt,
+      });
+      return deviceId;
+    };
+    const soon = await withToken("INSTAGRAM", days(5));
+    const far = await withToken("INSTAGRAM", days(40));
+    const expired = await withToken("INSTAGRAM", days(-1));
+    const page = await withToken("FACEBOOK", days(5));
+    const forever = await register(instagramId(), randomUUID());
+
+    const listed = (
+      await sut.listExpiringTokensInternal(now, days(10), 10_000)
+    ).map(({ deviceId }) => deviceId);
+    expect(listed).toContain(soon);
+    for (const other of [far, expired, page, forever]) {
+      expect(listed).not.toContain(other);
+    }
   });
 
   it("deleting takes the device away, and refuses another account's", async () => {
@@ -146,6 +160,6 @@ describe.skipIf(noTestDatabase)("PrismaInstagramAccountsRepository", () => {
       },
     );
     await sut.delete(accountId, deviceId);
-    expect(await sut.existsInternal(deviceId)).toBe(false);
+    expect(await sut.findCredentialsInternal(deviceId)).toBeNull();
   });
 });

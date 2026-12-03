@@ -6,3 +6,5 @@ export { UpdateInstagramCredentialsUseCase } from "./update-instagram-credential
 export { InstagramSignupUseCase } from "./instagram-signup.use-case";
 export { ListSignupInstagramAccountsUseCase } from "./list-signup-instagram-accounts.use-case";
 export { InstagramLoginSignupUseCase } from "./instagram-login-signup.use-case";
+export { RenewInstagramTokensUseCase } from "./renew-instagram-tokens.use-case";
+export { RunInstagramHealthCheckUseCase } from "./run-instagram-health-check.use-case";

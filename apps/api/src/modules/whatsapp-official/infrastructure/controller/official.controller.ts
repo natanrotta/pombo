@@ -7,6 +7,7 @@ import {
   ListSignupNumbersUseCase,
   OfficialSignupUseCase,
   RegisterOfficialDeviceUseCase,
+  RunOfficialHealthCheckUseCase,
   UpdateOfficialCredentialsUseCase,
 } from "@modules/whatsapp-official/application/use-case/devices";
 import {
@@ -58,6 +59,15 @@ export class OfficialController {
     const data = await container
       .resolve(UpdateOfficialCredentialsUseCase)
       .execute(accountId, userId, id, req.body);
+    return res.status(200).json({ ok: true, data });
+  }
+
+  async checkHealth(req: Request, res: Response): Promise<Response> {
+    const { accountId } = req.auth;
+    const { id } = req.params as { id: string };
+    const data = await container
+      .resolve(RunOfficialHealthCheckUseCase)
+      .execute(accountId, id);
     return res.status(200).json({ ok: true, data });
   }
 

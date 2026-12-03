@@ -80,7 +80,7 @@ const COPY: Record<
   },
   official_blocked: {
     title: "A Meta bloqueou os envios deste número",
-    what: "A API oficial não deixa este número enviar mensagens. O Pingo verifica de novo a cada 15 minutos.",
+    what: "A API oficial não deixa este número enviar mensagens. Depois de resolver na Meta, clique em Verificar agora na página do dispositivo.",
     action:
       "Abra o WhatsApp Manager e veja o estado da conta, do número e da forma de pagamento.",
   },

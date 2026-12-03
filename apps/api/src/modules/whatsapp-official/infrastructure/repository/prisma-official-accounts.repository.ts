@@ -9,6 +9,7 @@ import type { MetaHealth } from "@modules/whatsapp-official/domain/provider/meta
 import type {
   IOfficialAccountsRepository,
   OfficialAccountSummary,
+  ExpiringOfficialToken,
   OfficialCredentials,
   OfficialTarget,
   RegisterOfficialDeviceData,
@@ -294,22 +295,51 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
     }
   }
 
+  async listExpiringTokensInternal(
+    after: Date,
+    before: Date,
+    limit: number,
+  ): Promise<ExpiringOfficialToken[]> {
+    try {
+      const rows = await prisma.whatsapp_official_account.findMany({
+        where: { token_expires_at: { gt: after, lte: before } },
+        orderBy: { token_expires_at: "asc" },
+        take: limit,
+      });
+      return rows.flatMap((row) =>
+        row.token_expires_at
+          ? [
+              {
+                officialAccountId: row.id,
+                token: this.cipher.open(
+                  tokenContext(row.id),
+                  row.token_encrypted,
+                ),
+                expiresAt: row.token_expires_at,
+                savedAt: row.token_checked_at,
+              },
+            ]
+          : [],
+      );
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async renewTokenInternal(
     officialAccountId: string,
-    renewed: { token: string; expiresAt: Date | null } | null,
-    readAt: Date,
+    renewed: { token: string; expiresAt: Date | null },
+    savedAt: Date,
   ): Promise<boolean> {
     try {
       const { count } = await prisma.whatsapp_official_account.updateMany({
-        where: { id: officialAccountId, token_checked_at: readAt },
+        where: { id: officialAccountId, token_checked_at: savedAt },
         data: {
-          ...(renewed && {
-            token_encrypted: this.cipher.seal(
-              tokenContext(officialAccountId),
-              renewed.token,
-            ),
-            token_expires_at: renewed.expiresAt,
-          }),
+          token_encrypted: this.cipher.seal(
+            tokenContext(officialAccountId),
+            renewed.token,
+          ),
+          token_expires_at: renewed.expiresAt,
           token_checked_at: new Date(),
         },
       });
@@ -375,18 +405,13 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
     }
   }
 
-  async claimHealthChecksInternal(
-    before: Date,
-    now: Date,
-    limit: number,
-  ): Promise<string[]> {
+  async claimHealthChecksInternal(now: Date, limit: number): Promise<string[]> {
     try {
       const rows = await prisma.$queryRaw<{ device_id: string }[]>`
         UPDATE device_whatsapp_official SET health_checked_at = ${now}
         WHERE device_id IN (
           SELECT device_id FROM device_whatsapp_official
-          WHERE health_checked_at IS NULL OR health_checked_at < ${before}
-          ORDER BY health_checked_at NULLS FIRST
+          WHERE health_checked_at IS NULL
           LIMIT ${limit}
           FOR UPDATE SKIP LOCKED)
         RETURNING device_id`;
@@ -444,8 +469,6 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
         tokenContext(account.id),
         account.token_encrypted,
       ),
-      tokenExpiresAt: account.token_expires_at,
-      tokenCheckedAt: account.token_checked_at,
     };
   }
 

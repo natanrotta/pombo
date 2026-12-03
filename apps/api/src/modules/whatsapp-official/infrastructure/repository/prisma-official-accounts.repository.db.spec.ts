@@ -231,61 +231,69 @@ describe.skipIf(noTestDatabase)("PrismaOfficialAccountsRepository", () => {
     expect((await official(blocked)).status).toBe("BLOCKED");
   });
 
-  it("a renewed token is saved once, and an attempt without one only waits", async () => {
-    const deviceId = await register();
-    const read = await sut.findCredentialsInternal(deviceId);
-    const expiresAt = new Date("2030-01-01");
+  it("lists the tokens that end in the window, and saves a renewed one once", async () => {
+    const now = new Date();
+    const days = (count: number) =>
+      new Date(now.getTime() + count * 24 * 60 * 60 * 1000);
+    const accountOf = async (tokenExpiresAt: Date | null) => {
+      wabaId = randomUUID();
+      const deviceId = await register({ tokenExpiresAt });
+      return (await sut.findCredentialsInternal(deviceId))!.officialAccountId;
+    };
+    const soon = await accountOf(days(5));
+    const far = await accountOf(days(40));
+    const expired = await accountOf(days(-1));
+    const forever = await accountOf(null);
 
+    const expiring = await sut.listExpiringTokensInternal(
+      now,
+      days(10),
+      10_000,
+    );
+    const listed = expiring.map(({ officialAccountId }) => officialAccountId);
+    expect(listed).toContain(soon);
+    for (const other of [far, expired, forever]) {
+      expect(listed).not.toContain(other);
+    }
+
+    const read = expiring.find((token) => token.officialAccountId === soon)!;
+    expect(read).toMatchObject({ token: "token-1", expiresAt: days(5) });
     expect(
       await sut.renewTokenInternal(
-        read!.officialAccountId,
-        { token: "renewed", expiresAt },
-        read!.tokenCheckedAt,
+        soon,
+        { token: "renewed", expiresAt: days(60) },
+        read.savedAt,
       ),
     ).toBe(true);
-    const renewed = await sut.findCredentialsInternal(deviceId);
-    expect(renewed).toMatchObject({
-      token: "renewed",
-      tokenExpiresAt: expiresAt,
-    });
     // Whoever read the old one lost the race: nothing is overwritten.
     expect(
       await sut.renewTokenInternal(
-        read!.officialAccountId,
+        soon,
         { token: "late", expiresAt: null },
-        read!.tokenCheckedAt,
+        read.savedAt,
       ),
     ).toBe(false);
-
-    expect(
-      await sut.renewTokenInternal(
-        read!.officialAccountId,
-        null,
-        renewed!.tokenCheckedAt,
-      ),
-    ).toBe(true);
-    const waited = await sut.findCredentialsInternal(deviceId);
-    expect(waited).toMatchObject({
-      token: "renewed",
-      tokenExpiresAt: expiresAt,
+    const row = await prisma.whatsapp_official_account.findUniqueOrThrow({
+      where: { id: soon },
     });
-    expect(waited!.tokenCheckedAt.getTime()).toBeGreaterThanOrEqual(
-      renewed!.tokenCheckedAt.getTime(),
-    );
+    expect(row.token_expires_at).toEqual(days(60));
+    expect(
+      (await sut.listExpiringTokensInternal(now, days(10), 10_000)).map(
+        ({ officialAccountId }) => officialAccountId,
+      ),
+    ).not.toContain(soon);
   });
 
-  it("each device is checked once per interval, or when asked", async () => {
+  it("a device is checked only when Meta's webhook asks, and once", async () => {
     const deviceId = await register();
-    const later = new Date(Date.now() + 60 * 60 * 1000);
-    const claims = async (before: Date) =>
-      (await sut.claimHealthChecksInternal(before, later, 10_000)).includes(
+    const claims = async () =>
+      (await sut.claimHealthChecksInternal(new Date(), 10_000)).includes(
         deviceId,
       );
-    expect(await claims(new Date(0))).toBe(false);
-    expect(await claims(new Date(Date.now() + 1000))).toBe(true);
-    expect(await claims(new Date(Date.now() + 1000))).toBe(false);
+    expect(await claims()).toBe(false);
     await sut.requestHealthChecksInternal(wabaId);
-    expect(await claims(new Date(0))).toBe(true);
+    expect(await claims()).toBe(true);
+    expect(await claims()).toBe(false);
   });
 
   it("finds the device of a number, and the account of a WABA", async () => {

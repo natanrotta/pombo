@@ -9,6 +9,7 @@ import { PurgeStoredFilesUseCase } from "@modules/conversations/application/use-
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import type { IDeviceEventsRepository } from "@modules/events/domain/repository/device-events-repository.interface";
+import { RenewInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
 import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
 import type { IInstagramOutboxRepository } from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
@@ -18,6 +19,7 @@ import { uploadsExpiredBefore } from "@modules/conversations/domain/value-object
 import type { IMaintenanceTasksRepository } from "@modules/queues/domain/repository/maintenance-tasks-repository.interface";
 import type { IRepliesRepository } from "@modules/replies/domain/repository/replies-repository.interface";
 import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
+import { RenewOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type { IOfficialInboxRepository } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
 import type { IOfficialOutboxRepository } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
@@ -74,7 +76,9 @@ export const RETENTION_DAYS = {
 
 type Resolve = <T>(token: InjectionToken<T>) => T;
 
-/** Each task deletes one kind of row, in every account, and says how many. */
+/** Each task deletes one kind of row, in every account, and says how many. The
+ *  last two delete nothing: they renew the tokens of Meta that are about to
+ *  expire, and say how many they renewed. */
 export function maintenanceTasks(
   resolve: Resolve,
   now: Date,
@@ -154,6 +158,9 @@ export function maintenanceTasks(
       ).purgeInternal(uploadsExpiredBefore(now)),
     // The files of what was deleted: a device, an account, a replaced photo.
     storedFiles: () => resolve(PurgeStoredFilesUseCase).execute(),
+    // Only the tokens that end within days are read, and renewed at Meta.
+    officialTokens: () => resolve(RenewOfficialTokensUseCase).execute(now),
+    instagramTokens: () => resolve(RenewInstagramTokensUseCase).execute(now),
   };
 }
 
@@ -179,8 +186,9 @@ export const MAINTENANCE_QUEUE: QueueDefinition<MaintenanceWork> = {
 };
 
 /**
- * The nightly cleanup. Every process registers it; the queue sweep of a worker
- * claims the tasks that are due, which only one process gets.
+ * The nightly cleanup, and the renewal of the tokens of Meta. Every process
+ * registers it; the queue sweep of a worker claims the tasks that are due,
+ * which only one process gets.
  */
 export function registerMaintenanceQueue(queues: IQueueProvider): void {
   const tasks = container.resolve<IMaintenanceTasksRepository>(
@@ -216,9 +224,11 @@ export function registerMaintenanceQueue(queues: IQueueProvider): void {
       const now = new Date();
       const task = maintenanceTasks(resolve, now)[name];
       if (!task) return;
-      const deleted = await task();
-      await tasks.finish(name, deleted, new Date());
-      if (deleted > 0) logger.info({ task: name, deleted }, "old rows deleted");
+      const count = await task();
+      await tasks.finish(name, count, new Date());
+      if (count > 0) {
+        logger.info({ task: name, count }, "nightly task done");
+      }
     },
     source,
   );

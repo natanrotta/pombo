@@ -23,10 +23,16 @@ export interface OfficialCredentials {
   status: OfficialDeviceStatus;
   /** Null when it was sealed with another key. */
   token: string | null;
-  /** Null when it does not expire. */
-  tokenExpiresAt: Date | null;
-  /** When the token was saved, renewed, or last tried to. */
-  tokenCheckedAt: Date;
+}
+
+/** The token of a WABA that is close to its end. */
+export interface ExpiringOfficialToken {
+  officialAccountId: string;
+  /** Null when it was sealed with another key. */
+  token: string | null;
+  expiresAt: Date;
+  /** When it was saved: what tells that nobody replaced it meanwhile. */
+  savedAt: Date;
 }
 
 /** A WABA of the account, and its devices. */
@@ -95,13 +101,20 @@ export interface IOfficialAccountsRepository {
   ): Promise<void>;
   /** It works again: as it was before the problem. */
   recoverInternal(deviceId: string): Promise<void>;
-  /** A token that Meta renewed or, with `null`, an attempt that gave none:
-   *  either way the next attempt waits. False when the token changed since
-   *  `readAt`, and then nothing is saved. */
+  /** The tokens that expire between `after` and `before`, the closest to its
+   *  end first. One that never expires, or already did, is not here. */
+  listExpiringTokensInternal(
+    after: Date,
+    before: Date,
+    limit: number,
+  ): Promise<ExpiringOfficialToken[]>;
+  /** Saves a token that Meta renewed, unless the token was replaced since it
+   *  was read (`savedAt`): one that a person gave meanwhile wins. True when
+   *  saved. */
   renewTokenInternal(
     officialAccountId: string,
-    renewed: { token: string; expiresAt: Date | null } | null,
-    readAt: Date,
+    renewed: { token: string; expiresAt: Date | null },
+    savedAt: Date,
   ): Promise<boolean>;
   /** The devices that use the same token. */
   listSiblingsInternal(deviceId: string): Promise<string[]>;
@@ -112,13 +125,8 @@ export interface IOfficialAccountsRepository {
     health: MetaHealth,
     now: Date,
   ): Promise<void>;
-  /** The devices that were not checked since `before`. They then count as
-   *  checked. */
-  claimHealthChecksInternal(
-    before: Date,
-    now: Date,
-    limit: number,
-  ): Promise<string[]>;
+  /** The devices whose check was asked for. They then count as checked. */
+  claimHealthChecksInternal(now: Date, limit: number): Promise<string[]>;
   /** Something changed at Meta: check the devices of this WABA now. */
   requestHealthChecksInternal(wabaId: string): Promise<void>;
   existsInternal(deviceId: string): Promise<boolean>;

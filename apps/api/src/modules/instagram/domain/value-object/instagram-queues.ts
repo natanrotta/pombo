@@ -37,17 +37,3 @@ export const INSTAGRAM_OUTBOX_QUEUE: QueueDefinition<InstagramOutboxWork> = {
   // messages: it only keeps a burst close to that.
   limiter: { max: 50, durationMs: 1000 },
 };
-
-export interface InstagramHealthWork {
-  deviceId: string;
-}
-
-export const INSTAGRAM_HEALTH_QUEUE: QueueDefinition<InstagramHealthWork> = {
-  name: "instagram-health-check",
-  schema: z.object({ deviceId: z.string() }),
-  key: ({ deviceId }) => deviceId,
-  mode: "once",
-  concurrency: 2,
-  attempts: 3,
-  backoffMs: 5000,
-};

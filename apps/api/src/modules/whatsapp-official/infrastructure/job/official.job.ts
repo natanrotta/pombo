@@ -26,8 +26,6 @@ import type {
 
 /** How long something waits before the sweep announces it again. */
 const OVERDUE_MS = 30_000;
-/** Meta allows 200 calls per hour for a whole account. */
-const HEALTH_INTERVAL_MS = 15 * 60 * 1000;
 
 const before = (now: Date, ms: number): Date => new Date(now.getTime() - ms);
 
@@ -119,7 +117,9 @@ function registerTemplates(queues: IQueueProvider): void {
   );
 }
 
-/** Nothing is lost when a check fails: there is another one soon. */
+/** The checks that Meta's webhook asks for, when something of an account
+ *  changes. Nothing checks by the clock: a person asks for a check on the
+ *  device's page. */
 function registerHealth(queues: IQueueProvider): void {
   const accounts = container.resolve<IOfficialAccountsRepository>(
     DI_TOKENS.OfficialAccountsRepository,
@@ -129,13 +129,9 @@ function registerHealth(queues: IQueueProvider): void {
   );
   const source: WorkSource<HealthWork> = {
     claimPending: async (now, limit) =>
-      (
-        await accounts.claimHealthChecksInternal(
-          before(now, HEALTH_INTERVAL_MS),
-          now,
-          limit,
-        )
-      ).map((deviceId) => ({ data: { deviceId }, since: null })),
+      (await accounts.claimHealthChecksInternal(now, limit)).map(
+        (deviceId) => ({ data: { deviceId }, since: null }),
+      ),
     fail: (failure) => deadLetters.record(failure),
     reopen: ({ deviceId }) => accounts.existsInternal(deviceId),
     stateOf: async ({ deviceId }) =>
@@ -143,8 +139,11 @@ function registerHealth(queues: IQueueProvider): void {
   };
   queues.register(
     HEALTH_QUEUE,
-    ({ data }) =>
-      container.resolve(CheckOfficialHealthUseCase).execute(data.deviceId),
+    async ({ data }) => {
+      await container
+        .resolve(CheckOfficialHealthUseCase)
+        .execute(data.deviceId);
+    },
     source,
   );
 }

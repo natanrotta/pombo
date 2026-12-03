@@ -86,12 +86,12 @@ export interface IInstagramAccountsRepository {
     token: { token: string; expiresAt: Date | null },
     readAt: Date,
   ): Promise<boolean>;
-  /** The devices that were not checked since `before`. They then count as
-   *  checked. */
-  claimHealthChecksInternal(
+  /** The devices of Instagram's own login (the only token here that Meta
+   *  renews) whose token expires between `after` and `before`, the closest to
+   *  its end first. */
+  listExpiringTokensInternal(
+    after: Date,
     before: Date,
-    now: Date,
     limit: number,
-  ): Promise<string[]>;
-  existsInternal(deviceId: string): Promise<boolean>;
+  ): Promise<InstagramCredentials[]>;
 }

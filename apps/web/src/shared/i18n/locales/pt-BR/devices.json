@@ -341,7 +341,7 @@
         "pending": "Siga os passos de configuração abaixo, no console da Meta.",
         "offline": {
           "CREDENTIALS_INVALID": "Troque o token em Credenciais para voltar a enviar.",
-          "BLOCKED": "Resolva na Meta. O Pingo verifica de novo sozinho."
+          "BLOCKED": "Resolva na Meta. Depois, clique em \"Verificar agora\" em Credenciais."
         }
       }
     },
@@ -482,7 +482,7 @@
     },
     "BLOCKED": {
       "title": "A Meta bloqueou os envios deste número",
-      "description": "Resolva no Gerenciador do WhatsApp, na Meta. O Pingo verifica de novo sozinho."
+      "description": "Resolva no Gerenciador do WhatsApp, na Meta. Depois, clique em \"Verificar agora\" em Credenciais."
     },
     "instagramCredentials": {
       "title": "O Pingo perdeu o acesso ao Instagram",
@@ -490,7 +490,7 @@
     },
     "instagramBlocked": {
       "title": "A Meta bloqueou as mensagens desta conta",
-      "description": "Confira no app do Instagram se \"Permitir acesso às mensagens\" está ligado e se a conta não tem restrições. O Pingo verifica de novo sozinho."
+      "description": "Confira no app do Instagram se \"Permitir acesso às mensagens\" está ligado e se a conta não tem restrições. Depois, clique em \"Verificar agora\" em Credenciais."
     }
   },
   "pairingCode": {
@@ -613,6 +613,9 @@
     "saved": "Token trocado.",
     "relogin": "Entrar de novo com a Meta",
     "renewed": "Token renovado.",
+    "check": "Verificar agora",
+    "checkOk": "Tudo certo: a Meta aceita o token e a conta.",
+    "checkProblem": "A Meta apontou um problema. Veja o estado do dispositivo.",
     "placeholder": "Cole um novo token para trocar",
     "scope": {
       "WHATSAPP_OFFICIAL": "Vale para todos os números da mesma conta do WhatsApp Business.",

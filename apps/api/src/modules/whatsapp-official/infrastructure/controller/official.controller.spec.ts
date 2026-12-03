@@ -6,6 +6,7 @@ import {
   ListSignupNumbersUseCase,
   OfficialSignupUseCase,
   RegisterOfficialDeviceUseCase,
+  RunOfficialHealthCheckUseCase,
   UpdateOfficialCredentialsUseCase,
 } from "@modules/whatsapp-official/application/use-case/devices";
 import {
@@ -113,6 +114,18 @@ describe("OfficialController", () => {
     expect(execute).toHaveBeenCalledWith("account-1", "user-1", "device-1", {
       token: "secret",
     });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+  });
+
+  it("checkHealth asks for the caller's device only", async () => {
+    const { req, res, response } = setup();
+    await controller.checkHealth(req, response);
+
+    expect(container.resolve).toHaveBeenCalledWith(
+      RunOfficialHealthCheckUseCase,
+    );
+    expect(execute).toHaveBeenCalledWith("account-1", "device-1");
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });

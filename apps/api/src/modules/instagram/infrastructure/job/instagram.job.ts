@@ -1,18 +1,14 @@
 import { container } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
-import { CheckInstagramHealthUseCase } from "@modules/instagram/application/use-case/devices";
 import { SendInstagramOutboxUseCase } from "@modules/instagram/application/use-case/messages";
 import { ProcessInstagramWebhookUseCase } from "@modules/instagram/application/use-case/webhooks";
-import type { IInstagramAccountsRepository } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type { IInstagramInteractionsRepository } from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
 import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
 import type { IInstagramOutboxRepository } from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
 import {
   INSTAGRAM_EVENT_QUEUE,
-  INSTAGRAM_HEALTH_QUEUE,
   INSTAGRAM_OUTBOX_QUEUE,
   type InstagramEventWork,
-  type InstagramHealthWork,
   type InstagramOutboxWork,
 } from "@modules/instagram/domain/value-object/instagram-queues";
 import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
@@ -23,8 +19,6 @@ import type {
 
 /** How long something waits before the sweep announces it again. */
 const OVERDUE_MS = 30_000;
-/** Meta's limits are per account, and a check costs up to three calls. */
-const HEALTH_INTERVAL_MS = 15 * 60 * 1000;
 /** Far past the longest call to Meta: an answer still SENDING lost its result. */
 const STALE_REPLY_MS = 2 * 60 * 1000;
 
@@ -33,7 +27,6 @@ const before = (now: Date, ms: number): Date => new Date(now.getTime() - ms);
 export function registerInstagramQueues(queues: IQueueProvider): void {
   registerInbox(queues);
   registerOutbox(queues);
-  registerHealth(queues);
 }
 
 function registerInbox(queues: IQueueProvider): void {
@@ -96,36 +89,6 @@ function registerOutbox(queues: IQueueProvider): void {
       const wait = Math.max(next.getTime() - Date.now(), 0);
       await queues.announce(INSTAGRAM_OUTBOX_QUEUE, data, wait);
     },
-    source,
-  );
-}
-
-/** Nothing is lost when a check fails: there is another one soon. */
-function registerHealth(queues: IQueueProvider): void {
-  const accounts = container.resolve<IInstagramAccountsRepository>(
-    DI_TOKENS.InstagramAccountsRepository,
-  );
-  const deadLetters = container.resolve<IDeadLettersRepository>(
-    DI_TOKENS.DeadLettersRepository,
-  );
-  const source: WorkSource<InstagramHealthWork> = {
-    claimPending: async (now, limit) =>
-      (
-        await accounts.claimHealthChecksInternal(
-          before(now, HEALTH_INTERVAL_MS),
-          now,
-          limit,
-        )
-      ).map((deviceId) => ({ data: { deviceId }, since: null })),
-    fail: (failure) => deadLetters.record(failure),
-    reopen: ({ deviceId }) => accounts.existsInternal(deviceId),
-    stateOf: async ({ deviceId }) =>
-      (await accounts.existsInternal(deviceId)) ? "done" : "gone",
-  };
-  queues.register(
-    INSTAGRAM_HEALTH_QUEUE,
-    ({ data }) =>
-      container.resolve(CheckInstagramHealthUseCase).execute(data.deviceId),
     source,
   );
 }

@@ -3,6 +3,8 @@ import type { Mock } from "vitest";
 import { DI_TOKENS } from "@core/container/tokens";
 import { PurgeStoredFilesUseCase } from "@modules/conversations/application/use-case/media";
 import { mockDeadLettersRepository } from "@modules/queues/test/mock-dead-letters.repository";
+import { RenewInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
+import { RenewOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
 import type { IMaintenanceTasksRepository } from "@modules/queues/domain/repository/maintenance-tasks-repository.interface";
 import type {
   QueueFailure,
@@ -54,7 +56,7 @@ describe("maintenanceTasks", () => {
     if (!repositories.has(token)) repositories.set(token, fakeRepository());
     return repositories.get(token) as T;
   };
-  const called = (token: string, method: string) =>
+  const called = (token: unknown, method: string) =>
     (repositories.get(token) as unknown as Record<string, Mock>)[method]!.mock
       .calls[0];
 
@@ -121,6 +123,11 @@ describe("maintenanceTasks", () => {
     expect(called(DI_TOKENS.ApiUsageRepository, "purgeInternal")).toEqual([
       daysAgo(2),
     ]);
+  });
+
+  it("renews the tokens of Meta that are about to expire, as of this night", () => {
+    expect(called(RenewOfficialTokensUseCase, "execute")).toEqual([now]);
+    expect(called(RenewInstagramTokensUseCase, "execute")).toEqual([now]);
   });
 
   it("deletes the codes and links that expired a day ago", () => {

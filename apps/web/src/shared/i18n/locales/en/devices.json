@@ -341,7 +341,7 @@
         "pending": "Follow the setup steps below in Meta's console.",
         "offline": {
           "CREDENTIALS_INVALID": "Replace the token under Credentials to send again.",
-          "BLOCKED": "Sort it out at Meta. Pingo checks again by itself."
+          "BLOCKED": "Sort it out at Meta. Then press \"Check now\" in Credentials."
         }
       }
     },
@@ -482,7 +482,7 @@
     },
     "BLOCKED": {
       "title": "Meta blocked this number from sending",
-      "description": "Solve it in WhatsApp Manager, at Meta. Pingo checks again by itself."
+      "description": "Solve it in WhatsApp Manager, at Meta. Then press \"Check now\" in Credentials."
     },
     "instagramCredentials": {
       "title": "Pingo lost access to Instagram",
@@ -490,7 +490,7 @@
     },
     "instagramBlocked": {
       "title": "Meta blocked the messages of this account",
-      "description": "Check in the Instagram app that \"Allow access to messages\" is on and that the account has no restrictions. Pingo checks again by itself."
+      "description": "Check in the Instagram app that \"Allow access to messages\" is on and that the account has no restrictions. Then press \"Check now\" in Credentials."
     }
   },
   "pairingCode": {
@@ -613,6 +613,9 @@
     "saved": "Token replaced.",
     "relogin": "Sign in with Meta again",
     "renewed": "Token renewed.",
+    "check": "Check now",
+    "checkOk": "All good: Meta accepts the token and the account.",
+    "checkProblem": "Meta reported a problem. See the state of the device.",
     "placeholder": "Paste a new token to replace it",
     "scope": {
       "WHATSAPP_OFFICIAL": "Applies to every number of the same WhatsApp Business account.",

@@ -282,33 +282,21 @@ export class PrismaInstagramAccountsRepository implements IInstagramAccountsRepo
     }
   }
 
-  async claimHealthChecksInternal(
+  async listExpiringTokensInternal(
+    after: Date,
     before: Date,
-    now: Date,
     limit: number,
-  ): Promise<string[]> {
+  ): Promise<InstagramCredentials[]> {
     try {
-      const rows = await prisma.$queryRaw<{ device_id: string }[]>`
-        UPDATE device_instagram SET health_checked_at = ${now}
-        WHERE device_id IN (
-          SELECT device_id FROM device_instagram
-          WHERE health_checked_at IS NULL OR health_checked_at < ${before}
-          ORDER BY health_checked_at NULLS FIRST
-          LIMIT ${limit}
-          FOR UPDATE SKIP LOCKED)
-        RETURNING device_id`;
-      return rows.map((row) => row.device_id);
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async existsInternal(deviceId: string): Promise<boolean> {
-    try {
-      const count = await prisma.device_instagram.count({
-        where: { device_id: deviceId },
+      const rows = await prisma.device_instagram.findMany({
+        where: {
+          api: "INSTAGRAM",
+          token_expires_at: { gt: after, lte: before },
+        },
+        orderBy: { token_expires_at: "asc" },
+        take: limit,
       });
-      return count > 0;
+      return rows.map((row) => this.toCredentials(row));
     } catch (error) {
       throw mapPrismaError(error);
     }

@@ -27,6 +27,8 @@ const devices = vi.hoisted(() => ({
   getInstagramSetup: vi.fn(),
   updateOfficialToken: vi.fn(),
   updateInstagramToken: vi.fn(),
+  checkOfficialHealth: vi.fn(),
+  checkInstagramHealth: vi.fn(),
   updateWebhooks: vi.fn(),
   testWebhook: vi.fn(),
   delete: vi.fn(),
@@ -48,16 +50,17 @@ vi.mock("@/shared/lib/facebook-sdk", () => facebook);
 vi.mock("@/shared/hooks/useUnsavedChangesGuard", () => ({
   useUnsavedChangesGuard: vi.fn(),
 }));
-const { showSuccess, showError } = vi.hoisted(() => ({
+const { showSuccess, showError, showWarning } = vi.hoisted(() => ({
   showSuccess: vi.fn(),
   showError: vi.fn(),
+  showWarning: vi.fn(),
 }));
 vi.mock("@/shared/hooks/useNotify", () => ({
   useNotify: () => ({
     showSuccess,
     showError,
     showInfo: vi.fn(),
-    showWarning: vi.fn(),
+    showWarning,
   }),
 }));
 
@@ -1030,6 +1033,36 @@ describe("the credentials", () => {
     await userEvent.click(toggle());
     expect(credentials.getByLabelText("Novo token de acesso")).toHaveValue("");
     expect(devices.updateOfficialToken).not.toHaveBeenCalled();
+  });
+
+  it("ask Meta now how the device is, each type on its own route", async () => {
+    devices.checkOfficialHealth.mockResolvedValue(makeOfficialDevice());
+    const first = render(makeOfficialDevice());
+    const official = await panel("device-credentials");
+    await userEvent.click(
+      official.getByRole("button", { name: "Verificar agora" }),
+    );
+    await waitFor(() =>
+      expect(showSuccess).toHaveBeenCalledWith(
+        "Tudo certo: a Meta aceita o token e a conta.",
+      ),
+    );
+    expect(devices.checkOfficialHealth).toHaveBeenCalledWith("o1");
+    first.unmount();
+
+    const blocked = makeInstagramDevice({ status: "BLOCKED" });
+    devices.checkInstagramHealth.mockResolvedValue(blocked);
+    render(makeInstagramDevice());
+    const instagram = await panel("device-credentials");
+    await userEvent.click(
+      instagram.getByRole("button", { name: "Verificar agora" }),
+    );
+    await waitFor(() =>
+      expect(showWarning).toHaveBeenCalledWith(
+        "A Meta apontou um problema. Veja o estado do dispositivo.",
+      ),
+    );
+    expect(devices.checkInstagramHealth).toHaveBeenCalledWith(blocked.id);
   });
 
   it("say how the token is and replace it, masked and not kept", async () => {

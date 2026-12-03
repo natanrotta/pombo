@@ -83,8 +83,12 @@ export interface DeviceRepository {
     id: string,
     input: OfficialTokenInput,
   ): Promise<OfficialDevice>;
+  /** Asks Meta now whether the number can send. Nothing checks by the clock. */
+  checkOfficialHealth(id: string): Promise<OfficialDevice>;
 
   getInstagramSetup(signal?: AbortSignal): Promise<InstagramSetup>;
+  /** Asks Meta now whether the token still reaches the account. */
+  checkInstagramHealth(id: string): Promise<InstagramDevice>;
   updateInstagramToken(id: string, token: string): Promise<InstagramDevice>;
   /** The accounts that a login with Facebook reaches. */
   listSignupInstagramAccounts(

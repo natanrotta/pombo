@@ -8,6 +8,7 @@ import {
   InstagramSignupUseCase,
   ListSignupInstagramAccountsUseCase,
   RegisterInstagramDeviceUseCase,
+  RunInstagramHealthCheckUseCase,
   UpdateInstagramCredentialsUseCase,
 } from "@modules/instagram/application/use-case/devices";
 import {
@@ -82,6 +83,15 @@ export class InstagramController {
     const data = await container
       .resolve(UpdateInstagramCredentialsUseCase)
       .execute(accountId, userId, id, req.body.token);
+    return res.status(200).json({ ok: true, data });
+  }
+
+  async checkHealth(req: Request, res: Response): Promise<Response> {
+    const { accountId } = req.auth;
+    const { id } = req.params as Params;
+    const data = await container
+      .resolve(RunInstagramHealthCheckUseCase)
+      .execute(accountId, id);
     return res.status(200).json({ ok: true, data });
   }
 

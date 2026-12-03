@@ -42,9 +42,9 @@ export const mockInstagramAccountsRepository = () => ({
   refreshTokenInternal: vi
     .fn<IInstagramAccountsRepository["refreshTokenInternal"]>()
     .mockResolvedValue(true),
-  claimHealthChecksInternal:
-    vi.fn<IInstagramAccountsRepository["claimHealthChecksInternal"]>(),
-  existsInternal: vi.fn<IInstagramAccountsRepository["existsInternal"]>(),
+  listExpiringTokensInternal: vi
+    .fn<IInstagramAccountsRepository["listExpiringTokensInternal"]>()
+    .mockResolvedValue([]),
 });
 
 export const mockInstagramInboxRepository = () => ({

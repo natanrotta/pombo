@@ -196,6 +196,23 @@ export class HttpDeviceRepository implements DeviceRepository {
     );
   }
 
+  checkOfficialHealth(id: string): Promise<OfficialDevice> {
+    return httpClient.post<never, OfficialDevice>(
+      `/official/devices/${id}/health-check`,
+      undefined,
+      // Meta is asked several things, each with its own wait.
+      { timeout: 60_000 },
+    );
+  }
+
+  checkInstagramHealth(id: string): Promise<InstagramDevice> {
+    return httpClient.post<never, InstagramDevice>(
+      `/instagram/devices/${id}/health-check`,
+      undefined,
+      { timeout: 60_000 },
+    );
+  }
+
   getInstagramSetup(signal?: AbortSignal): Promise<InstagramSetup> {
     return httpClient.get<never, InstagramSetup>("/instagram/setup", {
       signal,

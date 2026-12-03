@@ -9,9 +9,13 @@ import { useFormState } from "@/shared/hooks/useFormState";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { formatDateTime } from "@/shared/utils/date";
 import { ToneTile } from "@/shared/components/ui/ToneTile";
-import { useUpdateInstagramToken } from "@/modules/devices/presentation/hooks/useInstagramDevices";
+import {
+  useCheckInstagramHealth,
+  useUpdateInstagramToken,
+} from "@/modules/devices/presentation/hooks/useInstagramDevices";
 import { useMetaRelogin } from "@/modules/devices/presentation/hooks/useMetaRelogin";
 import {
+  useCheckOfficialHealth,
   useOfficialSetup,
   useUpdateOfficialToken,
 } from "@/modules/devices/presentation/hooks/useOfficialDevices";
@@ -27,7 +31,8 @@ interface DeviceCredentialsPanelProps {
 
 /**
  * Credenciais of a device of Meta's APIs: whether its token still works (and
- * for how long), and how to replace it. A number of the official API gets a new
+ * for how long), how to ask Meta now ("Verificar agora": nothing checks it by
+ * the clock), and how to replace it. A number of the official API gets a new
  * one from a new login with Meta, as when it was connected; any device takes
  * one typed by hand. The current token never reaches the browser; the new one
  * is masked while typed and leaves the field (and the mutation cache) once
@@ -37,11 +42,14 @@ export function DeviceCredentialsPanel({
   device,
 }: DeviceCredentialsPanelProps) {
   const { t } = useTranslation("devices");
-  const { showSuccess } = useNotify();
+  const { showSuccess, showWarning } = useNotify();
   const official = useUpdateOfficialToken(device.id);
   const instagram = useUpdateInstagramToken(device.id);
   const isOfficial = device.type === "WHATSAPP_OFFICIAL";
   const update = isOfficial ? official : instagram;
+  const checkOfficial = useCheckOfficialHealth(device.id);
+  const checkInstagram = useCheckInstagramHealth(device.id);
+  const check = isOfficial ? checkOfficial : checkInstagram;
   const setup = useOfficialSetup(isOfficial);
   const relogin = useMetaRelogin(setup.data?.login ?? null);
   const { t: tc } = useTranslation("common");
@@ -66,6 +74,15 @@ export function DeviceCredentialsPanel({
     };
     if (isOfficial) official.mutate({ token }, options);
     else instagram.mutate(token, options);
+  };
+
+  const handleCheck = () => {
+    check.mutate(undefined, {
+      onSuccess: (checked) => {
+        if (HEALTHY.has(checked.status)) showSuccess(t("credentials.checkOk"));
+        else showWarning(t("credentials.checkProblem"));
+      },
+    });
   };
 
   /** Runs in the click: Meta's window only opens from one. */
@@ -102,6 +119,15 @@ export function DeviceCredentialsPanel({
       description={t(`credentials.scope.${device.type}`)}
       actions={
         <Flex gap="2" wrap="wrap" justify="flex-end">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCheck}
+            loading={check.isPending}
+            data-cy="credentials-check"
+          >
+            {t("credentials.check")}
+          </Button>
           {isOfficial && relogin.isAvailable ? (
             <Button
               size="sm"
@@ -171,6 +197,12 @@ export function DeviceCredentialsPanel({
     </Panel>
   );
 }
+
+/** The states in which Meta lets the device work. */
+const HEALTHY: ReadonlySet<MetaDevice["status"]> = new Set([
+  "ACTIVE",
+  "PENDING_WEBHOOK",
+]);
 
 type TokenHealth = {
   key: "invalid" | "expired" | "expiresSoon" | "validUntil" | "neverExpires";

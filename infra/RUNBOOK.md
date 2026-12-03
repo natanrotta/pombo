@@ -307,7 +307,7 @@ On your computer, `yarn docker:reset` empties the local database.
 | What you see | What to do |
 |---|---|
 | "The token does not work any more" | Create another one in the same app, and replace it on the device page. It applies to every number of that account. What failed is not sent again. |
-| "Meta blocked the sends" | See the account, the number and the payment method in the WhatsApp Manager. Pingo checks again every 15 minutes. |
+| "Meta blocked the sends" | See the account, the number and the payment method in the WhatsApp Manager. Then press "Verificar agora" on the device page: nothing checks it by the clock. |
 | A message "not confirmed" | Meta did not answer, so nobody knows whether it left. Pingo never sends it again: a later status settles it. Check with the person before you write it again. |
 | A failed message | Its bubble says why, with Meta's code when Pingo does not know the reason. |
 | "(code N)" in a message | Meta has a new code. Add it to `packages/shared-types/src/meta-errors.ts`, with its reason. |
@@ -355,7 +355,7 @@ It uses the same Meta app, secret and verify token as the official WhatsApp, and
 
 | What you see | What to do |
 |---|---|
-| "The Instagram token does not work any more" | Create another one, and replace it on the device page. A token of graph.instagram.com is refreshed by Pingo once a week; one of graph.facebook.com does not expire. |
+| "The Instagram token does not work any more" | Create another one, and replace it on the device page. A token of graph.instagram.com is renewed by Pingo every night from 10 days before its end; one of graph.facebook.com does not expire. |
 | "Instagram blocked the messages of this account" | Usually "Allow access to messages" was turned off on the account. Turn it on; the next send that works brings the device back. |
 | Comments and DMs from the team arrive, the customers' do not | The app is not live, or it has no Advanced Access yet (step 5). |
 | DMs never arrive, even from the team, and comments do | Meta's known limitation: an account linked to a Facebook Page may need that Page in the login, with `pages_show_list`. |

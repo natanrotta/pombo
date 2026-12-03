@@ -63,3 +63,17 @@ export function useUpdateOfficialToken(id: string) {
     onError: (error) => handleError(error),
   });
 }
+
+/** Asks Meta now how the device is. Nothing checks it by the clock. */
+export function useCheckOfficialHealth(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: () => repositories.devices.checkOfficialHealth(id),
+    onSuccess: (device) => {
+      queryClient.setQueryData(queryKeys.devices.detail(id), device);
+      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });
+    },
+    onError: (error) => handleError(error),
+  });
+}

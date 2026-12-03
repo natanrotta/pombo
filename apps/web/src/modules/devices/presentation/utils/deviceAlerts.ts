@@ -57,7 +57,7 @@ const INSTAGRAM_KEYS = {
   BLOCKED: "instagramBlocked",
 } as const;
 
-/** The token still works and is close to its end: Pingo renews it every week,
+/** The token still works and is close to its end: Pingo tries to renew it every night,
  *  so Meta gave no new one. One that Meta already refuses is told by itself. */
 export const isTokenExpiring = (
   { status, tokenExpiresAt }: Pick<MetaDevice, "status" | "tokenExpiresAt">,

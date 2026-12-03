@@ -164,7 +164,7 @@ describe("CheckProblemsUseCase", () => {
 
     it("a token near its end is an early sign, of Instagram too", async () => {
       const { sut, alerts, devices } = setup();
-      const soon = new Date(START.getTime() + 10 * 24 * 60 * 60_000);
+      const soon = new Date(START.getTime() + 5 * 24 * 60 * 60_000);
       const later = new Date(START.getTime() + 40 * 24 * 60 * 60_000);
       const official = devices.seedOfficial({ tokenExpiresAt: soon });
       const instagram = devices.seedInstagram({ tokenExpiresAt: soon });

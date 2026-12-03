@@ -12,13 +12,8 @@ import {
 } from "@modules/instagram/domain/value-object/instagram-error";
 import { INSTAGRAM_WEBHOOK_FIELDS } from "@modules/instagram/domain/value-object/instagram-webhook";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** A token of graph.instagram.com lasts 60 days, and can be refreshed after one.
- *  Once a week leaves a long margin, and few calls. */
-const REFRESH_EVERY_MS = 7 * DAY_MS;
-
-/** Asks Meta whether the token still reaches the account, and keeps a token of
- *  graph.instagram.com alive. */
+/** Asks Meta whether the token still reaches the account. A person asks for it
+ *  on the device's page: nothing checks by the clock. */
 @injectable()
 export class CheckInstagramHealthUseCase {
   constructor(
@@ -30,9 +25,10 @@ export class CheckInstagramHealthUseCase {
     private readonly instagram: InstagramApiService,
   ) {}
 
-  async execute(deviceId: string, now = new Date()): Promise<void> {
+  /** Whether Meta answered: a refusal and a silence are both false. */
+  async execute(deviceId: string, now = new Date()): Promise<boolean> {
     const credentials = await this.accounts.findCredentialsInternal(deviceId);
-    if (!credentials) return; // deleted meanwhile
+    if (!credentials) return false; // deleted meanwhile
     try {
       const account = await this.instagram.call(
         credentials,
@@ -48,23 +44,15 @@ export class CheckInstagramHealthUseCase {
         await this.accounts.recoverInternal(deviceId);
       }
       await this.resubscribe(credentials);
-      const isOld =
-        now.getTime() - credentials.tokenChangedAt.getTime() > REFRESH_EVERY_MS;
-      if (credentials.api === "INSTAGRAM" && isOld && credentials.token) {
-        await this.accounts.refreshTokenInternal(
-          deviceId,
-          await this.graph.refreshToken(credentials.token),
-          credentials.tokenChangedAt,
-        );
-      }
+      return true;
     } catch (error) {
-      // What Meta said is already saved. Without an answer, the next check will
-      // have one: neither is a job to run again.
+      // What Meta said is already saved, and without an answer nothing
+      // changes: neither is a failure of ours.
       if (
         error instanceof InstagramApiError ||
         error instanceof InstagramUnreachableError
       ) {
-        return;
+        return false;
       }
       throw error;
     }
