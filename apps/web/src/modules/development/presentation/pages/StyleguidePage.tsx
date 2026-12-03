@@ -244,6 +244,14 @@ function BadgeSection() {
         {DEVICE_TYPES.map((type) => (
           <DeviceTypeIcon key={type} type={type} boxSize={8} />
         ))}
+        {DEVICE_TYPES.map((type) => (
+          <DeviceTypeIcon
+            key={`tile-${type}`}
+            type={type}
+            variant="tile"
+            boxSize={8}
+          />
+        ))}
       </Flex>
       <Flex gap={2} wrap="wrap" align="center" mt={4}>
         {TILE_TONES.map((tone) => (

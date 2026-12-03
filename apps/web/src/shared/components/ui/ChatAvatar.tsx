@@ -69,13 +69,13 @@ export const ChatAvatar = memo(function ChatAvatar({
           bottom="-2px"
           display="grid"
           placeItems="center"
-          boxSize={look.badge + 1}
-          borderRadius="xs"
-          bg="bg.surface"
+          borderRadius="25%"
+          // A ring of the surface detaches the tile from the photo.
           boxShadow="0 0 0 2px {colors.bg.surface}"
         >
           <DeviceTypeIcon
             type={channel}
+            variant="tile"
             boxSize={look.badge}
             label={channelLabel}
           />

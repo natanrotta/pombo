@@ -1,10 +1,10 @@
 // Static icon barrel for apps/web — hand-maintained (NOT auto-generated).
 // Re-exports the legacy react-icons identifiers (Fi*/Lu*) as plain, non-animated
-// Lucide components, plus a few inlined brand marks (BrandIcons.tsx). Add or rename
+// Lucide components, plus the channels' brand marks (`@pingo/theme/channels`). Add or rename
 // an icon by editing this file directly.
 //
 // Every Lucide icon is passed through `lucide()` so it defaults to a **1em** box
-// (matching Chakra's own `<Icon>` and the inlined brand marks in BrandIcons.tsx)
+// (matching Chakra's own `<Icon>` and the channel marks of `@pingo/theme/channels`)
 // instead of Lucide's fixed 24px. This keeps the react-icons render contract the
 // app was built on — a bare `<FiX />`, `icon={<FiX />}` or `separator={<FiX />}`
 // scales with the surrounding font size — while explicit `size` / `boxSize` still
@@ -86,7 +86,7 @@ import {
 /**
  * Structural component type mirroring how react-icons' `IconType` was used
  * across the app (`icon: IconType`). Both the Lucide re-exports below and the
- * inlined brand marks in BrandIcons.tsx satisfy it.
+ * channel marks of `@pingo/theme/channels` satisfy it.
  */
 export type IconType = ComponentType<
   SVGProps<SVGSVGElement> & {
@@ -106,7 +106,7 @@ type IconProps = SVGProps<SVGSVGElement> & {
 
 /**
  * Wrap a raw Lucide icon so it defaults to a 1em box. Lucide ships a fixed 24px
- * default; the app's layout (and BrandIcons.tsx) assume the react-icons 1em
+ * default; the app's layout (and the channel marks) assume the react-icons 1em
  * contract, so unsized usages would otherwise render oversized. `size="1em"` is
  * applied first, then `{...props}`, so any explicit `size` (and Chakra's
  * `boxSize`, which lands as a width/height className via `<Icon as>`/`<Box as>`)
@@ -190,5 +190,13 @@ export const FiUsers = lucide(Users, "FiUsers");
 export const FiX = lucide(X, "FiX");
 export const LuSticker = lucide(Sticker, "LuSticker");
 
-// Brand / fill marks with no Lucide equivalent — inlined in BrandIcons.tsx.
-export { FaInstagram, FaWhatsapp, FaWhatsappOfficial } from "./BrandIcons";
+// The channels' brand marks: fixed-color artwork, kept in the theme package
+// with the mascot (`@pingo/theme/channels`).
+export {
+  FaInstagram,
+  FaWhatsapp,
+  FaWhatsappOfficial,
+  InstagramTile,
+  WhatsappOfficialTile,
+  WhatsappTile,
+} from "@pingo/theme/channels";

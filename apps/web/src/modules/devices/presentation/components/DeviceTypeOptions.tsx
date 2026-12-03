@@ -96,14 +96,11 @@ const TypeOption = memo(function TypeOption({
         aria-hidden
         align="center"
         justify="center"
-        boxSize="9"
         flexShrink={0}
-        borderRadius="lg"
-        bg="bg.muted"
-        boxShadow="inset 0 0 0 1px {colors.border.subtle}"
-        color={disabled ? "text.disabled" : "text.primary"}
+        // A channel this server cannot register keeps its shape, not its color.
+        filter={disabled ? "grayscale(1)" : undefined}
       >
-        <DeviceTypeIcon type={type} boxSize={5} />
+        <DeviceTypeIcon type={type} variant="tile" boxSize={9} />
       </Flex>
       <Stack gap="0.5" flex="1" minW={0}>
         <Text textStyle="label" color="text.primary">

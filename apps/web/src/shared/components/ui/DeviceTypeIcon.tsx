@@ -6,6 +6,9 @@ import {
   FaInstagram,
   FaWhatsapp,
   FaWhatsappOfficial,
+  InstagramTile,
+  WhatsappOfficialTile,
+  WhatsappTile,
 } from "@/shared/components/icons";
 import type { IconType } from "@/shared/components/icons";
 
@@ -13,6 +16,12 @@ const GLYPHS: Record<DeviceType, IconType> = {
   WHATSAPP: FaWhatsapp,
   WHATSAPP_OFFICIAL: FaWhatsappOfficial,
   INSTAGRAM: FaInstagram,
+};
+
+const TILES: Record<DeviceType, IconType> = {
+  WHATSAPP: WhatsappTile,
+  WHATSAPP_OFFICIAL: WhatsappOfficialTile,
+  INSTAGRAM: InstagramTile,
 };
 
 interface DeviceTypeIconProps {
@@ -23,6 +32,9 @@ interface DeviceTypeIconProps {
   boxSize?: number;
   /** The name to say instead of the type's own ("WhatsApp · Vendas"). */
   label?: string;
+  /** `mark`: one color, follows the text. `tile`: the brand's full-color app
+   *  tile, where the channel is shown as a brand. */
+  variant?: "mark" | "tile";
 }
 
 /** Which API a device uses. The seal only means "official API": it says nothing
@@ -32,9 +44,10 @@ export const DeviceTypeIcon = memo(function DeviceTypeIcon({
   showLabel = false,
   boxSize = 4,
   label: customLabel,
+  variant = "mark",
 }: DeviceTypeIconProps) {
   const { t } = useTranslation("common");
-  const Glyph = GLYPHS[type];
+  const Glyph = (variant === "tile" ? TILES : GLYPHS)[type];
   const label = customLabel ?? t(`deviceType.${type}`);
   const icon = (
     <Icon boxSize={boxSize} aria-hidden="true">

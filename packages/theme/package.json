@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./mascot": "./src/brand/PingoMascot.tsx",
+    "./channels": "./src/brand/ChannelMarks.tsx",
     "./fonts": "./src/fonts.ts"
   },
   "scripts": {
