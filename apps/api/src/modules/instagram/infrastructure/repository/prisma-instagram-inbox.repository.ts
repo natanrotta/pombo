@@ -47,8 +47,8 @@ const escapeLike = (value: string): string => value.replace(/[\\%_]/g, "\\$&");
 /** The id that Meta's send answers with is "new_ig_dm_item:…" in base64; its
  *  echo has another one. */
 const SEND_ID_PREFIX = "bmV3X";
-/** How far from the send its echo may be. */
-const ECHO_WINDOW_MS = 10 * 60 * 1000;
+/** How far from the send its echo may be: seconds, in practice. */
+const ECHO_WINDOW_MS = 2 * 60 * 1000;
 
 @injectable()
 export class PrismaInstagramInboxRepository implements IInstagramInboxRepository {
@@ -637,8 +637,9 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
     }
 
     // Meta's send answers with an id of its own ("new_ig_dm_item:…") and the
-    // echo comes with another ("ig_dm_item:…"): the first echo of the same
-    // content takes over the id of what Pingo sent.
+    // echo comes with another ("ig_dm_item:…"): the echo takes over the id of
+    // what Pingo sent with the same content, the nearest in time (the same
+    // text may have been sent minutes before).
     const candidates = await tx.$queryRaw<{ id: string; content: string }[]>`
       SELECT m.id, m.content FROM message m
       WHERE m.chat_id = ${chatId}
@@ -647,7 +648,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
         AND m.wa_message_id LIKE ${`${SEND_ID_PREFIX}%`}
         AND m.occurred_at BETWEEN ${new Date(message.occurredAt.getTime() - ECHO_WINDOW_MS)}
           AND ${new Date(message.occurredAt.getTime() + ECHO_WINDOW_MS)}
-      ORDER BY m.occurred_at, m.id
+      ORDER BY abs(extract(epoch FROM m.occurred_at - ${message.occurredAt}::timestamp)), m.id
       FOR UPDATE OF m`;
     const sent = candidates.find(
       (row) => first !== undefined && sameContent(row.content, first.content),

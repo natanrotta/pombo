@@ -388,6 +388,58 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     ).toBe(1);
   });
 
+  it("the same text sent twice: each echo takes over the send nearest in time", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const send = async (key: string, sentId: string, at: Date) => {
+      const { message } = await outbox.enqueue({
+        accountId: target.accountId,
+        deviceId: target.deviceId,
+        chatId,
+        idempotencyKey: key,
+        requestHash: "h",
+        source: "dashboard",
+        sentByUserId: null,
+        outgoing: { kind: "text", text: "olá" },
+        contentType: "text",
+        content: { text: "olá" },
+        replyToMessageId: null,
+        expiresAt: new Date(Date.now() + 3600_000),
+        now: new Date(),
+      });
+      const claimed = await outbox.claimNext(
+        chatId,
+        new Date(),
+        new Date(Date.now() + 60_000),
+      );
+      await outbox.complete(claimed!, sentId);
+      await prisma.message.update({
+        where: { id: message.id },
+        data: { occurred_at: at },
+      });
+      return message.id;
+    };
+    const now = Date.now();
+    // The first one's echo never came.
+    const older = await send("key-a", "bmV3X2Ffb2xk", new Date(now - 90_000));
+    const newer = await send("key-b", "bmV3X2JfbmV3", new Date(now - 1_000));
+
+    await sut.saveMessage(
+      target,
+      instagramMessage({
+        mid: "aWdfZWNob19i",
+        isEcho: true,
+        text: "olá",
+        occurredAt: new Date(now),
+      }),
+    );
+    expect(
+      await prisma.message.findUniqueOrThrow({ where: { id: newer } }),
+    ).toMatchObject({ wa_message_id: "aWdfZWNob19i" });
+    expect(
+      await prisma.message.findUniqueOrThrow({ where: { id: older } }),
+    ).toMatchObject({ wa_message_id: "bmV3X2Ffb2xk" });
+  });
+
   it("an uncertain send is settled by its echo; anything else was typed on the app", async () => {
     const { chatId } = await sut.saveMessage(target, instagramMessage());
     const { message } = await outbox.enqueue({
