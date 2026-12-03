@@ -390,7 +390,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 
 **An optimistic item whose id only comes with the answer** (`useOfficialReplies`): the API stores an official message before it answers the send. So the polling of the conversation stops and a load on its way is cancelled while the request runs. After the answer, the pending reply is hidden in the same render in which a stored message has its id. It is never missing and never twice. Matching by text would break with two equal messages. A try with no answer (`hadNoAnswer`) is repeated once with the same key. If it is still not known, the reply is `unknown`, never "not sent", until a check with the same key settles it (`provesNotSent`).
 
-**A mutation that writes the cache of an entity the screen can change** takes the id as a variable, not from the hook's closure (`useSyncTemplates`): a running mutation gets the callbacks of the newest render, which can be about another entity. Its busy state compares `variables`.
+**A mutation that writes the cache of an entity the screen can change** takes the id as a variable, not from the hook's closure (`useSyncAccountTemplates`): a running mutation gets the callbacks of the newest render, which can be about another entity. Its busy state compares `variables`.
 
 **An open item that the API does not have any more** (`isGone` in `useChatMessages`) stops its polling and says so. Only the error code of the API counts, not any 404, and not being in a filtered list says nothing.
 

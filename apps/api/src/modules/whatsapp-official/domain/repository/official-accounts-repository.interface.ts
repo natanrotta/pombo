@@ -25,6 +25,13 @@ export interface OfficialCredentials {
   token: string | null;
 }
 
+/** A WABA of the account, and its devices. */
+export interface OfficialAccountSummary {
+  officialAccountId: string;
+  wabaId: string;
+  deviceIds: string[];
+}
+
 /** A device, found by what Meta calls it. */
 export interface OfficialTarget {
   accountId: string;
@@ -60,6 +67,8 @@ export interface IOfficialAccountsRepository {
   /** Deletes the device and, with its last one, the WABA. Returns whether the
    *  WABA is gone. */
   delete(accountId: string, deviceId: string): Promise<boolean>;
+  /** Every WABA of the account. */
+  listAccounts(accountId: string): Promise<OfficialAccountSummary[]>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   findCredentialsInternal(

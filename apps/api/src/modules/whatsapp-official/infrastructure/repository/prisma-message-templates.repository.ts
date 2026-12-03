@@ -16,6 +16,7 @@ import type {
 } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import type {
   IMessageTemplatesRepository,
+  StaleSyncCutoffs,
   TemplateChange,
   TemplateSync,
 } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
@@ -30,6 +31,8 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
   private toEntity(row: PrismaTemplate): MessageTemplate {
     return new MessageTemplate({
       id: row.id,
+      officialAccountId: row.official_account_id,
+      metaTemplateId: row.meta_template_id,
       name: row.name,
       language: row.language,
       category: row.category,
@@ -126,6 +129,72 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
         data: { run_again: true },
       });
       return count > 0;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async lastSyncs(
+    officialAccountIds: string[],
+  ): Promise<Map<string, TemplateSyncDTO>> {
+    if (officialAccountIds.length === 0) return new Map();
+    try {
+      const rows = await prisma.message_template_sync.findMany({
+        where: { official_account_id: { in: officialAccountIds } },
+        orderBy: [{ official_account_id: "asc" }, { started_at: "desc" }],
+        distinct: ["official_account_id"],
+      });
+      return new Map(
+        rows.map((row) => [row.official_account_id, this.toSync(row)]),
+      );
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async listByAccount(
+    accountId: string,
+    officialAccountId: string | null,
+    limit: number,
+  ): Promise<MessageTemplate[]> {
+    try {
+      const rows = await prisma.message_template.findMany({
+        where: {
+          removed_at: null,
+          official_account: { account_id: accountId },
+          ...(officialAccountId && { official_account_id: officialAccountId }),
+        },
+        orderBy: [{ name: "asc" }, { language: "asc" }, { id: "asc" }],
+        take: limit,
+      });
+      return rows.map((row) => this.toEntity(row));
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async countSends(
+    accountId: string,
+    since: Date,
+    deviceId: string | null,
+  ): Promise<Map<string, number>> {
+    const ofDevice = deviceId
+      ? Prisma.sql`AND device_id = ${deviceId}`
+      : Prisma.empty;
+    try {
+      // `message_template_sends_idx` has every row this reads.
+      const rows = await prisma.$queryRaw<
+        { template_id: string; sends: number }[]
+      >`
+        SELECT template_id, count(*)::int AS sends
+        FROM message
+        WHERE account_id = ${accountId}
+          AND template_id IS NOT NULL
+          AND created_at >= ${since}
+          AND status IS DISTINCT FROM 'FAILED'
+          ${ofDevice}
+        GROUP BY template_id`;
+      return new Map(rows.map((row) => [row.template_id, row.sends]));
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -315,6 +384,40 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
         where: { status: { not: "RUNNING" }, started_at: { lt: before } },
       });
       return count;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async listStaleInternal(
+    due: StaleSyncCutoffs,
+    limit: number,
+  ): Promise<string[]> {
+    try {
+      const rows = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT a.id
+        FROM whatsapp_official_account a
+        LEFT JOIN LATERAL (
+          SELECT s.started_at, s.status, s.error_reason, s.finished_at
+          FROM message_template_sync s
+          WHERE s.official_account_id = a.id
+          ORDER BY s.started_at DESC
+          LIMIT 1
+        ) last ON true
+        WHERE EXISTS (
+            SELECT 1 FROM device_whatsapp_official d
+            WHERE d.official_account_id = a.id
+              AND d.status IN ('ACTIVE', 'PENDING_WEBHOOK'))
+          AND (
+            last.started_at IS NULL
+            OR last.started_at < ${due.startedBefore}
+            OR (
+              last.status = 'FAILED'
+              AND last.finished_at < ${due.failedBefore}
+              AND NOT (COALESCE(last.error_reason, '') = ANY(${[...due.waitingReasons]}::text[]))))
+        ORDER BY last.started_at ASC NULLS FIRST, a.id
+        LIMIT ${limit}`;
+      return rows.map(({ id }) => id);
     } catch (error) {
       throw mapPrismaError(error);
     }

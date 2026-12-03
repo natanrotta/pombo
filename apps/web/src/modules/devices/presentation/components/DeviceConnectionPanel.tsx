@@ -9,10 +9,7 @@ import { useNotify } from "@/shared/hooks/useNotify";
 import { formatDateTime } from "@/shared/utils/date";
 import { DeleteDeviceButton } from "@/modules/devices/presentation/components/DeleteDeviceButton";
 import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
-import {
-  ToneTile,
-  type Tone,
-} from "@/modules/devices/presentation/components/ToneTile";
+import { ToneTile, type Tone } from "@/shared/components/ui/ToneTile";
 import { WhatsAppPairingPanel } from "@/modules/devices/presentation/components/WhatsAppPairingPanel";
 import {
   useDisconnectDevice,

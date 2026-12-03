@@ -4,7 +4,7 @@ import { FiAlertTriangle } from "@/shared/components/icons";
 import { Panel } from "@/shared/components/ui/Panel";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { formatDateTime } from "@/shared/utils/date";
-import { ToneTile } from "@/modules/devices/presentation/components/ToneTile";
+import { ToneTile } from "@/shared/components/ui/ToneTile";
 import {
   useResendWebhookDelivery,
   useWebhookDeliveries,

@@ -1,4 +1,10 @@
-import { useCallback, useMemo, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   Box,
   Button,
@@ -10,6 +16,7 @@ import {
   Text,
 } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { NumberField } from "@/shared/components/forms/NumberField";
 import {
   FiArrowUp,
@@ -33,6 +40,11 @@ import { Notice } from "@/shared/components/ui/Notice";
 import { SegmentedControl } from "@/shared/components/ui/SegmentedControl";
 import { formatFullPhone } from "@/shared/utils/phone";
 import type { Device } from "@/modules/devices";
+import {
+  SANDBOX_TEMPLATE_PARAM,
+  sandboxTemplateVariables,
+  type InitialTemplate,
+} from "@/modules/templates";
 import type { SandboxSendType } from "@/modules/messaging/domain/entities/Message";
 import { SandboxContentFields } from "@/modules/messaging/presentation/components/SandboxContentFields";
 import { SandboxPreview } from "@/modules/messaging/presentation/components/SandboxPreview";
@@ -42,6 +54,7 @@ import {
   MAX_BURST,
   clampCount,
   recipientPhone,
+  sandboxTypesOf,
   type SandboxForm,
 } from "@/modules/messaging/presentation/utils/sandboxForm";
 
@@ -94,9 +107,36 @@ interface DeviceSandboxProps {
  */
 export function DeviceSandbox({ device }: DeviceSandboxProps) {
   const { t } = useTranslation("sandbox");
-  const sandbox = useSandbox(device);
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  // A link chose a template (Modelos' "Testar no sandbox"), with what was typed
+  // there. Read once: the URL then forgets it, so another tab or a reload
+  // starts as usual.
+  const [initialTemplate, setInitialTemplate] =
+    useState<InitialTemplate | null>(() => {
+      const templateId = params.get(SANDBOX_TEMPLATE_PARAM);
+      return templateId && sandboxTypesOf(device.type).includes("template")
+        ? { templateId, variables: sandboxTemplateVariables(location.state) }
+        : null;
+    });
+  useEffect(() => {
+    if (!params.has(SANDBOX_TEMPLATE_PARAM)) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete(SANDBOX_TEMPLATE_PARAM);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [params, setParams]);
+  const sandbox = useSandbox(device, initialTemplate ? "template" : undefined);
   const { form, setField, types, refusal } = sandbox;
   const { formData, errors } = form;
+  // Only the first time: back on the template type, it starts as usual.
+  useEffect(() => {
+    if (formData.type !== "template") setInitialTemplate(null);
+  }, [formData.type]);
 
   const errorOf = useCallback(
     (field: keyof SandboxForm): string | undefined => {
@@ -193,6 +233,7 @@ export function DeviceSandbox({ device }: DeviceSandboxProps) {
           deviceId={device.id}
           icon={TYPE_ICONS[formData.type]}
           errorOf={errorOf}
+          initialTemplate={initialTemplate}
         />
 
         <Stack gap="3" mt="auto">

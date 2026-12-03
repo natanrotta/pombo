@@ -46,4 +46,8 @@ describe("official queues", () => {
   it("no number sends more than Meta allows", () => {
     expect(OUTBOX_QUEUE.limiter).toEqual({ max: 80, durationMs: 1000 });
   });
+
+  it("the imports of every account together call Meta a few times a second at most", () => {
+    expect(TEMPLATE_FETCH_QUEUE.limiter).toEqual({ max: 4, durationMs: 1000 });
+  });
 });

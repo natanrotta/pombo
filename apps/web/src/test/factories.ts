@@ -4,6 +4,7 @@ import type {
   DeviceWebhooks,
   InstagramDeviceDTO,
   InstagramInteractionDTO,
+  AccountTemplateDTO,
   MessageTemplateDTO,
   OfficialDeviceDTO,
   WhatsAppDeviceDTO,
@@ -188,5 +189,16 @@ export const makeTemplate = (
   buttons: [],
   variables: [{ key: "body.1", component: "body", label: "1", example: "Ana" }],
   updatedAt: DATE,
+  ...overrides,
+});
+
+export const makeAccountTemplate = (
+  overrides: Partial<AccountTemplateDTO> = {},
+): AccountTemplateDTO => ({
+  ...makeTemplate(),
+  metaTemplateId: "9001",
+  wabaId: "100",
+  deviceIds: ["o1"],
+  recentSends: 0,
   ...overrides,
 });

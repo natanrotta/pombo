@@ -1,17 +1,38 @@
 {
   "title": "Modelos",
-  "description": "Os modelos de mensagem aprovados pela Meta.",
-  "device": "Dispositivo oficial",
-  "searchPlaceholder": "Buscar por nome ou texto...",
+  "description": "Mensagens aprovadas pela Meta para iniciar conversas na API oficial.",
+  "searchPlaceholder": "Buscar nome ou texto",
+  "searchLabel": "Buscar modelo",
+  "newTemplate": "Novo modelo",
   "filter": {
-    "status": "Filtrar por status",
-    "language": "Filtrar por idioma",
-    "category": "Filtrar por categoria",
-    "any": {
-      "status": "Todos os status",
-      "language": "Todos os idiomas",
-      "category": "Todas as categorias"
-    }
+    "device": "Dispositivo",
+    "allDevices": "Todos os dispositivos",
+    "statusLabel": "Status",
+    "status": {
+      "all": "Todos",
+      "approved": "Aprovados",
+      "pending": "Em análise",
+      "rejected": "Recusados",
+      "paused": "Pausados"
+    },
+    "category": "Categoria",
+    "allCategories": "Todas",
+    "language": "Idioma",
+    "allLanguages": "Todos",
+    "withCount": "{{label}} · {{count}}"
+  },
+  "layout": {
+    "label": "Organização da lista",
+    "list": "Lista",
+    "category": "Por categoria"
+  },
+  "table": {
+    "label": "Modelos",
+    "template": "Modelo",
+    "category": "Categoria",
+    "language": "Idioma",
+    "status": "Status",
+    "sends": "Envios · 30 dias"
   },
   "status": {
     "APPROVED": "Aprovado",
@@ -31,34 +52,40 @@
     "AUTHENTICATION": "Autenticação"
   },
   "quality": {
-    "GREEN": "alta",
-    "YELLOW": "média",
-    "RED": "baixa"
+    "GREEN": "Alta",
+    "YELLOW": "Média",
+    "RED": "Baixa"
   },
-  "qualityValue": "Qualidade {{quality}}",
   "headerMedia": {
     "image": "Imagem",
     "document": "Documento"
   },
   "rejectedReason": "Motivo da recusa: {{reason}}",
   "notSupported": "Aprovado, mas tem uma parte que o Pingo ainda não envia.",
-  "showMore": "Mostrar mais ({{count}})",
   "sync": {
-    "action": "Atualizar modelos",
-    "running_one": "Importando da Meta: {{count}} modelo salvo até agora.",
-    "running_other": "Importando da Meta: {{count}} modelos salvos até agora.",
-    "done": "Atualizado em {{date}}.",
-    "failed": "A atualização falhou",
-    "failedDescription": "Os modelos que já estavam aqui foram mantidos. Tente de novo em instantes."
+    "action": "Sincronizar",
+    "label": "Sincronizar modelos",
+    "running_one": "Sincronizando: {{count}} modelo salvo até agora",
+    "running_other": "Sincronizando: {{count}} modelos salvos até agora",
+    "done": "Sincronizado em {{date}}",
+    "never": "Ainda não sincronizado",
+    "failed": "A sincronização falhou",
+    "failedDescription": "Os modelos que já estavam aqui foram mantidos. Tente de novo em instantes.",
+    "stalled": "Está demorando mais que o esperado"
   },
   "empty": {
     "title": "Nenhum modelo por aqui",
-    "description": "Clique em Atualizar modelos para importar os modelos da sua conta na Meta.",
+    "description": "Sincronize para trazer os modelos da sua conta na Meta.",
     "syncing": "Eles aparecem aqui conforme são importados."
   },
   "noResults": {
-    "title": "Nenhum resultado",
-    "description": "Nenhum modelo corresponde à busca ou aos filtros."
+    "title": "Nenhum modelo encontrado",
+    "description": "Ajuste a busca ou os filtros.",
+    "clear": "Limpar filtros"
+  },
+  "truncated": {
+    "title": "Mostrando os primeiros {{limit}} modelos",
+    "description": "Filtre por dispositivo para ver os demais."
   },
   "error": {
     "title": "Não foi possível carregar",
@@ -68,6 +95,78 @@
     "title": "Nenhum dispositivo oficial",
     "description": "Os modelos são da API oficial do WhatsApp. Adicione um dispositivo desse tipo para ver os seus.",
     "action": "Ir para dispositivos"
+  },
+  "rules": {
+    "open": "Regras",
+    "title": "Regras dos modelos",
+    "description": "O que a Meta exige para aprovar e enviar.",
+    "items": {
+      "window": {
+        "title": "Fora da janela de 24 h",
+        "text": "Depois de 24 h sem mensagem da pessoa, a conversa só pode ser retomada com um modelo aprovado."
+      },
+      "approval": {
+        "title": "Aprovação da Meta",
+        "text": "Todo modelo passa por análise antes do primeiro envio. Editar um modelo aprovado o manda de volta para análise."
+      },
+      "category": {
+        "title": "Categoria certa",
+        "text": "Marketing, Utilidade ou Autenticação. A Meta pode trocar a categoria se o conteúdo não bater com a escolhida."
+      },
+      "variables": {
+        "title": "Variáveis",
+        "text": "Use {{first}}, {{second}} em sequência, com um exemplo para cada. O texto não pode começar nem terminar com variável."
+      },
+      "quality": {
+        "title": "Qualidade",
+        "text": "Muitos bloqueios ou denúncias baixam a qualidade, e a Meta pode pausar ou desativar o modelo."
+      }
+    },
+    "limits": {
+      "title": "Limites",
+      "name": {
+        "label": "Nome",
+        "value": "minúsculas, números e _"
+      },
+      "header": {
+        "label": "Cabeçalho de texto",
+        "value": "60 caracteres"
+      },
+      "body": {
+        "label": "Corpo",
+        "value": "1.024 caracteres"
+      },
+      "footer": {
+        "label": "Rodapé",
+        "value": "60 caracteres"
+      },
+      "buttons": {
+        "label": "Botões",
+        "value": "até 10"
+      }
+    }
+  },
+  "detail": {
+    "copy": "Copiar nome",
+    "test": "Testar no sandbox",
+    "editAtMeta": "Editar na Meta",
+    "variables": "Variáveis",
+    "fields": {
+      "status": "Status",
+      "category": "Categoria",
+      "language": "Idioma",
+      "quality": "Qualidade",
+      "devices": "Número",
+      "updatedAt": "Atualizado"
+    },
+    "preview": {
+      "label": "Prévia no celular",
+      "business": "Conta comercial oficial",
+      "mode": "O que a prévia mostra",
+      "example": "Exemplo",
+      "variables": "Variáveis",
+      "today": "Hoje"
+    }
   },
   "picker": {
     "title": "Escolher modelo",

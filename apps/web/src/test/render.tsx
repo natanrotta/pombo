@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode } from "react";
+import { type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { render, type RenderOptions } from "@testing-library/react";
 import { Provider as ChakraUIProvider } from "@/components/ui/provider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,7 +7,8 @@ import { I18nextProvider } from "react-i18next";
 import i18n from "@/shared/i18n";
 
 interface RenderWithProvidersOptions extends Omit<RenderOptions, "wrapper"> {
-  initialEntries?: string[];
+  /** A path, or a location with its router state. */
+  initialEntries?: ComponentProps<typeof MemoryRouter>["initialEntries"];
   queryClient?: QueryClient;
 }
 

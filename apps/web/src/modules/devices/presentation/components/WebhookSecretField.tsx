@@ -6,7 +6,7 @@ import { SecretField } from "@/shared/components/forms/SecretField";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
 import { useFormState } from "@/shared/hooks/useFormState";
 import { useNotify } from "@/shared/hooks/useNotify";
-import { ToneTile } from "@/modules/devices/presentation/components/ToneTile";
+import { ToneTile } from "@/shared/components/ui/ToneTile";
 import { useUpdateDeviceWebhooks } from "@/modules/devices/presentation/hooks/useDevices";
 import type { UpdateDeviceWebhooksInput } from "@/modules/devices/domain/entities/Device";
 

@@ -15,6 +15,7 @@ import {
   makeChat,
   makeInstagramDevice,
   makeOfficialDevice,
+  makeTemplate,
   makeWhatsAppDevice,
 } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
@@ -23,14 +24,17 @@ import type {
   SentMessage,
 } from "@/modules/messaging/domain/entities/Message";
 
-const { messaging, official, conversations, devices } = vi.hoisted(() => ({
-  messaging: { send: vi.fn(), getSent: vi.fn(), uploadMedia: vi.fn() },
-  official: { send: vi.fn() },
-  conversations: { listChats: vi.fn() },
-  devices: { listGroups: vi.fn() },
-}));
+const { messaging, official, conversations, devices, templates } = vi.hoisted(
+  () => ({
+    messaging: { send: vi.fn(), getSent: vi.fn(), uploadMedia: vi.fn() },
+    official: { send: vi.fn() },
+    conversations: { listChats: vi.fn() },
+    devices: { listGroups: vi.fn() },
+    templates: { list: vi.fn() },
+  }),
+);
 vi.mock("@/core/di/repositories", () => ({
-  repositories: { messaging, official, conversations, devices },
+  repositories: { messaging, official, conversations, devices, templates },
 }));
 vi.mock("@/shared/hooks/useNotify", () => ({
   useNotify: () => ({
@@ -147,6 +151,57 @@ describe("the kinds of message", () => {
     );
     expect(screen.getByLabelText("Texto do botão")).toBeInTheDocument();
     expect(screen.getByLabelText("Título da seção")).toBeInTheDocument();
+  });
+  describe("a template chosen by a link", () => {
+    const LINK = "/devices/o1?tab=sandbox&template=t1";
+    beforeEach(() => {
+      templates.list.mockResolvedValue({
+        templates: [makeTemplate()],
+        sync: null,
+      });
+    });
+    const renderLinked = (device = makeOfficialDevice()) =>
+      renderWithProviders(<DeviceSandbox device={device} />, {
+        initialEntries: [
+          {
+            pathname: "/devices/o1",
+            search: "?tab=sandbox&template=t1",
+            state: { templateVariables: { "body.1": "Bia" } },
+          },
+        ],
+      });
+
+    it("opens on it, filled in with what was typed there", async () => {
+      renderLinked();
+      expect(screen.getByRole("radio", { name: "Modelo" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      expect(
+        await screen.findByRole("textbox", { name: "Texto: 1" }),
+      ).toHaveValue("Bia");
+      expect(templates.list).toHaveBeenCalledWith("o1", expect.anything());
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Usar modelo" }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getAllByText("Oi Bia, seu pedido saiu."),
+        ).not.toHaveLength(0),
+      );
+    });
+
+    it("starts as usual on a channel without templates", () => {
+      renderWithProviders(<DeviceSandbox device={makeWhatsAppDevice()} />, {
+        initialEntries: [LINK],
+      });
+      expect(screen.getByRole("radio", { name: "Texto" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      expect(templates.list).not.toHaveBeenCalled();
+    });
   });
 });
 

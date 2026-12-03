@@ -729,8 +729,9 @@ model message {
   @@index([chat_id, occurred_at, id])
   @@index([device_id, occurred_at, id])
   @@index([device_id, wa_message_id])
-  // Not modeled: `message_search_idx` (the words, by account) and
-  // `message_raw_created_at_idx` (partial, for the payload cleanup).
+  // Not modeled: `message_search_idx` (the words, by account),
+  // `message_raw_created_at_idx` (partial, for the payload cleanup) and
+  // `message_template_sends_idx` (partial, the sends of each template).
   @@map("message")
 }
 

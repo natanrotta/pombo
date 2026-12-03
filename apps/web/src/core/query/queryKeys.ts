@@ -39,6 +39,10 @@ export const queryKeys = {
     /** The templates of a device and its newest import. */
     list: (deviceId: string) =>
       [...queryKeys.templates.all, "list", deviceId] as const,
+    /** The templates of every official device, or of the WABA of one, with
+     *  their sends and the newest import. */
+    account: (deviceId: string | null) =>
+      [...queryKeys.templates.all, "account", deviceId ?? "all"] as const,
   },
   account: {
     all: ["account"] as const,

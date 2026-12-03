@@ -1,6 +1,16 @@
 import { makeTemplate } from "../../test/official.factory";
 
 describe("MessageTemplate", () => {
+  it("knows its WABA and Meta's id, which its JSON leaves out", () => {
+    const template = makeTemplate({
+      officialAccountId: "official-account-9",
+      metaTemplateId: "meta-9",
+    });
+    expect(template.officialAccountId).toBe("official-account-9");
+    expect(template.metaTemplateId).toBe("meta-9");
+    expect(template.toJSON()).not.toHaveProperty("metaTemplateId");
+  });
+
   it("can be sent only when approved", () => {
     expect(makeTemplate().canSend).toBe(true);
     for (const status of [

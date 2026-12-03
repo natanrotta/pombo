@@ -4,6 +4,7 @@ import {
   TemplatePicker,
   TemplatePreview,
   type FilledTemplate,
+  type InitialTemplate,
 } from "@/modules/templates";
 
 interface SandboxTemplateFieldProps {
@@ -11,6 +12,8 @@ interface SandboxTemplateFieldProps {
   value: FilledTemplate | null;
   onChange: (template: FilledTemplate) => void;
   error?: string;
+  /** Chosen by a link (Modelos' "Testar no sandbox"): the picker opens on it. */
+  initial?: InitialTemplate | null;
 }
 
 /** The template to send, already filled in. */
@@ -19,9 +22,10 @@ export function SandboxTemplateField({
   value,
   onChange,
   error,
+  initial = null,
 }: SandboxTemplateFieldProps) {
   const { t } = useTranslation("sandbox");
-  const picker = useDisclosure();
+  const picker = useDisclosure({ defaultOpen: initial !== null });
 
   return (
     <Stack gap={2} role="group" aria-label={t("type.template")}>
@@ -56,6 +60,7 @@ export function SandboxTemplateField({
         onClose={picker.onClose}
         submitLabel={t("fields.useTemplate")}
         onSubmit={onChange}
+        initial={initial}
       />
     </Stack>
   );

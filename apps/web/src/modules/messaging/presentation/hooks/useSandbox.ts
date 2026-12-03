@@ -101,16 +101,22 @@ const TEXT_PRESET = "greeting";
  * The Sandbox of one device: the form, its file, the burst of sends, the
  * preview's list, why the API refused, and how long a rate limit lasts.
  */
-export function useSandbox(device: Pick<Device, "id" | "type" | "status">) {
+export function useSandbox(
+  device: Pick<Device, "id" | "type" | "status">,
+  /** The type it opens on, when the channel sends it (a link chose it). */
+  initialType?: SandboxSendType,
+) {
   const { t } = useTranslation("sandbox");
   const channel = device.type;
   const { mutateAsync: send } = useSandboxSend();
 
   const form = useFormState<SandboxForm>(
-    {
-      ...initialSandboxForm(channel),
-      text: t(`presets.texts.${TEXT_PRESET}`),
-    },
+    initialType && initialType !== "text"
+      ? withType(initialSandboxForm(channel), initialType)
+      : {
+          ...initialSandboxForm(channel),
+          text: t(`presets.texts.${TEXT_PRESET}`),
+        },
     sandboxValidators,
   );
   const { formData, setField, setError, reset, validate } = form;

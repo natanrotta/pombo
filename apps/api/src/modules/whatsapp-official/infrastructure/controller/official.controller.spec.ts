@@ -15,8 +15,9 @@ import {
   UploadOfficialMediaUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import {
+  ListAccountTemplatesUseCase,
   ListTemplatesUseCase,
-  SyncTemplatesUseCase,
+  SyncAccountTemplatesUseCase,
 } from "@modules/whatsapp-official/application/use-case/templates";
 import { BadRequestError } from "@shared/error";
 import { OfficialController } from "./official.controller";
@@ -194,17 +195,49 @@ describe("OfficialController", () => {
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });
 
-  it.each([
-    ["listTemplates", ListTemplatesUseCase, 200],
-    ["syncTemplates", SyncTemplatesUseCase, 202],
-  ] as const)("%s", async (action, useCase, status) => {
+  it("listTemplates", async () => {
     const { req, res, response } = setup();
-    await controller[action](req, response);
+    await controller.listTemplates(req, response);
 
-    expect(container.resolve).toHaveBeenCalledWith(useCase);
+    expect(container.resolve).toHaveBeenCalledWith(ListTemplatesUseCase);
     expect(execute).toHaveBeenCalledWith("account-1", "device-1");
-    expect(res.status).toHaveBeenCalledWith(status);
+    expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+  });
+
+  describe("listAccountTemplates", () => {
+    it.each([
+      [{ deviceId: "device-2" }, "device-2"],
+      [{}, null],
+    ])("lists those of %j", async (query, deviceId) => {
+      const { req, res, response } = setup();
+      (req as { query: unknown }).query = query;
+      await controller.listAccountTemplates(req, response);
+
+      expect(container.resolve).toHaveBeenCalledWith(
+        ListAccountTemplatesUseCase,
+      );
+      expect(execute).toHaveBeenCalledWith("account-1", deviceId);
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+    });
+  });
+
+  describe("syncAccountTemplates", () => {
+    it.each([
+      [{ deviceId: "device-2" }, "device-2"],
+      [{}, null],
+    ])("imports those of %j", async (body, deviceId) => {
+      const { req, res, response } = setup({ body });
+      await controller.syncAccountTemplates(req, response);
+
+      expect(container.resolve).toHaveBeenCalledWith(
+        SyncAccountTemplatesUseCase,
+      );
+      expect(execute).toHaveBeenCalledWith("account-1", deviceId);
+      expect(res.status).toHaveBeenCalledWith(202);
+      expect(res.json).toHaveBeenCalledWith({ ok: true, data });
+    });
   });
 
   describe("uploadMedia", () => {

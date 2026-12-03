@@ -13,9 +13,14 @@ import {
   MarkOfficialChatReadDTOSchema,
   SendOfficialMessageDTOSchema,
 } from "@modules/whatsapp-official/application/dto/official-message.dto";
+import {
+  ListAccountTemplatesQuerySchema,
+  SyncAccountTemplatesDTOSchema,
+} from "@modules/whatsapp-official/application/dto/template.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
 import { credentialsRateLimit } from "@core/http/middlewares/meta-credentials-rate-limit.middleware";
 import { OfficialController } from "../controller/official.controller";
+import { templateSyncRateLimit } from "../middleware/template-sync-rate-limit.middleware";
 
 const officialRoutes = Router();
 const controller = new OfficialController();
@@ -94,10 +99,17 @@ officialRoutes.get(
   asyncHandler(controller.listTemplates.bind(controller)),
 );
 
+officialRoutes.get(
+  "/templates",
+  validateRequest({ query: ListAccountTemplatesQuerySchema }),
+  asyncHandler(controller.listAccountTemplates.bind(controller)),
+);
+
 officialRoutes.post(
-  "/devices/:id/templates/sync",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(controller.syncTemplates.bind(controller)),
+  "/templates/sync",
+  validateRequest({ body: SyncAccountTemplatesDTOSchema }),
+  templateSyncRateLimit,
+  asyncHandler(controller.syncAccountTemplates.bind(controller)),
 );
 
 export { officialRoutes };

@@ -6,6 +6,8 @@ import {
 
 export interface MessageTemplateProps {
   id: string;
+  officialAccountId: string;
+  metaTemplateId: string;
   name: string;
   language: string;
   category: string;
@@ -27,6 +29,14 @@ export class MessageTemplate {
 
   get id(): string {
     return this.props.id;
+  }
+
+  get officialAccountId(): string {
+    return this.props.officialAccountId;
+  }
+
+  get metaTemplateId(): string {
+    return this.props.metaTemplateId;
   }
 
   get canSend(): boolean {

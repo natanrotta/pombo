@@ -37,7 +37,7 @@ import {
 } from "@modules/whatsapp-official/application/use-case/messages";
 import {
   ListTemplatesUseCase,
-  SyncTemplatesUseCase,
+  SyncAccountTemplatesUseCase,
 } from "@modules/whatsapp-official/application/use-case/templates";
 import { FakeWebhookSender } from "@modules/webhooks/test/fake-webhook-sender";
 import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
@@ -486,7 +486,7 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
 
     it("imports the templates page by page, and sends one outside of the window", async () => {
       await container
-        .resolve(SyncTemplatesUseCase)
+        .resolve(SyncAccountTemplatesUseCase)
         .execute(accountId, deviceId);
       const { templates } = await vi.waitFor(
         async () => {

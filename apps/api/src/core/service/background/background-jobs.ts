@@ -3,6 +3,10 @@ import { logger } from "@core/http/logger";
 import { runAlerts } from "@modules/alerts/infrastructure/job/alerts.job";
 import { runQueueMaintenance } from "@modules/queues/infrastructure/job/queues.job";
 import { runReplies } from "@modules/replies/infrastructure/job/replies.job";
+import {
+  runTemplateAutoSync,
+  TEMPLATE_AUTO_SYNC_INTERVAL_MS,
+} from "@modules/whatsapp-official/infrastructure/job/template-auto-sync.job";
 import { startRepeating } from "./start-repeating";
 
 const ALERTS_INTERVAL_MS = 30_000;
@@ -27,6 +31,12 @@ export function startBackgroundJobs(
     jobs.push(
       startRepeating("replies", REPLIES_INTERVAL_MS, runReplies, logger),
       startRepeating("queues", QUEUES_INTERVAL_MS, runQueueMaintenance, logger),
+      startRepeating(
+        "template-auto-sync",
+        TEMPLATE_AUTO_SYNC_INTERVAL_MS,
+        runTemplateAutoSync,
+        logger,
+      ),
     );
   }
   return async () => {

@@ -251,3 +251,40 @@ export interface MessageTemplatesDTO {
   /** The newest import; `null` when there was none. */
   sync: TemplateSyncDTO | null;
 }
+
+/** At most this many in `AccountTemplatesDTO.templates`. */
+export const ACCOUNT_TEMPLATES_LIMIT = 2000;
+
+/** How many days back `AccountTemplateDTO.recentSends` counts. */
+export const TEMPLATE_SENDS_DAYS = 30;
+
+/** A template in the list of the whole account. */
+export interface AccountTemplateDTO extends MessageTemplateDTO {
+  /** Meta's id and the WABA's, for the link to Meta's manager. */
+  metaTemplateId: string;
+  wabaId: string;
+  /** The official devices that send it: those of its WABA. */
+  deviceIds: string[];
+  /** Sends in the last `TEMPLATE_SENDS_DAYS` days, failed ones left out: of
+   *  the device of the filter, or of every device. */
+  recentSends: number;
+}
+
+/** `GET /official/templates?deviceId=`: the templates of every official device of the
+ *  account, or of the WABA of one. */
+export interface AccountTemplatesDTO {
+  /** By name, the first `ACCOUNT_TEMPLATES_LIMIT`. */
+  templates: AccountTemplateDTO[];
+  /** There are more than `templates`: a device filter shows the rest. */
+  truncated: boolean;
+  /** The newest import of each WABA in view, as one: running while any runs,
+   *  failed when any failed, and otherwise as old as the oldest. `null` when
+   *  a WABA in view was never imported. */
+  sync: TemplateSyncDTO | null;
+}
+
+/** `POST /official/templates/sync`: the WABA of one device, or every one.
+ *  202 with the import as one, as in `AccountTemplatesDTO.sync`. */
+export interface SyncAccountTemplatesRequestDTO {
+  deviceId?: string;
+}

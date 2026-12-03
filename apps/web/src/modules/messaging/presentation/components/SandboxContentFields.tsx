@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { FormField } from "@/shared/components/forms/FormField";
 import { TextAreaField } from "@/shared/components/forms/TextAreaField";
 import type { IconType } from "@/shared/components/icons";
+import type { InitialTemplate } from "@/modules/templates";
 import type { SandboxState } from "@/modules/messaging/presentation/hooks/useSandbox";
 import { SandboxFileField } from "@/modules/messaging/presentation/components/SandboxFileField";
 import { SandboxTemplateField } from "@/modules/messaging/presentation/components/SandboxTemplateField";
@@ -24,6 +25,8 @@ interface SandboxContentFieldsProps {
   icon: IconType;
   /** Words an error code of the form (`code` or `code:max`). */
   errorOf: (field: keyof SandboxForm) => string | undefined;
+  /** The template a link chose, for its field. */
+  initialTemplate?: InitialTemplate | null;
 }
 
 /** What the chosen type of message is made of. */
@@ -32,6 +35,7 @@ export function SandboxContentFields({
   deviceId,
   icon,
   errorOf,
+  initialTemplate = null,
 }: SandboxContentFieldsProps) {
   const { t } = useTranslation("sandbox");
   const { form, file, setField } = sandbox;
@@ -59,6 +63,7 @@ export function SandboxContentFields({
         value={formData.template}
         onChange={(template) => setField("template", template)}
         error={errorOf("template")}
+        initial={initialTemplate}
       />
     );
   }

@@ -11,7 +11,7 @@ import {
 } from "@/shared/hooks/useFormState";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { useUnsavedChangesGuard } from "@/shared/hooks/useUnsavedChangesGuard";
-import { ToneTile } from "@/modules/devices/presentation/components/ToneTile";
+import { ToneTile } from "@/shared/components/ui/ToneTile";
 import { WebhookSecretField } from "@/modules/devices/presentation/components/WebhookSecretField";
 import { WebhookTestButton } from "@/modules/devices/presentation/components/WebhookTestButton";
 import { useUpdateDeviceWebhooks } from "@/modules/devices/presentation/hooks/useDevices";

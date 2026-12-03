@@ -1,17 +1,38 @@
 {
   "title": "Templates",
-  "description": "The message templates that Meta approved.",
-  "device": "Official device",
-  "searchPlaceholder": "Search by name or text...",
+  "description": "Messages approved by Meta to start conversations on the official API.",
+  "searchPlaceholder": "Search name or text",
+  "searchLabel": "Search template",
+  "newTemplate": "New template",
   "filter": {
-    "status": "Filter by status",
-    "language": "Filter by language",
-    "category": "Filter by category",
-    "any": {
-      "status": "Any status",
-      "language": "Any language",
-      "category": "Any category"
-    }
+    "device": "Device",
+    "allDevices": "All devices",
+    "statusLabel": "Status",
+    "status": {
+      "all": "All",
+      "approved": "Approved",
+      "pending": "In review",
+      "rejected": "Rejected",
+      "paused": "Paused"
+    },
+    "category": "Category",
+    "allCategories": "All",
+    "language": "Language",
+    "allLanguages": "All",
+    "withCount": "{{label}} · {{count}}"
+  },
+  "layout": {
+    "label": "List layout",
+    "list": "List",
+    "category": "By category"
+  },
+  "table": {
+    "label": "Templates",
+    "template": "Template",
+    "category": "Category",
+    "language": "Language",
+    "status": "Status",
+    "sends": "Sends · 30 days"
   },
   "status": {
     "APPROVED": "Approved",
@@ -31,34 +52,40 @@
     "AUTHENTICATION": "Authentication"
   },
   "quality": {
-    "GREEN": "high",
-    "YELLOW": "medium",
-    "RED": "low"
+    "GREEN": "High",
+    "YELLOW": "Medium",
+    "RED": "Low"
   },
-  "qualityValue": "Quality: {{quality}}",
   "headerMedia": {
     "image": "Image",
     "document": "Document"
   },
   "rejectedReason": "Why it was rejected: {{reason}}",
   "notSupported": "Approved, but it has a part that Pingo cannot send yet.",
-  "showMore": "Show more ({{count}})",
   "sync": {
-    "action": "Update templates",
-    "running_one": "Importing from Meta: {{count}} template saved so far.",
-    "running_other": "Importing from Meta: {{count}} templates saved so far.",
-    "done": "Updated on {{date}}.",
-    "failed": "The update failed",
-    "failedDescription": "The templates that were already here were kept. Try again in a moment."
+    "action": "Sync",
+    "label": "Sync templates",
+    "running_one": "Syncing: {{count}} template saved so far",
+    "running_other": "Syncing: {{count}} templates saved so far",
+    "done": "Synced on {{date}}",
+    "never": "Not synced yet",
+    "failed": "The sync failed",
+    "failedDescription": "The templates that were already here were kept. Try again in a moment.",
+    "stalled": "Taking longer than expected"
   },
   "empty": {
     "title": "No templates here",
-    "description": "Click Update templates to import the templates of your Meta account.",
+    "description": "Sync to bring the templates of your Meta account.",
     "syncing": "They show up here as they are imported."
   },
   "noResults": {
-    "title": "No results",
-    "description": "No template matches the search or the filters."
+    "title": "No template found",
+    "description": "Adjust the search or the filters.",
+    "clear": "Clear filters"
+  },
+  "truncated": {
+    "title": "Showing the first {{limit}} templates",
+    "description": "Filter by device to see the rest."
   },
   "error": {
     "title": "It could not be loaded",
@@ -68,6 +95,78 @@
     "title": "No official device",
     "description": "Templates belong to the official WhatsApp API. Add a device of that type to see yours.",
     "action": "Go to devices"
+  },
+  "rules": {
+    "open": "Rules",
+    "title": "Template rules",
+    "description": "What Meta requires to approve and send.",
+    "items": {
+      "window": {
+        "title": "Outside the 24 h window",
+        "text": "After 24 h without a message from the person, the conversation can only be resumed with an approved template."
+      },
+      "approval": {
+        "title": "Meta's approval",
+        "text": "Every template is reviewed before its first send. Editing an approved template sends it back to review."
+      },
+      "category": {
+        "title": "The right category",
+        "text": "Marketing, Utility or Authentication. Meta can change the category if the content does not match the chosen one."
+      },
+      "variables": {
+        "title": "Variables",
+        "text": "Use {{first}}, {{second}} in sequence, with an example for each. The text cannot start or end with a variable."
+      },
+      "quality": {
+        "title": "Quality",
+        "text": "Many blocks or reports lower the quality, and Meta can pause or disable the template."
+      }
+    },
+    "limits": {
+      "title": "Limits",
+      "name": {
+        "label": "Name",
+        "value": "lowercase, numbers and _"
+      },
+      "header": {
+        "label": "Text header",
+        "value": "60 characters"
+      },
+      "body": {
+        "label": "Body",
+        "value": "1,024 characters"
+      },
+      "footer": {
+        "label": "Footer",
+        "value": "60 characters"
+      },
+      "buttons": {
+        "label": "Buttons",
+        "value": "up to 10"
+      }
+    }
+  },
+  "detail": {
+    "copy": "Copy name",
+    "test": "Test in the sandbox",
+    "editAtMeta": "Edit at Meta",
+    "variables": "Variables",
+    "fields": {
+      "status": "Status",
+      "category": "Category",
+      "language": "Language",
+      "quality": "Quality",
+      "devices": "Number",
+      "updatedAt": "Updated"
+    },
+    "preview": {
+      "label": "Phone preview",
+      "business": "Official business account",
+      "mode": "What the preview shows",
+      "example": "Example",
+      "variables": "Variables",
+      "today": "Today"
+    }
   },
   "picker": {
     "title": "Choose a template",

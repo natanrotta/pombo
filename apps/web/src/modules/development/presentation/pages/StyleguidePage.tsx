@@ -19,6 +19,7 @@ import {
 import { FiEdit2, FiGrid } from "@/shared/components/icons";
 import { PageHeader } from "@/shared/components/ui/PageHeader";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
+import { ToneTile, type Tone } from "@/shared/components/ui/ToneTile";
 import { SectionCard } from "@/shared/components/ui/SectionCard";
 import { InfoRow } from "@/shared/components/ui/InfoRow";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
@@ -226,6 +227,8 @@ function ButtonSection() {
   );
 }
 
+const TILE_TONES: Tone[] = ["success", "info", "warning", "error", "neutral"];
+
 function BadgeSection() {
   return (
     <StyleguideSection id="badges" title="Status">
@@ -240,6 +243,11 @@ function BadgeSection() {
         ))}
         {DEVICE_TYPES.map((type) => (
           <DeviceTypeIcon key={type} type={type} boxSize={8} />
+        ))}
+      </Flex>
+      <Flex gap={2} wrap="wrap" align="center" mt={4}>
+        {TILE_TONES.map((tone) => (
+          <ToneTile key={tone} icon={FiGrid} tone={tone} />
         ))}
       </Flex>
     </StyleguideSection>

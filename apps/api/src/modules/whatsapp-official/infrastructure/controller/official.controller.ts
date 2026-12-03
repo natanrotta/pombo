@@ -15,9 +15,11 @@ import {
   UploadOfficialMediaUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import {
+  ListAccountTemplatesUseCase,
   ListTemplatesUseCase,
-  SyncTemplatesUseCase,
+  SyncAccountTemplatesUseCase,
 } from "@modules/whatsapp-official/application/use-case/templates";
+import type { ListAccountTemplatesQuery } from "@modules/whatsapp-official/application/dto/template.dto";
 import { BadRequestError } from "@shared/error";
 
 /** The official devices, for the dashboard. */
@@ -111,11 +113,20 @@ export class OfficialController {
     return res.status(200).json({ ok: true, data });
   }
 
-  async syncTemplates(req: Request, res: Response): Promise<Response> {
-    const { id } = req.params as { id: string };
+  /** Of every official device, or of the WABA of one. */
+  async listAccountTemplates(req: Request, res: Response): Promise<Response> {
+    const { deviceId } = req.query as ListAccountTemplatesQuery;
     const data = await container
-      .resolve(SyncTemplatesUseCase)
-      .execute(req.auth.accountId, id);
+      .resolve(ListAccountTemplatesUseCase)
+      .execute(req.auth.accountId, deviceId ?? null);
+    return res.status(200).json({ ok: true, data });
+  }
+
+  async syncAccountTemplates(req: Request, res: Response): Promise<Response> {
+    const { deviceId } = req.body as { deviceId?: string };
+    const data = await container
+      .resolve(SyncAccountTemplatesUseCase)
+      .execute(req.auth.accountId, deviceId ?? null);
     return res.status(202).json({ ok: true, data });
   }
 }
