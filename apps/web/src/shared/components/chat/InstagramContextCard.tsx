@@ -2,7 +2,7 @@ import { chakra, Icon } from "@chakra-ui/react";
 import type { InstagramPostRef } from "@pingo/shared-types";
 import { useTranslation } from "react-i18next";
 import {
-  FaInstagram,
+  InstagramTile,
   FiExternalLink,
   FiImage,
 } from "@/shared/components/icons";
@@ -156,7 +156,7 @@ export function InstagramContextCard({
           color="chat.meta"
         >
           <Icon boxSize="3" aria-hidden>
-            <FaInstagram />
+            <InstagramTile />
           </Icon>
           {t(labelKey(kind, post?.productType))}
         </chakra.span>

@@ -92,15 +92,8 @@ const TypeOption = memo(function TypeOption({
       }}
       _disabled={{ cursor: "not-allowed", bg: "bg.muted", opacity: 0.7 }}
     >
-      <Flex
-        aria-hidden
-        align="center"
-        justify="center"
-        flexShrink={0}
-        // A channel this server cannot register keeps its shape, not its color.
-        filter={disabled ? "grayscale(1)" : undefined}
-      >
-        <DeviceTypeIcon type={type} variant="tile" boxSize={9} />
+      <Flex aria-hidden align="center" justify="center" flexShrink={0}>
+        <DeviceTypeIcon type={type} boxSize={9} />
       </Flex>
       <Stack gap="0.5" flex="1" minW={0}>
         <Text textStyle="label" color="text.primary">

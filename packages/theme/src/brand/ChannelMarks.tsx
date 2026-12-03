@@ -24,80 +24,15 @@ const SVG_BASE = {
 } as const;
 
 /**
- * The marks of the channels Pingo speaks through (WhatsApp, its official API,
- * Instagram). They live with the mascot because they are artwork: the raw hex
- * values below are the brands' own colors, which the interface never uses
+ * The logos of the channels Pingo speaks through (WhatsApp, its official API,
+ * Instagram): the full-color app tile, the one picture of a channel everywhere
+ * in the product. They live with the mascot because they are artwork: the raw
+ * hex values below are the brands' own colors, which the interface never uses
  * and which do not change with the theme. The app reads them only through
- * `@/shared/components/icons`. Two families:
+ * `@/shared/components/icons`.
  *
- * - `Fa*`: one color (`currentColor`), the react-icons render contract — 1em
- *   box, props spread onto the svg. They follow the text around them; only the
- *   official-API seal keeps its blue.
- * - `*Tile`: the full-color app tile, for the places that show the channel as a
- *   brand (picking a channel, the seal on an avatar).
+ * Same render contract as the other icons: 1em box, props spread onto the svg.
  */
-
-/** WhatsApp mark. */
-export function FaWhatsapp(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...SVG_BASE} {...props}>
-      <path d={WHATSAPP_PATH} />
-    </svg>
-  );
-}
-
-/** WhatsApp mark with the official-API seal. A mask cuts the mark around the
- *  seal, so the gap shows whatever is behind it in either theme. */
-export function FaWhatsappOfficial(props: SVGProps<SVGSVGElement>) {
-  const maskId = useSvgId("whatsapp-official");
-  return (
-    <svg viewBox="0 0 24 24" {...SVG_BASE} {...props}>
-      <mask
-        id={maskId}
-        maskUnits="userSpaceOnUse"
-        // By default it starts at -10%, and would cut the seal.
-        x="0"
-        y="0"
-        width="24"
-        height="24"
-      >
-        <rect width="24" height="24" fill="white" />
-        <circle cx="19" cy="19" r="5.4" fill="black" />
-      </mask>
-      <path fill="currentColor" mask={`url(#${maskId})`} d={WHATSAPP_PATH} />
-      <path
-        fill={SEAL_BLUE}
-        d="M19 14.6l1 .78 1.25-.17.48 1.17 1.17.48-.17 1.25.78 1-.78 1 .17 1.25-1.17.48-.48 1.17-1.25-.17-1 .78-1-.78-1.25.17-.48-1.17-1.17-.48.17-1.25-.78-1 .78-1-.17-1.25 1.17-.48.48-1.17 1.25.17z"
-      />
-      <path
-        d="M17.1 19.1l1.3 1.3 2.4-2.6"
-        fill="none"
-        stroke="#fff"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/** Instagram mark (outline camera). */
-export function FaInstagram(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      {...SVG_BASE}
-      {...props}
-    >
-      <rect x="3" y="3" width="18" height="18" rx="5.5" />
-      <circle cx="12" cy="12" r="4.2" />
-      <circle cx="17.4" cy="6.6" r="1.2" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
 
 /** The green tile with the white mark, shared by both WhatsApp tiles. */
 function WhatsappTileBody({ id }: { id: string }) {

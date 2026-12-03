@@ -190,12 +190,9 @@ export const FiUsers = lucide(Users, "FiUsers");
 export const FiX = lucide(X, "FiX");
 export const LuSticker = lucide(Sticker, "LuSticker");
 
-// The channels' brand marks: fixed-color artwork, kept in the theme package
+// The channels' logos: fixed-color artwork, kept in the theme package
 // with the mascot (`@pingo/theme/channels`).
 export {
-  FaInstagram,
-  FaWhatsapp,
-  FaWhatsappOfficial,
   InstagramTile,
   WhatsappOfficialTile,
   WhatsappTile,

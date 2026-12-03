@@ -10,43 +10,37 @@ const gradientIds = () =>
   );
 
 describe("DeviceTypeIcon", () => {
-  it("names each channel, in both looks", () => {
-    for (const variant of ["mark", "tile"] as const) {
-      const { unmount } = renderWithProviders(
-        <>
-          {DEVICE_TYPES.map((type) => (
-            <DeviceTypeIcon key={type} type={type} variant={variant} />
-          ))}
-        </>,
+  it("names each channel", () => {
+    renderWithProviders(
+      <>
+        {DEVICE_TYPES.map((type) => (
+          <DeviceTypeIcon key={type} type={type} />
+        ))}
+      </>,
+    );
+    expect(screen.getByRole("img", { name: "WhatsApp" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Instagram" })).toBeInTheDocument();
+    expect(screen.getAllByRole("img")).toHaveLength(DEVICE_TYPES.length);
+  });
+
+  it("draws every channel as its logo, in the brand's colors, never the text color", () => {
+    for (const type of DEVICE_TYPES) {
+      const { unmount } = renderWithProviders(<DeviceTypeIcon type={type} />);
+      expect(gradientIds().length).toBeGreaterThan(0);
+      expect(document.querySelector("svg")?.outerHTML).not.toContain(
+        "currentColor",
       );
-      expect(screen.getByRole("img", { name: "WhatsApp" })).toBeInTheDocument();
-      expect(
-        screen.getByRole("img", { name: "Instagram" }),
-      ).toBeInTheDocument();
-      expect(screen.getAllByRole("img")).toHaveLength(DEVICE_TYPES.length);
       unmount();
     }
   });
 
-  it("draws the one-color mark with the text color, the tile with the brand's", () => {
-    const { unmount } = renderWithProviders(<DeviceTypeIcon type="WHATSAPP" />);
-    expect(document.querySelector("svg")).toHaveAttribute(
-      "fill",
-      "currentColor",
-    );
-    expect(gradientIds()).toHaveLength(0);
-    unmount();
-    renderWithProviders(<DeviceTypeIcon type="WHATSAPP" variant="tile" />);
-    expect(gradientIds().length).toBeGreaterThan(0);
-  });
-
-  it("gives every tile its own gradients, so a hidden one never blanks the others", () => {
+  it("gives every logo its own gradients, so a hidden one never blanks the others", () => {
     renderWithProviders(
       <>
-        <DeviceTypeIcon type="INSTAGRAM" variant="tile" />
-        <DeviceTypeIcon type="INSTAGRAM" variant="tile" />
-        <DeviceTypeIcon type="WHATSAPP_OFFICIAL" variant="tile" />
-        <DeviceTypeIcon type="WHATSAPP_OFFICIAL" variant="tile" />
+        <DeviceTypeIcon type="INSTAGRAM" />
+        <DeviceTypeIcon type="INSTAGRAM" />
+        <DeviceTypeIcon type="WHATSAPP_OFFICIAL" />
+        <DeviceTypeIcon type="WHATSAPP_OFFICIAL" />
       </>,
     );
     const ids = gradientIds();
@@ -54,7 +48,7 @@ describe("DeviceTypeIcon", () => {
     for (const id of ids) expect(id).toMatch(/^[\w-]+$/);
   });
 
-  it("writes the name beside the mark when asked, out of the image role", () => {
+  it("writes the name beside the logo when asked, out of the image role", () => {
     renderWithProviders(
       <DeviceTypeIcon type="WHATSAPP" showLabel label="WhatsApp · Vendas" />,
     );

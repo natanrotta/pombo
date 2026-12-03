@@ -75,7 +75,6 @@ export const ChatAvatar = memo(function ChatAvatar({
         >
           <DeviceTypeIcon
             type={channel}
-            variant="tile"
             boxSize={look.badge}
             label={channelLabel}
           />
