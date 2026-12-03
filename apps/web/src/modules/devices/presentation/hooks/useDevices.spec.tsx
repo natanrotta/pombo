@@ -8,6 +8,8 @@ import {
   type DefaultOptions,
 } from "@tanstack/react-query";
 import { makeOfficialDevice, makeWhatsAppDevice } from "@/test/factories";
+import { ErrorCodes } from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
 import { queryKeys } from "@/core/query/queryKeys";
 import type {
   Device,
@@ -28,6 +30,8 @@ import {
   useDisconnectDevice,
   usePrefetchDevice,
   useRefreshDevice,
+  useRenameDevice,
+  useUnlinkDevice,
   useUpdateDeviceWebhooks,
 } from "./useDevices";
 
@@ -41,6 +45,8 @@ const { devicesRepository, handleErrorMock } = vi.hoisted(() => ({
     updateWebhooks: vi.fn(),
     connect: vi.fn(),
     disconnect: vi.fn(),
+    unlink: vi.fn(),
+    rename: vi.fn(),
     getQr: vi.fn(),
     listGroups: vi.fn(),
     delete: vi.fn(),
@@ -847,6 +853,148 @@ describe("useDisconnectDevice", () => {
     expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(false);
     expect(isInvalidated(queryClient, queryKeys.devices.detail("a"))).toBe(
       false,
+    );
+  });
+});
+
+describe("the confirmed status of a disconnect or an unlink", () => {
+  it("shows nothing new until the server answers, then its status", async () => {
+    const online = makeDevice("a", { status: "CONNECTED" });
+    queryClient.setQueryData(queryKeys.devices.detail("a"), online);
+    const answer = deferred<{ id: string; status: "DISCONNECTED" }>();
+    devicesRepository.disconnect.mockReturnValue(answer.promise);
+
+    const { result } = renderHook(() => useDisconnectDevice(), {
+      wrapper: createWrapper(queryClient),
+    });
+    act(() => result.current.mutate("a"));
+
+    await waitFor(() => expect(result.current.isPending).toBe(true));
+    expect(
+      queryClient.getQueryData<Device>(queryKeys.devices.detail("a"))?.status,
+    ).toBe("CONNECTED");
+
+    await act(async () => answer.resolve({ id: "a", status: "DISCONNECTED" }));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(
+      queryClient.getQueryData<Device>(queryKeys.devices.detail("a"))?.status,
+    ).toBe("DISCONNECTED");
+  });
+
+  it("keeps the old status when the server refuses", async () => {
+    const online = makeDevice("a", { status: "CONNECTED" });
+    queryClient.setQueryData(queryKeys.devices.detail("a"), online);
+    devicesRepository.unlink.mockRejectedValue(new Error("boom"));
+
+    const { result } = renderHook(() => useUnlinkDevice(), {
+      wrapper: createWrapper(queryClient),
+    });
+    act(() => result.current.mutate("a"));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toBe(
+      online,
+    );
+  });
+
+  it("leaves a device of Meta's APIs as it is", async () => {
+    const official = makeOfficialDevice({ id: "a" });
+    queryClient.setQueryData(queryKeys.devices.detail("a"), official);
+    devicesRepository.disconnect.mockResolvedValue({
+      id: "a",
+      status: "DISCONNECTED",
+    });
+
+    const { result } = renderHook(() => useDisconnectDevice(), {
+      wrapper: createWrapper(queryClient),
+    });
+    await act(() => result.current.mutateAsync("a"));
+
+    expect(
+      queryClient.getQueryData<Device>(queryKeys.devices.detail("a"))?.status,
+    ).toBe("ACTIVE");
+  });
+});
+
+describe("useRenameDevice", () => {
+  it("stores the renamed device and invalidates the list", async () => {
+    queryClient.setQueryData(queryKeys.devices.list(), [deviceA]);
+    queryClient.setQueryData(queryKeys.devices.detail("a"), deviceA);
+    const renamed = makeDevice("a", { name: "Suporte" });
+    devicesRepository.rename.mockResolvedValue(renamed);
+
+    const { result } = renderHook(() => useRenameDevice("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    await act(() => result.current.mutateAsync("Suporte"));
+
+    expect(devicesRepository.rename).toHaveBeenCalledWith("a", "Suporte");
+    expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toEqual(
+      renamed,
+    );
+    expect(isInvalidated(queryClient, queryKeys.devices.detail("a"))).toBe(
+      false,
+    );
+    expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(true);
+  });
+
+  it("drops a poll that was under way, which would bring the old name back", async () => {
+    queryClient.setQueryData(queryKeys.devices.detail("a"), deviceA);
+    queryClient.setQueryData(queryKeys.devices.list(), [deviceA, deviceB]);
+    const poll = deferred<Device>();
+    void queryClient
+      .fetchQuery({
+        queryKey: queryKeys.devices.detail("a"),
+        queryFn: () => poll.promise,
+      })
+      .catch(() => undefined);
+    const renamed = makeDevice("a", { name: "Suporte" });
+    devicesRepository.rename.mockResolvedValue(renamed);
+
+    const { result } = renderHook(() => useRenameDevice("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    await act(() => result.current.mutateAsync("Suporte"));
+    await act(async () => poll.resolve(deviceA));
+
+    expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toEqual(
+      renamed,
+    );
+    expect(
+      queryClient
+        .getQueryData<Device[]>(queryKeys.devices.list())
+        ?.map((device) => device.name),
+    ).toEqual(["Suporte", "Device b"]);
+  });
+
+  it("leaves a taken name to the field, without the error toast", async () => {
+    const taken = new AppError("taken", ErrorCodes.DEVICE_NAME_TAKEN, 409);
+    devicesRepository.rename.mockRejectedValue(taken);
+
+    const { result } = renderHook(() => useRenameDevice("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    act(() => result.current.mutate("Device b"));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBe(taken);
+    expect(handleErrorMock).not.toHaveBeenCalled();
+  });
+
+  it("routes a failure to the error handler and keeps the saved name", async () => {
+    queryClient.setQueryData(queryKeys.devices.detail("a"), deviceA);
+    const failure = new Error("DEVICE_NAME_TAKEN");
+    devicesRepository.rename.mockRejectedValue(failure);
+
+    const { result } = renderHook(() => useRenameDevice("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    act(() => result.current.mutate("Suporte"));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(handleErrorMock).toHaveBeenCalledWith(failure);
+    expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toBe(
+      deviceA,
     );
   });
 });

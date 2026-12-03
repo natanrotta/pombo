@@ -178,6 +178,12 @@ export interface RegisterDeviceRequestDTO {
   name: string;
 }
 
+/** `PATCH /devices/:id` body: renames a device of any type. Trimmed, 1–100
+ *  chars, unique within the account (`DEVICE_NAME_TAKEN`). */
+export interface RenameDeviceRequestDTO {
+  name: string;
+}
+
 /** `POST /devices` 201 — the only time the `webhookSecret` is ever returned. */
 export interface RegisterDeviceResponseDTO {
   id: string;

@@ -11,6 +11,7 @@ import type {
   OfficialSetup,
   RegisterInstagramDeviceInput,
   RegisterOfficialDeviceInput,
+  RenameDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
   DeviceGroup,
@@ -33,6 +34,12 @@ export class HttpDeviceRepository implements DeviceRepository {
 
   create(input: CreateDeviceInput): Promise<CreatedDevice> {
     return httpClient.post<CreateDeviceInput, CreatedDevice>("/devices", input);
+  }
+
+  rename(id: string, name: string): Promise<Device> {
+    return httpClient.patch<RenameDeviceInput, Device>(`/devices/${id}`, {
+      name,
+    });
   }
 
   updateWebhooks(

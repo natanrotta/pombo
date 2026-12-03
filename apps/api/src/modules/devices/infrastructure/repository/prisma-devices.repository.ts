@@ -40,6 +40,13 @@ type DeviceRow = Prisma.deviceGetPayload<{ include: typeof WITH_DETAILS }>;
 const notFound = (): NotFoundError =>
   new NotFoundError("Device not found", undefined, ErrorCodes.DEVICE_NOT_FOUND);
 
+const nameTaken = (): ConflictError =>
+  new ConflictError(
+    "A device with this name already exists",
+    undefined,
+    ErrorCodes.DEVICE_NAME_TAKEN,
+  );
+
 @injectable()
 export class PrismaDevicesRepository implements IDevicesRepository {
   private toBase(data: DeviceRow): BaseDeviceProps {
@@ -265,13 +272,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       return this.toDevice(row);
     } catch (error) {
       // The DB @@unique(account_id, name) is the real idempotency guard.
-      if (this.isPrismaCode(error, "P2002")) {
-        throw new ConflictError(
-          "A device with this name already exists",
-          undefined,
-          ErrorCodes.DEVICE_NAME_TAKEN,
-        );
-      }
+      if (this.isPrismaCode(error, "P2002")) throw nameTaken();
       throw mapPrismaError(error);
     }
   }
@@ -357,6 +358,30 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       if (error instanceof NotFoundError) throw error;
       throw mapPrismaError(error);
     }
+  }
+
+  async rename(
+    accountId: string,
+    id: string,
+    name: string,
+  ): Promise<AnyDevice> {
+    try {
+      // Scoped (R1): another account's id changes nothing and is a 404.
+      const { count } = await prisma.device.updateMany({
+        where: { id, account_id: accountId },
+        data: { name },
+      });
+      if (count === 0) throw notFound();
+    } catch (error) {
+      if (error instanceof NotFoundError) throw error;
+      // The DB @@unique(account_id, name).
+      if (this.isPrismaCode(error, "P2002")) throw nameTaken();
+      throw mapPrismaError(error);
+    }
+    const device = await this.findOne({ id, account_id: accountId });
+    // Deleted between the two statements.
+    if (!device) throw notFound();
+    return device;
   }
 
   async listConnectionLog(

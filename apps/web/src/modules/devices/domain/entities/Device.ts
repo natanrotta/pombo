@@ -18,6 +18,7 @@ import type {
   RegisterDeviceResponseDTO,
   RegisterInstagramDeviceRequestDTO,
   RegisterOfficialDeviceRequestDTO,
+  RenameDeviceRequestDTO,
   UpdateDeviceWebhooksRequestDTO,
   WebhookDeliveryDTO,
   WhatsAppDeviceDTO,
@@ -52,6 +53,7 @@ export type RegisterInstagramDeviceInput = RegisterInstagramDeviceRequestDTO;
 export type CreateDeviceInput = RegisterDeviceRequestDTO;
 /** Returned once at registration — carries the one-time webhookSecret. */
 export type CreatedDevice = RegisterDeviceResponseDTO;
+export type RenameDeviceInput = RenameDeviceRequestDTO;
 export type UpdateDeviceWebhooksInput = UpdateDeviceWebhooksRequestDTO;
 export type ConnectionLogEntry = ConnectionLogEntryDTO;
 /** A webhook that ran out of attempts. */

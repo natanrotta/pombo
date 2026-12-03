@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from "react";
-import { Box, chakra, Tabs } from "@chakra-ui/react";
+import { Box, chakra, Tabs, type TabsListProps } from "@chakra-ui/react";
 
 export interface PageTabItem {
   value: string;
@@ -24,8 +24,9 @@ interface PageTabsProps {
   /** The panel of the selected tab. Omit it when the tabs only switch a route
    *  or a filter and the content lives elsewhere. */
   children?: ReactNode;
-  /** Horizontal padding of the strip, to line it up with the page header. */
-  px?: number | string;
+  /** Horizontal padding of the strip, to line it up with the page header (a
+   *  responsive value too, like the page gutter). */
+  px?: TabsListProps["px"];
 }
 
 /**

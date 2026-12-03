@@ -1,11 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  act,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import { STORAGE_KEYS } from "@/shared/constants/storageKeys";
@@ -94,34 +88,35 @@ const rowOf = (name: string) =>
         row.getAttribute("data-cy") === "data-table-row" &&
         row.textContent?.includes(name),
     ) as HTMLElement;
-/** Esc goes to the focused element: focus the open menu first, then wait
- *  until it has closed. */
+/**
+ * The menus are driven by zag: a menu reads `data-state="open"` a frame before
+ * it can be used (its focus and its Esc/outside-click layer are set up a frame
+ * later). So a menu counts as open only once it holds the focus, and as
+ * closed only once it is gone or says so; one menu at a time, because a click
+ * while another is open only closes that one.
+ */
+const openMenus = () =>
+  document.querySelectorAll<HTMLElement>('[role="menu"][data-state="open"]');
 const closeOpenMenu = async () => {
-  const open = document.querySelector<HTMLElement>(
-    '[role="menu"][data-state="open"]',
-  );
+  const [open] = openMenus();
   if (!open) return;
-  act(() => open.focus());
   await userEvent.keyboard("{Escape}");
-  await waitFor(() => expect(open).not.toHaveAttribute("data-state", "open"), {
-    timeout: 3_000,
-  });
+  await waitFor(() => expect(openMenus()).toHaveLength(0), { timeout: 3_000 });
 };
-/** The menu this row's button opens (a menu still closing may linger). */
+/** The menu this row's button opens, found by the button's `aria-controls`. */
 const openMenuOf = async (name: string) => {
   const trigger = await screen.findByRole("button", {
     name: `Ações de ${name}`,
   });
-  // One menu at a time: a click outside an open menu only closes it.
   await closeOpenMenu();
   await userEvent.click(trigger);
-  // The menu mounts on open, a few ticks later on a busy machine.
   return waitFor(
     () => {
       const menu = document.getElementById(
         trigger.getAttribute("aria-controls") ?? "",
       );
       expect(menu).toHaveAttribute("data-state", "open");
+      expect(menu).toContainElement(document.activeElement as HTMLElement);
       return menu as HTMLElement;
     },
     { timeout: 3_000 },

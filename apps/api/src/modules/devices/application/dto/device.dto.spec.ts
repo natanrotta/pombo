@@ -6,11 +6,13 @@ import {
 } from "@pingo/shared-types";
 import type {
   RegisterDeviceRequestDTO,
+  RenameDeviceRequestDTO,
   RequestPairingCodeRequestDTO,
   UpdateDeviceWebhooksRequestDTO,
 } from "@pingo/shared-types";
 import {
   RegisterDeviceDTOSchema,
+  RenameDeviceDTOSchema,
   RequestPairingCodeDTOSchema,
   UpdateDeviceWebhooksDTOSchema,
 } from "./device.dto";
@@ -33,6 +35,30 @@ describe("device DTOs", () => {
       });
       expect(parsed).toEqual({ name: "phone" });
       expect(parsed).not.toHaveProperty("webhookUrl");
+    });
+  });
+
+  describe("RenameDeviceDTOSchema", () => {
+    it("accepts and trims a name", () => {
+      expect(RenameDeviceDTOSchema.parse({ name: "  Loja  " })).toEqual({
+        name: "Loja",
+      });
+    });
+
+    it.each(["", "   ", "x".repeat(101)])("rejects %j", (name) => {
+      expect(RenameDeviceDTOSchema.safeParse({ name }).success).toBe(false);
+    });
+
+    it("accepts 100 characters", () => {
+      const name = "x".repeat(100);
+      expect(RenameDeviceDTOSchema.parse({ name }).name).toBe(name);
+    });
+
+    it("rejects any other key", () => {
+      expect(
+        RenameDeviceDTOSchema.safeParse({ name: "Loja", status: "CONNECTED" })
+          .success,
+      ).toBe(false);
     });
   });
 
@@ -161,6 +187,9 @@ describe("device request DTOs ↔ @pingo/shared-types", () => {
     expectTypeOf<
       z.input<typeof RegisterDeviceDTOSchema>
     >().toEqualTypeOf<RegisterDeviceRequestDTO>();
+    expectTypeOf<
+      z.input<typeof RenameDeviceDTOSchema>
+    >().toEqualTypeOf<RenameDeviceRequestDTO>();
     expectTypeOf<
       z.input<typeof UpdateDeviceWebhooksDTOSchema>
     >().toEqualTypeOf<UpdateDeviceWebhooksRequestDTO>();

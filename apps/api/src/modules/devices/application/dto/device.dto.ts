@@ -8,9 +8,15 @@ import {
 
 export type { RegisterDeviceResponseDTO } from "@pingo/shared-types";
 
+const deviceNameField = z.string().trim().min(1).max(100);
+
 export const RegisterDeviceDTOSchema = z.object({
-  name: z.string().trim().min(1).max(100),
+  name: deviceNameField,
 });
+
+export const RenameDeviceDTOSchema = z
+  .object({ name: deviceNameField })
+  .strict();
 
 // An http(s) URL, or null to clear the hook. Absent key = leave unchanged.
 const webhookUrlField = z
@@ -76,6 +82,7 @@ export const RequestPairingCodeDTOSchema = z.object({
 });
 
 export type RegisterDeviceDTO = z.infer<typeof RegisterDeviceDTOSchema>;
+export type RenameDeviceDTO = z.infer<typeof RenameDeviceDTOSchema>;
 export type UpdateDeviceWebhooksDTO = z.infer<
   typeof UpdateDeviceWebhooksDTOSchema
 >;

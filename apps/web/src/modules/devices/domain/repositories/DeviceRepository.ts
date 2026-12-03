@@ -29,6 +29,8 @@ export interface DeviceRepository {
   list(signal?: AbortSignal): Promise<Device[]>;
   getById(id: string, signal?: AbortSignal): Promise<Device>;
   create(input: CreateDeviceInput): Promise<CreatedDevice>;
+  /** Any type. The name is unique within the account. */
+  rename(id: string, name: string): Promise<Device>;
   updateWebhooks(id: string, input: UpdateDeviceWebhooksInput): Promise<Device>;
   connect(id: string): Promise<DeviceConnectionResult>;
   /** Pauses the session and keeps the pairing. */
@@ -55,6 +57,8 @@ export interface DeviceRepository {
   updateOfficialToken(id: string, token: string): Promise<OfficialDevice>;
 
   getInstagramSetup(signal?: AbortSignal): Promise<InstagramSetup>;
-  registerInstagram(input: RegisterInstagramDeviceInput): Promise<CreatedDevice>;
+  registerInstagram(
+    input: RegisterInstagramDeviceInput,
+  ): Promise<CreatedDevice>;
   updateInstagramToken(id: string, token: string): Promise<InstagramDevice>;
 }

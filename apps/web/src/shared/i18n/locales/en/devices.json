@@ -86,7 +86,8 @@
       "notAnId": "Use only digits (5 to 25 of them), as shown in Meta's console.",
       "nameTooLong": "Use up to 100 characters.",
       "notAToken": "Paste the whole token: 20 to 1000 characters, with no spaces.",
-      "fieldRequired": "Fill in this field."
+      "fieldRequired": "Fill in this field.",
+      "nameTaken": "A device with this name already exists."
     },
     "mayExist": {
       "title": "We don't know if the device was created",
@@ -182,33 +183,80 @@
     "onMention": "On mention"
   },
   "detail": {
-    "description": "The device's connection, alerts and webhooks.",
-    "statusLabel": "Status",
     "identifier": "Number",
     "lastConnected": "Last connection",
     "connect": "Connect",
     "disconnect": "Disconnect",
-    "disconnected": "Device disconnected.",
     "delete": "Delete",
-    "deleted": "Device deleted.",
-    "deleteConfirm": {
-      "title": "Delete device",
-      "description": {
-        "WHATSAPP": "The device will be disconnected and permanently removed. This action cannot be undone.",
-        "WHATSAPP_OFFICIAL": "The device and its conversations leave Pingo. The number stays in your Meta account. This action cannot be undone.",
-        "INSTAGRAM": "The device, its conversations and its comments leave Pingo. The account stays on Instagram. This cannot be undone."
-      }
-    },
-    "disconnectConfirm": {
-      "title": "Disconnect device",
-      "description": "The session is paused and the pairing is kept. To come back, click Connect: no QR code needed."
-    },
     "unlink": "Unlink",
     "unlinked": "Device unlinked.",
     "unlinkConfirm": {
       "title": "Unlink the number",
       "description": "The pairing is erased and Pingo leaves the linked devices. To use this number again, you will have to pair it again. For a pause only, use Disconnect."
-    }
+    },
+    "info": "Details",
+    "nameSaved": "Name saved.",
+    "connectionMethod": "Connection",
+    "qrCode": "QR code",
+    "viewChats": "View conversations",
+    "tabs": {
+      "label": "Device sections",
+      "overview": "Overview",
+      "webhooks": "Webhooks",
+      "sandbox": "Sandbox"
+    },
+    "connection": {
+      "title": "Connection",
+      "whatsapp": {
+        "title": {
+          "online": "Session active on the phone",
+          "pending": "Connecting…",
+          "offline": "Session ended"
+        },
+        "since": "Connected since {{date}}.",
+        "disconnectHint": "Disconnecting pauses the session and keeps the pairing.",
+        "pending": "Waiting for WhatsApp to confirm.",
+        "offline": "Click Connect and scan the QR code with the phone.",
+        "offlinePaired": "The pairing is saved: to come back, just connect."
+      },
+      "meta": {
+        "title": {
+          "online": "Account connected",
+          "pending": "Waiting for the first webhook",
+          "offline": "Account disconnected"
+        },
+        "since": "Active since {{date}}.",
+        "pending": "Follow the setup steps below in Meta's console.",
+        "offline": {
+          "CREDENTIALS_INVALID": "Replace the token under Credentials to send again.",
+          "BLOCKED": "Sort it out at Meta. Pingo checks again by itself."
+        }
+      }
+    },
+    "pairing": {
+      "title": "Scan the QR code to connect",
+      "steps": "WhatsApp on the phone › Linked devices › Link a device.",
+      "renews": "Renews every 20 s"
+    },
+    "unlinkRow": {
+      "description": "Ends the session on the phone. To come back, scan the QR code again."
+    },
+    "deleteRow": {
+      "title": "Delete device",
+      "description": "Removes the channel and the conversations kept in Pingo."
+    },
+    "sandbox": {
+      "title": "Send a test",
+      "description": "Try a real send through {{name}}. For now, the Sandbox opens on its own page.",
+      "open": "Open the Sandbox"
+    },
+    "deleteConfirm": {
+      "keeps": {
+        "WHATSAPP_OFFICIAL": "The number stays in your Meta account.",
+        "INSTAGRAM": "The account stays on Instagram."
+      }
+    },
+    "notFound": "Device not found."
   },
   "reason": {
     "connecting": "Connecting",
@@ -378,15 +426,22 @@
   },
   "credentials": {
     "title": "Credentials",
-    "description": "Replace the token when it expires or loses permissions. It applies to every device of the same WhatsApp Business account.",
     "newToken": "New access token",
     "save": "Replace token",
     "saved": "Token replaced.",
-    "instagramDescription": "Replace the token when it expires or loses permissions. It only applies to this Instagram account."
+    "placeholder": "Paste a new token to replace it",
+    "scope": {
+      "WHATSAPP_OFFICIAL": "Applies to every number of the same WhatsApp Business account.",
+      "INSTAGRAM": "Applies only to this Instagram account."
+    },
+    "health": {
+      "invalid": "Invalid token",
+      "expired": "Token expired",
+      "validUntil": "Token valid until {{date}}",
+      "neverExpires": "Token valid · never expires"
+    }
   },
   "official": {
-    "description": "Health, credentials and webhooks of the number in the official API.",
-    "reason": "Reported by Meta: {{reason}}",
     "verifiedName": "Display name",
     "quality": "Quality",
     "qualityRating": {
@@ -416,7 +471,6 @@
     }
   },
   "instagram": {
-    "description": "Health, credentials and webhooks of the Instagram account.",
     "username": "Username",
     "api": "Meta API",
     "apis": {

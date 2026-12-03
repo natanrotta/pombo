@@ -67,6 +67,7 @@ import {
   FileText,
   Film,
   Filter,
+  FlaskConical,
   Grid,
   Hash,
   HardDrive,
@@ -76,6 +77,7 @@ import {
   Home,
   Image,
   Inbox,
+  KeyRound,
   Info,
   Italic,
   Link,
@@ -104,6 +106,7 @@ import {
   Phone,
   Play,
   Plus,
+  Power,
   Quote,
   RefreshCw,
   Repeat,
@@ -223,6 +226,7 @@ export const FiFile = lucide(File, "FiFile");
 export const FiFileText = lucide(FileText, "FiFileText");
 export const FiFilm = lucide(Film, "FiFilm");
 export const FiFilter = lucide(Filter, "FiFilter");
+export const FiFlask = lucide(FlaskConical, "FiFlask");
 export const FiGrid = lucide(Grid, "FiGrid");
 export const FiHardDrive = lucide(HardDrive, "FiHardDrive");
 export const FiHash = lucide(Hash, "FiHash");
@@ -234,6 +238,7 @@ export const FiImage = lucide(Image, "FiImage");
 export const FiInbox = lucide(Inbox, "FiInbox");
 export const FiInfo = lucide(Info, "FiInfo");
 export const FiItalic = lucide(Italic, "FiItalic");
+export const FiKey = lucide(KeyRound, "FiKey");
 export const FiLayout = lucide(PanelsTopLeft, "FiLayout");
 export const FiLink = lucide(Link, "FiLink");
 export const FiList = lucide(List, "FiList");
@@ -261,6 +266,7 @@ export const FiPieChart = lucide(ChartPie, "FiPieChart");
 export const FiPlay = lucide(Play, "FiPlay");
 export const FiPlayCircle = lucide(CirclePlay, "FiPlayCircle");
 export const FiPlus = lucide(Plus, "FiPlus");
+export const FiPower = lucide(Power, "FiPower");
 export const FiRefreshCw = lucide(RefreshCw, "FiRefreshCw");
 export const FiRepeat = lucide(Repeat, "FiRepeat");
 export const FiRotateCcw = lucide(RotateCcw, "FiRotateCcw");

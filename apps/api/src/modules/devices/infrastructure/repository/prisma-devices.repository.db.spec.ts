@@ -334,6 +334,37 @@ describe.skipIf(noTestDatabase)("PrismaDevicesRepository (Postgres)", () => {
     expect(await isListed()).toBe(false);
   });
 
+  it("renames a device of either type, only in its account", async () => {
+    const renamed = await sut.rename(device.accountId, device.deviceId, "Loja");
+    expect(renamed).toBeInstanceOf(Device);
+    expect(renamed.name).toBe("Loja");
+
+    const renamedOfficial = await sut.rename(
+      official.accountId,
+      official.deviceId,
+      "Oficial",
+    );
+    expect(renamedOfficial).toBeInstanceOf(OfficialDevice);
+    expect(renamedOfficial.name).toBe("Oficial");
+
+    await expect(
+      sut.rename(official.accountId, device.deviceId, "Outro"),
+    ).rejects.toMatchObject({ code: "DEVICE_NOT_FOUND" });
+    expect((await sut.findByIdInternal(device.deviceId))?.name).toBe("Loja");
+  });
+
+  it("refuses to rename to the name of another device of the account", async () => {
+    await sut.create({
+      accountId: device.accountId,
+      name: "Loja",
+      webhookSecret: "signing",
+    });
+
+    await expect(
+      sut.rename(device.accountId, device.deviceId, "Loja"),
+    ).rejects.toMatchObject({ code: "DEVICE_NAME_TAKEN" });
+  });
+
   it("deletes a device of either type with its details", async () => {
     for (const { accountId, deviceId } of [device, official]) {
       await sut.updateWebhooks(accountId, deviceId, { onReceive: URL });

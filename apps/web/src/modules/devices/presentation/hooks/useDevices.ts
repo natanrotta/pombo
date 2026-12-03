@@ -12,11 +12,13 @@ import { useErrorHandler } from "@/core/query/useErrorHandler";
 import type {
   CreateDeviceInput,
   Device,
+  DeviceConnectionResult,
   DeviceRef,
   DeviceStatus,
   UpdateDeviceWebhooksInput,
 } from "@/modules/devices/domain/entities/Device";
 import { isSettling } from "@/modules/devices/presentation/utils/deviceCapabilities";
+import { isDeviceNameTaken } from "@/modules/devices/presentation/utils/deviceName";
 
 /** WhatsApp rotates the pairing QR roughly every few seconds; poll to match. */
 const QR_POLL_INTERVAL_MS = 3_000;
@@ -212,24 +214,43 @@ export function useConnectDevice() {
   });
 }
 
+/** Writes the status the API answered into the open device at once, then
+ *  refreshes it. Nothing changes before the answer: the screen never shows a
+ *  state the connector did not confirm. */
+function useApplyConfirmedStatus() {
+  const queryClient = useQueryClient();
+  const refreshDevice = useRefreshDevice();
+  return useCallback(
+    ({ id, status }: DeviceConnectionResult) => {
+      queryClient.setQueryData<Device>(
+        queryKeys.devices.detail(id),
+        (device) =>
+          device?.type === "WHATSAPP" ? { ...device, status } : device,
+      );
+      refreshDevice(id);
+    },
+    [queryClient, refreshDevice],
+  );
+}
+
 /** Pauses the session: the pairing is kept. */
 export function useDisconnectDevice() {
-  const refreshDevice = useRefreshDevice();
+  const applyConfirmedStatus = useApplyConfirmedStatus();
   const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (id: string) => repositories.devices.disconnect(id),
-    onSuccess: (result) => refreshDevice(result.id),
+    onSuccess: applyConfirmedStatus,
     onError: (error) => handleError(error),
   });
 }
 
 /** Erases the pairing: the number must be paired again. */
 export function useUnlinkDevice() {
-  const refreshDevice = useRefreshDevice();
+  const applyConfirmedStatus = useApplyConfirmedStatus();
   const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (id: string) => repositories.devices.unlink(id),
-    onSuccess: (result) => refreshDevice(result.id),
+    onSuccess: applyConfirmedStatus,
     onError: (error) => handleError(error),
   });
 }
@@ -325,6 +346,33 @@ export function useDeviceGroups(id: string, enabled: boolean) {
     // The endpoint 503s when the socket is down — a retry can't fix that, so
     // fail fast to the error state instead of 3 redundant round-trips.
     retry: false,
+  });
+}
+
+/**
+ * Any type. The answer is the device, so the screen shows the saved name. A
+ * poll of the device that was under way is dropped first: its answer was read
+ * before the rename and would bring the old name back. A taken name is not
+ * toasted: the name field says it.
+ */
+export function useRenameDevice(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (name: string) => repositories.devices.rename(id, name),
+    onSuccess: async (device) => {
+      await queryClient.cancelQueries({
+        queryKey: queryKeys.devices.detail(id),
+      });
+      queryClient.setQueryData(queryKeys.devices.detail(id), device);
+      queryClient.setQueryData<Device[]>(queryKeys.devices.list(), (list) =>
+        list?.map((item) => (item.id === device.id ? device : item)),
+      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() });
+    },
+    onError: (error) => {
+      if (!isDeviceNameTaken(error)) handleError(error);
+    },
   });
 }
 
