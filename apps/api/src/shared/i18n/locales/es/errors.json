@@ -49,6 +49,8 @@
   "UPLOAD_QUOTA_EXCEEDED": "La cuenta alcanzó el límite de archivos subidos de hoy",
   "OUTBOUND_URL_BLOCKED": "URL de destino no permitida",
   "WEBHOOK_DELIVERY_NOT_FOUND": "Entrega de webhook no encontrada",
+  "WEBHOOK_NOT_AVAILABLE": "Este tipo de dispositivo no tiene este webhook",
+  "WEBHOOK_URL_MISSING": "Guarda la URL de este webhook antes de probarlo",
   "API_TOKEN_MISSING": "Falta el token de API",
   "API_TOKEN_INVALID": "Token de API inválido",
   "API_TOKEN_NOT_FOUND": "Token de API no encontrado",

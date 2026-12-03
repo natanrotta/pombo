@@ -1,21 +1,27 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
-import type { DeviceResponseDTO } from "@pingo/shared-types";
+import {
+  DEVICE_TYPE_WEBHOOKS,
+  DEVICE_WEBHOOK_HOOKS,
+  type DeviceResponseDTO,
+} from "@pingo/shared-types";
 import { UpdateDeviceWebhooksDTO } from "@modules/devices/application/dto/device.dto";
 import {
   receiveSecretContext,
   waitingSecretContext,
 } from "@modules/devices/domain/entity/device.entity";
+import { BadRequestError, NotFoundError } from "@shared/error";
+import { ErrorCodes } from "@shared/error/error-codes";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
 /**
  * Configures a device's per-event webhook URLs. Partial update: only the keys
  * present in the payload are written (`null` clears a URL, an absent key leaves
- * it unchanged). The `webhookSecret` is never touched or re-exposed, and the
- * receivers' secrets are sealed before they are stored. Scoped by
- * account (R1) — the repository raises DEVICE_NOT_FOUND for a cross-account id.
+ * it unchanged). A URL for a hook its type never calls is refused. The
+ * `webhookSecret` is never touched or re-exposed, and the receivers' secrets
+ * are sealed before they are stored. Scoped by account (R1).
  */
 @injectable()
 export class UpdateDeviceWebhooksUseCase {
@@ -34,6 +40,27 @@ export class UpdateDeviceWebhooksUseCase {
     input: UpdateDeviceWebhooksDTO,
     userId: string,
   ): Promise<DeviceResponseDTO> {
+    const current = await this.devicesRepository.findAny(accountId, id);
+    if (!current) {
+      throw new NotFoundError(
+        "Device not found",
+        undefined,
+        ErrorCodes.DEVICE_NOT_FOUND,
+      );
+    }
+    // Clearing one is always allowed: it leaves nothing behind.
+    const foreign = DEVICE_WEBHOOK_HOOKS.filter(
+      (hook) =>
+        input[hook] && !DEVICE_TYPE_WEBHOOKS[current.type].includes(hook),
+    );
+    if (foreign.length > 0) {
+      throw new BadRequestError(
+        "Webhook not available for this type of device",
+        { hooks: foreign },
+        ErrorCodes.WEBHOOK_NOT_AVAILABLE,
+      );
+    }
+
     const { onReceiveSecret, onWaitingSecret, ...settings } = input;
     const device = await this.devicesRepository.updateWebhooks(accountId, id, {
       ...settings,

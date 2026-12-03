@@ -59,6 +59,41 @@ export const DEVICE_WEBHOOK_HOOKS = [
 export type DeviceWebhookHook = (typeof DEVICE_WEBHOOK_HOOKS)[number];
 
 /**
+ * The port of a webhook URL: 443, or one from 1024 up. A port under 1024 is a
+ * well-known service (SSH, SMTP, …) that a webhook has no business reaching.
+ * `URL` drops a default port, so an empty one is the scheme's own.
+ */
+export const isAllowedWebhookPort = (url: URL): boolean => {
+  const port =
+    url.port === "" ? (url.protocol === "https:" ? 443 : 80) : Number(url.port);
+  return port === 443 || port >= 1024;
+};
+
+/** The hooks each type of device calls. A URL for any other one is refused:
+ *  that type never emits its event. */
+export const DEVICE_TYPE_WEBHOOKS: Readonly<
+  Record<DeviceType, readonly DeviceWebhookHook[]>
+> = {
+  WHATSAPP: [
+    "onConnect",
+    "onDisconnect",
+    "onReceive",
+    "onSend",
+    "onMessageStatus",
+    "onWaiting",
+  ],
+  WHATSAPP_OFFICIAL: ["onReceive", "onSend", "onMessageStatus", "onWaiting"],
+  INSTAGRAM: [
+    "onReceive",
+    "onSend",
+    "onMessageStatus",
+    "onComment",
+    "onMention",
+    "onWaiting",
+  ],
+};
+
+/**
  * Per-event webhook delivery URLs. One HMAC `webhookSecret` (per device) signs
  * every event; each URL is where that event type is POSTed. `null` means
  * "don't deliver this event".
@@ -76,10 +111,11 @@ export interface WaitingSettings {
   messagesPerChat: number;
 }
 
-/** What each setting accepts. */
+/** What each setting accepts. A new device starts at 10 chats, 15 minutes and
+ *  15 messages (the defaults of the database). */
 export const WAITING_LIMITS = {
   maxChats: { min: 1, max: 100 },
-  maxWaitMinutes: { min: 1, max: 1440 },
+  maxWaitMinutes: { min: 1, max: 120 },
   messagesPerChat: { min: 1, max: 50 },
 } as const satisfies Record<
   keyof WaitingSettings,
@@ -191,7 +227,9 @@ export interface RegisterDeviceResponseDTO {
 }
 
 /** `PATCH /devices/:id/webhooks` body. Partial: an absent key leaves the URL
- *  unchanged, `null` clears it. Unknown keys are rejected. */
+ *  unchanged, `null` clears it. Unknown keys are rejected. A URL is `https`
+ *  only, and only for a hook of the type (`DEVICE_TYPE_WEBHOOKS`, otherwise
+ *  `WEBHOOK_NOT_AVAILABLE`). */
 export interface UpdateDeviceWebhooksRequestDTO extends Partial<DeviceWebhooks> {
   /** `whsec_<base64>`, created by who receives `onReceive` (an OpenBot routine,
    *  for example). With it, that webhook also carries the Standard Webhooks

@@ -168,7 +168,7 @@
   },
   "webhooks": {
     "title": "Webhooks",
-    "description": "Configure uma URL por evento para receber as notificações do dispositivo.",
+    "description": "Uma URL por evento para receber as notificações do dispositivo. Se o destino falhar, o Pingo tenta de novo até 8 vezes.",
     "saved": "Webhooks salvos.",
     "onConnect": "Ao conectar",
     "onDisconnect": "Ao desconectar",
@@ -176,11 +176,44 @@
     "onMessageStatus": "Status da mensagem",
     "onSend": "Ao enviar mensagem",
     "errors": {
-      "invalid_url": "Use uma URL http(s) válida."
+      "invalid_url": "Use uma URL https válida, na porta padrão ou em uma a partir de 1024."
     },
     "onWaiting": "Conversas esperando resposta",
     "onComment": "Ao receber comentário",
-    "onMention": "Ao ser mencionado"
+    "onMention": "Ao ser mencionado",
+    "hints": {
+      "WHATSAPP": {
+        "onConnect": "O número entrou no ar",
+        "onDisconnect": "O número saiu do ar",
+        "onReceive": "Contato ou grupo",
+        "onSend": "Painel ou API",
+        "onMessageStatus": "Entregue, lida, falhou"
+      },
+      "WHATSAPP_OFFICIAL": {
+        "onReceive": "Mensagem de um contato",
+        "onSend": "Painel ou API",
+        "onMessageStatus": "Entregue, lida, falhou"
+      },
+      "INSTAGRAM": {
+        "onReceive": "Direct novo",
+        "onSend": "Painel ou API",
+        "onMessageStatus": "Entregue ou lida",
+        "onComment": "Em uma publicação",
+        "onMention": "Story ou publicação"
+      }
+    },
+    "test": {
+      "action": "Testar",
+      "label": "Testar {{hook}}",
+      "unsaved": "Salve uma URL https para testar este evento.",
+      "delivered": "Teste entregue · {{hook}} · HTTP {{status}} · {{latency}} ms",
+      "failed": {
+        "timeout": "Teste falhou · {{hook}} · o destino demorou demais",
+        "network_error": "Teste falhou · {{hook}} · destino inacessível",
+        "blocked_url": "Teste falhou · {{hook}} · endereço não permitido",
+        "http_error": "Teste falhou · {{hook}} · HTTP {{status}}"
+      }
+    }
   },
   "detail": {
     "identifier": "Número",
@@ -203,7 +236,8 @@
       "label": "Seções do dispositivo",
       "overview": "Visão geral",
       "webhooks": "Webhooks",
-      "sandbox": "Sandbox"
+      "sandbox": "Sandbox",
+      "webhooksAlert": "Há webhooks não entregues"
     },
     "connection": {
       "title": "Conexão",
@@ -387,13 +421,14 @@
     "save": "Salvar segredo",
     "saved": "Segredo salvo.",
     "remove": "Remover",
-    "removed": "Segredo removido."
+    "removed": "Segredo removido.",
+    "savedBadge": "Salvo"
   },
   "waiting": {
     "title": "Conversas esperando resposta",
-    "description": "Acorde seu bot uma vez para várias conversas, e não a cada mensagem. A cada 30 segundos, o Pingo verifica as conversas e os grupos sem resposta e chama esta URL quando o primeiro limite é atingido. Só contam as mensagens enviadas depois que você configurar a URL.",
-    "officialDescription": "Acorde seu bot uma vez para várias conversas, e não a cada mensagem. A cada 30 segundos, o Pingo verifica as conversas sem resposta e chama esta URL quando o primeiro limite é atingido. Só contam as mensagens enviadas depois que você configurar a URL.",
-    "saved": "Aviso salvo.",
+    "description": "Acorde seu bot uma vez para várias conversas, e não a cada mensagem. A cada 30 segundos, o Pingo verifica as conversas e os grupos sem resposta e chama esta URL quando o primeiro limite é atingido.",
+    "officialDescription": "Acorde seu bot uma vez para várias conversas, e não a cada mensagem. A cada 30 segundos, o Pingo verifica as conversas sem resposta e chama esta URL quando o primeiro limite é atingido.",
+    "saved": "Aviso de conversas salvo.",
     "maxChats": "Limite de conversas",
     "maxChatsHelper": "Chama o bot quando esta quantidade de conversas tem mensagens novas.",
     "maxWaitMinutes": "Tempo máximo (minutos)",
@@ -401,13 +436,20 @@
     "messagesPerChat": "Mensagens por conversa",
     "messagesPerChatHelper": "O bot recebe as mais recentes, contando novas e antigas.",
     "outOfRange": "Use um número de {{min}} a {{max}}.",
-    "howTo": "Cada mensagem avisa só uma vez. Quando for chamado, o bot deve usar a ferramenta whatsapp_waiting_chats do MCP. Ela também mostra as conversas que ficaram sem resposta antes.",
+    "howTo": "Cada mensagem avisa só uma vez. Quando for chamado, o bot deve usar a ferramenta <tool>whatsapp_waiting_chats</tool> do MCP. Ela também mostra as conversas que ficaram sem resposta antes.",
     "windowNote": "O bot só pode responder com texto até 24 horas depois da última mensagem da pessoa. Depois disso, a conversa continua na lista, mas só aceita um modelo de mensagem, que o MCP não envia.",
     "bothOn": "\"Ao receber mensagem\" também está ligado. Se as duas URLs chamarem o mesmo bot, apague aquela para ele não acordar a cada mensagem.",
     "secretTitle": "Segredo do aviso de conversas",
     "secretDescription": "Opcional, para quem exige uma assinatura no padrão Standard Webhooks, como uma rotina do OpenBot. Cole o segredo criado na rotina que recebe esta URL. Depois de salvo, ele não aparece mais.",
     "url": "URL do aviso",
-    "windowNoteNoTemplate": "O bot só pode responder até 24 horas depois da última mensagem da pessoa. Depois disso, a conversa continua na lista, mas não aceita resposta até a pessoa escrever de novo."
+    "windowNoteNoTemplate": "O bot só pode responder até 24 horas depois da última mensagem da pessoa. Depois disso, a conversa continua na lista, mas não aceita resposta até a pessoa escrever de novo.",
+    "urlHelper": "Só contam as mensagens enviadas depois que você configurar a URL.",
+    "off": "Aviso desligado.",
+    "status": {
+      "on": "Ativo",
+      "off": "Desligado"
+    },
+    "rulesLabel": "Regras do aviso"
   },
   "setup": {
     "title": "Falta configurar o webhook na Meta",

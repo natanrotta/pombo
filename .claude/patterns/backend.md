@@ -176,8 +176,8 @@ export const RegisterDeviceDTOSchema = z.object({
   name: z.string().trim().min(1).max(100),
 });
 
-const webhookUrlField = z.string().url()
-  .refine((v) => /^https?:\/\//i.test(v), { message: "Webhook URL must use http(s)" })
+const webhookUrlField = z.string().trim().url()
+  .refine((v) => /^https:\/\//i.test(v), { message: "Webhook URL must use https" })
   .nullable().optional();                         // null = clear, omit = unchanged
 
 export const UpdateDeviceWebhooksDTOSchema = z.object({

@@ -15,6 +15,7 @@ import type {
   DeviceConnectionResult,
   DeviceRef,
   DeviceStatus,
+  DeviceWebhookHook,
   UpdateDeviceWebhooksInput,
 } from "@/modules/devices/domain/entities/Device";
 import { isSettling } from "@/modules/devices/presentation/utils/deviceCapabilities";
@@ -275,13 +276,27 @@ export function useConnectionLog(id: string) {
   });
 }
 
-/** The webhooks that ran out of attempts. */
+/** The webhooks that ran out of attempts. Polled with the device: the dot on
+ *  its Webhooks tab says when one fails. */
 export function useWebhookDeliveries(id: string) {
   return useQuery({
     queryKey: queryKeys.devices.webhookDeliveries(id),
     queryFn: ({ signal }) =>
       repositories.devices.listWebhookDeliveries(id, signal),
     staleTime: STALE_TIMES.volatile,
+    refetchInterval: DEVICE_POLL_INTERVAL_MS,
+  });
+}
+
+/** "Testar": a signed sample of one hook's event, sent once to its saved URL.
+ *  The answer says what the receiver did; only a refusal of the API (a limit,
+ *  a URL that is gone) is an error. */
+export function useTestWebhook(id: string) {
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (hook: DeviceWebhookHook) =>
+      repositories.devices.testWebhook(id, hook),
+    onError: (error) => handleError(error),
   });
 }
 

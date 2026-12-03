@@ -1,3 +1,4 @@
+import { DEVICE_TYPE_WEBHOOKS } from "@pingo/shared-types";
 import type {
   Device,
   DeviceType,
@@ -7,12 +8,19 @@ import type {
 /** `onWaiting` has a section of its own. */
 export type EventHook = Exclude<keyof DeviceWebhooks, "onWaiting">;
 
+/** The hooks a type calls, in the order of the screen, but `onWaiting`. */
+const eventHooksOf = (type: DeviceType): readonly EventHook[] =>
+  DEVICE_TYPE_WEBHOOKS[type].filter(
+    (hook): hook is EventHook => hook !== "onWaiting",
+  );
+
 /** What the sandbox can send. */
 type SendType =
   "text" | "image" | "audio" | "video" | "document" | "group" | "template";
 
 interface DeviceCapabilities {
-  /** The webhooks that make sense. Only these are shown and saved. */
+  /** The webhooks the type calls (`DEVICE_TYPE_WEBHOOKS`), but `onWaiting`.
+   *  Only these are shown and saved. */
   webhooks: readonly EventHook[];
   sendTypes: readonly SendType[];
   /** Files are uploaded first. Otherwise, a send takes a URL or base64. */
@@ -41,13 +49,7 @@ interface DeviceCapabilities {
  */
 export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
   WHATSAPP: {
-    webhooks: [
-      "onConnect",
-      "onDisconnect",
-      "onReceive",
-      "onSend",
-      "onMessageStatus",
-    ],
+    webhooks: eventHooksOf("WHATSAPP"),
     sendTypes: ["text", "image", "audio", "video", "document", "group"],
     uploadsMedia: false,
     needsCountryCode: false,
@@ -60,7 +62,7 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
     hasSession: true,
   },
   WHATSAPP_OFFICIAL: {
-    webhooks: ["onReceive", "onSend", "onMessageStatus"],
+    webhooks: eventHooksOf("WHATSAPP_OFFICIAL"),
     sendTypes: ["text", "image", "audio", "document", "template"],
     uploadsMedia: true,
     needsCountryCode: true,
@@ -73,13 +75,7 @@ export const DEVICE_CAPABILITIES: Record<DeviceType, DeviceCapabilities> = {
     hasSession: false,
   },
   INSTAGRAM: {
-    webhooks: [
-      "onReceive",
-      "onSend",
-      "onMessageStatus",
-      "onComment",
-      "onMention",
-    ],
+    webhooks: eventHooksOf("INSTAGRAM"),
     // The sandbox sends to a phone number, which an account of Instagram has
     // no use for: it only answers whoever wrote to it.
     sendTypes: [],

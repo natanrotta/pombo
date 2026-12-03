@@ -5,7 +5,10 @@ import { Field } from "@/components/ui/field";
 import { FiEye, FiEyeOff } from "@/shared/components/icons";
 
 interface SecretFieldProps {
-  label: string;
+  /** The visible label. Without it, `ariaLabel` names the input (a heading
+   *  above already says what it is). */
+  label?: string;
+  ariaLabel?: string;
   value: string;
   onChange?: (value: string) => void;
   placeholder?: string;
@@ -26,6 +29,7 @@ interface SecretFieldProps {
  */
 export const SecretField = memo(function SecretField({
   label,
+  ariaLabel,
   value,
   onChange,
   placeholder,
@@ -75,6 +79,7 @@ export const SecretField = memo(function SecretField({
       >
         <Input
           id={id}
+          aria-label={label ? undefined : ariaLabel}
           data-cy="secret-field"
           type={isVisible ? "text" : "password"}
           value={value}

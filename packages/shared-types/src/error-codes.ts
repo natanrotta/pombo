@@ -157,6 +157,11 @@ export const ErrorCodes = {
    *  SEC-C6 guard. */
   OUTBOUND_URL_BLOCKED: "OUTBOUND_URL_BLOCKED",
   WEBHOOK_DELIVERY_NOT_FOUND: "WEBHOOK_DELIVERY_NOT_FOUND",
+  /** A webhook URL, or its test, for a hook this type of device never calls
+   *  (`DEVICE_TYPE_WEBHOOKS`). */
+  WEBHOOK_NOT_AVAILABLE: "WEBHOOK_NOT_AVAILABLE",
+  /** A webhook test for a hook with no saved URL. */
+  WEBHOOK_URL_MISSING: "WEBHOOK_URL_MISSING",
 
   // WhatsApp Gateway — API tokens (Authorization: Bearer pgo_…)
   /** No `Authorization: Bearer` API token on `/api/v1` or `/api/mcp`. */

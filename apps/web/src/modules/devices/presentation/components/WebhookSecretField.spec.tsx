@@ -19,7 +19,7 @@ const render = (isConfigured = false) =>
       description="Para que serve"
     />,
   );
-const field = () => screen.getByLabelText("Segredo");
+const field = () => screen.getByLabelText("Segredo", { selector: "input" });
 const click = (name: string) =>
   userEvent.click(screen.getByRole("button", { name }));
 
@@ -61,11 +61,18 @@ describe("WebhookSecretField", () => {
     expect(screen.queryByRole("button", { name: "Remover" })).toBeNull();
   });
 
-  it("shows a saved one as a locked mask that can only be removed", async () => {
+  it("shows a saved one only as a mask, with nothing to type, show or copy", async () => {
     render(true);
-    expect(field()).toBeDisabled();
-    expect(field()).toHaveValue(`whsec_${"•".repeat(24)}`);
-    expect(screen.queryByRole("button", { name: "Salvar segredo" })).toBeNull();
+    const saved = screen.getByRole("group", { name: "Segredo" });
+    expect(saved).toHaveTextContent(`whsec_${"•".repeat(24)}`);
+    expect(saved).toHaveTextContent("Salvo");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(
+      screen.queryByLabelText("Segredo", { selector: "input" }),
+    ).toBeNull();
+    for (const name of ["Salvar segredo", "Mostrar valor", /Copiar/]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
 
     await click("Remover");
     expect(devices.updateWebhooks).toHaveBeenCalledWith("d1", {

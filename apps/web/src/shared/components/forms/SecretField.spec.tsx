@@ -26,6 +26,16 @@ describe("SecretField", () => {
     expect(input).toHaveAttribute("type", "password");
   });
 
+  it("is named by ariaLabel when a heading above stands for its label", () => {
+    renderWithProviders(
+      <SecretField ariaLabel="Segredo do destino" value="" />,
+    );
+    expect(screen.getByLabelText("Segredo do destino")).toHaveAttribute(
+      "type",
+      "password",
+    );
+  });
+
   it("hands every keystroke to the caller", async () => {
     const onChange = vi.fn();
     renderWithProviders(

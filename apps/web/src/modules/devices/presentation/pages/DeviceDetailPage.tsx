@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { Box, Button, Stack } from "@chakra-ui/react";
+import { Box, Button } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import {
   Link as RouterLink,
@@ -22,10 +22,11 @@ import {
 import { DeviceOverview } from "@/modules/devices/presentation/components/DeviceOverview";
 import { DeviceSandboxTab } from "@/modules/devices/presentation/components/DeviceSandboxTab";
 import { DeviceStatusBadge } from "@/modules/devices/presentation/components/DeviceStatusBadge";
-import { DeviceWebhooksSection } from "@/modules/devices/presentation/components/DeviceWebhooksSection";
-import { FailedWebhooksSection } from "@/modules/devices/presentation/components/FailedWebhooksSection";
-import { WaitingChatsSection } from "@/modules/devices/presentation/components/WaitingChatsSection";
-import { useDeviceDetail } from "@/modules/devices/presentation/hooks/useDevices";
+import { DeviceWebhooksTab } from "@/modules/devices/presentation/components/DeviceWebhooksTab";
+import {
+  useDeviceDetail,
+  useWebhookDeliveries,
+} from "@/modules/devices/presentation/hooks/useDevices";
 import { DEVICE_CAPABILITIES } from "@/modules/devices/presentation/utils/deviceCapabilities";
 import type { Device } from "@/modules/devices/domain/entities/Device";
 
@@ -65,6 +66,9 @@ function DeviceDetail({ device }: { device: Device }) {
   const [params, setParams] = useSearchParams();
   // An Instagram account has nothing the Sandbox can send yet.
   const hasSandbox = DEVICE_CAPABILITIES[device.type].sendTypes.length > 0;
+  // A webhook nobody received puts a dot on its tab, wherever the user is.
+  const { data: failed = [] } = useWebhookDeliveries(device.id);
+  const hasFailures = failed.length > 0;
   const requested = params.get("tab");
   const tab: DeviceTab =
     isTab(requested) && (requested !== "sandbox" || hasSandbox)
@@ -78,7 +82,13 @@ function DeviceDetail({ device }: { device: Device }) {
         label: t("detail.tabs.overview"),
         icon: <FiSmartphone />,
       },
-      { value: "webhooks", label: t("detail.tabs.webhooks"), icon: <FiLink /> },
+      {
+        value: "webhooks",
+        label: t("detail.tabs.webhooks"),
+        icon: <FiLink />,
+        hasAlert: hasFailures,
+        alertLabel: t("detail.tabs.webhooksAlert"),
+      },
       ...(hasSandbox
         ? [
             {
@@ -89,7 +99,7 @@ function DeviceDetail({ device }: { device: Device }) {
           ]
         : []),
     ],
-    [hasSandbox, t],
+    [hasFailures, hasSandbox, t],
   );
 
   const handleTab = useCallback(
@@ -135,11 +145,7 @@ function DeviceDetail({ device }: { device: Device }) {
             {tab === "overview" ? (
               <DeviceOverview device={device} />
             ) : tab === "webhooks" ? (
-              <Stack gap="4">
-                <FailedWebhooksSection deviceId={device.id} />
-                <DeviceWebhooksSection device={device} />
-                <WaitingChatsSection device={device} />
-              </Stack>
+              <DeviceWebhooksTab device={device} />
             ) : (
               <DeviceSandboxTab device={device} />
             )}

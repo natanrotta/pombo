@@ -65,7 +65,7 @@ For "user opens device detail" (illustrative — mirrors `modules/devices`):
 9. TanStack Query caches under `queryKeys.devices.detail(id)`; the component re-renders with `data` populated
 10. `<DetailPageGuard isLoading={isLoading} error={error} entity={entity}>` decides: skeleton / error / not-found / children
 11. On success → `PageHeader`, `SectionCard` and `InfoRow` render the content
-12. On user edit (the webhook URLs) → `useDetailPageController` updates local state, marks `isDirty`, debounces 1500ms → `useAutoSave` calls `onSave(localData)` → `useUpdateDeviceWebhooks(id).mutateAsync()` → `PATCH /devices/:id/webhooks` → on success: `setQueryData(detail(id), device)` + `invalidateQueries(list())` + the auto-saved toast
+12. On user edit (the webhook URLs) → `useFormState` keeps the draft and validates each field (https only), `isDirty` enables the panel's one Salvar → `useUpdateDeviceWebhooks(id).mutate()` sends every URL of the device's type at once → `PATCH /devices/:id/webhooks` → on success: `setQueryData(detail(id), device)` + `invalidateQueries(list())`, `reset(saved)` makes the saved values the new baseline, and a success toast. A Testar per event (`useTestWebhook`) posts to `/devices/:id/webhooks/test`, only while the field holds the saved URL
 
 ---
 

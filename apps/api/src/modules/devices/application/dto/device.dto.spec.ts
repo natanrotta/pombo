@@ -63,15 +63,42 @@ describe("device DTOs", () => {
   });
 
   describe("UpdateDeviceWebhooksDTOSchema", () => {
-    it("accepts http(s) URLs for any hook", () => {
+    it("accepts https URLs for any hook, trimmed", () => {
       const parsed = UpdateDeviceWebhooksDTOSchema.parse({
         onConnect: "https://hook/connect",
-        onSend: "http://hook/send",
+        onSend: " HTTPS://hook/send ",
         onMention: "https://hook/mention",
       });
       expect(parsed.onMention).toBe("https://hook/mention");
       expect(parsed.onConnect).toBe("https://hook/connect");
-      expect(parsed.onSend).toBe("http://hook/send");
+      expect(parsed.onSend).toBe("HTTPS://hook/send");
+    });
+
+    it("rejects a plain http URL: webhooks only travel over https", () => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.safeParse({ onSend: "http://hook/send" })
+          .success,
+      ).toBe(false);
+    });
+
+    it.each([
+      "https://hook.example.com:22/x",
+      "https://hook.example.com:80/x",
+      "https://hook.example.com:1023/x",
+    ])("refuses %s: a service port under 1024", (url) => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.safeParse({ onSend: url }).success,
+      ).toBe(false);
+    });
+
+    it.each([
+      "https://hook.example.com:443/x",
+      "https://hook.example.com:1024/x",
+      "https://hook.example.com:8443/x",
+    ])("accepts %s", (url) => {
+      expect(
+        UpdateDeviceWebhooksDTOSchema.safeParse({ onSend: url }).success,
+      ).toBe(true);
     });
 
     it("accepts null to clear a hook and an empty object", () => {
@@ -81,7 +108,7 @@ describe("device DTOs", () => {
       expect(UpdateDeviceWebhooksDTOSchema.parse({})).toEqual({});
     });
 
-    it("rejects a non-url and a non-http(s) scheme", () => {
+    it("rejects a non-url and a non-https scheme", () => {
       expect(() =>
         UpdateDeviceWebhooksDTOSchema.parse({ onConnect: "not-a-url" }),
       ).toThrow();
@@ -158,6 +185,13 @@ describe("waiting", () => {
       }
     },
   );
+
+  it("allows at most 100 chats, 2 hours and 50 messages", () => {
+    expect(
+      isValid({ maxChats: 100, maxWaitMinutes: 120, messagesPerChat: 50 }),
+    ).toBe(true);
+    expect(isValid({ maxWaitMinutes: 121 })).toBe(false);
+  });
 
   it("is optional, and has no other settings", () => {
     expect(isValid(undefined)).toBe(true);

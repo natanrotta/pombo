@@ -1,5 +1,6 @@
+import { lookup as lookupCallback, type LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -159,9 +160,9 @@ function blocked(reason: string): BadRequestError {
  *
  * Resolution happens here, at call time, so the caller must invoke this right
  * before each `fetch` (not once at validation time): a hostname can change what
- * it points at between validation and delivery (DNS rebinding). The residual
- * window between this lookup and the socket's own lookup is documented and
- * accepted — closing it would mean connecting by IP and losing TLS/SNI.
+ * it points at between validation and delivery (DNS rebinding). It gives a
+ * fast, clear refusal; the socket's own lookup must still be `safeLookup`,
+ * which closes the window between the two answers.
  */
 export async function assertSafeOutboundUrl(rawUrl: string): Promise<void> {
   let url: URL;
@@ -194,3 +195,46 @@ export async function assertSafeOutboundUrl(rawUrl: string): Promise<void> {
     throw blocked("host resolves to a private address");
   }
 }
+
+/** A connection refused because the host turned private when it was made. */
+export class PrivateAddressError extends Error {
+  readonly code = "ERR_PRIVATE_ADDRESS";
+
+  constructor() {
+    super("Outbound connection blocked: host resolves to a private address");
+    this.name = "PrivateAddressError";
+  }
+}
+
+/**
+ * The `lookup` of the socket itself (`net.connect`, an HTTP agent's `connect`):
+ * the address checked is the address connected to, so a host that answered
+ * public to `assertSafeOutboundUrl` and private a moment later (DNS rebinding)
+ * is refused. ALL records must be public, as above. An IP literal never comes
+ * here: `assertSafeOutboundUrl` already judged it.
+ */
+export const safeLookup: LookupFunction = (hostname, options, callback) => {
+  lookupCallback(
+    hostname,
+    { ...options, all: true, verbatim: true },
+    (error, addresses: LookupAddress[]) => {
+      if (error) return callback(error, "", 4);
+      if (
+        addresses.length === 0 ||
+        addresses.some((entry) => isPrivateAddress(entry.address))
+      ) {
+        return callback(new PrivateAddressError(), "", 4);
+      }
+      if (options.all) {
+        // `net` asks for every address when it races the families.
+        (callback as unknown as (e: null, all: LookupAddress[]) => void)(
+          null,
+          addresses,
+        );
+        return;
+      }
+      const [first] = addresses as [LookupAddress];
+      callback(null, first.address, first.family);
+    },
+  );
+};

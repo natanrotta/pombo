@@ -1,8 +1,19 @@
-import { assertSafeOutboundUrl, isPrivateAddress } from "./ssrf-guard";
+import type { LookupAddress } from "node:dns";
+import {
+  assertSafeOutboundUrl,
+  isPrivateAddress,
+  PrivateAddressError,
+  safeLookup,
+} from "./ssrf-guard";
 import { ErrorCodes } from "@shared/error/error-codes";
 
 const lookupMock = vi.hoisted(() => vi.fn());
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
+const socketLookup = vi.hoisted(() => vi.fn());
+vi.mock("node:dns", async (importOriginal) => ({
+  ...((await importOriginal()) as object),
+  lookup: socketLookup,
+}));
 
 describe("isPrivateAddress", () => {
   it.each([
@@ -133,5 +144,68 @@ describe("assertSafeOutboundUrl", () => {
     await expectBlocked("https://does-not-exist.invalid/hook");
     lookupMock.mockResolvedValue([]);
     await expectBlocked("https://empty.invalid/hook");
+  });
+});
+
+describe("safeLookup (the socket's own lookup)", () => {
+  // Plays the resolver for the call that carries a callback.
+  const reply = (error: Error | null, addresses: LookupAddress[] = []) =>
+    socketLookup.mockImplementation(
+      (
+        _host?: string,
+        _options?: unknown,
+        callback?: (error: Error | null, all: LookupAddress[]) => void,
+      ) => callback?.(error, addresses),
+    );
+  const answer = (addresses: LookupAddress[]) => reply(null, addresses);
+  const resolve = (all: boolean) =>
+    new Promise<{ error: unknown; result: unknown }>((done) =>
+      safeLookup("hook.example", { all }, (error, address, family) =>
+        done({ error, result: all ? address : { address, family } }),
+      ),
+    );
+
+  beforeEach(() => socketLookup.mockReset());
+
+  it("hands over the addresses when every one is public", async () => {
+    const records = [
+      { address: "93.184.216.34", family: 4 },
+      { address: "2606:2800:220:1:248:1893:25c8:1946", family: 6 },
+    ];
+    answer(records);
+    expect(await resolve(true)).toEqual({ error: null, result: records });
+    expect(await resolve(false)).toEqual({
+      error: null,
+      result: { address: "93.184.216.34", family: 4 },
+    });
+    expect(socketLookup).toHaveBeenCalledWith(
+      "hook.example",
+      expect.objectContaining({ all: true, verbatim: true }),
+      expect.any(Function),
+    );
+  });
+
+  it.each([
+    [[{ address: "169.254.169.254", family: 4 }]],
+    [[{ address: "::ffff:7f00:1", family: 6 }]],
+    [[{ address: "fd00::1", family: 6 }]],
+    [
+      [
+        { address: "93.184.216.34", family: 4 },
+        { address: "10.0.0.1", family: 4 },
+      ],
+    ],
+    [[]],
+  ])("refuses %j: the connection never opens", async (records) => {
+    answer(records);
+    const { error } = await resolve(true);
+    expect(error).toBeInstanceOf(PrivateAddressError);
+  });
+
+  it("passes a resolver failure on", async () => {
+    reply(new Error("ENOTFOUND"));
+    expect((await resolve(false)).error).toMatchObject({
+      message: "ENOTFOUND",
+    });
   });
 });

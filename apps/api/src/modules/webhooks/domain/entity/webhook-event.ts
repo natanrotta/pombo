@@ -106,6 +106,9 @@ export type WebhookEvent = {
     seq: number;
     /** When it happened, ISO-8601. */
     timestamp: string;
+    /** Only on a sample sent by "Testar" in the dashboard: nothing happened,
+     *  and its ids point to nothing. */
+    test?: true;
     data: WebhookData[T];
   };
 }[WebhookType];

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   DEVICE_WEBHOOK_HOOKS,
   type DeviceWebhookHook,
+  isAllowedWebhookPort,
   WAITING_LIMITS,
   type WaitingSettings,
 } from "@pingo/shared-types";
@@ -18,12 +19,18 @@ export const RenameDeviceDTOSchema = z
   .object({ name: deviceNameField })
   .strict();
 
-// An http(s) URL, or null to clear the hook. Absent key = leave unchanged.
+// An https URL, or null to clear the hook. Absent key = leave unchanged. What
+// the webhook carries (messages, names, numbers) never travels in clear, and
+// never to a service port under 1024 but 443.
 const webhookUrlField = z
   .string()
+  .trim()
   .url()
-  .refine((v) => /^https?:\/\//i.test(v), {
-    message: "Webhook URL must use http(s)",
+  .refine((v) => /^https:\/\//i.test(v), {
+    message: "Webhook URL must use https",
+  })
+  .refine((v) => isAllowedWebhookPort(new URL(v)), {
+    message: "Webhook URL must use port 443 or 1024 and up",
   })
   .nullable()
   .optional();

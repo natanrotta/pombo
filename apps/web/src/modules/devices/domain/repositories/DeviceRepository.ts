@@ -16,6 +16,8 @@ import type {
   ConnectionLogEntry,
   PairingCode,
   WebhookDelivery,
+  WebhookTestResult,
+  DeviceWebhookHook,
 } from "@/modules/devices/domain/entities/Device";
 
 /**
@@ -47,6 +49,8 @@ export interface DeviceRepository {
     signal?: AbortSignal,
   ): Promise<WebhookDelivery[]>;
   resendWebhookDelivery(id: string, deliveryId: string): Promise<void>;
+  /** POSTs a signed sample of the hook's event to its saved URL, once. */
+  testWebhook(id: string, hook: DeviceWebhookHook): Promise<WebhookTestResult>;
   getQr(id: string, signal?: AbortSignal): Promise<DeviceQr>;
   listGroups(id: string, signal?: AbortSignal): Promise<DeviceGroup[]>;
   delete(device: DeviceRef): Promise<void>;

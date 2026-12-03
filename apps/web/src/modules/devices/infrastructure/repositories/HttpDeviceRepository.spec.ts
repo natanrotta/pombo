@@ -50,3 +50,10 @@ it("renames a device of any type on the one route", async () => {
   await new HttpDeviceRepository().rename("o1", "Loja");
   expect(http.patch).toHaveBeenCalledWith("/devices/o1", { name: "Loja" });
 });
+
+it("tests one hook of a device on its own route", async () => {
+  await new HttpDeviceRepository().testWebhook("d1", "onReceive");
+  expect(http.post).toHaveBeenCalledWith("/devices/d1/webhooks/test", {
+    hook: "onReceive",
+  });
+});

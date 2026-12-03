@@ -26,6 +26,7 @@ const devices = vi.hoisted(() => ({
   updateOfficialToken: vi.fn(),
   updateInstagramToken: vi.fn(),
   updateWebhooks: vi.fn(),
+  testWebhook: vi.fn(),
   delete: vi.fn(),
   listWebhookDeliveries: vi.fn(),
   listConnectionLog: vi.fn(),
@@ -229,6 +230,41 @@ describe("the tabs", () => {
     for (const label of ["Ao conectar", "Status da mensagem"]) {
       expect(section.getByLabelText(label)).toBeInTheDocument();
     }
+  });
+
+  it("put a dot on Webhooks while a webhook was not delivered, from any tab", async () => {
+    devices.listWebhookDeliveries.mockResolvedValue([
+      {
+        id: "w1",
+        eventType: "message.received",
+        hook: "onReceive",
+        attempts: 8,
+        lastStatusCode: 503,
+        lastError: "http_error",
+        createdAt: "2026-12-01T10:00:00.000Z",
+      },
+    ]);
+    render(makeWhatsAppDevice());
+    const tab = await screen.findByRole("tab", { name: /Webhooks/ });
+    expect(
+      await within(tab).findByRole("img", {
+        name: "Há webhooks não entregues",
+      }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(tab);
+    expect(
+      (await panel("failed-webhooks")).getByText("Ao receber mensagem"),
+    ).toBeInTheDocument();
+  });
+
+  it("have no dot on Webhooks when every webhook was delivered", async () => {
+    render(makeWhatsAppDevice());
+    const tab = await screen.findByRole("tab", { name: /Webhooks/ });
+    await waitFor(() =>
+      expect(devices.listWebhookDeliveries).toHaveBeenCalled(),
+    );
+    expect(within(tab).queryByRole("img")).not.toBeInTheDocument();
   });
 
   it("have no Sandbox for an Instagram account, even in the URL", async () => {

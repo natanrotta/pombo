@@ -1,21 +1,21 @@
 import { Box, Button, Flex, Stack, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { SectionCard } from "@/shared/components/ui/SectionCard";
+import { FiAlertTriangle } from "@/shared/components/icons";
+import { Panel } from "@/shared/components/ui/Panel";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { formatDateTime } from "@/shared/utils/date";
+import { ToneTile } from "@/modules/devices/presentation/components/ToneTile";
 import {
   useResendWebhookDelivery,
   useWebhookDeliveries,
 } from "@/modules/devices/presentation/hooks/useDevices";
 
-interface FailedWebhooksSectionProps {
+interface FailedWebhooksPanelProps {
   deviceId: string;
 }
 
-/** The webhooks nobody received. Hidden while there are none. */
-export function FailedWebhooksSection({
-  deviceId,
-}: FailedWebhooksSectionProps) {
+/** The webhooks nobody received, to resend. Hidden while there are none. */
+export function FailedWebhooksPanel({ deviceId }: FailedWebhooksPanelProps) {
   const { t } = useTranslation("devices");
   const { showSuccess } = useNotify();
   const { data: deliveries = [] } = useWebhookDeliveries(deviceId);
@@ -24,13 +24,11 @@ export function FailedWebhooksSection({
   if (deliveries.length === 0) return null;
 
   return (
-    <SectionCard>
-      <Text textStyle="title" color="text.primary" mb={1}>
-        {t("failedWebhooks.title")}
-      </Text>
-      <Text textStyle="caption" color="text.muted" mb={3}>
-        {t("failedWebhooks.description")}
-      </Text>
+    <Panel
+      icon={<ToneTile icon={FiAlertTriangle} tone="error" />}
+      title={t("failedWebhooks.title")}
+      description={t("failedWebhooks.description")}
+    >
       <Box as="ul" listStyleType="none" data-cy="failed-webhooks">
         {deliveries.map((delivery) => (
           <Flex
@@ -38,16 +36,18 @@ export function FailedWebhooksSection({
             key={delivery.id}
             align="center"
             justify="space-between"
-            gap={3}
-            py={2.5}
+            gap="3"
+            px="4"
+            py="2.5"
             borderTopWidth="1px"
             borderColor="border.subtle"
+            _first={{ borderTopWidth: 0 }}
           >
-            <Stack gap={0.5} minW={0}>
-              <Text textStyle="label" color="text.primary">
+            <Stack gap="0.5" minW={0}>
+              <Text fontSize="sm" fontWeight="500" color="text.primary">
                 {t(`webhooks.${delivery.hook}`)}
               </Text>
-              <Text textStyle="caption" color="text.muted">
+              <Text fontSize="xs" color="text.muted">
                 {t("failedWebhooks.summary", {
                   date: formatDateTime(delivery.createdAt),
                   attempts: delivery.attempts,
@@ -77,6 +77,6 @@ export function FailedWebhooksSection({
           </Flex>
         ))}
       </Box>
-    </SectionCard>
+    </Panel>
   );
 }
