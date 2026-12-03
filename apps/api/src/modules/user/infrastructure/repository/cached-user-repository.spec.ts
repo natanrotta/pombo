@@ -58,6 +58,21 @@ describe("CachedUserRepository", () => {
     expect(cache.has("user:u1")).toBe(false);
   });
 
+  it("clearAvatarUrlIf evicts the cache, also when the photo had changed", async () => {
+    const { sut, inner, cache } = setup();
+    inner.clearAvatarUrlIf.mockResolvedValue(null);
+    await sut.findById("u1");
+
+    const out = await sut.clearAvatarUrlIf("u1", "https://s3/old.png");
+
+    expect(out).toBeNull();
+    expect(inner.clearAvatarUrlIf).toHaveBeenCalledWith(
+      "u1",
+      "https://s3/old.png",
+    );
+    expect(cache.has("user:u1")).toBe(false);
+  });
+
   it("does not cache a missing user", async () => {
     const { sut, inner, cache } = setup();
     inner.findById.mockResolvedValue(null);

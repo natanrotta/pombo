@@ -6,12 +6,16 @@ import { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 import { MeResponseDTO } from "../../dto/auth.dto";
 import { NotFoundError, BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
-import { safeS3Delete } from "@shared/util/safe-s3-delete";
+import { safeS3DeleteByKey } from "@shared/util/safe-s3-delete";
 import {
   IMAGE_MIME_EXTENSION,
   isAllowedImageMimeType,
 } from "@shared/constant/image-upload";
 import { AuthProfileBuilder } from "@modules/auth/application/service/auth-profile.builder";
+import {
+  newAvatarKey,
+  ownAvatarKey,
+} from "@modules/auth/application/service/avatar-key";
 
 @injectable()
 export class UpdateAvatarUseCase {
@@ -60,13 +64,9 @@ export class UpdateAvatarUseCase {
     }
     // Extension + ContentType come from the VALIDATED type — `originalname` is
     // client-controlled and would otherwise land verbatim in the object key.
-    const key = `avatars/${userId}.${IMAGE_MIME_EXTENSION[file.mimetype]}`;
-
-    if (user.avatarUrl) {
-      await safeS3Delete(user.avatarUrl, this.storageProvider, this.logger, {
-        userId,
-      });
-    }
+    // The key is new on every upload, so the old photo's file can be deleted
+    // without any chance of taking this one with it.
+    const key = newAvatarKey(userId, IMAGE_MIME_EXTENSION[file.mimetype]);
 
     const { url } = await this.storageProvider.upload(
       file.buffer,
@@ -74,6 +74,15 @@ export class UpdateAvatarUseCase {
       file.mimetype,
     );
     const updatedUser = await this.userRepository.updateAvatarUrl(userId, url);
+
+    // The row first, the old file after: a failed delete leaves only an orphan
+    // object. A Google picture URL is not ours to delete.
+    const oldKey = user.avatarUrl ? ownAvatarKey(userId, user.avatarUrl) : null;
+    if (oldKey && oldKey !== key) {
+      await safeS3DeleteByKey(oldKey, this.storageProvider, this.logger, {
+        userId,
+      });
+    }
 
     return this.profileBuilder.buildProfile(updatedUser);
   }

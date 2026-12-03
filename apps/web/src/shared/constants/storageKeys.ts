@@ -13,6 +13,9 @@ export const STORAGE_KEYS = {
   /** Device list layout (`list` | `grouped` by type). A browser preference:
    *  it survives a sign-out. */
   devicesView: "@pingo-web:devices-view",
+  /** The text size (`sm` | `md` | `lg`). A browser preference: it survives a
+   *  sign-out. */
+  textSize: "@pingo-web:text-size",
 } as const;
 
 /** Prefix shared by every key this app writes to web storage. */
@@ -24,4 +27,5 @@ export const STORAGE_KEY_PREFIX = "@pingo-web:";
 export const DEVICE_PREFERENCE_KEYS: readonly string[] = [
   STORAGE_KEYS.language,
   STORAGE_KEYS.devicesView,
+  STORAGE_KEYS.textSize,
 ];

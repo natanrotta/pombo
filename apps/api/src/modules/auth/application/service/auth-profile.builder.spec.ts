@@ -23,6 +23,7 @@ describe("AuthProfileBuilder", () => {
       name: "Dra. Ana",
       email: "ana@test.com",
       emailVerified: true,
+      hasPassword: true,
       avatarUrl: "https://cdn/pic.png",
       language: "en",
       status: "ACTIVE",

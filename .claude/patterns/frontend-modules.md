@@ -14,7 +14,7 @@
 
 ```
 apps/web/src/
-  main.tsx         boots the app (fonts, i18n, error reporter, stale-chunk listener), nothing else
+  main.tsx         boots the app (fonts, i18n, error reporter, stale-chunk listener, text size), nothing else
   app/             what joins modules: App, provider tree, router and guards, theme composition
   components/ui/   the vendored Chakra v3 snippets, not product code
   modules/         what Pingo does: one module per area, all at the same level
@@ -111,7 +111,7 @@ Optional, each only when its trigger happens:
 | `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `conversations`, `devices`, `instagram`, `messaging`, `official`, `templates` |
 
 A module may have **only `presentation/`** when it owns no data and has no repository: `settings`
-(the profile screen, over the session that `auth` owns). If it starts to own data, it gets `domain/`
+(the Configurações screen, over the session that `auth` owns). If it starts to own data, it gets `domain/`
 and `infrastructure/` first.
 
 Folders are plural, as above. No module `routes.tsx` (routes live in `app/router/AppRouter.tsx`), no
@@ -122,7 +122,7 @@ specs live in `apps/web/e2e/` (`e2e.md`).
 
 A module takes the name of the API module when it is the same area: `auth`, `account`, `devices`,
 `conversations`, `messaging`, `instagram`. `official`, `templates`, `settings` and `development` exist only in the web. The URL does not follow the module
-name (`/templates` is `templates`, `/inbox` is `conversations`, `/api` is `account`, `/perfil` is `settings`); `ROUTE_PATHS` is the
+name (`/templates` is `templates`, `/inbox` is `conversations`, `/api` is `account`, `/settings` is `settings`); `ROUTE_PATHS` is the
 authority.
 
 ### 2.4 `modules/development` (never ships)

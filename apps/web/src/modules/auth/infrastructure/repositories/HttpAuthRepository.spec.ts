@@ -4,13 +4,14 @@ import { AppError } from "@/core/errors/AppError";
 import { STORAGE_KEYS } from "@/shared/constants/storageKeys";
 import { HttpAuthRepository } from "./HttpAuthRepository";
 
-const { getMock, postMock } = vi.hoisted(() => ({
+const { getMock, postMock, deleteMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
   postMock: vi.fn(),
+  deleteMock: vi.fn(),
 }));
 
 vi.mock("@/core/http/httpClient", () => ({
-  httpClient: { get: getMock, post: postMock },
+  httpClient: { get: getMock, post: postMock, delete: deleteMock },
 }));
 
 const ME = {
@@ -18,6 +19,7 @@ const ME = {
   name: "Demo",
   email: "demo@example.com",
   emailVerified: true,
+  hasPassword: true,
   avatarUrl: null,
   language: "pt-BR",
 };
@@ -49,12 +51,15 @@ describe("HttpAuthRepository.getCurrentUser", () => {
     ["an HTML page", "<!doctype html><html></html>"],
     ["an empty body", undefined],
     ["an object without a user", {}],
-  ])("is signed out when the probe answers 200 with %s", async (_name, body) => {
-    getMock.mockResolvedValueOnce(body);
+  ])(
+    "is signed out when the probe answers 200 with %s",
+    async (_name, body) => {
+      getMock.mockResolvedValueOnce(body);
 
-    await expect(repository.getCurrentUser()).resolves.toBeNull();
-    expect(postMock).not.toHaveBeenCalled();
-  });
+      await expect(repository.getCurrentUser()).resolves.toBeNull();
+      expect(postMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("renews an expired access token once and returns the restored session", async () => {
     getMock.mockRejectedValueOnce(expired()).mockResolvedValueOnce(ME);
@@ -110,5 +115,18 @@ describe("HttpAuthRepository.getCurrentUser", () => {
     await expect(repository.getCurrentUser()).resolves.toBeNull();
     expect(getMock).not.toHaveBeenCalled();
     expect(postMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("HttpAuthRepository.removeAvatar", () => {
+  const repository = new HttpAuthRepository();
+
+  it("deletes the photo and returns the user without one", async () => {
+    deleteMock.mockResolvedValueOnce({ ...ME, hasPassword: false });
+
+    const user = await repository.removeAvatar();
+
+    expect(deleteMock).toHaveBeenCalledWith("/auth/profile/avatar");
+    expect(user).toMatchObject({ avatarUrl: "", hasPassword: false });
   });
 });

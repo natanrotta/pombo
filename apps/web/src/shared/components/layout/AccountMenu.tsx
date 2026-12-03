@@ -95,7 +95,7 @@ export function AccountMenu({ placement }: AccountMenuProps) {
         <MenuItem
           value="settings"
           data-cy="user-menu-settings"
-          onClick={() => navigate(ROUTE_PATHS.profile)}
+          onClick={() => navigate(ROUTE_PATHS.settings)}
         >
           <Icon boxSize="15px" aria-hidden>
             <FiSettings />

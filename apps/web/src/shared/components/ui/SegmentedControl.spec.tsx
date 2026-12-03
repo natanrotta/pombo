@@ -107,4 +107,40 @@ describe("SegmentedControl", () => {
       "true",
     );
   });
+
+  it("draws option cards with a description and a hidden preview, still a radio group", async () => {
+    function Cards() {
+      const [value, setValue] = useState("light");
+      return (
+        <SegmentedControl
+          variant="card"
+          ariaLabel="Tema"
+          value={value}
+          onChange={setValue}
+          options={[
+            {
+              value: "light",
+              label: "Claro",
+              preview: <span>preview claro</span>,
+            },
+            { value: "dark", label: "Escuro", description: "Para a noite" },
+          ]}
+        />
+      );
+    }
+    renderWithProviders(<Cards />);
+
+    const group = screen.getByRole("radiogroup", { name: "Tema" });
+    expect(group).toHaveAttribute("data-variant", "card");
+    expect(
+      screen.getByText("preview claro").closest("[aria-hidden]"),
+    ).not.toBeNull();
+    const dark = screen.getByRole("radio", { name: /escuro/i });
+    expect(dark).toHaveTextContent("Para a noite");
+
+    screen.getByRole("radio", { name: /claro/i }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(dark).toHaveAttribute("aria-checked", "true");
+    expect(dark).toHaveFocus();
+  });
 });

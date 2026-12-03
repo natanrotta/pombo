@@ -224,6 +224,23 @@ export class PrismaUserRepository implements IUserRepository {
     }
   }
 
+  async clearAvatarUrlIf(
+    id: string,
+    expectedUrl: string,
+  ): Promise<User | null> {
+    try {
+      const { count } = await prisma.user.updateMany({
+        where: { id, avatar_url: expectedUrl },
+        data: { avatar_url: null },
+      });
+      if (count === 0) return null;
+      const user = await prisma.user.findUnique({ where: { id } });
+      return user ? this.toEntity(user) : null;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async linkGoogleId(
     id: string,
     googleId: string,

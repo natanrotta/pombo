@@ -172,6 +172,17 @@ export class CachedUserRepository implements IUserRepository {
     return user;
   }
 
+  async clearAvatarUrlIf(
+    id: string,
+    expectedUrl: string,
+  ): Promise<User | null> {
+    const user = await this.inner.clearAvatarUrlIf(id, expectedUrl);
+    // Evicted either way: when the photo changed under us, the cached copy is
+    // the stale one.
+    await this.evict(id);
+    return user;
+  }
+
   async linkGoogleId(
     id: string,
     googleId: string,

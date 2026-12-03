@@ -9,7 +9,6 @@ export const ROUTE_PATHS = {
   deviceDetail: "/devices/:id",
   inbox: "/inbox",
   templates: "/templates",
-  profile: "/perfil",
   api: "/api",
   settings: "/settings",
 

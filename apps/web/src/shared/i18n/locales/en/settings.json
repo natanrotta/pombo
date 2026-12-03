@@ -1,7 +1,69 @@
 {
-  "profilePage": {
-    "title": "Profile",
-    "description": "Manage your account details and preferences."
+  "page": {
+    "title": "Settings",
+    "description": "{{name}} · Your profile, how Pingo looks and your account security.",
+    "tabs": {
+      "label": "Settings sections",
+      "profile": "Profile",
+      "preferences": "Preferences",
+      "security": "Security"
+    }
+  },
+  "profile": {
+    "photo": {
+      "change": "Change photo",
+      "remove": "Remove photo",
+      "menu": "Profile photo",
+      "updated": "Photo updated",
+      "removed": "Photo removed",
+      "updateError": "Could not change the photo.",
+      "removeError": "Could not remove the photo.",
+      "tooLarge": "The photo is over the 5 MB limit.",
+      "invalidType": "Unsupported format. Use JPG, PNG, WebP or GIF."
+    },
+    "personalData": "Personal details",
+    "personalDataDescription": "How you appear in the dashboard and in Pingo's notices.",
+    "name": "Full name",
+    "nameRequired": "Enter your name.",
+    "nameSaved": "Name saved",
+    "nameError": "Could not save the name.",
+    "email": "Email",
+    "emailHelper": "Used to sign in and to receive notices.",
+    "copyEmail": "Copy email"
+  },
+  "preferences": {
+    "title": "Preferences",
+    "description": "Appearance and language. They apply only to you and are saved right away.",
+    "theme": {
+      "title": "Theme",
+      "description": "“System” follows your computer's mode.",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "textSize": {
+      "title": "Text size",
+      "description": "Adjusts the text across Pingo. Applies to this browser only.",
+      "sm": "Small",
+      "smDescription": "More content on screen",
+      "md": "Medium",
+      "mdDescription": "Recommended",
+      "lg": "Large",
+      "lgDescription": "More comfortable reading"
+    },
+    "language": {
+      "title": "Language",
+      "description": "Language of the interface and of Pingo's emails.",
+      "label": "Language"
+    }
+  },
+  "security": {
+    "password": "Password",
+    "passwordDescription": "We email you a link to create a new one.",
+    "changePassword": "Change password",
+    "linkSent": "Link sent to {{email}}",
+    "linkError": "Could not send the link. Try again in a moment.",
+    "googleOnly": "You sign in with Google, so your account has no Pingo password. To change how you sign in, use your Google account."
   },
   "apiPage": {
     "title": "API and MCP",
@@ -124,34 +186,5 @@
     "copyCommand": "Copy command",
     "reveal": "Show token",
     "hide": "Hide token"
-  },
-  "profile": {
-    "changeAvatar": "Change profile picture",
-    "personalData": "Personal Data",
-    "fullName": "Full name",
-    "email": "Email",
-    "profileUpdateError": "Failed to update profile",
-    "avatarUpdated": "Photo updated",
-    "avatarUpdateError": "Failed to update photo",
-    "avatarTooLarge": "The photo is over the 5 MB limit.",
-    "avatarInvalidType": "Unsupported format. Use JPG, PNG, WebP or GIF.",
-    "nameRequired": "Enter your name.",
-    "security": {
-      "changePassword": "Change password",
-      "sending": "Sending...",
-      "resetEmailSent": "We've sent a link to {{email}}. The link expires in 1 hour.",
-      "resetEmailError": "Could not send the link. Please try again shortly.",
-      "title": "Password",
-      "description": "We e-mail you a link to set a new password"
-    },
-    "personalDataDescription": "How your name shows up in the panel and in notifications",
-    "preferences": {
-      "title": "Preferences",
-      "description": "They apply to this browser",
-      "language": "Language",
-      "languageDescription": "Interface and system messages",
-      "theme": "Theme",
-      "themeDescription": "Dark is Pingo's default"
-    }
   }
 }

@@ -93,6 +93,7 @@ import {
   Menu,
   MessageCircle,
   Mic,
+  Monitor,
   Minimize2,
   Minus,
   Moon,
@@ -254,6 +255,7 @@ export const FiMessageCircle = lucide(MessageCircle, "FiMessageCircle");
 export const FiMic = lucide(Mic, "FiMic");
 export const FiMinimize2 = lucide(Minimize2, "FiMinimize2");
 export const FiMinus = lucide(Minus, "FiMinus");
+export const FiMonitor = lucide(Monitor, "FiMonitor");
 export const FiMoon = lucide(Moon, "FiMoon");
 export const FiMoreHorizontal = lucide(Ellipsis, "FiMoreHorizontal");
 export const FiMoreVertical = lucide(EllipsisVertical, "FiMoreVertical");

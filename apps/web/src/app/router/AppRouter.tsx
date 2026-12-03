@@ -40,9 +40,9 @@ const ResetPasswordPage = lazyWithRetry(() =>
     default: m.ResetPasswordPage,
   })),
 );
-const ProfilePage = lazyWithRetry(() =>
-  import("@/modules/settings/presentation/pages/ProfilePage").then((m) => ({
-    default: m.ProfilePage,
+const SettingsPage = lazyWithRetry(() =>
+  import("@/modules/settings/presentation/pages/SettingsPage").then((m) => ({
+    default: m.SettingsPage,
   })),
 );
 const ApiPage = lazyWithRetry(() =>
@@ -195,13 +195,8 @@ export function AppRouter() {
         <Route path={ROUTE_PATHS.inbox} element={<InboxPage />} />
         <Route path={ROUTE_PATHS.templates} element={<TemplatesPage />} />
 
-        <Route path={ROUTE_PATHS.profile} element={<ProfilePage />} />
+        <Route path={ROUTE_PATHS.settings} element={<SettingsPage />} />
         <Route path={ROUTE_PATHS.api} element={<ApiPage />} />
-        {/* `/settings` is kept as a redirect to Perfil for old deep links. */}
-        <Route
-          path={ROUTE_PATHS.settings}
-          element={<Navigate to={ROUTE_PATHS.profile} replace />}
-        />
 
         {StyleguidePage ? (
           <Route path={ROUTE_PATHS.styleguide} element={<StyleguidePage />} />

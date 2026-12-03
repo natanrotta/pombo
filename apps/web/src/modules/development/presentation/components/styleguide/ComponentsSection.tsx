@@ -221,6 +221,7 @@ function Switches() {
   const [mode, setMode] = useState<"reply" | "comment" | "note">("reply");
   const [range, setRange] = useState<"7d" | "30d" | "90d">("7d");
   const [kind, setKind] = useState("text");
+  const [size, setSize] = useState("md");
   const [tab, setTab] = useState("overview");
   return (
     <Stack gap={4}>
@@ -268,6 +269,25 @@ function Switches() {
           ]}
         />
       </Box>
+      <SegmentedControl
+        variant="card"
+        ariaLabel="Tamanho do texto"
+        value={size}
+        onChange={setSize}
+        options={[
+          {
+            value: "sm",
+            label: "Pequeno",
+            description: "Mais conteúdo na tela",
+          },
+          { value: "md", label: "Médio", description: "Recomendado" },
+          {
+            value: "lg",
+            label: "Grande",
+            description: "Leitura mais confortável",
+          },
+        ]}
+      />
       <PageTabs
         ariaLabel="Seções do dispositivo"
         value={tab}

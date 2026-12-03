@@ -165,7 +165,7 @@ Walk these checks **before** invoking `/finish-task`:
 ### Write (auto-save edit)
 
 ```
-User edits a field (reference: modules/settings/presentation/components/ProfileTab.tsx)
+User edits a field (reference: shared/hooks/useDetailPageController.ts)
   → handleFieldChange(key, value)
   → useDetailPageController updates localData, isDirty=true
   → after 1500ms inactivity, useAutoSave triggers onSave(localData)
@@ -257,7 +257,7 @@ Frontend mutation
 ### File Uploads
 
 - **Backend:** Multer middleware (`upload.middleware.ts`) + `IStorageProvider` (S3); limits and MIME types come from `packages/shared-types/src/uploads.ts`
-- **Frontend:** reference `ProfileAvatarCard`; the `httpClient` interceptor drops `Content-Type` for `FormData`
+- **Frontend:** reference `ProfilePhoto` (`modules/settings`); the `httpClient` interceptor drops `Content-Type` for `FormData`
 
 ---
 

@@ -9,10 +9,6 @@ import { NotFoundError, BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { AuthProfileBuilder } from "@modules/auth/application/service/auth-profile.builder";
 
-vi.mock("@shared/util/extract-s3-key", () => ({
-  extractS3Key: vi.fn((url: string) => `key-from-${url}`),
-}));
-
 describe("UpdateAvatarUseCase", () => {
   let sut: UpdateAvatarUseCase;
   let userRepository: ReturnType<typeof mockUserRepository>;
@@ -59,7 +55,9 @@ describe("UpdateAvatarUseCase", () => {
 
     expect(storageProvider.upload).toHaveBeenCalledWith(
       file.buffer,
-      `avatars/${user.id}.png`,
+      expect.stringMatching(
+        new RegExp(`^avatars/${user.id}\\.[0-9a-f]{16}\\.png$`),
+      ),
       "image/png",
     );
     expect(userRepository.updateAvatarUrl).toHaveBeenCalledWith(
@@ -83,9 +81,84 @@ describe("UpdateAvatarUseCase", () => {
 
     expect(storageProvider.upload).toHaveBeenCalledWith(
       file.buffer,
-      `avatars/${user.id}.png`,
+      expect.stringMatching(/\.png$/),
       "image/png",
     );
+  });
+
+  it("writes every upload under a new key, so the old file never shares it", async () => {
+    const user = makeUser({ id: "user-1", avatarUrl: null });
+    userRepository.findById.mockResolvedValue(user);
+    storageProvider.upload.mockResolvedValue({ url: "https://s3/a", key: "k" });
+    userRepository.updateAvatarUrl.mockResolvedValue(user);
+
+    await sut.execute("user-1", file);
+    await sut.execute("user-1", file);
+
+    const [first, second] = storageProvider.upload.mock.calls.map((c) => c[1]);
+    expect(first).not.toBe(second);
+  });
+
+  it("deletes the previous upload after saving the new one, whatever its extension", async () => {
+    const oldUrl = "https://bucket.s3.amazonaws.com/avatars/user-1.0a0b.jpg";
+    const user = makeUser({ id: "user-1", avatarUrl: oldUrl });
+    userRepository.findById.mockResolvedValue(user);
+    storageProvider.upload.mockResolvedValue({
+      url: "https://bucket.s3.amazonaws.com/avatars/user-1.ffff.png",
+      key: "k",
+    });
+    userRepository.updateAvatarUrl.mockResolvedValue(user);
+
+    await sut.execute("user-1", file);
+
+    expect(storageProvider.delete).toHaveBeenCalledWith(
+      "avatars/user-1.0a0b.jpg",
+    );
+    expect(
+      userRepository.updateAvatarUrl.mock.invocationCallOrder[0],
+    ).toBeLessThan(storageProvider.delete.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("replaces a Google picture without deleting anything", async () => {
+    const user = makeUser({
+      id: "user-1",
+      avatarUrl: "https://lh3.googleusercontent.com/a/picture",
+    });
+    userRepository.findById.mockResolvedValue(user);
+    storageProvider.upload.mockResolvedValue({ url: "https://s3/a", key: "k" });
+    userRepository.updateAvatarUrl.mockResolvedValue(user);
+
+    await sut.execute("user-1", file);
+
+    expect(storageProvider.delete).not.toHaveBeenCalled();
+  });
+
+  it("never deletes another user's file", async () => {
+    const user = makeUser({
+      id: "user-1",
+      avatarUrl: "https://bucket.s3.amazonaws.com/avatars/user-2.png",
+    });
+    userRepository.findById.mockResolvedValue(user);
+    storageProvider.upload.mockResolvedValue({ url: "https://s3/a", key: "k" });
+    userRepository.updateAvatarUrl.mockResolvedValue(user);
+
+    await sut.execute("user-1", file);
+
+    expect(storageProvider.delete).not.toHaveBeenCalled();
+  });
+
+  it("keeps the old file when saving the new photo fails", async () => {
+    userRepository.findById.mockResolvedValue(
+      makeUser({
+        id: "user-1",
+        avatarUrl: "https://bucket.s3.amazonaws.com/avatars/user-1.0a0b.png",
+      }),
+    );
+    storageProvider.upload.mockResolvedValue({ url: "https://s3/a", key: "k" });
+    userRepository.updateAvatarUrl.mockRejectedValue(new Error("db down"));
+
+    await expect(sut.execute("user-1", file)).rejects.toThrow("db down");
+    expect(storageProvider.delete).not.toHaveBeenCalled();
   });
 
   it("rejects a MIME outside the allowlist even if the middleware was bypassed", async () => {

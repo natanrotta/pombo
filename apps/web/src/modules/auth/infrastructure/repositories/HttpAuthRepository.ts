@@ -30,6 +30,7 @@ function mapToAuthUser(data: MeResponseDTO): AuthUser {
     name: data.name,
     email: data.email,
     emailVerified: data.emailVerified,
+    hasPassword: data.hasPassword,
     avatarUrl: data.avatarUrl ?? "",
     language: data.language,
   };
@@ -39,33 +40,46 @@ function mapToAuthUser(data: MeResponseDTO): AuthUser {
  *  means "not signed in", so the probe opts out of the interceptor's
  *  session-expired redirect (public pages must not bounce to /sign-in). */
 async function fetchSessionUser(): Promise<MeResponseDTO> {
-  const data = await httpClient.get<never, MeResponseDTO | undefined>("/auth/me", {
-    skipSessionExpiredRedirect: true,
-  });
+  const data = await httpClient.get<never, MeResponseDTO | undefined>(
+    "/auth/me",
+    {
+      skipSessionExpiredRedirect: true,
+    },
+  );
   // With a wrong VITE_API_URL, the web host answers this with its index.html and
   // status 200. Only a real user is a session.
   if (typeof data?.id !== "string" || !data.id) {
-    throw new AppError("The session probe returned no user", "INVALID_RESPONSE", 0);
+    throw new AppError(
+      "The session probe returned no user",
+      "INVALID_RESPONSE",
+      0,
+    );
   }
   return data;
 }
 
 export class HttpAuthRepository implements AuthRepository {
   async signIn(input: SignInInput): Promise<AuthSession> {
-    const data = await httpClient.post<never, SignInResponseDTO>("/auth/sign-in", {
-      email: input.email,
-      password: input.password,
-    });
+    const data = await httpClient.post<never, SignInResponseDTO>(
+      "/auth/sign-in",
+      {
+        email: input.email,
+        password: input.password,
+      },
+    );
     return { user: mapToAuthUser(data.user) };
   }
 
   async signUp(input: SignUpInput): Promise<SignUpResult> {
-    const data = await httpClient.post<never, SignUpResponseDTO>("/auth/sign-up", {
-      name: input.name,
-      email: input.email,
-      password: input.password,
-      ...(input.language && { language: input.language }),
-    });
+    const data = await httpClient.post<never, SignUpResponseDTO>(
+      "/auth/sign-up",
+      {
+        name: input.name,
+        email: input.email,
+        password: input.password,
+        ...(input.language && { language: input.language }),
+      },
+    );
 
     // Hold the scoped `email:verify` token in sessionStorage so the follow-up
     // send/verify-PIN calls can attach it as a Bearer (httpClient does this ONLY
@@ -88,19 +102,25 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async verifyEmailPin(pin: string): Promise<AuthSession> {
-    const data = await httpClient.post<never, VerifyEmailPinResponseDTO>("/auth/email-verification/verify", {
-      pin,
-    });
+    const data = await httpClient.post<never, VerifyEmailPinResponseDTO>(
+      "/auth/email-verification/verify",
+      {
+        pin,
+      },
+    );
     // The full session cookie is now set by the server — drop the scoped token.
     sessionStorage.removeItem(STORAGE_KEYS.emailVerifyToken);
     return { user: mapToAuthUser(data.user) };
   }
 
   async signInWithGoogle(input: GoogleSignInInput): Promise<AuthSession> {
-    const data = await httpClient.post<never, GoogleSignInResponseDTO>("/auth/google", {
-      credential: input.credential,
-      ...(input.language && { language: input.language }),
-    });
+    const data = await httpClient.post<never, GoogleSignInResponseDTO>(
+      "/auth/google",
+      {
+        credential: input.credential,
+        ...(input.language && { language: input.language }),
+      },
+    );
     return { user: mapToAuthUser(data.user) };
   }
 
@@ -125,11 +145,18 @@ export class HttpAuthRepository implements AuthRepository {
     } catch (error) {
       // Only the access JWT (15 min) expired: the refresh cookie may still hold
       // the session, so renew it once before treating the visitor as signed out.
-      if (!(error instanceof AppError) || error.code !== ErrorCodes.AUTH_TOKEN_EXPIRED) {
+      if (
+        !(error instanceof AppError) ||
+        error.code !== ErrorCodes.AUTH_TOKEN_EXPIRED
+      ) {
         return null;
       }
       try {
-        await httpClient.post("/auth/refresh", {}, { skipSessionExpiredRedirect: true });
+        await httpClient.post(
+          "/auth/refresh",
+          {},
+          { skipSessionExpiredRedirect: true },
+        );
         return mapToAuthUser(await fetchSessionUser());
       } catch {
         return null;
@@ -138,7 +165,10 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async updateProfile(input: UpdateProfileInput): Promise<AuthUser> {
-    const data = await httpClient.put<never, MeResponseDTO>("/auth/profile", input);
+    const data = await httpClient.put<never, MeResponseDTO>(
+      "/auth/profile",
+      input,
+    );
     return mapToAuthUser(data);
   }
 
@@ -146,12 +176,24 @@ export class HttpAuthRepository implements AuthRepository {
     const formData = new FormData();
     formData.append("file", file);
 
-    const data = await httpClient.put<never, MeResponseDTO>("/auth/profile/avatar", formData);
+    const data = await httpClient.put<never, MeResponseDTO>(
+      "/auth/profile/avatar",
+      formData,
+    );
+    return mapToAuthUser(data);
+  }
+
+  async removeAvatar(): Promise<AuthUser> {
+    const data = await httpClient.delete<never, MeResponseDTO>(
+      "/auth/profile/avatar",
+    );
     return mapToAuthUser(data);
   }
 
   async requestPasswordReset(input: RequestPasswordResetInput): Promise<void> {
-    await httpClient.post("/auth/password/request-reset", { email: input.email });
+    await httpClient.post("/auth/password/request-reset", {
+      email: input.email,
+    });
   }
 
   async resetPassword(input: ResetPasswordInput): Promise<void> {

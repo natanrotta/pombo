@@ -57,7 +57,7 @@ GET  /api/health                     { ok, version, uptimeSeconds, gateway? } �
 /api/auth       POST /sign-up · /sign-in · /google · /refresh · /sign-out
                 POST /password/request-reset · /password/reset
                 POST /email-verification/send · /email-verification/verify
-                GET /me · PUT /profile · PUT /profile/avatar · DELETE /account
+                GET /me · PUT /profile · PUT /profile/avatar · DELETE /profile/avatar · DELETE /account
 /api/dev        GET /users · POST /impersonate   (local quick login: NODE_ENV=local + DEV_QUICK_LOGIN_ENABLED=true)
 /api/account    GET /api-tokens · POST /api-tokens · DELETE /api-tokens/:id
 /api/devices    POST / · GET / · GET /:id · GET /:id/qr · GET /:id/groups

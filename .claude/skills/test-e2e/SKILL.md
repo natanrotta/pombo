@@ -38,7 +38,7 @@ Pingo's UI is in pt-BR; users describe modules by label, not folder name. Resolv
 | "Dispositivos" / "Devices" / "QR" / "Webhooks" | `devices` | `ROUTE_PATHS.devices` / `deviceDetail` (the index route redirects here) |
 | "Sandbox" / "Enviar mensagem" / "Mensagens" | `messaging` | `ROUTE_PATHS.deviceDetail` with `?tab=sandbox` |
 | "API" / "Token" / "Integração" | `account` | `ROUTE_PATHS.api` |
-| "Perfil" / "Configurações" | `settings` | `ROUTE_PATHS.profile` (`/perfil`; `/settings` is a legacy redirect) |
+| "Perfil" / "Configurações" | `settings` | `ROUTE_PATHS.settings` (`/settings`, tabs in `?tab=`) |
 
 If the user names a module that isn't in this table, grep `apps/web/src/modules/` to find it, then dispatch.
 

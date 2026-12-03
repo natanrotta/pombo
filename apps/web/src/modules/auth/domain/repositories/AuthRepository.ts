@@ -29,6 +29,7 @@ export interface AuthRepository {
   getCurrentUser(): Promise<AuthUser | null>;
   updateProfile(input: UpdateProfileInput): Promise<AuthUser>;
   uploadAvatar(file: File): Promise<AuthUser>;
+  removeAvatar(): Promise<AuthUser>;
   requestPasswordReset(input: RequestPasswordResetInput): Promise<void>;
   resetPassword(input: ResetPasswordInput): Promise<void>;
 }

@@ -64,7 +64,7 @@ describe("AppShell on a wide screen", () => {
 
   it("marks nothing on a route with no item of its own (Configurações)", () => {
     useWideScreen();
-    renderShell(ROUTE_PATHS.profile);
+    renderShell(ROUTE_PATHS.settings);
 
     expect(within(nav()).getAllByRole("link")).toHaveLength(4);
     expect(document.querySelector("[aria-current]")).not.toBeInTheDocument();

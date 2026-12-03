@@ -1,7 +1,69 @@
 {
-  "profilePage": {
-    "title": "Perfil",
-    "description": "Gerencie seus dados de conta e preferências."
+  "page": {
+    "title": "Configurações",
+    "description": "{{name}} · Seu perfil, a aparência do Pingo e a segurança da conta.",
+    "tabs": {
+      "label": "Seções das configurações",
+      "profile": "Perfil",
+      "preferences": "Preferências",
+      "security": "Segurança"
+    }
+  },
+  "profile": {
+    "photo": {
+      "change": "Trocar foto",
+      "remove": "Remover foto",
+      "menu": "Foto de perfil",
+      "updated": "Foto atualizada",
+      "removed": "Foto removida",
+      "updateError": "Não foi possível trocar a foto.",
+      "removeError": "Não foi possível remover a foto.",
+      "tooLarge": "A foto passa do limite de 5 MB.",
+      "invalidType": "Formato não suportado. Use JPG, PNG, WebP ou GIF."
+    },
+    "personalData": "Dados pessoais",
+    "personalDataDescription": "Como você aparece no painel e nos avisos do Pingo.",
+    "name": "Nome completo",
+    "nameRequired": "Informe seu nome.",
+    "nameSaved": "Nome salvo",
+    "nameError": "Não foi possível salvar o nome.",
+    "email": "E-mail",
+    "emailHelper": "Usado para entrar e receber avisos.",
+    "copyEmail": "Copiar e-mail"
+  },
+  "preferences": {
+    "title": "Preferências",
+    "description": "Aparência e idioma. Valem só para você e são salvos na hora.",
+    "theme": {
+      "title": "Tema",
+      "description": "“Sistema” acompanha o modo do seu computador.",
+      "light": "Claro",
+      "dark": "Escuro",
+      "system": "Sistema"
+    },
+    "textSize": {
+      "title": "Tamanho do texto",
+      "description": "Ajusta o texto em todo o Pingo. Vale só neste navegador.",
+      "sm": "Pequeno",
+      "smDescription": "Mais conteúdo na tela",
+      "md": "Médio",
+      "mdDescription": "Recomendado",
+      "lg": "Grande",
+      "lgDescription": "Leitura mais confortável"
+    },
+    "language": {
+      "title": "Idioma",
+      "description": "Idioma da interface e dos e-mails do Pingo.",
+      "label": "Idioma"
+    }
+  },
+  "security": {
+    "password": "Senha",
+    "passwordDescription": "Enviamos um link por e-mail para você criar outra.",
+    "changePassword": "Alterar senha",
+    "linkSent": "Link enviado para {{email}}",
+    "linkError": "Não foi possível enviar o link. Tente de novo em instantes.",
+    "googleOnly": "Você entra com o Google, então sua conta não tem senha no Pingo. Para mudar o acesso, use a sua conta Google."
   },
   "apiPage": {
     "title": "API e MCP",
@@ -124,34 +186,5 @@
     "copyCommand": "Copiar comando",
     "reveal": "Mostrar token",
     "hide": "Ocultar token"
-  },
-  "profile": {
-    "changeAvatar": "Alterar foto de perfil",
-    "personalData": "Dados Pessoais",
-    "fullName": "Nome completo",
-    "email": "E-mail",
-    "profileUpdateError": "Falha ao atualizar perfil",
-    "avatarUpdated": "Foto atualizada",
-    "avatarUpdateError": "Falha ao atualizar foto",
-    "avatarTooLarge": "A foto passa do limite de 5 MB.",
-    "avatarInvalidType": "Formato não suportado. Use JPG, PNG, WebP ou GIF.",
-    "nameRequired": "Informe seu nome.",
-    "security": {
-      "changePassword": "Alterar senha",
-      "sending": "Enviando...",
-      "resetEmailSent": "Enviamos um link para {{email}}. O link expira em 1 hora.",
-      "resetEmailError": "Não foi possível enviar o link. Tente novamente em instantes.",
-      "title": "Senha",
-      "description": "Enviamos um link por e-mail para você criar uma nova senha"
-    },
-    "personalDataDescription": "Como seu nome aparece no painel e nas notificações",
-    "preferences": {
-      "title": "Preferências",
-      "description": "Valem para este navegador",
-      "language": "Idioma",
-      "languageDescription": "Interface e mensagens do sistema",
-      "theme": "Tema",
-      "themeDescription": "O escuro é o padrão do Pingo"
-    }
   }
 }

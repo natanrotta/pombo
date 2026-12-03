@@ -17,6 +17,7 @@ import {
   RefreshTokenUseCase,
   UpdateProfileUseCase,
   UpdateAvatarUseCase,
+  RemoveAvatarUseCase,
   GoogleSignInUseCase,
   DeleteAccountUseCase,
   RequestPasswordResetUseCase,
@@ -148,6 +149,13 @@ export class AuthController {
   async updateAvatar(req: Request, res: Response): Promise<Response> {
     const useCase = container.resolve(UpdateAvatarUseCase);
     const result = await useCase.execute(req.auth.userId, req.file!);
+
+    return res.status(200).json({ ok: true, data: result });
+  }
+
+  async removeAvatar(req: Request, res: Response): Promise<Response> {
+    const useCase = container.resolve(RemoveAvatarUseCase);
+    const result = await useCase.execute(req.auth.userId);
 
     return res.status(200).json({ ok: true, data: result });
   }

@@ -29,7 +29,7 @@ function renderMenu() {
   return renderWithProviders(
     <Routes>
       <Route path="/" element={<AccountMenu placement="right-end" />} />
-      <Route path="/perfil" element={<p>settings page</p>} />
+      <Route path="/settings" element={<p>settings page</p>} />
     </Routes>,
   );
 }

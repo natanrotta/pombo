@@ -27,8 +27,7 @@ const rateLimited = (message: string, details?: unknown) =>
 
 function lastDescription(): unknown {
   const options = createMock.mock.lastCall?.[0] as
-    | { description?: unknown }
-    | undefined;
+    { description?: unknown } | undefined;
   return options?.description;
 }
 
@@ -75,6 +74,18 @@ describe("useNotify", () => {
       expect.objectContaining({
         type: "error",
         description: "Dispositivo não encontrado",
+      }),
+    );
+  });
+
+  it("shows the fallback message when there is no error object", () => {
+    const { result } = renderHook(() => useNotify());
+    result.current.showError(undefined, "A foto passa do limite de 5 MB.");
+
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        description: "A foto passa do limite de 5 MB.",
       }),
     );
   });
@@ -128,25 +139,27 @@ describe("useNotify", () => {
       [90, "2 min"],
       [120, "2 min"],
       [900, "15 min"],
-    ])("appends the wait in rounded-up minutes for retryAfter=%s", (retryAfter, time) => {
-      const { result } = renderHook(() => useNotify());
-      result.current.showError(
-        rateLimited("Muitas tentativas", { retryAfter }),
-      );
+    ])(
+      "appends the wait in rounded-up minutes for retryAfter=%s",
+      (retryAfter, time) => {
+        const { result } = renderHook(() => useNotify());
+        result.current.showError(
+          rateLimited("Muitas tentativas", { retryAfter }),
+        );
 
-      expect(lastDescription()).toBe(`Muitas tentativas. ${retryIn(time)}`);
-    });
+        expect(lastDescription()).toBe(`Muitas tentativas. ${retryIn(time)}`);
+      },
+    );
 
-    it.each([
-      "Muitas tentativas.",
-      "Muitas tentativas!",
-      "Muitas tentativas?",
-    ])("does not add a second period after %j", (message) => {
-      const { result } = renderHook(() => useNotify());
-      result.current.showError(rateLimited(message, { retryAfter: 30 }));
+    it.each(["Muitas tentativas.", "Muitas tentativas!", "Muitas tentativas?"])(
+      "does not add a second period after %j",
+      (message) => {
+        const { result } = renderHook(() => useNotify());
+        result.current.showError(rateLimited(message, { retryAfter: 30 }));
 
-      expect(lastDescription()).toBe(`${message} ${retryIn("30 s")}`);
-    });
+        expect(lastDescription()).toBe(`${message} ${retryIn("30 s")}`);
+      },
+    );
 
     it.each([
       ["no details", undefined],

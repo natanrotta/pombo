@@ -12,6 +12,7 @@ function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
     name: "Ana",
     email: "ana@test.com",
     emailVerified: true,
+    hasPassword: true,
     avatarUrl: "",
     language: "pt-BR",
     ...overrides,
@@ -25,7 +26,7 @@ describe("getPostAuthDestination", () => {
 
   it("redirects to verify-email when the email is not verified", () => {
     expect(getPostAuthDestination(makeUser({ emailVerified: false }))).toBe(
-      ROUTE_PATHS.verifyEmail
+      ROUTE_PATHS.verifyEmail,
     );
   });
 

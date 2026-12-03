@@ -153,6 +153,20 @@ describe("AuthController", () => {
     expect(status).toHaveBeenCalledWith(200);
   });
 
+  it("removeAvatar should return 200 with the profile of the signed-in user", async () => {
+    mockExecute.mockResolvedValue({ id: "u1", avatarUrl: null });
+    const { req, res, status, json } = mockReqRes();
+
+    await sut.removeAvatar(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith("u1");
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith({
+      ok: true,
+      data: { id: "u1", avatarUrl: null },
+    });
+  });
+
   it("googleSignIn should return 200 for kind=sign-in", async () => {
     mockExecute.mockResolvedValue({
       kind: "sign-in",

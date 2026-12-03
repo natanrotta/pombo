@@ -12,7 +12,8 @@ Every frontend skill (`/frontend`, `/fullstack`, `/ui-design`, `/code-review`, `
 - **Framework:** React 19 (functional + hooks, no class components; the two error boundaries are the exception)
 - **Router:** React Router v6 (`<Routes>` tree, pages via `lazyWithRetry` + Suspense)
 - **UI:** Chakra UI **v3** with a custom system + semantic tokens; no Chakra v2 API. The design system (palettes, semantic tokens, text styles, recipes, `fieldBase`) lives in the source-only package `packages/theme` (`@pingo/theme`); `app/theme/index.ts` only composes it — `createSystem(defaultConfig, pingoThemeConfig, config)`, where `config` holds the app's `globalCss` and `keyframes`. The **snippets** in `src/components/ui/*` (the upstream `chakra snippet` shape) are the ONLY place a v3 compound component (Dialog, Menu, Popover, Field, Drawer, NativeSelect, NumberInput, PinInput, Tooltip, Avatar, Toaster) is assembled — product code consumes the snippet, never `Dialog.Root` directly. Their look comes from the recipes and slot recipes of `packages/theme`, not from style props on the snippet.
-- **Color mode:** `next-themes` (class strategy) behind `components/ui/color-mode`. `useColorMode()` / `useColorModeValue()` come from there, never from `@chakra-ui/react`. Storage key: `pingo-color-mode`; `defaultTheme="system"`.
+- **Color mode:** `next-themes` (class strategy) behind `components/ui/color-mode`. `useColorMode()` / `useColorModeValue()` come from there, never from `@chakra-ui/react`. Storage key: `pingo-color-mode`; `defaultTheme="system"`. `useColorMode()` also gives the user's `preference` (`light`, `dark` or `system`) and `setPreference`: the Configurações screen and the account menu share that one state.
+- **Text size:** a browser preference (`sm` 90%, `md`, `lg` 110% of the root font size), kept under `STORAGE_KEYS.textSize` and applied by `shared/utils/textSize.ts`, in `main.tsx` before the first paint and when the user changes it. Every rem of the theme follows it; the shell is sized by the viewport, so the page still never scrolls.
 - **State (server):** TanStack Query v5
 - **State (global UI):** React Context only — the session in `modules/auth/presentation/context` — **no Redux, no Zustand**. If a feature needs its own navigation/UI state (never server data — that lives in TanStack Query), use a small feature-scoped Context under `presentation/context/` and document why.
 - **Forms (validated):** react-hook-form + Zod (lazy schema builders for i18n)
@@ -444,7 +445,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 - After login, `i18n.changeLanguage(user.language)` is called automatically
 - Token refresh handled transparently by `httpClient` interceptor (cookie-only)
 - **Dev quick login:** in `vite dev` the sign-in page shows a floating DEV button that lists the users of the local database and signs in with one click (`modules/development`). The API serves it only with `NODE_ENV=local` and `DEV_QUICK_LOGIN_ENABLED=true`; `VITE_DEV_QUICK_LOGIN=false` hides the button, and no production bundle has the code (`frontend-modules.md` § 2.4)
-- **Session-termination hygiene:** every sign-out path — explicit `signOut()` AND the token-expiry handler (`setAuthExpiredHandler`) — must both `queryClient.clear()` and wipe any browser-persisted, session-scoped data (localStorage/sessionStorage keys under the `@pingo-web:` prefix, except the device preferences in `DEVICE_PREFERENCE_KEYS` — language and the device list layout). The storage half is `clearSessionScopedStorage()` (`shared/utils/sessionStorageCleanup.ts`), called by `HttpAuthRepository.signOut` and by the interceptor's expiry path. A shared device must never leak one account's data to the next.
+- **Session-termination hygiene:** every sign-out path — explicit `signOut()` AND the token-expiry handler (`setAuthExpiredHandler`) — must both `queryClient.clear()` and wipe any browser-persisted, session-scoped data (localStorage/sessionStorage keys under the `@pingo-web:` prefix, except the device preferences in `DEVICE_PREFERENCE_KEYS` — language, the device list layout and the text size). The storage half is `clearSessionScopedStorage()` (`shared/utils/sessionStorageCleanup.ts`), called by `HttpAuthRepository.signOut` and by the interceptor's expiry path. A shared device must never leak one account's data to the next.
 - **Renaming a persisted storage key silently resets a user's preference** (tests always start from empty storage, so nothing fails). Read the old key as a `??` fallback (not `||`, so a stored `"false"` survives) and remove it on the next write
 
 ### i18n
@@ -452,7 +453,7 @@ Use this pattern only when the operation is fast and rollback is cheap; otherwis
 - Namespaces: `common`, `auth`, `settings`, `devices`, `conversations`, `sandbox`, `official`, `templates` (`NAMESPACES` in `shared/i18n/index.ts`). A new one is registered there (with its pt-BR resource) **and** in `locales/{en,es}/index.ts`
 - File per namespace per language: `shared/i18n/locales/{pt-BR,en,es}/{namespace}.json`
 - Keys use **dot notation**: `"list.title"`, `"actions.save"`, `"register.nameRequired"`
-- Interpolation: `t("profile.security.resetEmailSent", { email: user.email })`
+- Interpolation: `t("security.linkSent", { email: user.email })`
 - `common` holds what every screen shares: `actions.*`, `status.*`, `nav.*`, `errors.*`, `notify.*`, `confirmDialog.*`, `filter.*`, `forms.*`, `layout.*`, `theme.*`. Read it before adding a key: a label that already exists there is reused
 - `useTranslation("{namespace}")` at component level; use separate consts (`t` and `tc`) when a component needs its namespace and `common`
 
@@ -478,7 +479,7 @@ The values live in `packages/theme/src/foundations/semantic-tokens.ts` — read 
 | Status | `status.{success,warning,error,info,neutral}.{fg,bg,border}` · `status.{success,warning,error,info}.{solid,onInk}` · `status.error.solid-hover` | pills, notices; `solid` is a filled mark (and the danger button's fill, which keeps white text at AA); `onInk` is the tone on the ink chip, the same in both modes (the toast's icon) |
 | Conversation | `chat.{bg,in,in-border,out,out-border,text,meta,tick,wash,media,quote-me,quote-them,story-from,story-to,heart,overlay,on-overlay,on-tick}` · `chat.author.{1..4}` | only the message bubbles (`shared/components/chat`): the wall, the two bubbles, time and ticks, the read-tick blue, a tint over a bubble, the quote bars, the story ring, the heart, the veil over a picture, an author's name in a group |
 
-Dark mode is automatic via the `_dark` half of each token's value — **never** write color-mode conditionals (`useColorMode().colorMode === "dark" ? ... : ...`) in components. Only the mode switchers (`ColorModeToggle`, the user menu) read the mode, plus `GoogleSignInButton`, because Google's widget takes its theme as a string prop.
+Dark mode is automatic via the `_dark` half of each token's value — **never** write color-mode conditionals (`useColorMode().colorMode === "dark" ? ... : ...`) in components. Only the mode switchers (`ColorModeToggle`, the user menu, the theme cards of Configurações) read the mode, plus `GoogleSignInButton`, because Google's widget takes its theme as a string prop.
 
 Tokens are authored in the v3 shape (`defineSemanticTokens`, nested, `{ value: { _light, _dark } }`):
 
@@ -602,7 +603,7 @@ Hover, focus and state changes are short transitions on background, border, text
 | `StatusBadge` | The pill (`.pl`): a tone dot and a label. `isLive` rings the dot (a connected device), `isPending` blinks it, `hideDot` drops it |
 | `Tag` | The small gray chip (`.tag`), with an optional icon and an optional × (`onRemove`, an active filter) |
 | `CountBadge` | A count: `solid` (ink, unread) or `subtle` (gray, beside a tab); caps at `max` (`99+`); draws nothing at zero |
-| `SegmentedControl` | The segmented control (`.seg`) as a `radiogroup`: arrows, Home and End move the choice; icon-only options keep their label as the name |
+| `SegmentedControl` | The segmented control (`.seg`) as a `radiogroup`: arrows, Home and End move the choice; icon-only options keep their label as the name. `variant="grid"` lays tiles three a row (`.tyg`); `variant="card"` draws option cards (`.ocard`) with a `description` or a `preview` and a radio dot (the theme and the text size in Configurações) |
 | `PageTabs` | The underlined tabs of a page (Chakra `Tabs`, automatic activation): icon, gray count, a red alert dot; optional panel children |
 | `Panel` | The panel (`.panel`): surface, hairline, 14px radius, `shadow.card`, and an optional header band (icon, `sectionTitle`, description, actions) |
 | `DataTable` | The table with a fixed header (`role="table"`): grid columns, a selected row with an ink bar (said in words to a screen reader: `aria-selected` belongs to a `grid`, not a `table`), a row that opens on click/Enter/Space (`onRowHover` warms what it opens), actions revealed on hover and focus, `groups` (labelled `rowgroup`s with a count), an `empty` slot, a `minWidth` below which it scrolls sideways |

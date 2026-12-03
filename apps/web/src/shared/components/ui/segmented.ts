@@ -79,3 +79,37 @@ export function segmentedTile(isActive: boolean) {
     },
   } as const;
 }
+
+/** The grid of option cards (`.ocard`): three a row from a tablet up. */
+export const segmentedCardGrid = {
+  display: "grid",
+  gridTemplateColumns: {
+    base: "minmax(0, 1fr)",
+    md: "repeat(3, minmax(0, 1fr))",
+  },
+  gap: "3",
+} as const;
+
+/** One option card (`.ocard`): a hairline edge on the panel color; the chosen
+ *  one is ringed in ink. */
+export function segmentedCard(isActive: boolean) {
+  return {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "stretch",
+    minW: "0",
+    borderRadius: "xl",
+    borderWidth: "1px",
+    borderColor: isActive ? "border.brand" : "border.default",
+    bg: "bg.surface",
+    boxShadow: isActive ? "0 0 0 1px {colors.border.brand}" : "none",
+    cursor: "pointer",
+    transition: "border-color 150ms ease, box-shadow 150ms ease",
+    _hover: isActive ? {} : { borderColor: "border.strong" },
+    _focusVisible: {
+      outline: "2px solid",
+      outlineColor: "border.focus",
+      outlineOffset: "2px",
+    },
+  } as const;
+}

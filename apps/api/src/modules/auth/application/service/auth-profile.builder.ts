@@ -15,6 +15,7 @@ export class AuthProfileBuilder {
       name: user.name,
       email: user.email,
       emailVerified: user.emailVerified,
+      hasPassword: user.password !== null,
       avatarUrl: user.avatarUrl,
       language: user.language,
       status: user.status,
