@@ -25,8 +25,6 @@ import type {
   PairingCodeResponseDTO,
   RegisterDeviceRequestDTO,
   RegisterDeviceResponseDTO,
-  RegisterInstagramDeviceRequestDTO,
-  RegisterOfficialDeviceRequestDTO,
   RenameDeviceRequestDTO,
   TestWebhookRequestDTO,
   TestWebhookResponseDTO,
@@ -59,10 +57,8 @@ export type MetaDevice = OfficialDevice | InstagramDevice;
 export type DeviceRef = Pick<Device, "id" | "type">;
 /** What to paste in Meta's console. */
 export type OfficialSetup = OfficialSetupDTO;
-export type RegisterOfficialDeviceInput = RegisterOfficialDeviceRequestDTO;
 /** What to paste in Meta's console for Instagram. */
 export type InstagramSetup = InstagramSetupDTO;
-export type RegisterInstagramDeviceInput = RegisterInstagramDeviceRequestDTO;
 /** What the Facebook SDK needs to open Meta's login with a configuration. */
 export type MetaLogin = MetaLoginDTO;
 /** A number that a login with Facebook reaches. */

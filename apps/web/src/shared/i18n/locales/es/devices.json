@@ -83,7 +83,6 @@
     "namePlaceholder": "Ej.: Atención",
     "errors": {
       "required": "Ingresa un nombre.",
-      "notAnId": "Usa solo números (de 5 a 25 dígitos), como aparece en la consola de Meta.",
       "nameTooLong": "Usa hasta 100 caracteres.",
       "notAToken": "Pega el token completo: de 20 a 1000 caracteres, sin espacios.",
       "fieldRequired": "Completa este campo.",
@@ -108,18 +107,8 @@
         "description": "Direct, comentarios y menciones de una cuenta profesional."
       }
     },
-    "officialDisabled": "No está configurado en este servidor. Quien administra Pingo debe registrar la app de Meta en las variables de entorno.",
-    "tokenLabel": "Token de acceso",
-    "tokenHelper": "De preferencia, el token permanente de un usuario del sistema.",
-    "businessIdLabel": "ID de la cuenta de WhatsApp Business",
-    "businessIdHelper": "No es el ID del portafolio comercial.",
-    "phoneIdLabel": "ID del número de teléfono",
-    "phoneIdHelper": "Está junto al ID de la cuenta, en la consola de Meta.",
-    "instagramDisabled": "Instagram está apagado en este servidor. Quien administra Pingo debe activar Instagram y registrar la app de Meta en las variables de entorno.",
-    "instagramIdLabel": "ID de la cuenta de Instagram",
-    "instagramIdHelper": "El número de la cuenta profesional. No es el @usuario.",
-    "instagramTokenHelper": "Generado en la app de Meta. No se vuelve a mostrar después de guardarlo.",
-    "connect": "Conectar",
+    "officialDisabled": "No está configurado en este servidor. Quien administra Pingo debe registrar la app de Meta y el ID de configuración del inicio de sesión (META_WHATSAPP_SIGNUP_CONFIG_ID) en las variables de entorno.",
+    "instagramDisabled": "Instagram no está configurado en este servidor. Quien administra Pingo debe activar Instagram y registrar la app de Meta y el ID de configuración del inicio de sesión (META_INSTAGRAM_SIGNUP_CONFIG_ID) en las variables de entorno.",
     "generateQr": "Generar código QR",
     "nameHelper": "Aparece en la lista de dispositivos y en las conversaciones.",
     "stepTitle": {
@@ -138,25 +127,66 @@
         "INSTAGRAM_LOGIN": "Iniciar sesión con Instagram"
       },
       "helper": {
-        "WHATSAPP_OFFICIAL": "Elige la cuenta de WhatsApp Business y el número en la ventana de Meta. El nombre de abajo es opcional.",
-        "INSTAGRAM": "Para cuentas vinculadas a una Página de Facebook. El nombre de abajo es opcional.",
-        "INSTAGRAM_LOGIN": "Para cuentas sin Página de Facebook: inicia sesión directamente con Instagram."
+        "WHATSAPP_OFFICIAL": "Abre una ventana de Meta. Permite las ventanas emergentes de este sitio si no aparece.",
+        "INSTAGRAM": "Para cuentas vinculadas a una Página de Facebook.",
+        "INSTAGRAM_LOGIN": "Para cuentas sin Página de Facebook: entra directamente con Instagram."
       },
       "choose": {
         "WHATSAPP_OFFICIAL": "¿Qué número conectar?",
         "INSTAGRAM": "¿Qué cuenta conectar?"
       },
       "problem": {
-        "sdkUnavailable": "No se pudo cargar el inicio de sesión de Meta. Desactiva los bloqueadores para facebook.com o completa los datos manualmente.",
-        "nothingFound": "El inicio de sesión no dio acceso a nada para conectar. Inicia sesión de nuevo y marca la cuenta, o completa los datos manualmente.",
-        "noSelection": "Meta no informó qué número se eligió. Inicia sesión de nuevo o completa los datos manualmente.",
-        "instagramRefused": "Instagram no completó el inicio de sesión. Permite las ventanas emergentes para este sitio e inténtalo de nuevo, o completa los datos manualmente."
+        "sdkUnavailable": "No se pudo cargar el inicio de sesión de Meta. Desactiva los bloqueadores de anuncios o de rastreo para facebook.com y abre esta ventana de nuevo.",
+        "nothingFound": "El inicio de sesión no dio acceso a nada para conectar. Entra de nuevo y, en la ventana de Meta, marca la cuenta a la que Pingo puede acceder.",
+        "noSelection": "Meta no informó qué número se eligió. Entra de nuevo y completa todos los pasos de la ventana de Meta.",
+        "instagramRefused": "Instagram no completó el inicio de sesión. Permite las ventanas emergentes de este sitio e inténtalo de nuevo.",
+        "setupFailed": "No se pudo cargar el inicio de sesión de Meta."
       },
-      "orManual": "o completa manualmente",
       "instagramWaiting": "Termina el inicio de sesión en la ventana de Instagram.",
       "instagramCallback": {
         "done": "Inicio de sesión completado. Puedes cerrar esta ventana.",
         "nothing": "Nada que completar aquí. Puedes cerrar esta ventana."
+      }
+    },
+    "guide": {
+      "howTitle": "Cómo conectar",
+      "needsTitle": "Antes de empezar, revisa",
+      "WHATSAPP_OFFICIAL": {
+        "steps": {
+          "login": "Haz clic en Iniciar sesión con Facebook y entra con la cuenta que administra la empresa en Meta.",
+          "pick": "En la ventana de Meta, elige el portfolio comercial, la cuenta de WhatsApp Business y el número. Si aún no los tienes, puedes crearlos allí mismo.",
+          "done": "Confirma los permisos. Pingo registra el número solo y muestra el secreto del webhook."
+        },
+        "needs": {
+          "admin": "Debes ser administrador del portfolio comercial (Business Manager) en Meta.",
+          "number": "El número debe recibir un SMS o una llamada para el código de verificación.",
+          "inUse": "Un número en uso en la app de WhatsApp o de WhatsApp Business debe eliminarse de la app antes."
+        }
+      },
+      "INSTAGRAM": {
+        "steps": {
+          "login": "Haz clic en Iniciar sesión con Facebook si la cuenta de Instagram está vinculada a una Página de Facebook, o en Iniciar sesión con Instagram si no lo está.",
+          "pick": "En la ventana que se abre, marca la cuenta (y la Página) a la que Pingo puede acceder.",
+          "done": "Si el inicio de sesión da acceso a más de una cuenta, elige aquí cuál conectar."
+        },
+        "needs": {
+          "professional": "La cuenta de Instagram debe ser profesional (Empresa o Creador de contenido).",
+          "page": "Para iniciar sesión con Facebook, la cuenta debe estar vinculada a una Página de Facebook que administras.",
+          "access": "En la app de Instagram, activa Configuración > Mensajes y respuestas a historias > Herramientas conectadas > Permitir acceso a los mensajes."
+        }
+      }
+    },
+    "next": {
+      "title": "Próximos pasos",
+      "description": "El dispositivo ya está registrado y puede enviar. Falta confirmar que los mensajes llegan.",
+      "WHATSAPP_OFFICIAL": {
+        "test": "Envía un mensaje desde tu celular al número. El dispositivo se activa cuando llega.",
+        "webhooks": "En la página del dispositivo, registra las URLs de los webhooks para recibir los eventos en tu sistema."
+      },
+      "INSTAGRAM": {
+        "access": "Revisa que Permitir acceso a los mensajes esté activado en la app de Instagram.",
+        "test": "Envía un mensaje directo a esta cuenta desde otra. El dispositivo se activa cuando llega.",
+        "webhooks": "En la página del dispositivo, registra las URLs de los webhooks para recibir los eventos en tu sistema."
       }
     }
   },

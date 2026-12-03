@@ -1,47 +1,33 @@
 import { describe, expect, it } from "vitest";
-import {
-  officialDeviceValidators,
-  toRegisterInput,
-  type OfficialDeviceForm,
-} from "./officialDeviceForm";
+import { ErrorCodes } from "@pingo/shared-types";
+import { AppError } from "@/core/errors/AppError";
+import { isOutcomeUnknown, validateToken } from "./officialDeviceForm";
 
-const digits = (length: number) => "1".repeat(length);
 const text = (length: number) => "a".repeat(length);
 
-const FORM: OfficialDeviceForm = {
-  name: " Loja ",
-  token: ` ${text(20)}\n`,
-  businessId: " 100100 ",
-  phoneId: "200200 ",
-};
-
-describe("officialDeviceValidators", () => {
-  it.each<[keyof OfficialDeviceForm, string, string | null]>([
-    ["name", "  ", "required"],
-    ["name", ` ${text(100)} `, null],
-    ["name", text(101), "nameTooLong"],
-    ["token", " ", "required"],
-    ["token", ` ${text(19)} `, "notAToken"],
-    ["token", ` ${text(20)}\n`, null],
-    ["token", text(1000), null],
-    ["token", text(1001), "notAToken"],
-    ["token", `${text(20)} ${text(20)}`, "notAToken"],
-    ["businessId", "", "required"],
-    ["businessId", digits(4), "notAnId"],
-    ["businessId", ` ${digits(5)} `, null],
-    ["phoneId", digits(25), null],
-    ["phoneId", digits(26), "notAnId"],
-    ["phoneId", "+55 11 99999", "notAnId"],
-  ])("%s: '%s' → %s", (field, value, problem) => {
-    expect(officialDeviceValidators[field]?.(value, FORM)).toBe(problem);
+describe("validateToken", () => {
+  it.each<[string, string | null]>([
+    [" ", "required"],
+    [` ${text(19)} `, "notAToken"],
+    [` ${text(20)}\n`, null],
+    [text(1000), null],
+    [text(1001), "notAToken"],
+    [`${text(20)} ${text(20)}`, "notAToken"],
+  ])("'%s' → %s", (value, problem) => {
+    expect(validateToken(value)).toBe(problem);
   });
 });
 
-it("sends what was checked, without the spaces around", () => {
-  expect(toRegisterInput(FORM)).toEqual({
-    name: "Loja",
-    token: text(20),
-    businessId: "100100",
-    phoneId: "200200",
+describe("isOutcomeUnknown", () => {
+  it("is unknown with no answer, but not when the official API is off", () => {
+    expect(isOutcomeUnknown(new AppError("x", "NETWORK_ERROR", 0))).toBe(true);
+    expect(
+      isOutcomeUnknown(new AppError("x", ErrorCodes.OFFICIAL_DISABLED, 503)),
+    ).toBe(false);
+    expect(
+      isOutcomeUnknown(
+        new AppError("x", ErrorCodes.OFFICIAL_TOKEN_INVALID, 422),
+      ),
+    ).toBe(false);
   });
 });

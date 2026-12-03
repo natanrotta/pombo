@@ -6,7 +6,6 @@ import { useErrorHandler } from "@/core/query/useErrorHandler";
 import type {
   InstagramLoginSignupInput,
   InstagramSignupInput,
-  RegisterInstagramDeviceInput,
 } from "@/modules/devices/domain/entities/Device";
 import { isInstagramOutcomeUnknown } from "@/modules/devices/presentation/utils/instagramDeviceForm";
 
@@ -17,24 +16,6 @@ export function useInstagramSetup(enabled = true) {
     queryFn: ({ signal }) => repositories.devices.getInstagramSetup(signal),
     enabled,
     staleTime: STALE_TIMES.reference,
-  });
-}
-
-export function useRegisterInstagramDevice() {
-  const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
-  return useMutation({
-    mutationFn: (input: RegisterInstagramDeviceInput) =>
-      repositories.devices.registerInstagram(input),
-    // It carries Meta's token and the webhook secret: do not keep them.
-    gcTime: 0,
-    // Also after an error: it may have been created with no answer.
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),
-    onError: (error) => {
-      // Whoever registers says what to do when nobody knows the outcome.
-      if (!isInstagramOutcomeUnknown(error)) handleError(error);
-    },
   });
 }
 

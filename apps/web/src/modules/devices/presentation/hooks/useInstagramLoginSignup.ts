@@ -7,12 +7,8 @@ import type {
 import { useSignupInstagramLoginDevice } from "@/modules/devices/presentation/hooks/useInstagramDevices";
 import { isInstagramOutcomeUnknown } from "@/modules/devices/presentation/utils/instagramDeviceForm";
 
-const NAME_MAX = 100;
-
 interface UseInstagramLoginSignupOptions {
   login: InstagramLogin;
-  /** The name typed in the form; empty takes the account's @username. */
-  name: string;
   onCreated: (device: CreatedDevice) => void;
   onOutcomeUnknown: () => void;
 }
@@ -24,7 +20,6 @@ interface UseInstagramLoginSignupOptions {
  */
 export function useInstagramLoginSignup({
   login,
-  name,
   onCreated,
   onOutcomeUnknown,
 }: UseInstagramLoginSignupOptions) {
@@ -53,7 +48,8 @@ export function useInstagramLoginSignup({
     try {
       onCreated(
         await signup.mutateAsync({
-          name: name.trim().slice(0, NAME_MAX),
+          // Empty: the API names it after the account's @username.
+          name: "",
           code: result.code,
           redirectUri: result.redirectUri,
         }),
@@ -62,7 +58,7 @@ export function useInstagramLoginSignup({
       // Already toasted by the mutation, unless nobody knows the outcome.
       if (isInstagramOutcomeUnknown(error)) onOutcomeUnknown();
     }
-  }, [login, name, signup, onCreated, onOutcomeUnknown]);
+  }, [login, signup, onCreated, onOutcomeUnknown]);
 
   return {
     start,

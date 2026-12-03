@@ -10,14 +10,14 @@ import { makeInstagramDevice } from "@/test/factories";
 import type { DeviceRepository } from "@/modules/devices/domain/repositories/DeviceRepository";
 import {
   useInstagramSetup,
-  useRegisterInstagramDevice,
+  useSignupInstagramDevice,
   useUpdateInstagramToken,
 } from "./useInstagramDevices";
 
 const { devicesRepository, handleErrorMock } = vi.hoisted(() => ({
   devicesRepository: {
     getInstagramSetup: vi.fn(),
-    registerInstagram: vi.fn(),
+    signupInstagram: vi.fn(),
     updateInstagramToken: vi.fn(),
   } as unknown as Mocked<DeviceRepository>,
   handleErrorMock: vi.fn(),
@@ -45,7 +45,7 @@ beforeEach(() => {
 const INPUT = {
   name: "Loja",
   instagramId: "1784140000",
-  token: "t".repeat(30),
+  accessToken: "t".repeat(30),
 };
 
 describe("useInstagramSetup", () => {
@@ -68,13 +68,13 @@ describe("useInstagramSetup", () => {
   });
 });
 
-describe("useRegisterInstagramDevice", () => {
+describe("useSignupInstagramDevice", () => {
   it("refreshes the list, also after an error", async () => {
     queryClient.setQueryData(queryKeys.devices.list(), []);
-    devicesRepository.registerInstagram.mockRejectedValue(
+    devicesRepository.signupInstagram.mockRejectedValue(
       new AppError("no", ErrorCodes.INSTAGRAM_TOKEN_INVALID, 422),
     );
-    const { result } = renderHook(() => useRegisterInstagramDevice(), {
+    const { result } = renderHook(() => useSignupInstagramDevice(), {
       wrapper,
     });
     await act(() => result.current.mutateAsync(INPUT).catch(() => undefined));
@@ -86,10 +86,10 @@ describe("useRegisterInstagramDevice", () => {
   });
 
   it("leaves an outcome nobody knows to whoever registers", async () => {
-    devicesRepository.registerInstagram.mockRejectedValue(
+    devicesRepository.signupInstagram.mockRejectedValue(
       new AppError("timeout", "NETWORK_ERROR", 0),
     );
-    const { result } = renderHook(() => useRegisterInstagramDevice(), {
+    const { result } = renderHook(() => useSignupInstagramDevice(), {
       wrapper,
     });
     await act(() => result.current.mutateAsync(INPUT).catch(() => undefined));

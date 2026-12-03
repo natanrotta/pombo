@@ -83,7 +83,6 @@
     "namePlaceholder": "Ex.: Atendimento",
     "errors": {
       "required": "Informe um nome.",
-      "notAnId": "Use só números (de 5 a 25 dígitos), como aparece no console da Meta.",
       "nameTooLong": "Use até 100 caracteres.",
       "notAToken": "Cole o token completo: de 20 a 1000 caracteres, sem espaços.",
       "fieldRequired": "Preencha este campo.",
@@ -108,18 +107,8 @@
         "description": "Direct, comentários e menções de uma conta profissional."
       }
     },
-    "officialDisabled": "Não está configurado neste servidor. Quem administra o Pingo precisa cadastrar o app da Meta nas variáveis de ambiente.",
-    "tokenLabel": "Token de acesso",
-    "tokenHelper": "De preferência, o token permanente de um usuário do sistema.",
-    "businessIdLabel": "ID da conta do WhatsApp Business",
-    "businessIdHelper": "Não é o ID do portfólio empresarial.",
-    "phoneIdLabel": "ID do número de telefone",
-    "phoneIdHelper": "Fica ao lado do ID da conta, no console da Meta.",
-    "instagramDisabled": "O Instagram está desligado neste servidor. Quem administra o Pingo precisa ativar o Instagram e cadastrar o app da Meta nas variáveis de ambiente.",
-    "instagramIdLabel": "ID da conta do Instagram",
-    "instagramIdHelper": "O número da conta profissional. Não é o @usuário.",
-    "instagramTokenHelper": "Gerado no app da Meta. Não aparece de novo depois de salvo.",
-    "connect": "Conectar",
+    "officialDisabled": "Não está configurado neste servidor. Quem administra o Pingo precisa cadastrar o app da Meta e o ID de configuração do login (META_WHATSAPP_SIGNUP_CONFIG_ID) nas variáveis de ambiente.",
+    "instagramDisabled": "O Instagram não está configurado neste servidor. Quem administra o Pingo precisa ativar o Instagram e cadastrar o app da Meta e o ID de configuração do login (META_INSTAGRAM_SIGNUP_CONFIG_ID) nas variáveis de ambiente.",
     "generateQr": "Gerar QR Code",
     "nameHelper": "Aparece na lista de dispositivos e nas conversas.",
     "stepTitle": {
@@ -138,8 +127,8 @@
         "INSTAGRAM_LOGIN": "Logar com Instagram"
       },
       "helper": {
-        "WHATSAPP_OFFICIAL": "Escolha a conta do WhatsApp Business e o número na janela da Meta. O nome abaixo é opcional.",
-        "INSTAGRAM": "Para contas ligadas a uma Página do Facebook. O nome abaixo é opcional.",
+        "WHATSAPP_OFFICIAL": "Abre uma janela da Meta. Libere pop-ups para este site se ela não aparecer.",
+        "INSTAGRAM": "Para contas ligadas a uma Página do Facebook.",
         "INSTAGRAM_LOGIN": "Para contas sem Página do Facebook: entre direto com o Instagram."
       },
       "choose": {
@@ -147,16 +136,57 @@
         "INSTAGRAM": "Qual conta conectar?"
       },
       "problem": {
-        "sdkUnavailable": "Não foi possível carregar o login da Meta. Desative bloqueadores para facebook.com ou preencha os dados manualmente.",
-        "nothingFound": "O login não deu acesso a nada para conectar. Entre de novo e marque a conta, ou preencha os dados manualmente.",
-        "noSelection": "A Meta não informou qual número foi escolhido. Entre de novo ou preencha os dados manualmente.",
-        "instagramRefused": "O Instagram não concluiu o login. Libere pop-ups para este site e tente de novo, ou preencha os dados manualmente."
+        "sdkUnavailable": "Não foi possível carregar o login da Meta. Desative bloqueadores de anúncios ou de rastreio para facebook.com e abra esta janela de novo.",
+        "nothingFound": "O login não deu acesso a nada para conectar. Entre de novo e, na janela da Meta, marque a conta que o Pingo pode acessar.",
+        "noSelection": "A Meta não informou qual número foi escolhido. Entre de novo e conclua todas as etapas da janela da Meta.",
+        "instagramRefused": "O Instagram não concluiu o login. Libere pop-ups para este site e tente de novo.",
+        "setupFailed": "Não foi possível carregar o login da Meta."
       },
-      "orManual": "ou preencha manualmente",
       "instagramWaiting": "Termine o login na janela do Instagram.",
       "instagramCallback": {
         "done": "Login concluído. Pode fechar esta janela.",
         "nothing": "Nada a concluir aqui. Pode fechar esta janela."
+      }
+    },
+    "guide": {
+      "howTitle": "Como conectar",
+      "needsTitle": "Antes de começar, confira",
+      "WHATSAPP_OFFICIAL": {
+        "steps": {
+          "login": "Clique em Logar com Facebook e entre com a conta que administra a empresa na Meta.",
+          "pick": "Na janela da Meta, escolha o portfólio empresarial, a conta do WhatsApp Business e o número. Se ainda não tiver, dá para criar ali mesmo.",
+          "done": "Confirme as permissões. O Pingo cadastra o número sozinho e mostra o segredo do webhook."
+        },
+        "needs": {
+          "admin": "Você precisa ser administrador do portfólio empresarial (Gerenciador de Negócios) na Meta.",
+          "number": "O número precisa receber SMS ou ligação para o código de verificação.",
+          "inUse": "Um número em uso no app do WhatsApp ou do WhatsApp Business precisa ser excluído do app antes."
+        }
+      },
+      "INSTAGRAM": {
+        "steps": {
+          "login": "Clique em Logar com Facebook se a conta do Instagram está ligada a uma Página do Facebook, ou em Logar com Instagram se não está.",
+          "pick": "Na janela que abrir, marque a conta (e a Página) que o Pingo pode acessar.",
+          "done": "Se o login der acesso a mais de uma conta, escolha aqui qual conectar."
+        },
+        "needs": {
+          "professional": "A conta do Instagram precisa ser profissional (Empresa ou Criador de conteúdo).",
+          "page": "Para Logar com Facebook, a conta precisa estar ligada a uma Página do Facebook que você administra.",
+          "access": "No app do Instagram, ligue Configurações > Mensagens e respostas a stories > Ferramentas conectadas > Permitir acesso às mensagens."
+        }
+      }
+    },
+    "next": {
+      "title": "Próximos passos",
+      "description": "O dispositivo já está cadastrado e pode enviar. Falta confirmar que as mensagens estão chegando.",
+      "WHATSAPP_OFFICIAL": {
+        "test": "Mande uma mensagem do seu celular para o número. O dispositivo fica ativo quando ela chegar.",
+        "webhooks": "Na página do dispositivo, cadastre as URLs dos webhooks para receber os eventos no seu sistema."
+      },
+      "INSTAGRAM": {
+        "access": "Confira se Permitir acesso às mensagens está ligado no app do Instagram.",
+        "test": "Mande um direct de outra conta para esta. O dispositivo fica ativo quando ele chegar.",
+        "webhooks": "Na página do dispositivo, cadastre as URLs dos webhooks para receber os eventos no seu sistema."
       }
     }
   },

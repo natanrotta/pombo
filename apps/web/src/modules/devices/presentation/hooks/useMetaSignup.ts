@@ -44,14 +44,13 @@ export type MetaSignupProblem =
   | "noSelection";
 
 const NAME_MAX = 100;
+/** The device is named after what was connected; it can be renamed later. */
 const clip = (name: string) => name.trim().slice(0, NAME_MAX);
 
 interface UseMetaSignupOptions {
   kind: MetaSignupKind;
   /** Null: the server has no login configured. */
   login: MetaLogin | null;
-  /** The name typed in the form, if any. */
-  name: string;
   onCreated: (device: CreatedDevice) => void;
   /** No answer: the device may exist. */
   onOutcomeUnknown: () => void;
@@ -67,7 +66,6 @@ interface UseMetaSignupOptions {
 export function useMetaSignup({
   kind,
   login,
-  name,
   onCreated,
   onOutcomeUnknown,
 }: UseMetaSignupOptions) {
@@ -107,7 +105,7 @@ export function useMetaSignup({
     async (choice: { id: string; defaultName: string }) => {
       const grant = grantRef.current;
       if (!grant) return;
-      const deviceName = clip(name) || clip(choice.defaultName);
+      const deviceName = clip(choice.defaultName);
       try {
         let device: CreatedDevice;
         if (kind === "WHATSAPP_OFFICIAL") {
@@ -140,7 +138,6 @@ export function useMetaSignup({
     },
     [
       kind,
-      name,
       signupOfficial,
       signupInstagram,
       forget,

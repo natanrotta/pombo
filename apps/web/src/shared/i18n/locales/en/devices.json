@@ -83,7 +83,6 @@
     "namePlaceholder": "e.g. Support",
     "errors": {
       "required": "Enter a name.",
-      "notAnId": "Use only digits (5 to 25 of them), as shown in Meta's console.",
       "nameTooLong": "Use up to 100 characters.",
       "notAToken": "Paste the whole token: 20 to 1000 characters, with no spaces.",
       "fieldRequired": "Fill in this field.",
@@ -108,18 +107,8 @@
         "description": "Direct messages, comments and mentions of a professional account."
       }
     },
-    "officialDisabled": "It is not set up on this server. Whoever runs Pingo needs to add the Meta app to the environment variables.",
-    "tokenLabel": "Access token",
-    "tokenHelper": "Preferably the permanent token of a system user.",
-    "businessIdLabel": "WhatsApp Business Account ID",
-    "businessIdHelper": "It is not the ID of the business portfolio.",
-    "phoneIdLabel": "Phone number ID",
-    "phoneIdHelper": "It is next to the account ID, in Meta's console.",
-    "instagramDisabled": "Instagram is turned off on this server. Whoever runs Pingo needs to turn Instagram on and add the Meta app to the environment variables.",
-    "instagramIdLabel": "Instagram account ID",
-    "instagramIdHelper": "The number of the professional account. Not the @username.",
-    "instagramTokenHelper": "Generated in the Meta app. It is not shown again after it is saved.",
-    "connect": "Connect",
+    "officialDisabled": "Not set up on this server. Whoever runs Pingo must add the Meta app and the login configuration ID (META_WHATSAPP_SIGNUP_CONFIG_ID) to the environment variables.",
+    "instagramDisabled": "Instagram is not set up on this server. Whoever runs Pingo must turn Instagram on and add the Meta app and the login configuration ID (META_INSTAGRAM_SIGNUP_CONFIG_ID) to the environment variables.",
     "generateQr": "Generate QR code",
     "nameHelper": "Shown in the device list and in conversations.",
     "stepTitle": {
@@ -138,25 +127,66 @@
         "INSTAGRAM_LOGIN": "Log in with Instagram"
       },
       "helper": {
-        "WHATSAPP_OFFICIAL": "Pick the WhatsApp Business account and the number in Meta's window. The name below is optional.",
-        "INSTAGRAM": "For accounts linked to a Facebook Page. The name below is optional.",
-        "INSTAGRAM_LOGIN": "For accounts with no Facebook Page: log in with Instagram directly."
+        "WHATSAPP_OFFICIAL": "Opens a Meta window. Allow pop-ups for this site if it does not show.",
+        "INSTAGRAM": "For accounts linked to a Facebook Page.",
+        "INSTAGRAM_LOGIN": "For accounts with no Facebook Page: sign in with Instagram itself."
       },
       "choose": {
         "WHATSAPP_OFFICIAL": "Which number should be connected?",
         "INSTAGRAM": "Which account should be connected?"
       },
       "problem": {
-        "sdkUnavailable": "Meta's login could not be loaded. Turn off blockers for facebook.com or fill in the details manually.",
-        "nothingFound": "The login gave access to nothing to connect. Log in again and select the account, or fill in the details manually.",
-        "noSelection": "Meta did not say which number was picked. Log in again or fill in the details manually.",
-        "instagramRefused": "Instagram did not finish the login. Allow pop-ups for this site and try again, or fill in the details manually."
+        "sdkUnavailable": "Meta's login could not be loaded. Turn off ad or tracking blockers for facebook.com and open this window again.",
+        "nothingFound": "The login gave access to nothing to connect. Sign in again and, in Meta's window, check the account Pingo may access.",
+        "noSelection": "Meta did not say which number was picked. Sign in again and finish every step of Meta's window.",
+        "instagramRefused": "Instagram did not finish the login. Allow pop-ups for this site and try again.",
+        "setupFailed": "Meta's login could not be loaded."
       },
-      "orManual": "or fill in manually",
       "instagramWaiting": "Finish the login in Instagram's window.",
       "instagramCallback": {
         "done": "Login finished. You can close this window.",
         "nothing": "Nothing to finish here. You can close this window."
+      }
+    },
+    "guide": {
+      "howTitle": "How to connect",
+      "needsTitle": "Before you start, check",
+      "WHATSAPP_OFFICIAL": {
+        "steps": {
+          "login": "Click Log in with Facebook and sign in with the account that manages the business at Meta.",
+          "pick": "In Meta's window, pick the business portfolio, the WhatsApp Business account and the number. If you have none yet, you can create them there.",
+          "done": "Confirm the permissions. Pingo registers the number by itself and shows the webhook secret."
+        },
+        "needs": {
+          "admin": "You must be an admin of the business portfolio (Business Manager) at Meta.",
+          "number": "The number must receive an SMS or a call for the verification code.",
+          "inUse": "A number in use in the WhatsApp or WhatsApp Business app must be deleted from the app first."
+        }
+      },
+      "INSTAGRAM": {
+        "steps": {
+          "login": "Click Log in with Facebook if the Instagram account is linked to a Facebook Page, or Log in with Instagram if it is not.",
+          "pick": "In the window that opens, check the account (and the Page) Pingo may access.",
+          "done": "If the login reaches more than one account, pick here which one to connect."
+        },
+        "needs": {
+          "professional": "The Instagram account must be professional (Business or Creator).",
+          "page": "To log in with Facebook, the account must be linked to a Facebook Page you manage.",
+          "access": "In the Instagram app, turn on Settings > Messages and story replies > Connected tools > Allow access to messages."
+        }
+      }
+    },
+    "next": {
+      "title": "Next steps",
+      "description": "The device is registered and can send. What is left is to confirm that messages arrive.",
+      "WHATSAPP_OFFICIAL": {
+        "test": "Send a message from your phone to the number. The device turns active when it arrives.",
+        "webhooks": "On the device page, add the webhook URLs to get the events in your system."
+      },
+      "INSTAGRAM": {
+        "access": "Check that Allow access to messages is on in the Instagram app.",
+        "test": "Send a direct message to this account from another one. The device turns active when it arrives.",
+        "webhooks": "On the device page, add the webhook URLs to get the events in your system."
       }
     }
   },

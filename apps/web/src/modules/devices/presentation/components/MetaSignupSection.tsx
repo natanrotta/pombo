@@ -1,4 +1,4 @@
-import { Button, chakra, Flex, Stack, Text } from "@chakra-ui/react";
+import { Button, chakra, Stack, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import {
   FACEBOOK_BLUE,
@@ -21,9 +21,6 @@ import {
 } from "@/modules/devices/presentation/hooks/useMetaSignup";
 
 interface SignupCallbacks {
-  /** The name typed in the form, if any. */
-  name: string;
-  disabled: boolean;
   onCreated: (device: CreatedDevice) => void;
   onOutcomeUnknown: () => void;
 }
@@ -37,10 +34,9 @@ interface MetaSignupSectionProps extends SignupCallbacks {
 }
 
 /**
- * The logins above the manual form, which stays below them: Meta's blue
- * button (with the numbers or accounts it reaches when there is more than one)
- * and, for Instagram, the login of Instagram itself for an account with no
- * Facebook Page.
+ * The only way to connect Meta's channels: Meta's blue button (with the numbers
+ * or accounts it reaches when there is more than one) and, for Instagram, the
+ * login of Instagram itself for an account with no Facebook Page.
  */
 export function MetaSignupSection({
   kind,
@@ -48,20 +44,12 @@ export function MetaSignupSection({
   instagramLogin,
   ...callbacks
 }: MetaSignupSectionProps) {
-  const { t } = useTranslation("devices");
   return (
     <Stack gap={4}>
       {login && <FacebookSignup kind={kind} login={login} {...callbacks} />}
       {instagramLogin && (
         <InstagramLoginSignup login={instagramLogin} {...callbacks} />
       )}
-      <Flex align="center" gap={3} aria-hidden>
-        <chakra.hr flex="1" borderColor="border.default" />
-        <Text fontSize="xs" color="text.muted">
-          {t("create.signup.orManual")}
-        </Text>
-        <chakra.hr flex="1" borderColor="border.default" />
-      </Flex>
     </Stack>
   );
 }
@@ -77,15 +65,12 @@ const loginButtonStyle = {
 
 function InstagramLoginSignup({
   login,
-  name,
-  disabled,
   onCreated,
   onOutcomeUnknown,
 }: SignupCallbacks & { login: InstagramLogin }) {
   const { t } = useTranslation("devices");
   const signup = useInstagramLoginSignup({
     login,
-    name,
     onCreated,
     onOutcomeUnknown,
   });
@@ -95,7 +80,6 @@ function InstagramLoginSignup({
         data-cy="meta-signup-INSTAGRAM_LOGIN"
         onClick={() => void signup.start()}
         loading={signup.isBusy}
-        disabled={disabled}
         {...loginButtonStyle}
       >
         <InstagramTile />
@@ -120,8 +104,6 @@ function InstagramLoginSignup({
 function FacebookSignup({
   kind,
   login,
-  name,
-  disabled,
   onCreated,
   onOutcomeUnknown,
 }: SignupCallbacks & { kind: MetaSignupKind; login: MetaLogin }) {
@@ -129,7 +111,6 @@ function FacebookSignup({
   const signup = useMetaSignup({
     kind,
     login,
-    name,
     onCreated,
     onOutcomeUnknown,
   });
@@ -141,7 +122,7 @@ function FacebookSignup({
           data-cy={`meta-signup-${kind}`}
           onClick={() => void signup.start()}
           loading={signup.isBusy}
-          disabled={disabled || !signup.isReady}
+          disabled={!signup.isReady}
           {...loginButtonStyle}
         >
           <FacebookMark />

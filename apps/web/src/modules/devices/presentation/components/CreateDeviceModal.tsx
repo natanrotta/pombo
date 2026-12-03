@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { Stack } from "@chakra-ui/react";
+import { Button, Flex, Skeleton, Stack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { HISTORY_SYNC_DAYS } from "@pingo/shared-types";
@@ -11,11 +11,11 @@ import { FormField } from "@/shared/components/forms/FormField";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { DeviceTypeOptions } from "@/modules/devices/presentation/components/DeviceTypeOptions";
-import { InstagramDeviceFields } from "@/modules/devices/presentation/components/InstagramDeviceFields";
-import { InstagramSetupChecklist } from "@/modules/devices/presentation/components/InstagramSetupChecklist";
+import {
+  MetaNextSteps,
+  MetaSignupGuide,
+} from "@/modules/devices/presentation/components/MetaSignupGuide";
 import { MetaSignupSection } from "@/modules/devices/presentation/components/MetaSignupSection";
-import { OfficialDeviceFields } from "@/modules/devices/presentation/components/OfficialDeviceFields";
-import { OfficialSetupChecklist } from "@/modules/devices/presentation/components/OfficialSetupChecklist";
 import { QrPairingStep } from "@/modules/devices/presentation/components/QrPairingStep";
 import { WebhookSecretReveal } from "@/modules/devices/presentation/components/WebhookSecretReveal";
 import { useCreateDeviceFlow } from "@/modules/devices/presentation/hooks/useCreateDeviceFlow";
@@ -23,15 +23,24 @@ import { useInstagramSetup } from "@/modules/devices/presentation/hooks/useInsta
 import { useOfficialSetup } from "@/modules/devices/presentation/hooks/useOfficialDevices";
 import { useQrPairing } from "@/modules/devices/presentation/hooks/useQrPairing";
 
-/** Whether this server has it. If the check fails, the registration itself
- *  says what is wrong. */
+interface ChannelSetup {
+  enabled: boolean;
+  login: unknown;
+  instagramLogin?: unknown;
+}
+
+/** Whether this server can connect it: the channel is on and it has a login
+ *  of Meta. If the check fails, the next step says so and offers a retry. */
 const isEnabled = ({
   data,
   isError,
 }: {
-  data?: { enabled: boolean };
+  data?: ChannelSetup;
   isError: boolean;
-}): boolean | undefined => data?.enabled ?? (isError || undefined);
+}): boolean | undefined =>
+  data
+    ? data.enabled && Boolean(data.login || data.instagramLogin)
+    : isError || undefined;
 
 interface CreateDeviceModalProps {
   isOpen: boolean;
@@ -39,11 +48,11 @@ interface CreateDeviceModalProps {
 }
 
 /**
- * Novo dispositivo, in steps: (1) the channel → (2) its data → (3) for a QR
- * number, the code to read, which turns into "connected" by itself (polled
- * every 3 s, `useQrPairing`); for Meta's channels, what is left in Meta's
- * console. The one-time webhook secret shows in that last step: the modal
- * never fetches it again.
+ * Novo dispositivo, in steps: (1) the channel → (2) a QR number's name, or the
+ * login of Meta's channels with what it asks for → (3) for a QR number, the
+ * code to read, which turns into "connected" by itself (polled every 3 s,
+ * `useQrPairing`); for Meta's channels, what is left to do. The one-time
+ * webhook secret shows in that last step: the modal never fetches it again.
  */
 export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
   const { t } = useTranslation("devices");
@@ -53,7 +62,7 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
   const setupQuery = useOfficialSetup(isOpen);
   const instagramSetupQuery = useInstagramSetup(isOpen);
   const flow = useCreateDeviceFlow();
-  const { type, created, close, nameForm, officialForm, instagramForm } = flow;
+  const { type, created, close, nameForm } = flow;
 
   const isPairing = isOpen && created !== null && type === "WHATSAPP";
   const pairing = useQrPairing(created?.id ?? "", isPairing);
@@ -128,24 +137,11 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
       >
         <Stack gap={6}>
           <WebhookSecretReveal secret={created.webhookSecret} />
-          {type === "WHATSAPP_OFFICIAL" && <OfficialSetupChecklist />}
-          {type === "INSTAGRAM" && <InstagramSetupChecklist />}
+          {type && type !== "WHATSAPP" && <MetaNextSteps kind={type} />}
         </Stack>
       </AppModal>
     );
   }
-
-  const metaLogin =
-    type === "WHATSAPP_OFFICIAL"
-      ? (setupQuery.data?.login ?? null)
-      : type === "INSTAGRAM"
-        ? (instagramSetupQuery.data?.login ?? null)
-        : null;
-
-  const instagramLogin =
-    type === "INSTAGRAM"
-      ? (instagramSetupQuery.data?.instagramLogin ?? null)
-      : null;
 
   if (!type) {
     return (
@@ -167,15 +163,74 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
     );
   }
 
+  if (type !== "WHATSAPP") {
+    const setup = type === "INSTAGRAM" ? instagramSetupQuery : setupQuery;
+    const login = setup.data?.login ?? null;
+    const instagramLogin =
+      type === "INSTAGRAM"
+        ? (instagramSetupQuery.data?.instagramLogin ?? null)
+        : null;
+    return (
+      <AppModal
+        isOpen={isOpen}
+        onClose={handleClose}
+        title={t(`create.stepTitle.${type}`)}
+        titleIcon={<DeviceTypeIcon type={type} />}
+        onCancelAction={flow.goBack}
+        cancelActionLabel={tc("actions.back")}
+        scrollBehavior="inside"
+      >
+        <Stack gap={5}>
+          <MetaSignupGuide kind={type} />
+          {login || instagramLogin ? (
+            <MetaSignupSection
+              kind={type}
+              login={login}
+              instagramLogin={instagramLogin}
+              onCreated={flow.succeed}
+              onOutcomeUnknown={flow.markMayExist}
+            />
+          ) : setup.isError ? (
+            <Notice tone="error">
+              <Flex align="center" justify="space-between" gap={3} wrap="wrap">
+                {t("create.signup.problem.setupFailed")}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => void setup.refetch()}
+                >
+                  {tc("actions.retry")}
+                </Button>
+              </Flex>
+            </Notice>
+          ) : setup.data ? (
+            <Notice tone="warning">
+              {t(
+                type === "INSTAGRAM"
+                  ? "create.instagramDisabled"
+                  : "create.officialDisabled",
+              )}
+            </Notice>
+          ) : (
+            <Skeleton h={12} borderRadius="lg" />
+          )}
+          {flow.mayExist && (
+            <Notice title={t("create.mayExist.title")}>
+              {t("create.mayExist.description")}
+            </Notice>
+          )}
+        </Stack>
+      </AppModal>
+    );
+  }
+
   return (
     <AppModal
       isOpen={isOpen}
       onClose={handleClose}
       title={t(`create.stepTitle.${type}`)}
       titleIcon={<DeviceTypeIcon type={type} />}
-      primaryActionLabel={t(
-        type === "WHATSAPP" ? "create.generateQr" : "create.connect",
-      )}
+      primaryActionLabel={t("create.generateQr")}
       onPrimaryAction={() => void flow.submit()}
       isPrimaryLoading={flow.isSubmitting}
       // The answer has the secret, which nothing can show or create again.
@@ -184,65 +239,25 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
       cancelActionLabel={tc("actions.back")}
       scrollBehavior="inside"
     >
-      {type !== "WHATSAPP" ? (
-        <Stack gap={4}>
-          {(metaLogin || instagramLogin) && (
-            <MetaSignupSection
-              kind={type}
-              login={metaLogin}
-              instagramLogin={instagramLogin}
-              name={
-                type === "INSTAGRAM"
-                  ? instagramForm.formData.name
-                  : officialForm.formData.name
-              }
-              disabled={flow.isSubmitting}
-              onCreated={flow.succeed}
-              onOutcomeUnknown={flow.markMayExist}
-            />
-          )}
-          {type === "INSTAGRAM" ? (
-            <InstagramDeviceFields
-              formData={instagramForm.formData}
-              errors={instagramForm.errors}
-              onChange={instagramForm.setField}
-            />
-          ) : (
-            <OfficialDeviceFields
-              formData={officialForm.formData}
-              errors={officialForm.errors}
-              onChange={officialForm.setField}
-            />
-          )}
-          {flow.mayExist && (
-            <Notice title={t("create.mayExist.title")}>
-              {t("create.mayExist.description")}
-            </Notice>
-          )}
-        </Stack>
-      ) : (
-        <Stack gap={4}>
-          <FormField
-            label={t("create.nameLabel")}
-            placeholder={t("create.namePlaceholder")}
-            helperText={t("create.nameHelper")}
-            value={nameForm.formData.name}
-            onChange={(value) => nameForm.setField("name", value)}
-            error={
-              nameForm.errors.name ? t("create.errors.required") : undefined
-            }
-            autoFocus
-          />
-          <CheckboxField
-            label={t("create.syncHistory.label", { days: HISTORY_SYNC_DAYS })}
-            description={t("create.syncHistory.description", {
-              days: HISTORY_SYNC_DAYS,
-            })}
-            checked={flow.syncHistory}
-            onChange={flow.setSyncHistory}
-          />
-        </Stack>
-      )}
+      <Stack gap={4}>
+        <FormField
+          label={t("create.nameLabel")}
+          placeholder={t("create.namePlaceholder")}
+          helperText={t("create.nameHelper")}
+          value={nameForm.formData.name}
+          onChange={(value) => nameForm.setField("name", value)}
+          error={nameForm.errors.name ? t("create.errors.required") : undefined}
+          autoFocus
+        />
+        <CheckboxField
+          label={t("create.syncHistory.label", { days: HISTORY_SYNC_DAYS })}
+          description={t("create.syncHistory.description", {
+            days: HISTORY_SYNC_DAYS,
+          })}
+          checked={flow.syncHistory}
+          onChange={flow.setSyncHistory}
+        />
+      </Stack>
     </AppModal>
   );
 }

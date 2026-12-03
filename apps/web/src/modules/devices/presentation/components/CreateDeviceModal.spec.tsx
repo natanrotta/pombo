@@ -12,9 +12,7 @@ const devices = vi.hoisted(() => ({
   create: vi.fn(),
   connect: vi.fn(),
   getQr: vi.fn(),
-  registerOfficial: vi.fn(),
   getOfficialSetup: vi.fn(),
-  registerInstagram: vi.fn(),
   getInstagramSetup: vi.fn(),
   listSignupNumbers: vi.fn(),
   signupOfficial: vi.fn(),
@@ -52,7 +50,6 @@ const SETUP = {
   instagramLogin: null,
 };
 const LOGIN = { appId: "123", configId: "456", graphVersion: "v27.0" };
-const TOKEN = "fake-meta-token-for-the-specs";
 const CREATED = { id: "new-1", webhookSecret: "whs_new" };
 
 const onClose = vi.fn();
@@ -72,7 +69,6 @@ function render() {
   );
 }
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
-const tokenField = () => screen.getByLabelText("Token de acesso");
 /** The one-time secret: there, behind dots until the eye shows it. */
 const expectSecret = async () => {
   const field = await screen.findByLabelText("Segredo do webhook");
@@ -85,34 +81,29 @@ const chooseOfficial = async () => {
   await waitFor(() => expect(option).toBeEnabled());
   await userEvent.click(option);
 };
-const fillOfficial = async () => {
-  await userEvent.type(
-    await screen.findByLabelText("Nome do dispositivo"),
-    "Loja",
-  );
-  await userEvent.type(tokenField(), ` ${TOKEN} `);
-  await userEvent.type(
-    screen.getByLabelText("ID da conta do WhatsApp Business"),
-    "100100",
-  );
-  await userEvent.type(
-    screen.getByLabelText("ID do número de telefone"),
-    "200200",
-  );
+/** Clicks Meta's blue button once the SDK is ready. */
+const logInWithFacebook = async () => {
+  const login = await button("Logar com Facebook");
+  await waitFor(() => expect(login).toBeEnabled());
+  await userEvent.click(login);
 };
-/** "Conectar" for Meta's channels, "Gerar QR Code" for a QR number. */
-const submit = async () =>
-  userEvent.click(await button(/^(Conectar|Gerar QR Code)$/));
+const PICKED = {
+  grant: { code: "the-code" },
+  whatsapp: { businessId: "100100", phoneId: "200200" },
+};
+/** "Gerar QR Code": only a QR number has a form. */
+const submit = async () => userEvent.click(await button("Gerar QR Code"));
 
 beforeEach(() => {
   vi.resetAllMocks();
   facebook.loadFacebookSdk.mockResolvedValue({});
   facebook.loadedFacebookSdk.mockReturnValue({});
-  devices.getOfficialSetup.mockResolvedValue(SETUP);
+  devices.getOfficialSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
   devices.connect.mockResolvedValue({ id: CREATED.id, status: "CONNECTING" });
   devices.getQr.mockResolvedValue({ status: "QR_PENDING", qr: "2@code" });
   devices.getInstagramSetup.mockResolvedValue({
     ...SETUP,
+    login: LOGIN,
     callbackUrl: "https://api.pingo.test/instagram/webhook",
     fields: ["messages", "comments", "mentions"],
   });
@@ -120,31 +111,37 @@ beforeEach(() => {
 
 describe("CreateDeviceModal", () => {
   describe("the login with Facebook", () => {
-    it("is not offered without a configuration on the server", async () => {
+    it("cannot be chosen without a login configured on the server", async () => {
+      devices.getOfficialSetup.mockResolvedValue(SETUP);
+      render();
+      await screen.findByText(/META_WHATSAPP_SIGNUP_CONFIG_ID/);
+      expect(await button(/^WhatsApp · API oficial/)).toBeDisabled();
+    });
+
+    it("explains the login, with no manual form to fill", async () => {
       render();
       await chooseOfficial();
-      await screen.findByLabelText("Token de acesso");
+      expect(await screen.findByText("Como conectar")).toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: "Logar com Facebook" }),
+        screen.getByText(/administrador do portfólio/),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByLabelText("Token de acesso"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByLabelText("Nome do dispositivo"),
       ).not.toBeInTheDocument();
     });
 
-    it("connects the number the embedded signup picked, beside the form", async () => {
-      devices.getOfficialSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
-      facebook.loginWithFacebook.mockResolvedValue({
-        grant: { code: "the-code" },
-        whatsapp: { businessId: "100100", phoneId: "200200" },
-      });
+    it("connects the number the embedded signup picked, and says what is next", async () => {
+      facebook.loginWithFacebook.mockResolvedValue(PICKED);
       devices.signupOfficial.mockResolvedValue(CREATED);
       render();
       await chooseOfficial();
-      const login = await button("Logar com Facebook");
-      // The manual form is still there.
-      expect(tokenField()).toBeInTheDocument();
-      await waitFor(() => expect(login).toBeEnabled());
-      await userEvent.click(login);
+      await logInWithFacebook();
 
       await expectSecret();
+      expect(screen.getByText("Próximos passos")).toBeInTheDocument();
       expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
         {},
         { configId: "456", whatsapp: true },
@@ -158,7 +155,6 @@ describe("CreateDeviceModal", () => {
     });
 
     it("lists the numbers of a user's token, and connects the one picked", async () => {
-      devices.getOfficialSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
       facebook.loginWithFacebook.mockResolvedValue({
         grant: { accessToken: "user-token" },
         whatsapp: null,
@@ -180,9 +176,7 @@ describe("CreateDeviceModal", () => {
       devices.signupOfficial.mockResolvedValue(CREATED);
       render();
       await chooseOfficial();
-      const login = await button("Logar com Facebook");
-      await waitFor(() => expect(login).toBeEnabled());
-      await userEvent.click(login);
+      await logInWithFacebook();
       await userEvent.click(await button(/\+55 11 2222/));
 
       await expectSecret();
@@ -195,8 +189,7 @@ describe("CreateDeviceModal", () => {
       });
     });
 
-    it("connects the only Instagram account of the login, with the typed name", async () => {
-      devices.getInstagramSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
+    it("connects the only Instagram account of the login, named after it", async () => {
       facebook.loginWithFacebook.mockResolvedValue({
         grant: { accessToken: "user-token" },
         whatsapp: null,
@@ -213,13 +206,7 @@ describe("CreateDeviceModal", () => {
       const option = await button(/^Instagram/);
       await waitFor(() => expect(option).toBeEnabled());
       await userEvent.click(option);
-      await userEvent.type(
-        await screen.findByLabelText("Nome do dispositivo"),
-        "Direct",
-      );
-      const login = await button("Logar com Facebook");
-      await waitFor(() => expect(login).toBeEnabled());
-      await userEvent.click(login);
+      await logInWithFacebook();
 
       await expectSecret();
       expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
@@ -227,7 +214,7 @@ describe("CreateDeviceModal", () => {
         { configId: "456", whatsapp: false },
       );
       expect(devices.signupInstagram).toHaveBeenCalledWith({
-        name: "Direct",
+        name: "loja",
         instagramId: "17841400000000001",
         accessToken: "user-token",
       });
@@ -236,6 +223,7 @@ describe("CreateDeviceModal", () => {
     it("connects an account with no Page through Instagram's own login", async () => {
       devices.getInstagramSetup.mockResolvedValue({
         ...SETUP,
+        login: null,
         instagramLogin: { appId: "999", scopes: ["instagram_business_basic"] },
       });
       instagramLogin.loginWithInstagram.mockResolvedValue({
@@ -268,6 +256,7 @@ describe("CreateDeviceModal", () => {
     it("says so when Instagram's window gives no code", async () => {
       devices.getInstagramSetup.mockResolvedValue({
         ...SETUP,
+        login: null,
         instagramLogin: { appId: "999", scopes: [] },
       });
       instagramLogin.loginWithInstagram.mockResolvedValue(null);
@@ -284,7 +273,6 @@ describe("CreateDeviceModal", () => {
     });
 
     it("says so when the login reaches nothing", async () => {
-      devices.getInstagramSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
       facebook.loginWithFacebook.mockResolvedValue({
         grant: { accessToken: "user-token" },
         whatsapp: null,
@@ -294,9 +282,7 @@ describe("CreateDeviceModal", () => {
       const option = await button(/^Instagram/);
       await waitFor(() => expect(option).toBeEnabled());
       await userEvent.click(option);
-      const login = await button("Logar com Facebook");
-      await waitFor(() => expect(login).toBeEnabled());
-      await userEvent.click(login);
+      await logInWithFacebook();
 
       expect(
         await screen.findByText(/O login não deu acesso a nada/),
@@ -502,75 +488,6 @@ describe("CreateDeviceModal", () => {
     });
   });
 
-  it("registers an official one, and says what is left to do at Meta", async () => {
-    devices.registerOfficial.mockResolvedValue(CREATED);
-    const { queryClient } = render();
-    await chooseOfficial();
-    await fillOfficial();
-    expect(tokenField()).toHaveAttribute("type", "password");
-    await submit();
-
-    await expectSecret();
-    expect(devices.registerOfficial).toHaveBeenCalledWith({
-      name: "Loja",
-      token: TOKEN,
-      businessId: "100100",
-      phoneId: "200200",
-    });
-    for (const text of [SETUP.callbackUrl, SETUP.verifyToken, "messages"]) {
-      expect(screen.getByText(text)).toBeInTheDocument();
-    }
-    expect(screen.getByText(/modo Ao vivo/)).toBeInTheDocument();
-    // Neither the page nor the cache has the token any more.
-    expect(document.body.innerHTML).not.toContain(TOKEN);
-    await waitFor(() =>
-      expect(
-        JSON.stringify(
-          queryClient
-            .getMutationCache()
-            .getAll()
-            .map(({ state }) => state),
-        ),
-      ).not.toContain(TOKEN),
-    );
-  });
-
-  it("checks the fields before it asks anything", async () => {
-    render();
-    await chooseOfficial();
-    await userEvent.type(
-      await screen.findByLabelText("ID do número de telefone"),
-      "+55 11",
-    );
-    await submit();
-    expect(screen.getByText("Informe um nome.")).toBeInTheDocument();
-    expect(screen.getAllByText("Preencha este campo.")).toHaveLength(2);
-    expect(screen.getByText(/Use só números/)).toBeInTheDocument();
-    expect(devices.registerOfficial).not.toHaveBeenCalled();
-  });
-
-  it("shows what Meta refused next to its field", async () => {
-    devices.registerOfficial.mockRejectedValue(
-      new AppError(
-        "Número fora da conta: confira",
-        ErrorCodes.OFFICIAL_PHONE_NOT_FOUND,
-        422,
-      ),
-    );
-    render();
-    await chooseOfficial();
-    await fillOfficial();
-    await submit();
-    expect(
-      await screen.findByText("Número fora da conta: confira"),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("ID do número de telefone")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
-    expect(tokenField()).toHaveValue(` ${TOKEN} `);
-  });
-
   describe("when it is not confirmed", () => {
     const mayExist = () =>
       screen.queryByText("Não sabemos se o dispositivo foi criado");
@@ -604,12 +521,12 @@ describe("CreateDeviceModal", () => {
         false,
       ],
     ])("%s", async (_name, error, isUnknown) => {
-      devices.registerOfficial.mockRejectedValue(error);
+      facebook.loginWithFacebook.mockResolvedValue(PICKED);
+      devices.signupOfficial.mockRejectedValue(error);
       const { queryClient } = render();
       const invalidate = vi.spyOn(queryClient, "invalidateQueries");
       await chooseOfficial();
-      await fillOfficial();
-      await submit();
+      await logInWithFacebook();
 
       if (isUnknown) {
         await waitFor(() => expect(mayExist()).toBeInTheDocument());
@@ -625,7 +542,8 @@ describe("CreateDeviceModal", () => {
     });
 
     it("goes on saying so when the number is in use in the next try", async () => {
-      devices.registerOfficial
+      facebook.loginWithFacebook.mockResolvedValue(PICKED);
+      devices.signupOfficial
         .mockRejectedValueOnce(noAnswer)
         .mockRejectedValueOnce(
           new AppError(
@@ -636,13 +554,10 @@ describe("CreateDeviceModal", () => {
         );
       render();
       await chooseOfficial();
-      await fillOfficial();
-      await submit();
+      await logInWithFacebook();
       await waitFor(() => expect(mayExist()).toBeInTheDocument());
-      await submit();
-      expect(
-        await screen.findByText("Este número já está em uso"),
-      ).toBeInTheDocument();
+      await logInWithFacebook();
+      await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
       expect(mayExist()).toBeInTheDocument();
 
       await userEvent.click(await button("Voltar"));
@@ -654,15 +569,6 @@ describe("CreateDeviceModal", () => {
     });
   });
 
-  it("forgets the token when the person goes back", async () => {
-    render();
-    await chooseOfficial();
-    await fillOfficial();
-    await userEvent.click(await button("Voltar"));
-    await chooseOfficial();
-    await waitFor(() => expect(tokenField()).toHaveValue(""));
-  });
-
   it("says when this server has no official API", async () => {
     devices.getOfficialSetup.mockResolvedValue({ ...SETUP, enabled: false });
     render();
@@ -671,11 +577,15 @@ describe("CreateDeviceModal", () => {
     expect(await button(/^WhatsApp Conecte/)).toBeEnabled();
   });
 
-  it("a failed check does not block the official option", async () => {
-    devices.getOfficialSetup.mockRejectedValue(new Error("offline"));
+  it("a failed check does not block the official option, and offers a retry", async () => {
+    devices.getOfficialSetup.mockRejectedValueOnce(new Error("offline"));
     render();
     await chooseOfficial();
-    expect(await screen.findByLabelText("Token de acesso")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Não foi possível carregar o login da Meta."),
+    ).toBeInTheDocument();
+    await userEvent.click(await button("Tentar novamente"));
+    expect(await button("Logar com Facebook")).toBeInTheDocument();
   });
 
   it("cannot be closed until the answer, which has the only copy of the secret", async () => {
@@ -721,82 +631,12 @@ describe("CreateDeviceModal", () => {
   });
 
   describe("an Instagram account", () => {
-    const chooseInstagram = async () => {
-      const option = await button(/^Instagram/);
-      await waitFor(() => expect(option).toBeEnabled());
-      await userEvent.click(option);
-    };
-    const fillInstagram = async () => {
-      await userEvent.type(
-        await screen.findByLabelText("Nome do dispositivo"),
-        "Loja",
-      );
-      await userEvent.type(
-        screen.getByLabelText("ID da conta do Instagram"),
-        " 17841400001 ",
-      );
-      await userEvent.type(tokenField(), TOKEN);
-    };
-
-    it("registers it, and says what is left to do at Meta", async () => {
-      devices.registerInstagram.mockResolvedValue(CREATED);
-      render();
-      await chooseInstagram();
-      await fillInstagram();
-      expect(tokenField()).toHaveAttribute("type", "password");
-      await submit();
-
-      await expectSecret();
-      expect(devices.registerInstagram).toHaveBeenCalledWith({
-        name: "Loja",
-        instagramId: "17841400001",
-        token: TOKEN,
-      });
-      expect(
-        screen.getByText("https://api.pingo.test/instagram/webhook"),
-      ).toBeInTheDocument();
-      expect(screen.getByText("mentions")).toBeInTheDocument();
-      expect(document.body.innerHTML).not.toContain(TOKEN);
-    });
-
-    // ── Negative path ──
-    it("shows an account in use next to its field", async () => {
-      devices.registerInstagram.mockRejectedValue(
-        new AppError(
-          "Esta conta já está em uso",
-          ErrorCodes.INSTAGRAM_ALREADY_REGISTERED,
-          409,
-        ),
-      );
-      render();
-      await chooseInstagram();
-      await fillInstagram();
-      await submit();
-      expect(
-        await screen.findByText("Esta conta já está em uso"),
-      ).toBeInTheDocument();
-      expect(screen.getByLabelText("ID da conta do Instagram")).toHaveAttribute(
-        "aria-invalid",
-        "true",
-      );
-    });
-
-    it("checks the id before it asks anything", async () => {
-      render();
-      await chooseInstagram();
-      await userEvent.type(
-        await screen.findByLabelText("ID da conta do Instagram"),
-        "@loja",
-      );
-      await submit();
-      expect(screen.getByText(/Use só números/)).toBeInTheDocument();
-      expect(devices.registerInstagram).not.toHaveBeenCalled();
-    });
-
     it("cannot be chosen when this server has no Instagram", async () => {
       devices.getInstagramSetup.mockResolvedValue({ ...SETUP, enabled: false });
       render();
-      await screen.findByText(/O Instagram está desligado neste servidor/);
+      await screen.findByText(
+        /O Instagram não está configurado neste servidor/,
+      );
       expect(await button(/^Instagram/)).toBeDisabled();
       expect(await button(/^WhatsApp · API oficial/)).toBeEnabled();
     });

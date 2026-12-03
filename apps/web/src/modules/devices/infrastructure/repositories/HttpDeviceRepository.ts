@@ -14,8 +14,6 @@ import type {
   OfficialSignupInput,
   SignupInstagramAccount,
   SignupNumber,
-  RegisterInstagramDeviceInput,
-  RegisterOfficialDeviceInput,
   RenameDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
@@ -167,16 +165,6 @@ export class HttpDeviceRepository implements DeviceRepository {
     return httpClient.get<never, OfficialSetup>("/official/setup", { signal });
   }
 
-  registerOfficial(input: RegisterOfficialDeviceInput): Promise<CreatedDevice> {
-    return httpClient.post<RegisterOfficialDeviceInput, CreatedDevice>(
-      "/official/devices",
-      input,
-      // The API asks Meta several things first, and only this answer has the
-      // secret.
-      { timeout: 120_000 },
-    );
-  }
-
   listSignupNumbers(accessToken: string): Promise<SignupNumber[]> {
     return httpClient.post<{ accessToken: string }, SignupNumber[]>(
       "/official/signup/numbers",
@@ -206,18 +194,6 @@ export class HttpDeviceRepository implements DeviceRepository {
     return httpClient.get<never, InstagramSetup>("/instagram/setup", {
       signal,
     });
-  }
-
-  registerInstagram(
-    input: RegisterInstagramDeviceInput,
-  ): Promise<CreatedDevice> {
-    return httpClient.post<RegisterInstagramDeviceInput, CreatedDevice>(
-      "/instagram/devices",
-      input,
-      // The API asks Meta about the account first, and only this answer has
-      // the secret.
-      { timeout: 120_000 },
-    );
   }
 
   listSignupInstagramAccounts(

@@ -12,8 +12,6 @@ import type {
   OfficialSignupInput,
   SignupInstagramAccount,
   SignupNumber,
-  RegisterInstagramDeviceInput,
-  RegisterOfficialDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
   DeviceGroup,
@@ -75,7 +73,6 @@ export interface DeviceRepository {
   cancelHistorySync(syncId: string): Promise<HistorySync>;
 
   getOfficialSetup(signal?: AbortSignal): Promise<OfficialSetup>;
-  registerOfficial(input: RegisterOfficialDeviceInput): Promise<CreatedDevice>;
   /** The numbers that a login with Facebook reaches. */
   listSignupNumbers(accessToken: string): Promise<SignupNumber[]>;
   /** A number of a login with Facebook (embedded signup). */
@@ -84,9 +81,6 @@ export interface DeviceRepository {
   updateOfficialToken(id: string, token: string): Promise<OfficialDevice>;
 
   getInstagramSetup(signal?: AbortSignal): Promise<InstagramSetup>;
-  registerInstagram(
-    input: RegisterInstagramDeviceInput,
-  ): Promise<CreatedDevice>;
   updateInstagramToken(id: string, token: string): Promise<InstagramDevice>;
   /** The accounts that a login with Facebook reaches. */
   listSignupInstagramAccounts(

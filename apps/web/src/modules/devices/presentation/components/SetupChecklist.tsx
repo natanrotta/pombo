@@ -96,7 +96,8 @@ interface StepProps {
   children?: ReactNode;
 }
 
-function Step({ number, text, children }: StepProps) {
+/** A numbered step of a list of instructions (`<ol>`). */
+export function Step({ number, text, children }: StepProps) {
   return (
     <Flex as="li" gap={3}>
       <Flex

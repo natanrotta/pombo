@@ -1,7 +1,8 @@
 import { type Page, type Locator, expect } from "@playwright/test";
 
 /** The `/devices` list: stats, search, the device grid, the create modal
- *  (three steps: type → form → one-time secret reveal) and the delete confirm
+ *  (three steps: type → a QR number's name or Meta's login → one-time secret
+ *  reveal) and the delete confirm
  *  dialog. */
 export class DevicesListPage {
   readonly page: Page;
@@ -18,12 +19,10 @@ export class DevicesListPage {
   readonly officialDisabledText: Locator;
   readonly instagramTypeOption: Locator;
   readonly instagramDisabledText: Locator;
-  readonly instagramIdInput: Locator;
   readonly createNameInput: Locator;
-  readonly tokenInput: Locator;
-  readonly tokenFormatError: Locator;
-  readonly wabaIdInput: Locator;
-  readonly phoneIdInput: Locator;
+  readonly facebookLoginButton: Locator;
+  readonly signupGuide: Locator;
+  readonly nextSteps: Locator;
   readonly createSubmitButton: Locator;
   readonly createNameError: Locator;
   readonly secretValueField: Locator;
@@ -42,7 +41,9 @@ export class DevicesListPage {
     // The header button; the empty state repeats the same label.
     this.addButton = page.getByTestId("devices-add");
     this.searchInput = page.getByTestId("filter-bar-search");
-    this.emptyState = page.getByText(/nenhum dispositivo ainda|no devices yet/i);
+    this.emptyState = page.getByText(
+      /nenhum dispositivo ainda|no devices yet/i,
+    );
     this.noResultsState = page.getByText(/nenhum resultado|no results/i);
     this.deviceCards = page.getByTestId("entity-card");
 
@@ -55,30 +56,32 @@ export class DevicesListPage {
       name: /^whatsapp (oficial|official)/i,
     });
     this.officialDisabledText = this.modal.getByText(
-      /não está configurado neste servidor|it is not set up on this server/i,
+      /^não está configurado neste servidor|^not set up on this server/i,
     );
     // Its description changes when the server has no Instagram.
     this.instagramTypeOption = this.modal.getByRole("button", {
       name: /^instagram/i,
     });
     this.instagramDisabledText = this.modal.getByText(
-      /o instagram está desligado neste servidor|instagram is turned off on this server/i,
+      /o instagram não está configurado neste servidor|instagram is not set up on this server/i,
     );
-    this.instagramIdInput = this.modal.getByLabel(
-      /^id da conta do instagram$|^instagram account id$/i,
+    this.facebookLoginButton = this.modal.getByRole("button", {
+      name: /logar com facebook|log in with facebook/i,
+    });
+    this.signupGuide = this.modal.getByTestId("meta-signup-guide");
+    this.nextSteps = this.modal.getByTestId("meta-next-steps");
+    this.createNameInput = this.modal.getByLabel(
+      /nome do dispositivo|device name/i,
     );
-    this.tokenInput = this.modal.getByLabel(/^token de acesso$|^access token$/i);
-    this.tokenFormatError = this.modal.getByText(
-      /de 20 a 1000 caracteres|20 to 1000 characters/i,
+    this.createSubmitButton = this.modal.getByRole("button", {
+      name: /^criar$|^create$/i,
+    });
+    this.createNameError = this.modal.getByText(
+      /informe um nome|enter a name/i,
     );
-    this.wabaIdInput = this.modal.getByLabel(/\(waba\)/i);
-    this.phoneIdInput = this.modal.getByLabel(
-      /^id do número de telefone$|^phone number id$/i,
+    this.secretValueField = this.modal.getByLabel(
+      /segredo do webhook|webhook secret/i,
     );
-    this.createNameInput = this.modal.getByLabel(/nome do dispositivo|device name/i);
-    this.createSubmitButton = this.modal.getByRole("button", { name: /^criar$|^create$/i });
-    this.createNameError = this.modal.getByText(/informe um nome|enter a name/i);
-    this.secretValueField = this.modal.getByLabel(/segredo do webhook|webhook secret/i);
     this.secretGoToDeviceButton = this.modal.getByRole("button", {
       name: /ir para o dispositivo|go to device/i,
     });
@@ -121,30 +124,30 @@ export class DevicesListPage {
     await this.officialTypeOption.click();
   }
 
-  async fillOfficialForm(form: {
-    name: string;
-    token: string;
-    wabaId: string;
-    phoneId: string;
-  }): Promise<void> {
-    await this.createNameInput.fill(form.name);
-    await this.tokenInput.fill(form.token);
-    await this.wabaIdInput.fill(form.wabaId);
-    await this.phoneIdInput.fill(form.phoneId);
-  }
-
   async chooseInstagramType(): Promise<void> {
     await this.instagramTypeOption.click();
   }
 
-  async fillInstagramForm(form: {
-    name: string;
-    instagramId: string;
-    token: string;
-  }): Promise<void> {
-    await this.createNameInput.fill(form.name);
-    await this.instagramIdInput.fill(form.instagramId);
-    await this.tokenInput.fill(form.token);
+  /**
+   * Answers Meta's SDK (connect.facebook.net) with a stand-in whose login hands
+   * back `authResponse` at once: the e2e browser cannot sign in to Facebook.
+   */
+  async stubFacebookLogin(
+    authResponse: { accessToken: string } | null,
+  ): Promise<void> {
+    const answer = JSON.stringify({ authResponse });
+    await this.page.route("https://connect.facebook.net/**", (route) =>
+      route.fulfill({
+        contentType: "application/javascript",
+        body: `window.FB = { init: function () {}, login: function (cb) { cb(${answer}); } };
+window.fbAsyncInit && window.fbAsyncInit();`,
+      }),
+    );
+  }
+
+  async logInWithFacebook(): Promise<void> {
+    await expect(this.facebookLoginButton).toBeEnabled();
+    await this.facebookLoginButton.click();
   }
 
   async fillCreateName(name: string): Promise<void> {
@@ -172,7 +175,9 @@ export class DevicesListPage {
 
   async deleteFromList(name: string): Promise<void> {
     await this.openCardActions(name);
-    await this.page.getByRole("menuitem", { name: /^excluir$|^delete$/i }).click();
+    await this.page
+      .getByRole("menuitem", { name: /^excluir$|^delete$/i })
+      .click();
   }
 
   async confirmDelete(): Promise<void> {
@@ -192,6 +197,8 @@ export class DevicesListPage {
   }
 
   async expectDeviceNotVisible(name: string): Promise<void> {
-    await expect(this.cardByName(name).first()).not.toBeVisible({ timeout: 10000 });
+    await expect(this.cardByName(name).first()).not.toBeVisible({
+      timeout: 10000,
+    });
   }
 }

@@ -5,7 +5,7 @@ import { DeviceDetailPage } from "../../pages/devices/DeviceDetail.page";
 import { DevicesListPage } from "../../pages/devices/DevicesList.page";
 
 /**
- * Registering an Instagram account, and its detail.
+ * Connecting an Instagram account with the login with Facebook, and its detail.
  *
  * Both need Meta, and the e2e backend has no Meta app. So the Instagram routes
  * and the device are answered here: no real-backend path can create one.
@@ -19,15 +19,12 @@ const SETUP = {
   callbackUrl: "https://pingo.example.com/api/instagram/webhook",
   verifyToken: "e2e-instagram-verify-token",
   fields: ["messages", "comments", "mentions"],
+  login: { appId: "e2e-app", configId: "e2e-config", graphVersion: "v27.0" },
+  instagramLogin: null,
 };
 /** Not real, but the API would accept how they look. */
-const TOKEN = "fake-e2e-instagram-token-0001";
+const LOGIN_TOKEN = "fake-e2e-login-token-0001";
 const NEW_TOKEN = "fake-e2e-instagram-token-0002";
-const FORM = {
-  name: DEVICE.name,
-  instagramId: DEVICE.instagramId,
-  token: TOKEN,
-};
 
 async function mockSetup(page: Page, overrides: Partial<typeof SETUP> = {}) {
   await page.route("**/api/instagram/setup", (route) =>
@@ -56,13 +53,28 @@ test.describe("Instagram Device Registration", () => {
     listPage = new DevicesListPage(page);
   });
 
-  test("registers it, then shows the secret once and the steps at Meta", async ({
+  test("logs in with Facebook, then shows the secret once and what is next", async ({
     page,
   }) => {
     await mockSetup(page);
     await mockDevice(page, { status: "PENDING_WEBHOOK", firstWebhookAt: null });
+    await listPage.stubFacebookLogin({ accessToken: LOGIN_TOKEN });
+    await page.route("**/api/instagram/signup/accounts", (route) =>
+      route.fulfill({
+        json: {
+          ok: true,
+          data: [
+            {
+              instagramId: DEVICE.instagramId,
+              username: "loja",
+              pageName: "Loja",
+            },
+          ],
+        },
+      }),
+    );
     let body: unknown;
-    await page.route("**/api/instagram/devices", (route) => {
+    await page.route("**/api/instagram/signup", (route) => {
       body = route.request().postDataJSON();
       return route.fulfill({
         status: 201,
@@ -75,14 +87,16 @@ test.describe("Instagram Device Registration", () => {
     await listPage.goto();
     await listPage.clickAdd();
     await listPage.chooseInstagramType();
-    await expect(listPage.tokenInput).toHaveAttribute("type", "password");
-    await listPage.fillInstagramForm(FORM);
-    await listPage.submitCreateForm();
+    await expect(listPage.signupGuide).toBeVisible();
+    await listPage.logInWithFacebook();
 
     await expect(listPage.secretValueField).toHaveValue("e2e-instagram-secret");
-    await expect(listPage.modal).toContainText(SETUP.callbackUrl);
-    await expect(listPage.modal).toContainText("mentions");
-    expect(body).toEqual(FORM);
+    await expect(listPage.nextSteps).toBeVisible();
+    expect(body).toEqual({
+      name: "loja",
+      instagramId: DEVICE.instagramId,
+      accessToken: LOGIN_TOKEN,
+    });
 
     await listPage.goToDeviceFromSecret();
     await expect(page).toHaveURL(new RegExp(`/devices/${DEVICE.id}$`));
@@ -90,52 +104,30 @@ test.describe("Instagram Device Registration", () => {
   });
 
   // ── Negative path ──────────────────────────────────────────────────────
-  test("an account in use shows why next to its field", async ({ page }) => {
-    await mockSetup(page);
-    const message = "Esta conta do Instagram já está cadastrada.";
-    await page.route("**/api/instagram/devices", (route) =>
-      route.fulfill({
-        status: 409,
-        json: {
-          ok: false,
-          error: { message, code: "INSTAGRAM_ALREADY_REGISTERED" },
-        },
-      }),
-    );
-    await listPage.goto();
-    await listPage.clickAdd();
-    await listPage.chooseInstagramType();
-    await listPage.fillInstagramForm(FORM);
-    await listPage.submitCreateForm();
-
-    await expect(listPage.modal.getByText(message)).toBeVisible();
-    await expect(listPage.instagramIdInput).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
-    await expect(listPage.tokenInput).toHaveValue(TOKEN);
-  });
-
-  test("an @username instead of the id is refused, and nothing is sent", async ({
+  test("a login that reaches no account says so, and creates nothing", async ({
     page,
   }) => {
     await mockSetup(page);
-    let requests = 0;
-    await page.route("**/api/instagram/devices", (route) => {
-      requests++;
+    await listPage.stubFacebookLogin({ accessToken: LOGIN_TOKEN });
+    await page.route("**/api/instagram/signup/accounts", (route) =>
+      route.fulfill({ json: { ok: true, data: [] } }),
+    );
+    let created = 0;
+    await page.route("**/api/instagram/signup", (route) => {
+      created++;
       return route.abort();
     });
     await listPage.goto();
     await listPage.clickAdd();
     await listPage.chooseInstagramType();
-    await listPage.fillInstagramForm({ ...FORM, instagramId: "@loja" });
-    await listPage.submitCreateForm();
+    await listPage.logInWithFacebook();
 
-    await expect(listPage.instagramIdInput).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
-    expect(requests).toBe(0);
+    await expect(
+      listPage.modal.getByText(
+        /o login não deu acesso a nada|gave access to nothing/i,
+      ),
+    ).toBeVisible();
+    expect(created).toBe(0);
   });
 
   test("a server with no Instagram says so, and offers the other types", async ({
