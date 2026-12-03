@@ -78,6 +78,9 @@ const tokenSchema = z.object({
     expires_at: z.number().nullish(),
   }),
 });
+const scopesSchema = z.object({
+  data: z.object({ scopes: z.array(z.string()).default([]) }),
+});
 const refreshedSchema = z.object({
   access_token: z.string(),
   expires_in: z.number().nullish(),
@@ -247,6 +250,16 @@ export class GraphInstagramApi implements IInstagramGraphApi {
       query: { fields: "user_id,username" },
     });
     return { token, instagramId: me.user_id, username: me.username };
+  }
+
+  async loginScopes(token: string): Promise<string[]> {
+    // Meta only takes the token to inspect in the URL, which nothing here logs.
+    const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
+    const { data } = await this.call(scopesSchema, "FACEBOOK", appToken, {
+      path: "debug_token",
+      query: { input_token: token },
+    });
+    return data.scopes;
   }
 
   async listLoginAccounts(token: string): Promise<InstagramLoginAccount[]> {

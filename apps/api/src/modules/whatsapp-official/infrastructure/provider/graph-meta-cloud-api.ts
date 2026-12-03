@@ -73,11 +73,6 @@ const tokenSchema = z.object({
 });
 
 const idsSchema = z.object({ data: z.array(z.object({ id })) });
-const clientBusinessSchema = z.object({ client_business_id: id.nullish() });
-/** Meta's answer to a token that may not read the object: the account is
- *  simply not reachable this way. */
-const NO_PERMISSION = new Set([10, 100, 200]);
-
 const exchangeSchema = z.object({ access_token: z.string().min(1) });
 
 const phoneSchema = z.object({
@@ -205,35 +200,11 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
   }
 
   async listGrantedAccounts(token: string): Promise<string[]> {
-    const read = (path: string): Promise<string[]> =>
-      this.call(idsSchema, token, {
-        path,
-        query: { fields: "id", limit: String(PAGE_SIZE) },
-      })
-        .then(({ data }) => data.map((account) => account.id))
-        .catch((error: unknown): string[] => {
-          if (
-            error instanceof MetaApiError &&
-            error.metaCode !== null &&
-            NO_PERMISSION.has(error.metaCode)
-          ) {
-            return [];
-          }
-          throw error;
-        });
-    const ids = await read("me/assigned_whatsapp_business_accounts");
-    const { client_business_id: business } = await this.call(
-      clientBusinessSchema,
-      token,
-      { path: "me", query: { fields: "client_business_id" } },
-    ).catch((): z.infer<typeof clientBusinessSchema> => ({}));
-    if (business) {
-      ids.push(
-        ...(await read(`${business}/owned_whatsapp_business_accounts`)),
-        ...(await read(`${business}/client_whatsapp_business_accounts`)),
-      );
-    }
-    return [...new Set(ids)];
+    const { data } = await this.call(idsSchema, token, {
+      path: "me/assigned_whatsapp_business_accounts",
+      query: { fields: "id", limit: String(PAGE_SIZE) },
+    });
+    return [...new Set(data.map((account) => account.id))];
   }
 
   async listPhoneNumbers(

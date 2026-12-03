@@ -123,6 +123,20 @@ describe("ListSignupNumbersUseCase", () => {
     expect(meta.callsTo("listPhoneNumbers")).toEqual([]);
   });
 
+  it("says so when the login did not give WhatsApp's permissions", async () => {
+    const { sut, meta } = setup();
+    meta.answer("inspectToken", {
+      ...token({}),
+      scopes: ["instagram_basic", "instagram_manage_messages"],
+    });
+    await expect(
+      sut.execute("account-1", { code: "the-code" }),
+    ).rejects.toMatchObject({
+      code: ErrorCodes.SIGNUP_PERMISSIONS_MISSING,
+    });
+    expect(meta.callsTo("listGrantedAccounts")).toEqual([]);
+  });
+
   it("refuses a token of another app", async () => {
     const { sut, meta } = setup();
     meta.answer("inspectToken", token({}, "other-app"));

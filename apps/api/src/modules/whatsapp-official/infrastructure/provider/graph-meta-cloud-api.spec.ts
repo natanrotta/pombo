@@ -481,45 +481,19 @@ describe("GraphMetaCloudApi", () => {
   });
 
   describe("listGrantedAccounts", () => {
-    it("reads the accounts of the system user and of its business", async () => {
-      meta.answer(200, { data: [{ id: "100" }] });
-      meta.answer(200, { id: "9", client_business_id: "555" });
-      meta.answer(200, { data: [{ id: 100 }, { id: "101" }] });
-      meta.answer(200, { data: [{ id: "102" }] });
+    it("reads the accounts shared with the system user", async () => {
+      meta.answer(200, { data: [{ id: "100" }, { id: 100 }, { id: "101" }] });
 
       await expect(sut.listGrantedAccounts(TOKEN)).resolves.toEqual([
         "100",
         "101",
-        "102",
       ]);
       expect(meta.received.map(({ path }) => path)).toEqual([
         "/v27.0/me/assigned_whatsapp_business_accounts",
-        "/v27.0/me",
-        "/v27.0/555/owned_whatsapp_business_accounts",
-        "/v27.0/555/client_whatsapp_business_accounts",
       ]);
     });
 
-    it("skips what the token may not read", async () => {
-      meta.answer(200, { data: [] });
-      meta.answer(200, { client_business_id: "555" });
-      meta.answer(400, {
-        error: { code: 200, message: "Requires business_management" },
-      });
-      meta.answer(400, { error: { code: 200 } });
-
-      await expect(sut.listGrantedAccounts(TOKEN)).resolves.toEqual([]);
-    });
-
-    it("asks no business when the token has none", async () => {
-      meta.answer(200, { data: [{ id: "100" }] });
-      meta.answer(200, { id: "9" });
-
-      await expect(sut.listGrantedAccounts(TOKEN)).resolves.toEqual(["100"]);
-      expect(meta.received).toHaveLength(2);
-    });
-
-    it("fails when Meta fails for another reason", async () => {
+    it("fails when Meta refuses", async () => {
       meta.answer(400, { error: { code: 190 } });
       await expect(sut.listGrantedAccounts(TOKEN)).rejects.toBeInstanceOf(
         MetaApiError,

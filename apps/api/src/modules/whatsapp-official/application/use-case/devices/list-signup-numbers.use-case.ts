@@ -13,6 +13,7 @@ import { ErrorCodes } from "@shared/error/error-codes";
 import { SealedSession } from "@shared/util/sealed-session";
 
 const MANAGEMENT = "whatsapp_business_management";
+const MESSAGING = "whatsapp_business_messaging";
 /** Nobody gives one login so many accounts. */
 const MAX_ACCOUNTS = 20;
 /** Where the login waits for the number the person picks. */
@@ -67,6 +68,16 @@ export class ListSignupNumbersUseCase {
         "Meta does not accept the token",
         undefined,
         ErrorCodes.OFFICIAL_TOKEN_INVALID,
+      );
+    }
+    // Every login of a business gives the same system user, with the
+    // permissions of the last configuration it went through: one without
+    // WhatsApp's finds nothing, and saying only that would hide why.
+    if ([MANAGEMENT, MESSAGING].some((scope) => !info.scopes.includes(scope))) {
+      throw new BadRequestError(
+        "The login did not give WhatsApp's permissions",
+        undefined,
+        ErrorCodes.SIGNUP_PERMISSIONS_MISSING,
       );
     }
     // A system user's token names no account: they are asked of Meta.

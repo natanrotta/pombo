@@ -40,7 +40,6 @@ export interface MetaLoginDTO {
   graphVersion: string;
 }
 
-
 /** `GET /official/setup`: what to paste in Meta's console. */
 export interface OfficialSetupDTO {
   /** This Pingo has no Meta app, so nothing official works. */

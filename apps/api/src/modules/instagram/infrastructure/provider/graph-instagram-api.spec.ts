@@ -181,6 +181,24 @@ describe("GraphInstagramApi", () => {
         { instagramId: IG, username: "loja", pageName: "Loja" },
       ]);
     });
+
+    it("reads the permissions of a login's token, asking as the app", async () => {
+      facebook.answer(200, {
+        data: { scopes: ["instagram_basic", "pages_show_list"] },
+      });
+      expect(await sut.loginScopes("long-fb")).toEqual([
+        "instagram_basic",
+        "pages_show_list",
+      ]);
+      expect(facebook.received[0]).toMatchObject({
+        path: "/v27.0/debug_token",
+        authorization: "Bearer 1234567890|the-app-secret",
+      });
+      expect(facebook.received[0]!.query.get("input_token")).toBe("long-fb");
+
+      facebook.answer(200, { data: {} });
+      expect(await sut.loginScopes("long-fb")).toEqual([]);
+    });
   });
 
   describe("inspect", () => {

@@ -143,6 +143,9 @@ export interface IInstagramGraphApi {
     code: string,
     redirectUri: string,
   ): Promise<{ token: string; instagramId: string; username: string }>;
+  /** The permissions of a token of the login with Facebook, as Meta lists
+   *  them. Empty when Meta lists none: then nothing is known. */
+  loginScopes(token: string): Promise<string[]>;
   /** The professional accounts linked to the Pages that the token reaches. */
   listLoginAccounts(token: string): Promise<InstagramLoginAccount[]>;
   /** From then on, Meta calls our webhook about this account. */
