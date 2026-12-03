@@ -250,6 +250,26 @@ describe("readInstagramWebhook", () => {
     ]);
   });
 
+  it("an answer to a message quotes it on its first row only", () => {
+    const parts = partsOf(
+      message({
+        text: "esse aqui",
+        reply_to: { mid: "m0" },
+        attachments: [
+          { type: "image", payload: { url: "https://cdn/1.jpg" } },
+          { type: "image", payload: { url: "https://cdn/2.jpg" } },
+        ],
+      }),
+    );
+    expect(parts?.map(({ content }) => content.quotedWaMessageId)).toEqual([
+      "m0",
+      undefined,
+    ]);
+    expect(
+      partsOf(message({ text: "oi" }))?.[0]?.content.quotedWaMessageId,
+    ).toBeUndefined();
+  });
+
   it("a quick reply is the person's answer, with its payload", () => {
     expect(
       partsOf(message({ text: "Sim", quick_reply: { payload: "yes" } })),
@@ -434,6 +454,76 @@ describe("readInstagramWebhook", () => {
     ]);
   });
 
+  it("reads the person's seen and delivered receipts, in both formats", () => {
+    const seen = {
+      sender: { id: PERSON },
+      recipient: { id: ACCOUNT },
+      timestamp: 1796168963123,
+      read: { mid: "m9" },
+    };
+    const viaMessaging = readInstagramWebhook(entry({ messaging: [seen] }));
+    expect(viaMessaging).toEqual([
+      {
+        kind: "read",
+        accountId: ACCOUNT,
+        peer: PERSON,
+        mids: ["m9"],
+        watermark: new Date(1796168963123),
+      },
+    ]);
+    expect(
+      readInstagramWebhook(
+        entry({ changes: [{ field: "messaging_seen", value: seen }] }),
+      ),
+    ).toEqual(viaMessaging);
+    expect(
+      readInstagramWebhook(
+        entry({
+          messaging: [
+            { ...seen, read: { watermark: 1796168900000 } },
+            {
+              ...seen,
+              read: undefined,
+              delivery: { mids: ["m7", "m8"], watermark: 1796168950 },
+            },
+          ],
+        }),
+      ),
+    ).toEqual([
+      {
+        kind: "read",
+        accountId: ACCOUNT,
+        peer: PERSON,
+        mids: [],
+        watermark: new Date(1796168900000),
+      },
+      {
+        kind: "delivery",
+        accountId: ACCOUNT,
+        peer: PERSON,
+        mids: ["m7", "m8"],
+        watermark: new Date(1796168950000),
+      },
+    ]);
+  });
+
+  it("ignores the account's own receipts", () => {
+    expect(
+      readInstagramWebhook(
+        entry({
+          messaging: [
+            {
+              sender: { id: ACCOUNT },
+              recipient: { id: PERSON },
+              timestamp: 1796168963123,
+              read: { mid: "m9" },
+            },
+          ],
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   it("reads comments, lives and mentions", () => {
     const items = readInstagramWebhook(
       entry({
@@ -522,7 +612,8 @@ describe("readInstagramWebhook", () => {
               sender: { id: PERSON },
               recipient: { id: ACCOUNT },
               timestamp: 1,
-              read: { mid: "m1" },
+              // An opt-in: Pingo has no use for it.
+              optin: { ref: "m1" },
             },
           ],
         }),

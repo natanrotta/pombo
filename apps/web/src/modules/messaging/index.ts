@@ -23,3 +23,5 @@ export {
   templatePreviewOf,
   type PreviewContent,
 } from "@/modules/messaging/presentation/utils/sandboxPreview";
+export { RecipientNumberField } from "@/modules/messaging/presentation/components/RecipientNumberField";
+export { useRecentRecipients } from "@/modules/messaging/presentation/hooks/useRecentRecipients";

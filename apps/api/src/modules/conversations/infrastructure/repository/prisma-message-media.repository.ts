@@ -214,6 +214,7 @@ export class PrismaMessageMediaRepository implements IMessageMediaRepository {
         WHERE id IN (
           SELECT id FROM chat
           WHERE type::text = ANY(${types}::text[])
+            AND deleted_at IS NULL
             AND (avatar_checked_at IS NULL OR avatar_checked_at < ${before})
           ORDER BY avatar_checked_at NULLS FIRST
           LIMIT ${limit}

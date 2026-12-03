@@ -281,9 +281,11 @@ export class PrismaRepliesRepository implements IRepliesRepository {
                    count(*) OVER ()::int AS ready
             FROM waiting w
             JOIN chat c ON c.id = w.chat_id
-            WHERE cardinality(${allowedRecipients}::text[]) = 0
-              OR COALESCE(c.jid, c.id) = ANY(${allowedRecipients}::text[])
-              OR c.phone = ANY(${allowedRecipients}::text[])
+            -- A deleted chat waits for nobody; a new message brings it back.
+            WHERE c.deleted_at IS NULL
+              AND (cardinality(${allowedRecipients}::text[]) = 0
+                OR COALESCE(c.jid, c.id) = ANY(${allowedRecipients}::text[])
+                OR c.phone = ANY(${allowedRecipients}::text[]))
             GROUP BY c.id
             HAVING NOT bool_or(w.reserved)
             ORDER BY closed, waiting_since, c.jid, c.id

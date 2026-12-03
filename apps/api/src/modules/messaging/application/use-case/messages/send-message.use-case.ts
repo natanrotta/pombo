@@ -164,6 +164,7 @@ export class SendMessageUseCase {
       source: input.source,
       sentByUserId: input.userId ?? null,
       toJid: recipient.jid,
+      phone: recipient.phone,
       type: input.message.type,
       content: toContent(input.message),
       mediaUploadId: uploadIdOf(input.message),

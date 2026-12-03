@@ -131,11 +131,45 @@ describe("ListInboxUseCase", () => {
       );
     expect(await jids({ tab: "unread" })).toEqual(["unread@lid"]);
     expect(await jids({ tab: "waiting" })).toEqual(["waiting@lid"]);
-    expect(await jids({ tab: "posts" })).toEqual(["posts@lid"]);
     expect(await jids({ tab: "groups" })).toEqual(["1@g.us"]);
     expect(await jids({ types: ["INSTAGRAM"] })).toEqual(["posts@lid"]);
     expect(await jids({ search: "joao" })).toEqual(["unread@lid"]);
     expect(await jids({ search: "1199" })).toEqual(["waiting@lid"]);
+  });
+
+  it("filters by the date of the last message, with the tabs", async () => {
+    devices.seed({ id: "dates", accountId: "d" });
+    const at = (jid: string, iso: string, extra: object = {}) =>
+      conversations.addChat({
+        accountId: "d",
+        deviceId: "dates",
+        jid,
+        lastMessageAt: new Date(iso),
+        ...extra,
+      });
+    at("old@lid", "2026-11-01T12:00:00Z");
+    at("start@lid", "2026-12-01T00:00:00Z", { unreadCount: 1 });
+    at("mid@lid", "2026-12-02T12:00:00Z");
+    at("end@lid", "2026-12-03T00:00:00Z", { unreadCount: 2 });
+    at("new@lid", "2026-12-03T00:00:01Z");
+    const jids = async (input: object) =>
+      (await sut.execute("d", { tab: "all", limit: 50, ...input })).chats.map(
+        (found) => found.jid,
+      );
+    const from = new Date("2026-12-01T00:00:00Z");
+    const to = new Date("2026-12-03T00:00:00Z");
+    // Both ends are in.
+    expect(await jids({ from, to })).toEqual([
+      "end@lid",
+      "mid@lid",
+      "start@lid",
+    ]);
+    expect(await jids({ from, to, tab: "unread" })).toEqual([
+      "end@lid",
+      "start@lid",
+    ]);
+    expect(await jids({ to: from })).toEqual(["start@lid", "old@lid"]);
+    expect(await jids({ from: to })).toEqual(["new@lid", "end@lid"]);
   });
 
   it("reads again only the chats asked for, while they match the filter", async () => {

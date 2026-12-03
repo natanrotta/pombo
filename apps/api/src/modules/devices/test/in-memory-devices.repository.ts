@@ -22,6 +22,7 @@ import {
   CreateDeviceData,
   UpdateDeviceWebhooksData,
 } from "@modules/devices/domain/repository/devices-repository.interface";
+import type { DeviceRef } from "@modules/devices/domain/value-object/device-ref";
 import { ConflictError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import {
@@ -112,6 +113,11 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
   async findAny(accountId: string, id: string): Promise<AnyDevice | null> {
     const device = await this.findByIdInternal(id);
     return device?.accountId === accountId ? device : null;
+  }
+
+  async findRef(accountId: string, id: string): Promise<DeviceRef | null> {
+    const device = await this.findAny(accountId, id);
+    return device && { id: device.id, accountId, type: device.type };
   }
 
   async findByName(accountId: string, name: string): Promise<AnyDevice | null> {

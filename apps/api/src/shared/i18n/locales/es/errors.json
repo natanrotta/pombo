@@ -34,6 +34,8 @@
   "PAIRING_UNAVAILABLE": "WhatsApp no inició la vinculación a tiempo. Inténtalo de nuevo",
   "CONNECTOR_UNAVAILABLE": "El servicio de conexión con WhatsApp no respondió. Inténtalo de nuevo en unos instantes",
   "WHATSAPP_REQUEST_FAILED": "WhatsApp no completó la operación. Inténtalo de nuevo",
+  "HISTORY_SYNC_UNAVAILABLE": "Para sincronizar el historial, el dispositivo debe ser de WhatsApp Web y estar conectado",
+  "HISTORY_SYNC_NOT_FOUND": "Sincronización no encontrada",
   "MESSAGE_NOT_FOUND": "Mensaje no encontrado",
   "IDEMPOTENCY_KEY_CONFLICT": "Esta Idempotency-Key ya fue usada con un contenido diferente",
   "NUMBER_NOT_ON_WHATSAPP": "Este número no tiene WhatsApp",

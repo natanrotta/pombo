@@ -21,8 +21,13 @@ import type { ILoggerProvider } from "@shared/provider/logger-provider.interface
  *  result of a send that its echo is about. Most of them never come, so it is
  *  short. */
 const UNKNOWN_WAIT_MS = 2 * 60 * 1000;
+/** How long the profile of a person is asked again, when Meta could not
+ *  answer (a limit, an outage): without its username, the chat of their
+ *  direct messages stays apart from their comments and mentions. */
+const PROFILE_WAIT_MS = 30 * 60 * 1000;
 
-type Outcome = "done" | "unknown" | "invalid";
+/** `profile`: done, but the person's profile is to be asked again. */
+type Outcome = "done" | "unknown" | "invalid" | "profile";
 type Item<K extends InstagramWebhookItem["kind"]> = Extract<
   InstagramWebhookItem,
   { kind: K }
@@ -69,6 +74,7 @@ export class ProcessInstagramWebhookUseCase {
     const waited = now.getTime() - event.receivedAt.getTime();
     // The sweep brings it back, until the wait is over.
     if (outcomes.has("unknown") && waited < UNKNOWN_WAIT_MS) return;
+    if (outcomes.has("profile") && waited < PROFILE_WAIT_MS) return;
     // Everything else is done. This needs a fix, and then a redrive.
     if (outcomes.has("invalid")) {
       throw new PermanentError("A webhook has items that cannot be read");
@@ -115,6 +121,14 @@ export class ProcessInstagramWebhookUseCase {
         return this.saveComment(target, item);
       case "mention":
         return this.saveMention(target, item);
+      case "read":
+      case "delivery":
+        return this.inbox.saveReceipt(target, {
+          peer: item.peer,
+          status: item.kind === "read" ? "READ" : "DELIVERY_ACK",
+          mids: item.mids,
+          watermark: item.watermark,
+        });
     }
   }
 
@@ -126,19 +140,26 @@ export class ProcessInstagramWebhookUseCase {
       target,
       message,
     );
-    if (needsProfile) await this.saveProfile(target, chatId, message.peer);
-    return outcome;
+    if (!needsProfile) return outcome;
+    const saved = await this.saveProfile(target, chatId, message.peer);
+    return outcome === "done" && !saved ? "profile" : outcome;
   }
 
-  /** The name of who wrote, until there is one. Without it the chat only has an id. */
+  /**
+   * The name and the username of who wrote, until the chat has the username:
+   * without it the chat only has an id, and stays apart from the person's
+   * comments and mentions. False when Meta could not answer now: the event
+   * stays pending and the sweep runs it again (each new message also asks).
+   * A refusal of Meta's (that person, a permission) is final for this event.
+   */
   private async saveProfile(
     { deviceId }: InstagramTarget,
     chatId: string,
     person: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       const credentials = await this.accounts.findCredentialsInternal(deviceId);
-      if (!credentials?.token) return;
+      if (!credentials?.token) return true;
       const { name, username } = await this.graph.profile(
         {
           instagramId: credentials.instagramId,
@@ -149,12 +170,14 @@ export class ProcessInstagramWebhookUseCase {
       );
       // The photo is copied apart, by the avatar queue: its URL expires.
       await this.inbox.saveProfile(deviceId, chatId, { name, username });
+      return true;
     } catch (error) {
-      // The message is saved; a name is not worth an attempt again.
+      // The message is saved either way.
       this.logger.warn(
         { deviceId, error: error instanceof Error ? error.name : "unknown" },
         "could not read the profile of an Instagram user",
       );
+      return error instanceof InstagramApiError && !error.canRetry;
     }
   }
 

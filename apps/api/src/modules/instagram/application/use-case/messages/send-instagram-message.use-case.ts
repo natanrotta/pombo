@@ -200,7 +200,10 @@ export class SendInstagramMessageUseCase {
         ...(replyTo && { replyToMid: replyTo.mid }),
       },
       contentType: type,
-      content,
+      // Read back like the other channels' quotes.
+      content: replyTo
+        ? { ...content, quotedWaMessageId: replyTo.mid }
+        : content,
       mediaUploadId: "media" in message ? (input.mediaUploadId ?? null) : null,
       replyToMessageId: replyTo?.id ?? null,
       expiresAt: queue.expiresAt,

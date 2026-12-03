@@ -118,6 +118,65 @@ describe("useChatSends", () => {
     expect(result.current.keyOf({ id: "other" })).toBe("other");
   });
 
+  it("on the QR code, becomes the message the chat stored under its own id, in groups too", async () => {
+    messaging.send.mockResolvedValue({ messageId: "out1", status: "PENDING" });
+    messaging.getSent.mockResolvedValue({
+      messageId: "out1",
+      storedMessageId: "stored1",
+      chatId: "c1",
+      status: "SERVER_ACK",
+      failureReason: null,
+      error: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const { result, rerender } = setup();
+    act(() => result.current.send(TEXT, PREVIEW, null));
+    const { key } = result.current.pending[0];
+    await waitFor(() =>
+      expect(result.current.pending[0].messageId).toBe("out1"),
+    );
+
+    // The live event brings the stored message, with an id of the connector.
+    rerender({
+      chatId: "c1",
+      messages: [makeMessage({ id: "stored1", fromMe: true })],
+    });
+    await waitFor(() => expect(result.current.pending).toHaveLength(0));
+    expect(result.current.keyOf({ id: "stored1" })).toBe(key);
+    expect(messaging.getSent).toHaveBeenCalledWith(
+      "d1",
+      "out1",
+      expect.anything(),
+    );
+  });
+
+  it("stays one row while the stored id is not known yet", async () => {
+    messaging.send.mockResolvedValue({ messageId: "out1", status: "PENDING" });
+    messaging.getSent.mockResolvedValue({
+      messageId: "out1",
+      storedMessageId: null,
+      chatId: null,
+      status: "SENDING",
+      failureReason: null,
+      error: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const { result, rerender } = setup();
+    act(() => result.current.send(TEXT, PREVIEW, null));
+    await waitFor(() =>
+      expect(result.current.pending[0].phase).toBe("accepted"),
+    );
+    // Somebody else's message is no reason to settle it.
+    rerender({
+      chatId: "c1",
+      messages: [makeMessage({ id: "other", fromMe: true })],
+    });
+    await waitFor(() => expect(messaging.getSent).toHaveBeenCalled());
+    expect(result.current.pending).toHaveLength(1);
+  });
+
   it("tries a refused send again with the same key, so it goes out once", async () => {
     messaging.send
       .mockRejectedValueOnce(

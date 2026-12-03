@@ -40,7 +40,7 @@ export class ListMessagesUseCase {
     deviceId: string,
     { before, after, around, limit, ...target }: ListMessagesDTO,
   ): Promise<ChatMessagesPageDTO> {
-    const device = await this.devicesRepository.findAny(accountId, deviceId);
+    const device = await this.devicesRepository.findRef(accountId, deviceId);
     if (!device) {
       throw new NotFoundError(
         "Device not found",

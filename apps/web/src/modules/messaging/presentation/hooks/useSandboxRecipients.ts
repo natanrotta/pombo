@@ -16,7 +16,14 @@ export function useSandboxRecipients(deviceId: string) {
     queryKey: queryKeys.messaging.recipients(deviceId),
     queryFn: ({ signal }) =>
       repositories.conversations.listInbox(
-        { tab: "all", deviceIds: [deviceId], channel: null, search: "" },
+        {
+          tab: "all",
+          deviceIds: [deviceId],
+          channel: null,
+          search: "",
+          from: null,
+          to: null,
+        },
         null,
         signal,
         RECIPIENTS_LIMIT,

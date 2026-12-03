@@ -492,6 +492,39 @@ describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
       expect(found[0]!.messages).toHaveLength(2);
     });
 
+    it("a live chat merged into a deleted one leaves it live", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      await sut.saveInbound(device, inbound(identity("BR.2", "5522")));
+      // The one that stays was deleted; the moved messages bring no chat back.
+      await prisma.chat.updateMany({
+        where: { device_id: device.deviceId, bsuid: "BR.2" },
+        data: { deleted_at: at("12:00") },
+      });
+      await sut.changeIdentity(device.deviceId, {
+        previousBsuid: "BR.1",
+        current: identity("BR.2", "5522"),
+      });
+      const found = await chats();
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ bsuid: "BR.2", deleted_at: null });
+    });
+
+    it("a deleted chat merged into a live one changes nothing of it", async () => {
+      await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
+      await sut.saveInbound(device, inbound(identity("BR.2", "5522")));
+      await prisma.chat.updateMany({
+        where: { device_id: device.deviceId, bsuid: "BR.1" },
+        data: { deleted_at: at("12:00") },
+      });
+      await sut.changeIdentity(device.deviceId, {
+        previousBsuid: "BR.1",
+        current: identity("BR.2", "5522"),
+      });
+      expect(await chats()).toMatchObject([
+        { bsuid: "BR.2", deleted_at: null },
+      ]);
+    });
+
     it("two changes can come in the wrong order", async () => {
       await sut.saveInbound(device, inbound(identity("BR.1", "5511")));
       const change = (previousBsuid: string, bsuid: string) =>
@@ -637,6 +670,40 @@ describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
   });
 
   describe("statuses", () => {
+    it("go sent, delivered, read in order, each told once with its time", async () => {
+      const { id, waMessageId } = await sent();
+      // Meta accepted it in the send; its "sent" only repeats that.
+      expect((await stored(id)).status).toBe("SERVER_ACK");
+      await apply(
+        status(waMessageId, "SERVER_ACK", { occurredAt: at("13:00") }),
+      );
+      expect((await stored(id)).status).toBe("SERVER_ACK");
+      await apply(
+        status(waMessageId, "DELIVERY_ACK", { occurredAt: at("13:01") }),
+      );
+      expect(await stored(id)).toMatchObject({
+        status: "DELIVERY_ACK",
+        delivered_at: at("13:01"),
+        read_at: null,
+      });
+      await apply(status(waMessageId, "READ", { occurredAt: at("13:02") }));
+      // A late "sent" after the read changes nothing.
+      await apply(
+        status(waMessageId, "SERVER_ACK", { occurredAt: at("13:03") }),
+      );
+      expect(await stored(id)).toMatchObject({
+        status: "READ",
+        delivered_at: at("13:01"),
+        read_at: at("13:02"),
+      });
+      expect(
+        (await events("message.status")).map(({ payload }) => payload),
+      ).toEqual([
+        { outboxId: id, status: "DELIVERY_ACK" },
+        { outboxId: id, status: "READ" },
+      ]);
+    });
+
     it("only move forward, whatever the order", async () => {
       const { id, waMessageId } = await sent();
       // Meta skips `delivered` when the chat is open.

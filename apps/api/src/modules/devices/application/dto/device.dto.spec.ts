@@ -36,6 +36,16 @@ describe("device DTOs", () => {
       expect(parsed).toEqual({ name: "phone" });
       expect(parsed).not.toHaveProperty("webhookUrl");
     });
+
+    it("keeps the history sync off unless asked, and only as a boolean", () => {
+      expect(
+        RegisterDeviceDTOSchema.parse({ name: "phone", syncHistory: true }),
+      ).toEqual({ name: "phone", syncHistory: true });
+      expect(
+        RegisterDeviceDTOSchema.safeParse({ name: "phone", syncHistory: "yes" })
+          .success,
+      ).toBe(false);
+    });
   });
 
   describe("RenameDeviceDTOSchema", () => {

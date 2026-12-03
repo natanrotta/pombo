@@ -16,6 +16,8 @@ export const STORAGE_KEYS = {
   /** The text size (`sm` | `md` | `lg`). A browser preference: it survives a
    *  sign-out. */
   textSize: "@pingo-web:text-size",
+  /** The history sync widget is shrunk to its pill (`1`). Session-scoped. */
+  historySyncMinimized: "@pingo-web:history-sync-minimized",
 } as const;
 
 /** Prefix shared by every key this app writes to web storage. */

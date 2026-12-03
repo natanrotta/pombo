@@ -2,6 +2,7 @@ import type { DependencyContainer } from "tsyringe";
 import { OfficialChannel } from "@modules/whatsapp-official/application/service/official-channel.service";
 import { DI_TOKENS } from "@core/container/tokens";
 import { MetaTokenService } from "@modules/whatsapp-official/application/service/meta-token.service";
+import { OfficialDeviceProfileSource } from "@modules/whatsapp-official/application/service/official-device-profile.service";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
 import { StartTemplateSyncService } from "@modules/whatsapp-official/application/service/start-template-sync.service";
 import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
@@ -48,4 +49,7 @@ export function registerWhatsAppOfficialModule(
     useClass: StartTemplateSyncService,
   });
   container.register(DI_TOKENS.Channel, { useClass: OfficialChannel });
+  container.register(DI_TOKENS.DeviceProfileSource, {
+    useClass: OfficialDeviceProfileSource,
+  });
 }

@@ -11,10 +11,13 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 
 	"pingo/connector/internal/db"
@@ -28,7 +31,9 @@ func TestEveryPrivateRouteNeedsTheToken(t *testing.T) {
 		"GET /v1/status", "POST /v1/sessions/d/connect", "POST /v1/sessions/d/pause",
 		"POST /v1/sessions/d/logout", "GET /v1/sessions/d/pairing", "POST /v1/sessions/d/pairing-code",
 		"GET /v1/sessions/d/groups", "POST /v1/sessions/d/resolve", "POST /v1/sessions/d/read",
-		"GET /v1/sessions/d/media/m", "POST /v1/sessions/d/avatar", "GET /v1/anything",
+		"GET /v1/sessions/d/media/m", "POST /v1/sessions/d/avatar", "POST /v1/sessions/d/history",
+		"GET /v1/sessions/d/me", "GET /v1/sessions/d/me/avatar",
+		"GET /v1/anything",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		for _, header := range []string{"", "right", "Bearer ", "Bearer wrong", "Bearer rightt", "bearer right"} {
@@ -151,5 +156,64 @@ func TestMediaReadsBothFormsOfTheRawMessage(t *testing.T) {
 	}
 	if err := media(`{"conversation":"segredo`); err == nil || strings.Contains(err.Error(), "segredo") {
 		t.Errorf("what cannot be read: %v", err)
+	}
+}
+
+func TestReceiptsAreGroupedBySender(t *testing.T) {
+	group, err := receiptsBySender([]receipt{
+		{ID: "A", Sender: "9@lid"}, {ID: "B", Sender: "8@lid"}, {ID: "C", Sender: "9@lid"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ana, bia := types.NewJID("9", types.HiddenUserServer), types.NewJID("8", types.HiddenUserServer)
+	if fmt.Sprint(group[ana]) != "[A C]" || fmt.Sprint(group[bia]) != "[B]" || len(group) != 2 {
+		t.Errorf("grouped as %v", group)
+	}
+	private, err := receiptsBySender([]receipt{{ID: "A"}, {ID: "B"}})
+	if err != nil || fmt.Sprint(private[types.EmptyJID]) != "[A B]" {
+		t.Errorf("a private chat: %v, %v", private, err)
+	}
+	tooMany := make([]receipt, maxReceipts+1)
+	for i := range tooMany {
+		tooMany[i] = receipt{ID: fmt.Sprint(i)}
+	}
+	for name, messages := range map[string][]receipt{
+		"none":     nil,
+		"no id":    {{ID: "", Sender: "9@lid"}},
+		"too many": tooMany,
+	} {
+		if _, err := receiptsBySender(messages); !errors.Is(err, errInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestAHistoryRequestStartsFromTheOldestStoredMessage(t *testing.T) {
+	chat := types.NewJID("77", types.HiddenUserServer)
+	at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	var client *whatsmeow.Client // building the request touches no connection
+	request := client.BuildHistorySyncRequest(
+		historyAnchor(chat, db.Oldest{WaID: "OLD", FromMe: true, At: at}), 50)
+	asked := request.GetProtocolMessage().GetPeerDataOperationRequestMessage().GetHistorySyncOnDemandRequest()
+	if asked.GetChatJID() != "77@lid" || asked.GetOldestMsgID() != "OLD" || !asked.GetOldestMsgFromMe() ||
+		asked.GetOldestMsgTimestampMS() != at.Unix() || asked.GetOnDemandMsgCount() != 50 {
+		t.Errorf("asked %v", asked)
+	}
+}
+
+func TestAHistoryRequestIsValidatedBeforeTheSession(t *testing.T) {
+	server := New(nil, nil, "token", slog.New(slog.DiscardHandler))
+	for _, body := range []string{
+		`{"chatJid":"77@lid","count":0}`, `{"chatJid":"77@lid","count":101}`,
+		`{"chatJid":"status@broadcast","count":50}`, `{"chatJid":"","count":50}`, `{`,
+	} {
+		request := request{
+			Request: httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)),
+			w:       httptest.NewRecorder(),
+		}
+		if _, err := server.history(t.Context(), request); !errors.Is(err, errInvalid) {
+			t.Errorf("%s: %v", body, err)
+		}
 	}
 }

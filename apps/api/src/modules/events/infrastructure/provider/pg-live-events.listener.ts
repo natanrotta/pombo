@@ -1,5 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import {
+  HISTORY_SYNC_STATUSES,
+  type HistorySyncProgressDTO,
   LIVE_EVENT_TYPES,
   type LiveEventDTO,
   type LiveEventType,
@@ -22,7 +24,39 @@ const isId = (value: unknown): value is string =>
 const optionalId = (value: unknown): string | null =>
   isId(value) ? value : null;
 
-/** The notice of a trigger (`{a, t, d, c?, m?}`), or null when it is not one. */
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+/** The numbers of an import (`s`, migration `20261211100000_history_sync`). */
+function parseHistorySync(value: unknown): HistorySyncProgressDTO | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { id, status, done, total, errorCode } = value as Record<
+    string,
+    unknown
+  >;
+  if (
+    !isId(id) ||
+    !(HISTORY_SYNC_STATUSES as readonly unknown[]).includes(status) ||
+    !isCount(done) ||
+    !isCount(total)
+  ) {
+    return null;
+  }
+  return {
+    id,
+    status: status as HistorySyncProgressDTO["status"],
+    done,
+    total,
+    errorCode: optionalId(errorCode),
+  };
+}
+
+/** `r` of `message.created` (migration `20261212100000_device_profile_and_live_direction`). */
+const DIRECTIONS = { in: "inbound", out: "outbound" } as const;
+
+/** The notice of a trigger (`{a, t, d, c?, m?, r?, s?}`), or null when it is
+ *  not one. `s` only comes with `history_sync.progress`, which needs it; `r`
+ *  with `message.created`, where an unknown one is left out. */
 export function parseLiveNotice(
   payload: string,
 ): { accountId: string; event: LiveEventDTO } | null {
@@ -33,17 +67,23 @@ export function parseLiveNotice(
     return null;
   }
   if (typeof notice !== "object" || notice === null) return null;
-  const { a, t, d, c, m } = notice as Record<string, unknown>;
+  const { a, t, d, c, m, r, s } = notice as Record<string, unknown>;
   if (!isId(a) || !isLiveEventType(t) || !isId(d)) return null;
-  return {
-    accountId: a,
-    event: {
-      type: t,
-      deviceId: d,
-      chatId: optionalId(c),
-      messageId: optionalId(m),
-    },
+  const event: LiveEventDTO = {
+    type: t,
+    deviceId: d,
+    chatId: optionalId(c),
+    messageId: optionalId(m),
   };
+  if (t === "message.created" && (r === "in" || r === "out")) {
+    event.direction = DIRECTIONS[r];
+  }
+  if (t === "history_sync.progress") {
+    const historySync = parseHistorySync(s);
+    if (!historySync) return null;
+    event.historySync = historySync;
+  }
+  return { accountId: a, event };
 }
 
 /** `LISTEN live_events`, opened with the first stream. */

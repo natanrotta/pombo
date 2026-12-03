@@ -16,9 +16,12 @@ describe("DisabledWhatsAppGateway", () => {
     "requestPairingCode",
     "listGroups",
     "resolveRecipient",
-    "markRead",
+    "sendReadReceipts",
     "downloadMedia",
     "fetchAvatar",
+    "fetchOwnProfile",
+    "fetchOwnAvatar",
+    "requestHistory",
   ] as const)("refuses %s", async (method) => {
     await expect(sut[method]()).rejects.toMatchObject({
       code: ErrorCodes.WA_GATEWAY_DISABLED,

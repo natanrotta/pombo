@@ -223,4 +223,37 @@ describe("useAutoMarkRead", () => {
     await act(() => vi.advanceTimersByTimeAsync(3_000));
     expect(conversations.markRead).toHaveBeenCalledTimes(2);
   });
+
+  it("tries a failed mark once more by itself, and then stops for that unread", async () => {
+    conversations.markRead.mockRejectedValue(new Error("offline"));
+    setup();
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect(conversations.markRead).toHaveBeenCalledTimes(1);
+
+    // No change on screen: the failure alone brings the second try.
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(conversations.markRead).toHaveBeenCalledTimes(2);
+
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(conversations.markRead).toHaveBeenCalledTimes(2);
+  });
+
+  it("marks again when the count changes or a message comes after the marks ran out", async () => {
+    conversations.markRead.mockRejectedValue(new Error("offline"));
+    const { rerender } = setup();
+    await act(() => vi.advanceTimersByTimeAsync(4_000));
+    expect(conversations.markRead).toHaveBeenCalledTimes(2);
+
+    conversations.markRead.mockResolvedValue({ read: 1 });
+    rerender({ chat: { ...unread, unreadCount: 3 }, isOnScreen: true });
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(conversations.markRead).toHaveBeenCalledTimes(3);
+
+    rerender({ chat: later(7), isOnScreen: true });
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(conversations.markRead).toHaveBeenCalledTimes(4);
+    expect(conversations.markRead).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lastMessageAt: "2026-01-01T12:07:00Z" }),
+    );
+  });
 });

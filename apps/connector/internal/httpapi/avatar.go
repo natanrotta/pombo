@@ -15,6 +15,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
+	"pingo/connector/internal/session"
 	"pingo/connector/internal/wa"
 )
 
@@ -104,29 +105,89 @@ func (s *Server) avatar(ctx context.Context, r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.avatars.wait(ctx, r.id); err != nil {
+	return nil, s.writeAvatar(ctx, r, client, jid)
+}
+
+// ownAvatar answers with the device's own profile photo, or 204 when it has
+// none.
+func (s *Server) ownAvatar(ctx context.Context, r request) (any, error) {
+	client, err := r.online()
+	if err != nil {
 		return nil, err
+	}
+	own, err := ownJID(client)
+	if err != nil {
+		return nil, err
+	}
+	return nil, s.writeAvatar(ctx, r, client, own)
+}
+
+// writeAvatar writes the photo of jid, or 204, at the pace of the number.
+func (s *Server) writeAvatar(ctx context.Context, r request, client *whatsmeow.Client, jid types.JID) error {
+	if err := s.avatars.wait(ctx, r.id); err != nil {
+		return err
 	}
 	info, err := client.GetProfilePictureInfo(ctx, jid.ToNonAD(), &whatsmeow.GetProfilePictureParams{})
 	if errors.Is(err, whatsmeow.ErrProfilePictureNotSet) ||
 		errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized) ||
 		(err == nil && (info == nil || info.URL == "")) {
 		r.w.WriteHeader(http.StatusNoContent)
-		return nil, nil
+		return nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	data, mimeType, err := downloadAvatar(ctx, info.URL)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	header := r.w.Header()
 	header.Set("Content-Type", "application/octet-stream")
 	header.Set("X-Media-Type", url.QueryEscape(mimeType))
 	header.Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = r.w.Write(data)
-	return nil, nil
+	return nil
+}
+
+// profile is the device's own WhatsApp profile, as the people it talks to see
+// it.
+type profile struct {
+	JID   string `json:"jid"`
+	Phone string `json:"phone"`
+	// Name is the push name, or the business name of a business number.
+	Name  string `json:"name,omitempty"`
+	About string `json:"about,omitempty"`
+}
+
+// me answers with the device's own profile. The about is asked to WhatsApp;
+// when it does not answer, the rest still comes.
+func (s *Server) me(ctx context.Context, r request) (any, error) {
+	client, err := r.online()
+	if err != nil {
+		return nil, err
+	}
+	own, err := ownJID(client)
+	if err != nil {
+		return nil, err
+	}
+	result := profile{JID: own.String(), Phone: own.User, Name: client.Store.PushName}
+	if client.Store.BusinessName != "" {
+		result.Name = client.Store.BusinessName
+	}
+	if infos, err := client.GetUserInfo(ctx, []types.JID{own}); err == nil {
+		result.About = infos[own].Status
+	} else {
+		s.log.Warn("own about unavailable", "deviceId", r.id, "error", err)
+	}
+	return result, nil
+}
+
+// ownJID is the number of the session, without its device part.
+func ownJID(client *whatsmeow.Client) (types.JID, error) {
+	if client.Store == nil || client.Store.ID == nil {
+		return types.JID{}, session.ErrNotConnected
+	}
+	return client.Store.ID.ToNonAD(), nil
 }
 
 // downloadAvatar reads a photo from the address WhatsApp gave, only if it is

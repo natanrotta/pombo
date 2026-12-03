@@ -203,4 +203,146 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
       expect(await uploadOf((await deliver(null, "INBOUND")).id)).toBeNull();
     });
   });
+
+  describe("the chat of a send (AC-5.4: the Sandbox's send is in the inbox)", () => {
+    const chatOf = (jid: string) =>
+      prisma.chat.findFirst({ where: { device_id: device.deviceId, jid } });
+
+    it("is created when the send is queued, with its contact, before the connector sends it", async () => {
+      await sut.enqueue(
+        data({
+          toJid: "5511988887777@s.whatsapp.net",
+          phone: "5511988887777",
+          source: "dashboard",
+        }),
+      );
+
+      const chat = await chatOf("5511988887777@s.whatsapp.net");
+      expect(chat).toMatchObject({
+        account_id: device.accountId,
+        phone: "5511988887777",
+        is_group: false,
+        deleted_at: null,
+      });
+      expect(chat?.last_message_at).not.toBeNull();
+      expect(chat?.contact_id).not.toBeNull();
+    });
+
+    it("brings back a deleted chat and moves it up", async () => {
+      const old = new Date("2026-01-01T00:00:00.000Z");
+      const chat = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "ana@lid",
+          phone: "5511900000000",
+          last_message_at: old,
+          deleted_at: old,
+        },
+      });
+
+      await sut.enqueue(data());
+
+      const after = await prisma.chat.findUniqueOrThrow({
+        where: { id: chat.id },
+      });
+      expect(after.deleted_at).toBeNull();
+      expect(after.last_message_at!.getTime()).toBeGreaterThan(old.getTime());
+      expect(after.phone).toBe("5511900000000");
+    });
+
+    it("leaves groups, reactions and revokes to the connector", async () => {
+      await sut.enqueue(data({ toJid: "1-2@g.us" }));
+      await sut.enqueue(
+        data({
+          toJid: "bia@lid",
+          type: "reaction",
+          content: { emoji: "👍", targetMessageId: "m" },
+        }),
+      );
+      expect(await chatOf("1-2@g.us")).toBeNull();
+      expect(await chatOf("bia@lid")).toBeNull();
+    });
+  });
+
+  describe("openChat (Nova conversa)", () => {
+    const NOW = new Date("2026-12-03T12:00:00.000Z");
+
+    it("creates the chat with no place in the inbox, and finds it again", async () => {
+      const id = await sut.openChat({
+        deviceId: device.deviceId,
+        jid: "5511988887777@s.whatsapp.net",
+        phone: "5511988887777",
+      });
+      expect(id).not.toBeNull();
+      const chat = await prisma.chat.findUniqueOrThrow({ where: { id: id! } });
+      // Nothing was said: the inbox lists it at its first message.
+      expect(chat).toMatchObject({ last_message_at: null, deleted_at: null });
+      expect(chat.contact_id).not.toBeNull();
+
+      expect(
+        await sut.openChat({
+          deviceId: device.deviceId,
+          jid: "5511988887777@s.whatsapp.net",
+          phone: null,
+        }),
+      ).toBe(id);
+      expect(
+        (await prisma.chat.findUniqueOrThrow({ where: { id: id! } }))
+          .last_message_at,
+      ).toBeNull();
+    });
+
+    it("never moves a chat that has its place", async () => {
+      const chat = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "bia@lid",
+          last_message_at: NOW,
+        },
+      });
+      await sut.openChat({
+        deviceId: device.deviceId,
+        jid: "bia@lid",
+        phone: null,
+      });
+      expect(
+        (await prisma.chat.findUniqueOrThrow({ where: { id: chat.id } }))
+          .last_message_at,
+      ).toEqual(NOW);
+    });
+
+    it("brings back a deleted chat", async () => {
+      const chat = await prisma.chat.create({
+        data: {
+          account_id: device.accountId,
+          device_id: device.deviceId,
+          jid: "ana@lid",
+          last_message_at: NOW,
+          deleted_at: NOW,
+        },
+      });
+      expect(
+        await sut.openChat({
+          deviceId: device.deviceId,
+          jid: "ana@lid",
+          phone: null,
+        }),
+      ).toBe(chat.id);
+      expect(
+        await prisma.chat.findUniqueOrThrow({ where: { id: chat.id } }),
+      ).toMatchObject({ deleted_at: null, last_message_at: NOW });
+    });
+
+    it("is null for a device that is not a QR code one", async () => {
+      expect(
+        await sut.openChat({
+          deviceId: randomUUID(),
+          jid: "ana@lid",
+          phone: null,
+        }),
+      ).toBeNull();
+    });
+  });
 });

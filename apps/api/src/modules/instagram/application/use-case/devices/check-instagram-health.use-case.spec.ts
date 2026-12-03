@@ -1,4 +1,5 @@
 import { InstagramApiError } from "@modules/instagram/domain/value-object/instagram-error";
+import { INSTAGRAM_WEBHOOK_FIELDS } from "@modules/instagram/domain/value-object/instagram-webhook";
 import { makeCredentials } from "@modules/instagram/test/instagram.factory";
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
 import { CheckInstagramHealthUseCase } from "./check-instagram-health.use-case";
@@ -28,6 +29,24 @@ describe("CheckInstagramHealthUseCase", () => {
       NOW,
     );
     expect(accounts.recoverInternal).toHaveBeenCalledWith("device-1");
+  });
+
+  it("subscribes the device to the fields Pingo reads now, and a refusal changes nothing", async () => {
+    const { sut, accounts, graph } = setup();
+    await sut.execute("device-1", NOW);
+    const credentials = makeCredentials();
+    expect(graph.subscribe).toHaveBeenCalledWith(
+      {
+        instagramId: credentials.instagramId,
+        api: credentials.api,
+        token: credentials.token,
+      },
+      INSTAGRAM_WEBHOOK_FIELDS,
+    );
+    expect(INSTAGRAM_WEBHOOK_FIELDS).toContain("messaging_seen");
+    graph.subscribe.mockRejectedValue(new InstagramApiError(10, null, null));
+    await expect(sut.execute("device-1", NOW)).resolves.toBeUndefined();
+    expect(accounts.saveHealthInternal).toHaveBeenCalledTimes(2);
   });
 
   it("refreshes a week-old token of graph.instagram.com, and only that one", async () => {

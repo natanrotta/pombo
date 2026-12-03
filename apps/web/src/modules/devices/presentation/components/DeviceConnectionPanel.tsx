@@ -1,7 +1,13 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { Box, Button, Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { FiLogOut, FiPower, FiTrash2 } from "@/shared/components/icons";
+import { HISTORY_SYNC_DAYS } from "@pingo/shared-types";
+import {
+  FiDownload,
+  FiLogOut,
+  FiPower,
+  FiTrash2,
+} from "@/shared/components/icons";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { Panel } from "@/shared/components/ui/Panel";
 import { useConfirm } from "@/shared/hooks/useConfirm";
@@ -15,6 +21,10 @@ import {
   useDisconnectDevice,
   useUnlinkDevice,
 } from "@/modules/devices/presentation/hooks/useDevices";
+import {
+  useDeviceHistorySync,
+  useStartHistorySync,
+} from "@/modules/devices/presentation/hooks/useHistorySyncs";
 import { mustWaitToConnect } from "@/modules/devices/presentation/utils/deviceAlerts";
 import {
   devicePhase,
@@ -159,6 +169,9 @@ function WhatsAppConnection({ device }: { device: WhatsAppDevice }) {
           onClose={closePairing}
         />
       ) : null}
+      {device.status === "CONNECTED" ? (
+        <HistorySyncRow deviceId={device.id} />
+      ) : null}
       {hasPairing ? (
         <PanelRow
           tile={<ToneTile icon={FiLogOut} tone="neutral" />}
@@ -183,6 +196,64 @@ function WhatsAppConnection({ device }: { device: WhatsAppDevice }) {
         description={t("detail.unlinkConfirm.description")}
         confirmLabel={t("detail.unlink")}
         isLoading={unlinkDevice.isPending}
+      />
+    </>
+  );
+}
+
+/** "Sincronizar agora": imports the last 90 days of the connected number,
+ *  after a confirm. Its progress shows in the widget of the app shell. */
+function HistorySyncRow({ deviceId }: { deviceId: string }) {
+  const { t } = useTranslation("devices");
+  const { showSuccess } = useNotify();
+  const active = useDeviceHistorySync(deviceId);
+  const startSync = useStartHistorySync();
+  const syncConfirm = useConfirm();
+
+  const handleConfirm = () =>
+    syncConfirm.confirm(async (id) => {
+      try {
+        await startSync.mutateAsync(id);
+        showSuccess(t("detail.historySync.started"));
+      } catch {
+        // Error surfaced by the mutation's onError toast.
+      }
+    });
+
+  return (
+    <>
+      <PanelRow
+        tile={<ToneTile icon={FiDownload} tone="info" />}
+        title={t("detail.historySync.title")}
+        description={
+          active
+            ? t("detail.historySync.running")
+            : t("detail.historySync.description", { days: HISTORY_SYNC_DAYS })
+        }
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={active !== null}
+            loading={startSync.isPending}
+            onClick={() => syncConfirm.requestConfirm(deviceId)}
+            data-cy="history-sync-start"
+          >
+            {t("detail.historySync.action")}
+          </Button>
+        }
+      />
+      <ConfirmDialog
+        isOpen={syncConfirm.isOpen}
+        onClose={syncConfirm.cancel}
+        onConfirm={handleConfirm}
+        title={t("detail.historySync.confirm.title")}
+        description={t("detail.historySync.confirm.description", {
+          days: HISTORY_SYNC_DAYS,
+        })}
+        confirmLabel={t("detail.historySync.confirm.confirm")}
+        isLoading={startSync.isPending}
+        isDanger={false}
       />
     </>
   );

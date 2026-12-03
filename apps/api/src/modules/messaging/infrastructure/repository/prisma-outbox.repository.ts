@@ -1,5 +1,6 @@
 import { injectable } from "tsyringe";
 import { deleteInBatches } from "@core/database/delete-in-batches";
+import { openWhatsAppChat } from "@core/database/open-whatsapp-chat";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import type { outbox_message as PrismaOutbox } from "@generated/prisma/client";
@@ -11,7 +12,11 @@ import type {
 } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import type { MessageStatus } from "@modules/messaging/domain/value-object/message-status";
 import type { OutgoingContent } from "@modules/messaging/domain/value-object/outgoing-content";
+import { isGroupJid } from "@modules/messaging/domain/value-object/wa-jid";
 import { parseJson } from "@shared/util/parse-json";
+
+/** They change a message; they are none. */
+const NOT_A_MESSAGE = new Set(["reaction", "revoke"]);
 
 const SETTLED: MessageStatus[] = [
   "UNCERTAIN",
@@ -145,8 +150,39 @@ export class PrismaOutboxRepository implements IOutboxRepository {
             expires_at: data.expiresAt,
           },
         });
+        // The chat is in the inbox now, and not only once the connector sent
+        // it: a send that waits for its turn, for the session or that fails
+        // still shows where it went. A group gets its row from the connector,
+        // with its name; its new message brings it back if it was deleted.
+        if (!NOT_A_MESSAGE.has(data.type) && !isGroupJid(data.toJid)) {
+          await openWhatsAppChat(tx, {
+            deviceId: data.deviceId,
+            jid: data.toJid,
+            phone: data.phone ?? null,
+            at: created.created_at,
+            place: "move-up",
+          });
+        }
         return { kind: "created", message: this.toEntity(created) };
       });
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async openChat({
+    deviceId,
+    jid,
+    phone,
+  }: {
+    deviceId: string;
+    jid: string;
+    phone: string | null;
+  }): Promise<string | null> {
+    try {
+      return await prisma.$transaction((tx) =>
+        openWhatsAppChat(tx, { deviceId, jid, phone, place: "keep" }),
+      );
     } catch (error) {
       throw mapPrismaError(error);
     }

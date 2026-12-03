@@ -410,6 +410,39 @@ describe("ChatBubble", () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
+  it("quotes above the bubble on Instagram, saying who answered whom", async () => {
+    const onOpen = vi.fn();
+    renderWithProviders(
+      <ChatBubble
+        channel="INSTAGRAM"
+        message={message({ fromMe: true, content: { text: "Temos sim" } })}
+        quote={{
+          author: null,
+          text: "Tem no azul?",
+          fromMe: false,
+          onOpen,
+          label: "Você respondeu a Ana",
+        }}
+      />,
+    );
+
+    const quote = byCy("bubble-quote");
+    expect(quote).toHaveAttribute("data-variant", "instagram");
+    expect(within(quote).getByText("Você respondeu a Ana")).toBeInTheDocument();
+    // Outside the bubble's box, above it.
+    const text = screen.getByText("Temos sim");
+    expect(quote.contains(text)).toBe(false);
+    expect(
+      quote.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.click(
+      within(quote).getByRole("button", {
+        name: "Ir para a mensagem respondida: Tem no azul?",
+      }),
+    );
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
   it("names whose message a quote goes to: ours, or one without a name", () => {
     const onOpen = vi.fn();
     const { unmount } = renderWithProviders(
@@ -502,7 +535,7 @@ describe("ChatBubble", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("puts the card of an Instagram comment above the text", () => {
+  it("puts the card of an Instagram comment above the text, on its side", () => {
     renderWithProviders(
       <ChatBubble
         message={message({
@@ -522,7 +555,7 @@ describe("ChatBubble", () => {
 
     const card = byCy("instagram-context-card");
     expect(
-      within(card).getByText("Comentário na publicação"),
+      within(card).getByText("Comentou na sua publicação"),
     ).toBeInTheDocument();
     expect(within(card).getByText("Aula nova")).toBeInTheDocument();
     expect(
@@ -545,8 +578,13 @@ describe("ChatBubble", () => {
       />,
     );
 
-    expect(screen.getByText("@ana.pilates mencionou você")).toBeInTheDocument();
-    expect(queryCy("chat-bubble")).not.toBeInTheDocument();
+    const card = byCy("instagram-context-card");
+    expect(within(card).getByText("@ana.pilates")).toBeInTheDocument();
+    expect(
+      within(card).getByText("Mencionou você no story"),
+    ).toBeInTheDocument();
+    // No text: no bubble under the card.
+    expect(queryCy("bubble-meta")).not.toBeInTheDocument();
   });
 
   it("labels a reply to a story", () => {
@@ -561,7 +599,9 @@ describe("ChatBubble", () => {
       />,
     );
 
-    expect(screen.getAllByText("Respondeu ao story")).toHaveLength(2);
+    // Said once, by the card: no badge in the bubble.
+    expect(screen.getAllByText("Respondeu ao seu story")).toHaveLength(1);
+    expect(screen.getByText("Amei!")).toBeInTheDocument();
   });
 
   it("shows a place with a link to the map", () => {

@@ -48,9 +48,13 @@ export const ChatListRow = memo(function ChatListRow({
 }: ChatListRowProps) {
   const { t } = useTranslation("conversations");
   const { t: tc } = useTranslation("common");
-  const unread = DEVICE_CAPABILITIES[chat.type].showsUnread
-    ? chat.unreadCount
-    : 0;
+  // The open chat is being read: as on WhatsApp, its line shows no count,
+  // also in the moment before a message that just came is marked.
+  const unread =
+    DEVICE_CAPABILITIES[chat.type].showsUnread && !isSelected
+      ? chat.unreadCount
+      : 0;
+  const quiet = isSelected ? "text.secondary" : "text.muted";
   const channel = tc(`deviceType.${chat.type}`);
 
   return (
@@ -71,9 +75,10 @@ export const ChatListRow = memo(function ChatListRow({
       py="11px"
       borderRadius="10px"
       cursor="pointer"
-      bg={isSelected ? "bg.hover" : "transparent"}
+      data-selected={isSelected || undefined}
+      bg={isSelected ? "bg.selected" : "transparent"}
       transition="background-color 120ms ease"
-      _hover={{ bg: isSelected ? "bg.hover" : "bg.muted" }}
+      _hover={{ bg: isSelected ? "bg.selected" : "bg.hover" }}
     >
       <ChatAvatar
         name={chat.isGroup ? null : chat.name}
@@ -99,11 +104,11 @@ export const ChatListRow = memo(function ChatListRow({
             )}
             {chatTitle(chat, t)}
           </Text>
-          <LineTime chat={chat} now={now} />
+          <LineTime chat={chat} now={now} color={quiet} />
         </Flex>
         <Flex align="center" gap="5px" minW={0}>
           {chat.hasPostMessages && <PostMark chat={chat} />}
-          <LastMessage chat={chat} isUnread={unread > 0} />
+          <LastMessage chat={chat} isUnread={unread > 0} color={quiet} />
           {unread > 0 ? (
             <>
               {/* The number for the eye, the words for a screen reader: a
@@ -121,7 +126,15 @@ export const ChatListRow = memo(function ChatListRow({
 });
 
 /** How long the person waits, in place of the time; or the time. */
-function LineTime({ chat, now }: { chat: Chat; now: number }) {
+function LineTime({
+  chat,
+  now,
+  color,
+}: {
+  chat: Chat;
+  now: number;
+  color: string;
+}) {
   const { t } = useTranslation("conversations");
   if (chat.waitingSince) {
     const time = waitingTime(chat.waitingSince, now, t);
@@ -150,7 +163,7 @@ function LineTime({ chat, now }: { chat: Chat; now: number }) {
       as="span"
       flexShrink={0}
       fontSize="2xs"
-      color="text.muted"
+      color={color}
       textStyle="numeric"
     >
       {listDate(chat.lastMessageAt, t, new Date(now))}
@@ -187,12 +200,20 @@ function PostMark({ chat }: { chat: Chat }) {
 }
 
 /** One line: how far it got, who wrote it (in a group) and what it says. */
-function LastMessage({ chat, isUnread }: { chat: Chat; isUnread: boolean }) {
+function LastMessage({
+  chat,
+  isUnread,
+  color,
+}: {
+  chat: Chat;
+  isUnread: boolean;
+  color: string;
+}) {
   const { t } = useTranslation("conversations");
   const { lastMessage } = chat;
   if (!lastMessage) {
     return (
-      <Text flex="1" minW={0} fontSize="xs" color="text.muted" truncate>
+      <Text flex="1" minW={0} fontSize="xs" color={color} truncate>
         {t("noMessages")}
       </Text>
     );
@@ -218,11 +239,7 @@ function LastMessage({ chat, isUnread }: { chat: Chat; isUnread: boolean }) {
         minW={0}
         fontSize="xs"
         color={
-          hasFailed
-            ? "status.error.fg"
-            : isUnread
-              ? "text.primary"
-              : "text.muted"
+          hasFailed ? "status.error.fg" : isUnread ? "text.primary" : color
         }
         truncate
       >

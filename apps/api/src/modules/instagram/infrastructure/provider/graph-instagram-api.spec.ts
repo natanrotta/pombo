@@ -301,6 +301,32 @@ describe("GraphInstagramApi", () => {
     ).toEqual({ name: null, username: null, pictureUrl: null });
   });
 
+  it("reads the account's own profile, on the API of its token", async () => {
+    facebook.answer(200, {
+      name: "Loja da Ana",
+      username: "lojadaana",
+      biography: "Doces",
+      profile_picture_url: "https://scontent.cdninstagram.com/me.jpg",
+    });
+    expect(await sut.ownProfile(ACCESS)).toEqual({
+      name: "Loja da Ana",
+      username: "lojadaana",
+      biography: "Doces",
+      pictureUrl: "https://scontent.cdninstagram.com/me.jpg",
+    });
+    expect(facebook.received[0]!.path).toBe(`/v27.0/${ACCESS.instagramId}`);
+    expect(facebook.received[0]!.query.get("fields")).toBe(
+      "name,username,biography,profile_picture_url",
+    );
+    instagram.answer(200, { biography: "" });
+    expect(await sut.ownProfile({ ...ACCESS, api: "INSTAGRAM" })).toEqual({
+      name: null,
+      username: null,
+      biography: null,
+      pictureUrl: null,
+    });
+  });
+
   it("asks Meta what an older comment webhook did not say", async () => {
     facebook.answer(200, {
       id: "178",

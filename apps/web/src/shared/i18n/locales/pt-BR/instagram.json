@@ -2,6 +2,8 @@
   "hidden": "Oculto",
   "unknownUser": "Pessoa sem @",
   "replies": "Respostas",
+  "repliesCount_one": "{{count}} resposta",
+  "repliesCount_other": "{{count}} respostas",
   "replyKind": {
     "PUBLIC": "Resposta pública",
     "PRIVATE": "Resposta privada"

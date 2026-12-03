@@ -42,6 +42,7 @@ export class RegisterDeviceUseCase {
       accountId,
       name: data.name,
       webhookSecret,
+      syncHistory: data.syncHistory ?? false,
     });
 
     return { id: device.id, webhookSecret };

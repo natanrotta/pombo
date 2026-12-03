@@ -224,6 +224,7 @@ describe("SendInstagramMessageUseCase", () => {
     expect(outbox.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         outgoing: { kind: "text", text: "oi", replyToMid: "mid-7" },
+        content: { text: "oi", quotedWaMessageId: "mid-7" },
         replyToMessageId: quoted.id,
       }),
     );

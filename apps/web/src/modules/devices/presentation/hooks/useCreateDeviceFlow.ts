@@ -62,6 +62,8 @@ export function useCreateDeviceFlow() {
    *  as the number being in use, says that it was not created. */
   const [mayExist, setMayExist] = useState(false);
   const nameForm = useFormState<{ name: string }>(EMPTY_NAME, nameValidators);
+  /** A new WhatsApp Web number also imports its last 90 days. Off by default. */
+  const [syncHistory, setSyncHistory] = useState(false);
   const officialForm = useFormState<OfficialDeviceForm>(
     EMPTY_OFFICIAL_FORM,
     officialDeviceValidators,
@@ -77,6 +79,7 @@ export function useCreateDeviceFlow() {
   /** The mutations also hold what was sent and the new secret. */
   const wipe = useCallback(() => {
     resetName(EMPTY_NAME);
+    setSyncHistory(false);
     resetOfficial(EMPTY_OFFICIAL_FORM);
     resetInstagram(EMPTY_INSTAGRAM_FORM);
     resetCreate();
@@ -144,7 +147,9 @@ export function useCreateDeviceFlow() {
     if (type === "INSTAGRAM") return submitInstagram();
     if (!nameForm.validate()) return;
     try {
-      succeed(await create({ name: nameForm.formData.name.trim() }));
+      succeed(
+        await create({ name: nameForm.formData.name.trim(), syncHistory }),
+      );
     } catch {
       // Already toasted by the mutation.
     }
@@ -156,6 +161,8 @@ export function useCreateDeviceFlow() {
     created,
     mayExist,
     nameForm,
+    syncHistory,
+    setSyncHistory,
     officialForm,
     instagramForm,
     isSubmitting:

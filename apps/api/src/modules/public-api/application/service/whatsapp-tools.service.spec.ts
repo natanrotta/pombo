@@ -15,6 +15,7 @@ import { InstagramChannel } from "@modules/instagram/application/service/instagr
 import {
   DownloadInstagramMediaUseCase,
   FetchInstagramAvatarUseCase,
+  SendInstagramReadReceiptUseCase,
   GetInstagramMessageUseCase,
   MarkInstagramChatReadUseCase,
   SendInstagramMessageUseCase,
@@ -36,13 +37,16 @@ import {
 import {
   GetMessageStatusUseCase,
   SendMessageUseCase,
+  StartWhatsAppChatUseCase,
 } from "@modules/messaging/application/use-case/messages";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import {
   DownloadOfficialMediaUseCase,
   GetOfficialMessageUseCase,
+  SendOfficialReadReceiptUseCase,
   MarkOfficialChatReadUseCase,
   SendOfficialMessageUseCase,
+  StartOfficialChatUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { mockAppConfig, mockStorageProvider } from "@test/mocks";
@@ -78,12 +82,15 @@ instances.set(
       fake(GetMessageStatusUseCase),
       {} as IOutboxRepository,
       new FakeWhatsAppGateway(),
+      fake(StartWhatsAppChatUseCase),
     ),
     new OfficialChannel(
       fake(SendOfficialMessageUseCase),
       fake(MarkOfficialChatReadUseCase),
       fake(DownloadOfficialMediaUseCase),
       fake(GetOfficialMessageUseCase),
+      fake(SendOfficialReadReceiptUseCase),
+      fake(StartOfficialChatUseCase),
     ),
     new InstagramChannel(
       fake(SendInstagramMessageUseCase),
@@ -91,6 +98,7 @@ instances.set(
       fake(DownloadInstagramMediaUseCase),
       fake(GetInstagramMessageUseCase),
       fake(FetchInstagramAvatarUseCase),
+      fake(SendInstagramReadReceiptUseCase),
     ),
   ]),
 );
@@ -138,11 +146,16 @@ describe("WHATSAPP_TOOLS", () => {
     listDevices.mockResolvedValue([makeDevice({ id: D1 }).toJSON()]);
 
     // The real unified use cases, over the devices the account lists.
+    const findAny = async (accountId: string, id: string) =>
+      (
+        (await listDevices(accountId)) as { id: string; type: DeviceType }[]
+      ).find((device) => device.id === id) ?? null;
     const devices = {
-      findAny: async (accountId: string, id: string) =>
-        (
-          (await listDevices(accountId)) as { id: string; type: DeviceType }[]
-        ).find((device) => device.id === id) ?? null,
+      findAny,
+      findRef: async (accountId: string, id: string) => {
+        const device = await findAny(accountId, id);
+        return device && { id: device.id, accountId, type: device.type };
+      },
     } as unknown as IDevicesRepository;
     conversations = new InMemoryConversationsRepository("a");
     const registry = instances.get(ChannelRegistry) as ChannelRegistry;

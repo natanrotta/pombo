@@ -53,8 +53,43 @@ describe("ConnectorWhatsAppGateway", () => {
     expect(await sut.requestPairingCode("d", "5511")).toBe("ABCD-1234");
     answer({ groups: [{ jid: "1@g.us", name: "G" }] });
     expect(await sut.listGroups("d")).toHaveLength(1);
-    answer({ read: 3 });
-    expect(await sut.markRead("d", "1@lid")).toBe(3);
+  });
+
+  it("sends the receipts of the messages read in Pingo", async () => {
+    answer({ sent: 2 });
+    await sut.sendReadReceipts("d", "1@g.us", [
+      { waMessageId: "A", senderJid: "9@lid" },
+      { waMessageId: "B", senderJid: null },
+    ]);
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(/\/sessions\/d\/read$/);
+    expect(fetchMock.mock.calls[0]![1]?.body).toBe(
+      JSON.stringify({
+        chatJid: "1@g.us",
+        messages: [
+          { id: "A", sender: "9@lid" },
+          { id: "B", sender: "" },
+        ],
+      }),
+    );
+  });
+
+  it("asks for the history before the oldest stored message", async () => {
+    answer({ requested: true, oldestAt: "2026-11-01T10:00:00Z" });
+    expect(await sut.requestHistory("d", "9@lid", 50)).toEqual({
+      requested: true,
+      oldestAt: new Date("2026-11-01T10:00:00Z"),
+    });
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(
+      /\/sessions\/d\/history$/,
+    );
+    expect(fetchMock.mock.calls[0]![1]?.body).toBe(
+      JSON.stringify({ chatJid: "9@lid", count: 50 }),
+    );
+    answer({ requested: false });
+    expect(await sut.requestHistory("d", "9@lid", 50)).toEqual({
+      requested: false,
+      oldestAt: null,
+    });
   });
 
   it("resolves a number, or says it is not on WhatsApp", async () => {
@@ -104,6 +139,37 @@ describe("ConnectorWhatsAppGateway", () => {
 
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     expect(await sut.fetchAvatar("d", "bia@lid")).toBeNull();
+  });
+
+  it("reads the session's own profile and photo", async () => {
+    answer({ jid: "5511@s.whatsapp.net", phone: "5511", name: "Loja" });
+    expect(await sut.fetchOwnProfile("d")).toEqual({
+      phone: "5511",
+      name: "Loja",
+      about: null,
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("http://connector.test/v1/sessions/d/me");
+    expect(init).toMatchObject({ method: "GET" });
+
+    fetchMock.mockResolvedValue(
+      new Response("png", { headers: { "x-media-type": "image%2Fpng" } }),
+    );
+    expect(await sut.fetchOwnAvatar("d")).toEqual({
+      data: Buffer.from("png"),
+      mimeType: "image/png",
+      fileName: null,
+    });
+    expect(String(fetchMock.mock.calls[1]![0])).toBe(
+      "http://connector.test/v1/sessions/d/me/avatar",
+    );
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    expect(await sut.fetchOwnAvatar("d")).toBeNull();
+
+    answer({ error: "not_connected" }, 409);
+    await expect(sut.fetchOwnProfile("d")).rejects.toMatchObject({
+      code: ErrorCodes.DEVICE_OFFLINE,
+    });
   });
 
   it("survives a malformed media header", async () => {

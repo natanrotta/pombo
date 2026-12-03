@@ -22,17 +22,19 @@ type Device struct {
 	StatusReason    string
 	ResumeAt        time.Time
 	PhoneLastSeenAt time.Time
+	// SyncHistory makes a pairing ask the phone for the last 90 days.
+	SyncHistory bool
 	// RecentConnections is only filled by DevicesToResume.
 	RecentConnections []time.Time
 }
 
 const deviceColumns = `device_id, COALESCE(wa_jid, ''), status::text, COALESCE(status_reason, ''),
-	resume_at, phone_last_seen_at`
+	resume_at, phone_last_seen_at, sync_history`
 
 func scanDevice(row pgx.Row) (Device, error) {
 	var device Device
 	var resumeAt, seenAt *time.Time
-	err := row.Scan(&device.ID, &device.WaJID, &device.Status, &device.StatusReason, &resumeAt, &seenAt)
+	err := row.Scan(&device.ID, &device.WaJID, &device.Status, &device.StatusReason, &resumeAt, &seenAt, &device.SyncHistory)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return device, ErrNotFound
 	}

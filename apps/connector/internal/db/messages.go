@@ -36,6 +36,12 @@ type Message struct {
 	Content     string
 	Raw         string
 	SentAt      time.Time
+	// Historic is a message from the imported history: one received is stored
+	// as read (it was, on the phone), and one of ours with HistoryStatus.
+	Historic bool
+	// HistoryStatus is how far one of ours got, as the phone reported it
+	// (SERVER_ACK, DELIVERY_ACK, READ or PLAYED); "" when it did not say.
+	HistoryStatus string
 }
 
 // storedChat is the row of a chat, locked until the end of the transaction.
@@ -70,11 +76,34 @@ func (d *DB) SaveMessage(ctx context.Context, deviceID string, m Message) error 
 		}
 		event := messageReceived{MessageID: m.ID, ChatID: chat.ID, ChatJID: m.Chat.JID, MessageType: m.Type}
 		if m.FromMe {
+			// The echo of one of our sends can be saved before CompleteSend: the
+			// event still names the send, so the dashboard settles it.
+			outboxID, err := outboxOf(ctx, tx, deviceID, m.WaID)
+			if err != nil {
+				return err
+			}
+			origin := "phone"
+			if outboxID != "" {
+				origin = "pingo"
+			}
 			return appendEvent(ctx, tx, deviceID, EventMessageSent,
-				messageSent{messageReceived: event, Origin: "phone"})
+				messageSent{messageReceived: event, Origin: origin, OutboxID: outboxID})
 		}
 		return appendEvent(ctx, tx, deviceID, EventMessageReceived, event)
 	}))
+}
+
+// outboxOf is the id of the send of ours that has this WhatsApp id, or "".
+// The id is given when the send is claimed, before the socket.
+func outboxOf(ctx context.Context, tx pgx.Tx, deviceID, waID string) (string, error) {
+	var id string
+	err := tx.QueryRow(ctx, `
+		SELECT id FROM outbox_message WHERE device_id = $1 AND wa_message_id = $2
+		LIMIT 1`, deviceID, waID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 // insertMessage returns false for a message that is already stored. What we sent
@@ -98,16 +127,26 @@ func insertMessage(
 			o.sent_by_user_id,
 			CASE
 				WHEN o.status IN ('DELIVERY_ACK', 'READ') THEN o.status
+				WHEN $8 AND $19 <> '' THEN $19::text::message_status
 				WHEN $8 THEN 'SERVER_ACK'
 			END,
-			CASE WHEN o.status IN ('DELIVERY_ACK', 'READ') THEN o.updated_at END,
-			CASE WHEN o.status = 'READ' THEN o.updated_at END
+			CASE
+				WHEN o.status IN ('DELIVERY_ACK', 'READ') THEN o.updated_at
+				WHEN $8 AND $19 IN ('DELIVERY_ACK', 'READ', 'PLAYED') THEN $16
+			END,
+			CASE
+				WHEN o.status = 'READ' THEN o.updated_at
+				WHEN $8 AND $19 IN ('READ', 'PLAYED') THEN $16
+				-- A received message of the history was read on the phone: it
+				-- never counts as unread here.
+				WHEN NOT $8 AND $18 THEN $16
+			END
 		FROM (SELECT) AS one
 		LEFT JOIN outbox_message o ON $8 AND o.device_id = $3 AND o.wa_message_id = $5
 		ON CONFLICT (chat_id, wa_message_id) DO NOTHING`,
 		m.ID, chat.AccountID, deviceID, chat.ID, m.WaID, m.SenderJID, nullable(m.SenderName),
 		m.FromMe, m.Type, m.HasMedia, nullable(m.MediaMime), mediaSize(m.MediaSize), m.IsForwarded,
-		m.Content, m.Raw, utc(m.SentAt), nullable(m.ReplyToWaID))
+		m.Content, m.Raw, utc(m.SentAt), nullable(m.ReplyToWaID), m.Historic, m.HistoryStatus)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 
@@ -226,6 +265,9 @@ func mergeChats(ctx context.Context, tx pgx.Tx, fromID, toID, fromJID, toJID str
 			name = COALESCE(chat.name, old.name),
 			last_message_at = GREATEST(chat.last_message_at, old.last_message_at),
 			last_inbound_at = GREATEST(chat.last_inbound_at, old.last_inbound_at),
+			-- The moved messages do not fire message_revive_chat (an UPDATE):
+			-- a live chat that merges in keeps the one that stays live.
+			deleted_at = CASE WHEN old.deleted_at IS NULL THEN NULL ELSE chat.deleted_at END,
 			updated_at = now()
 		FROM chat old WHERE old.id = $1 AND chat.id = $2`, fromID, toID); err != nil {
 		return err
@@ -325,34 +367,4 @@ func (d *DB) FindOwnByWaID(ctx context.Context, deviceID, waID string) (StoredMe
 		WHERE m.device_id = $1 AND m.wa_message_id = $2 AND m.type = 'OUTBOUND'
 		  AND m.raw IS NOT NULL
 		LIMIT 1`, deviceID, waID))
-}
-
-// UnreadMessage is an inbound message not marked as read yet.
-type UnreadMessage struct {
-	WaID      string
-	SenderJID string
-}
-
-func (d *DB) UnreadMessages(ctx context.Context, deviceID, chatJID string) ([]UnreadMessage, error) {
-	rows, err := d.pool.Query(ctx, `
-		SELECT m.wa_message_id, m.sender_jid
-		FROM message m JOIN chat c ON c.id = m.chat_id
-		WHERE c.device_id = $1 AND c.jid = $2 AND m.type = 'INBOUND' AND m.read_at IS NULL
-		ORDER BY m.occurred_at DESC LIMIT 100`, deviceID, chatJID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[UnreadMessage])
-}
-
-func (d *DB) MarkRead(ctx context.Context, deviceID, chatJID string, waIDs []string) error {
-	return d.inTx(ctx, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `
-			UPDATE message m SET read_at = now(), updated_at = now()
-			FROM chat c
-			WHERE c.id = m.chat_id AND c.device_id = $1 AND c.jid = $2
-			  AND m.wa_message_id = ANY($3) AND m.type = 'INBOUND' AND m.read_at IS NULL`,
-			deviceID, chatJID, waIDs)
-		return err
-	})
 }

@@ -2,6 +2,7 @@ import type { DependencyContainer } from "tsyringe";
 import { InstagramChannel } from "@modules/instagram/application/service/instagram-channel.service";
 import { DI_TOKENS } from "@core/container/tokens";
 import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
+import { InstagramDeviceProfileSource } from "@modules/instagram/application/service/instagram-device-profile.service";
 import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type { IInstagramAccountsRepository } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
@@ -44,4 +45,7 @@ export function registerInstagramModule(container: DependencyContainer): void {
     new MemoCache<string | null>(POST_PICTURES),
   );
   container.register(DI_TOKENS.Channel, { useClass: InstagramChannel });
+  container.register(DI_TOKENS.DeviceProfileSource, {
+    useClass: InstagramDeviceProfileSource,
+  });
 }

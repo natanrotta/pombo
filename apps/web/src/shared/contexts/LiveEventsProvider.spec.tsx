@@ -100,6 +100,48 @@ describe("LiveEventsProvider", () => {
     expect(onResync).not.toHaveBeenCalled();
   });
 
+  it("passes on where an import is, and drops a progress without its numbers", () => {
+    const { onEvent } = listen();
+    const progress = {
+      type: "history_sync.progress",
+      deviceId: "d1",
+      historySync: { id: "s1", status: "RUNNING", done: 3, total: 10 },
+    };
+    server().onMessage(progress);
+    server().onMessage({ ...progress, historySync: { id: "s1", done: 3 } });
+    server().onMessage({ type: "history_sync.progress", deviceId: "d1" });
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledWith({
+      type: "history_sync.progress",
+      deviceId: "d1",
+      chatId: null,
+      messageId: null,
+      historySync: {
+        id: "s1",
+        status: "RUNNING",
+        done: 3,
+        total: 10,
+        errorCode: null,
+      },
+    });
+  });
+
+  it("passes on which way a new message went, and nothing it does not know", () => {
+    const { onEvent } = listen();
+    server().onMessage({ ...EVENT, direction: "inbound" });
+    server().onMessage({ ...EVENT, direction: "sideways" });
+    server().onMessage({
+      ...EVENT,
+      type: "message.updated",
+      direction: "inbound",
+    });
+    expect(onEvent.mock.calls.map(([event]) => event.direction)).toEqual([
+      "inbound",
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("asks to read again after a reconnection or a resync, not on the first ready", () => {
     const { onResync, onDown } = listen();
     server().onNamed("ready", {});

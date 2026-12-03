@@ -1,6 +1,8 @@
 import { createContext } from "react";
 import {
+  HISTORY_SYNC_STATUSES,
   LIVE_EVENT_TYPES,
+  type HistorySyncProgressDTO,
   type LiveEventDTO,
   type LiveEventType,
 } from "@pingo/shared-types";
@@ -31,20 +33,60 @@ export const LiveEventsContext = createContext<LiveEvents>({
 const isId = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
 
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+/** The numbers of an import, which `history_sync.progress` must carry. */
+function readHistorySync(value: unknown): HistorySyncProgressDTO | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { id, status, done, total, errorCode } = value as Record<
+    string,
+    unknown
+  >;
+  if (
+    !isId(id) ||
+    !(HISTORY_SYNC_STATUSES as readonly unknown[]).includes(status) ||
+    !isCount(done) ||
+    !isCount(total)
+  ) {
+    return null;
+  }
+  return {
+    id,
+    status: status as HistorySyncProgressDTO["status"],
+    done,
+    total,
+    errorCode: isId(errorCode) ? errorCode : null,
+  };
+}
+
 /** What the server sent, when it is an event this build knows. */
 export function readLiveEvent(data: unknown): LiveEventDTO | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, deviceId, chatId, messageId } = data as Record<string, unknown>;
+  const { type, deviceId, chatId, messageId, direction, historySync } =
+    data as Record<string, unknown>;
   if (
     !(LIVE_EVENT_TYPES as readonly unknown[]).includes(type) ||
     !isId(deviceId)
   ) {
     return null;
   }
-  return {
+  const event: LiveEventDTO = {
     type: type as LiveEventType,
     deviceId,
     chatId: isId(chatId) ? chatId : null,
     messageId: isId(messageId) ? messageId : null,
   };
+  if (
+    type === "message.created" &&
+    (direction === "inbound" || direction === "outbound")
+  ) {
+    event.direction = direction;
+  }
+  if (type === "history_sync.progress") {
+    const progress = readHistorySync(historySync);
+    if (!progress) return null;
+    event.historySync = progress;
+  }
+  return event;
 }

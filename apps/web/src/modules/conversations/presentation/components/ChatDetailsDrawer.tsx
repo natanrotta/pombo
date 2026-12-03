@@ -7,6 +7,7 @@ import {
   FiCopy,
   FiFlask,
   FiSmartphone,
+  FiTrash2,
 } from "@/shared/components/icons";
 import { AppDrawer } from "@/shared/components/ui/AppDrawer";
 import { ChatAvatar } from "@/shared/components/ui/ChatAvatar";
@@ -34,6 +35,8 @@ interface DetailsActionProps {
   label: string;
   onClick: () => void;
   isLink?: boolean;
+  /** An action that destroys something, in the error color. */
+  isDanger?: boolean;
   dataCy: string;
 }
 
@@ -43,6 +46,7 @@ function DetailsAction({
   label,
   onClick,
   isLink = false,
+  isDanger = false,
   dataCy,
 }: DetailsActionProps) {
   return (
@@ -58,7 +62,7 @@ function DetailsAction({
       px="9px"
       borderRadius="7px"
       fontSize="sm"
-      color="text.primary"
+      color={isDanger ? "status.error.fg" : "text.primary"}
       transition="background 0.1s"
       _hover={{ bg: "bg.hover" }}
       _focusVisible={{
@@ -67,7 +71,11 @@ function DetailsAction({
         outlineOffset: "-2px",
       }}
     >
-      <Icon boxSize="15px" color="text.muted" aria-hidden>
+      <Icon
+        boxSize="15px"
+        color={isDanger ? "status.error.fg" : "text.muted"}
+        aria-hidden
+      >
         <Glyph />
       </Icon>
       <chakra.span flex="1" textAlign="start">
@@ -91,6 +99,8 @@ interface ChatDetailsDrawerProps {
   messagingWindow: MessagingWindow | null;
   /** The server's clock, to count the wait. */
   now: number;
+  /** "Apagar conversa": asks first (the caller confirms). */
+  onDeleteChat?: () => void;
 }
 
 /**
@@ -105,6 +115,7 @@ export function ChatDetailsDrawer({
   device,
   messagingWindow,
   now,
+  onDeleteChat,
 }: ChatDetailsDrawerProps) {
   const { t } = useTranslation("conversations");
   const { t: tc } = useTranslation("common");
@@ -228,6 +239,15 @@ export function ChatDetailsDrawer({
               label={t("details.copy")}
               dataCy="chat-details-copy"
               onClick={() => void handleCopy()}
+            />
+          ) : null}
+          {onDeleteChat ? (
+            <DetailsAction
+              icon={FiTrash2}
+              label={t("deleteChat.action")}
+              dataCy="chat-details-delete"
+              isDanger
+              onClick={onDeleteChat}
             />
           ) : null}
         </Stack>

@@ -87,6 +87,14 @@ export interface InstagramProfile {
   pictureUrl: string | null;
 }
 
+/** The account's own profile, as people see it. The picture's URL expires. */
+export interface InstagramOwnProfile {
+  name: string | null;
+  username: string | null;
+  biography: string | null;
+  pictureUrl: string | null;
+}
+
 export interface InstagramMentionDetails {
   text: string | null;
   username: string | null;
@@ -142,6 +150,8 @@ export interface IInstagramGraphApi {
   ): Promise<void>;
   markSeen(access: InstagramAccess, to: string): Promise<void>;
   profile(access: InstagramAccess, person: string): Promise<InstagramProfile>;
+  /** The account's own profile: its name, username, biography and photo. */
+  ownProfile(access: InstagramAccess): Promise<InstagramOwnProfile>;
   /** Meta keeps the received files on its CDN for a while. */
   download(url: string): Promise<InstagramDownload>;
 

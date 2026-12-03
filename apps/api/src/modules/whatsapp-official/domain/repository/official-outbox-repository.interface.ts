@@ -72,6 +72,18 @@ export interface IOfficialOutboxRepository {
   enqueue(
     data: EnqueueOfficialData,
   ): Promise<{ message: OfficialMessage; isNew: boolean }>;
+  /**
+   * "Nova conversa": the chat of a phone (digits), found as a send to it would
+   * find it (or created, with its contact), and brought back if it was
+   * deleted. It never moves: a chat with no message stays out of the inbox
+   * list (`last_message_at` NULL) until its first one, and is opened by its id.
+   * The caller resolved the device, by its account.
+   */
+  openChat(data: {
+    accountId: string;
+    deviceId: string;
+    phone: string;
+  }): Promise<string>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** Takes the oldest message of a chat, if it is due and none is being sent.

@@ -8,7 +8,6 @@
     "all": "Todas",
     "unread": "No leídas",
     "waiting": "En espera",
-    "posts": "Medios",
     "groups": "Grupos"
   },
   "filters": {
@@ -17,7 +16,21 @@
     "channel": "Canal",
     "allChannels": "Todos los canales",
     "device": "Dispositivo",
-    "clear": "Borrar filtros"
+    "clear": "Borrar filtros",
+    "period": "Período"
+  },
+  "period": {
+    "anyDate": "Cualquier fecha",
+    "today": "Hoy",
+    "7d": "Últimos 7 días",
+    "30d": "Últimos 30 días",
+    "custom": "Personalizado",
+    "from": "Desde",
+    "to": "Hasta",
+    "range": "{{from}} – {{to}}",
+    "since": "Desde {{from}}",
+    "until": "Hasta {{to}}",
+    "fields": "Fechas del período"
   },
   "device": "Dispositivo",
   "group": "Grupo",
@@ -121,6 +134,15 @@
     },
     "discard": "Descartar"
   },
+  "quoteInstagram": {
+    "youToThem": "Respondiste a {{name}}",
+    "youToYou": "Te respondiste a ti",
+    "themToYou": "{{name}} te respondió",
+    "themToThem": "{{name}} se respondió",
+    "you": "Respondiste",
+    "them": "{{name}} respondió"
+  },
+  "seen": "Visto · hace {{time}}",
   "composer": {
     "label": "Mensaje",
     "placeholder": {
@@ -197,5 +219,24 @@
       "notSupported": "Este canal no hace eso.",
       "notFound": "El mensaje ya no existe."
     }
+  },
+  "newChat": {
+    "open": "Nueva conversación",
+    "title": "Nueva conversación",
+    "device": "Dispositivo",
+    "phone": "Número",
+    "phonePlaceholder": "+54 9 11 2345 6789",
+    "finalPhone": "La conversación será con {{phone}}.",
+    "submit": "Abrir conversación",
+    "invalidPhone": "Escribe el número con el código de área, o con + y el código del país.",
+    "noDevice": "Conecta un dispositivo de WhatsApp (código QR u oficial) para iniciar una conversación.",
+    "officialHint": "En WhatsApp oficial, fuera de la ventana de 24 h el primer mensaje debe ser una plantilla."
+  },
+  "deleteChat": {
+    "action": "Eliminar conversación",
+    "title": "¿Eliminar esta conversación?",
+    "description": "Sale de la lista, de la búsqueda y de los filtros solo en Pingo; la persona no recibe aviso. Los mensajes y el contacto se guardan, y un mensaje nuevo trae la conversación de vuelta con el historial.",
+    "confirm": "Eliminar conversación",
+    "done": "Conversación eliminada"
   }
 }

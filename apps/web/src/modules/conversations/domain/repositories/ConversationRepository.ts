@@ -26,6 +26,12 @@ export interface ConversationRepository {
     chatIds: readonly string[],
     signal?: AbortSignal,
   ): Promise<Chat[]>;
+  /** "Nova conversa": the chat of a number on a WhatsApp device (QR code or
+   *  official), found or created, as the inbox lists it. */
+  startChat(deviceId: string, phone: string): Promise<Chat>;
+  /** "Apagar conversa", in Pingo only: the chat leaves the inbox until a new
+   *  message brings it back. */
+  deleteChat(chatId: string): Promise<void>;
   /** The unread chats of every device of the account. */
   getSummary(signal?: AbortSignal): Promise<InboxSummary>;
   /** 20 messages, newest first. `before` is the previous page's

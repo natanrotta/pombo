@@ -33,6 +33,8 @@ const ALL: InboxFilter = {
   deviceIds: [],
   channel: null,
   search: "",
+  from: null,
+  to: null,
 };
 const UNREAD: InboxFilter = { ...ALL, tab: "unread" };
 const SERVER_TIME = "2026-01-01T12:00:00.000Z";

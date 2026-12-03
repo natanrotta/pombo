@@ -11,6 +11,8 @@ export interface EnqueueData {
   /** null when it does not come from the dashboard. */
   sentByUserId: string | null;
   toJid: string;
+  /** The person's phone (digits), when known: their chat gets it. */
+  phone?: string | null | undefined;
   type: MessageType;
   content: OutgoingContent;
   /** The upload whose file it sends (`content.media` is a link to it). */
@@ -54,6 +56,18 @@ export interface IOutboxRepository {
    * later would let simultaneous sends all fit under the limit.
    */
   enqueue(data: EnqueueData): Promise<EnqueueResult>;
+  /**
+   * The private chat of `jid`, found or created (with its contact), and
+   * brought back if it was deleted ("Nova conversa"). It never moves: a chat
+   * with no message stays out of the inbox list (`last_message_at` NULL) until
+   * its first one, and is opened by its id. Null when the device is not a
+   * WhatsApp one of a QR code.
+   */
+  openChat(data: {
+    deviceId: string;
+    jid: string;
+    phone: string | null;
+  }): Promise<string | null>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** Deletes old settled messages of every account. One still in the queue is

@@ -545,4 +545,19 @@ export const BUBBLE_SAMPLES: BubbleSample[] = [
       },
     }),
   },
+  {
+    id: "ig-quote",
+    caption: "Instagram · resposta (acima do balão)",
+    channel: "INSTAGRAM",
+    quote: {
+      text: "Tem horário no sábado?",
+      fromMe: false,
+      label: "Você respondeu a Ana",
+    },
+    message: message({
+      fromMe: true,
+      status: "READ",
+      content: { text: "Tem sim, às 9h." },
+    }),
+  },
 ];

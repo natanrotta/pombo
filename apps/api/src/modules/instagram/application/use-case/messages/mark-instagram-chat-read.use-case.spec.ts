@@ -1,5 +1,5 @@
 import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
-import { InstagramApiError } from "@modules/instagram/domain/value-object/instagram-error";
+import { CHAT_READ_RECEIPT_QUEUE } from "@modules/conversations/domain/value-object/read-receipt-queue";
 import {
   CHAT,
   DEVICE,
@@ -8,6 +8,7 @@ import {
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
 import { mockInstagramInboxRepository } from "@modules/instagram/test/mock-instagram.repositories";
 import { ErrorCodes } from "@shared/error/error-codes";
+import { mockLoggerProvider, mockQueueProvider } from "@test/mocks";
 import { MarkInstagramChatReadUseCase } from "./mark-instagram-chat-read.use-case";
 
 function setup(chat: Record<string, unknown> = {}) {
@@ -16,37 +17,52 @@ function setup(chat: Record<string, unknown> = {}) {
   seedInstagramChat(conversations, chat);
   const inbox = mockInstagramInboxRepository();
   inbox.markRead.mockResolvedValue(2);
+  const queues = mockQueueProvider();
+  const logger = mockLoggerProvider();
   const sut = new MarkInstagramChatReadUseCase(
     context.instagram,
     conversations,
     inbox,
-    context.graph,
-    context.logger,
+    queues,
+    logger,
   );
-  return { ...context, inbox, sut };
+  return { ...context, inbox, queues, logger, sut };
 }
 
 describe("MarkInstagramChatReadUseCase", () => {
-  it("marks it here, and tells the person inside the window", async () => {
-    const { sut, inbox, graph } = setup();
+  it("marks it here, then queues the receipt, without calling Instagram", async () => {
+    const { sut, inbox, graph, queues } = setup();
     expect(await sut.execute("account-1", DEVICE, CHAT)).toEqual({ read: 2 });
     expect(inbox.markRead).toHaveBeenCalledWith(DEVICE, CHAT, expect.any(Date));
-    expect(graph.markSeen).toHaveBeenCalledWith(expect.anything(), "998877");
-  });
-
-  it("outside of the window, only here", async () => {
-    const { sut, graph } = setup({
-      windowClosesAt: new Date(Date.now() - 1000),
+    const readAt = (inbox.markRead.mock.calls[0]![2] as Date).toISOString();
+    expect(queues.announce).toHaveBeenCalledWith(CHAT_READ_RECEIPT_QUEUE, {
+      chatId: CHAT,
+      readAt,
     });
-    expect(await sut.execute("account-1", DEVICE, CHAT)).toEqual({ read: 2 });
     expect(graph.markSeen).not.toHaveBeenCalled();
   });
 
-  it("a refusal of Meta still reads it here", async () => {
-    const { sut, graph, logger } = setup();
-    graph.markSeen.mockRejectedValue(new InstagramApiError(10, 2534022, null));
-    expect(await sut.execute("account-1", DEVICE, CHAT)).toEqual({ read: 2 });
-    expect(logger.warn).toHaveBeenCalled();
+  it("queue down keeps the read and answers OK", async () => {
+    const { sut, inbox, queues, logger } = setup();
+    queues.announce.mockRejectedValue(new Error("Redis is down"));
+
+    await expect(sut.execute("account-1", DEVICE, CHAT)).resolves.toMatchObject(
+      {
+        read: expect.any(Number),
+      },
+    );
+    expect(inbox.markRead).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ chatId: CHAT, error: "Redis is down" }),
+      expect.any(String),
+    );
+  });
+
+  it("queues nothing when nothing was unread", async () => {
+    const { sut, inbox, queues } = setup();
+    inbox.markRead.mockResolvedValue(0);
+    expect(await sut.execute("account-1", DEVICE, CHAT)).toEqual({ read: 0 });
+    expect(queues.announce).not.toHaveBeenCalled();
   });
 
   it("a token limited to other chats cannot", async () => {

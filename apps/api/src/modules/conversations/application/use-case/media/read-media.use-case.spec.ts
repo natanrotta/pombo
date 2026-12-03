@@ -8,6 +8,7 @@ import {
 } from "@modules/conversations/test/mock-message-media.repository";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { mockStorageProvider } from "@test/mocks";
+import { InMemoryCacheProvider } from "@test/mocks/in-memory-cache.provider";
 import { ReadMediaUseCase } from "./read-media.use-case";
 
 describe("ReadMediaUseCase", () => {
@@ -15,6 +16,7 @@ describe("ReadMediaUseCase", () => {
   let storage: ReturnType<typeof mockStorageProvider>;
   let conversations: InMemoryConversationsRepository;
   let download: ReturnType<typeof vi.fn>;
+  let cache: InMemoryCacheProvider;
   let sut: ReadMediaUseCase;
   let messageId: string;
 
@@ -34,6 +36,7 @@ describe("ReadMediaUseCase", () => {
       mimeType: "application/pdf",
       fileName: null,
     });
+    cache = new InMemoryCacheProvider();
     sut = new ReadMediaUseCase(
       media,
       conversations,
@@ -41,6 +44,7 @@ describe("ReadMediaUseCase", () => {
         { type: "WHATSAPP", downloadMedia: download } as unknown as IChannel,
       ]),
       storage,
+      cache,
     );
   });
 
@@ -182,6 +186,44 @@ describe("ReadMediaUseCase", () => {
       disposition: "inline",
     });
     await expect(sut.avatar("account-1", "chat-2")).rejects.toMatchObject({
+      code: ErrorCodes.MEDIA_NOT_FOUND,
+    });
+  });
+
+  it("the photo of a chat keeps its link while it lasts; a new photo gets a new one", async () => {
+    media.findAvatar.mockResolvedValue({
+      storageKey: "avatars/v1",
+      checkedAt: new Date(),
+    });
+    storage.getSignedUrl.mockResolvedValueOnce("https://storage/v1");
+    await sut.avatar("account-1", "chat-1");
+    expect(await sut.avatar("account-1", "chat-1")).toEqual({
+      kind: "link",
+      url: "https://storage/v1",
+    });
+    expect(storage.getSignedUrl).toHaveBeenCalledTimes(1);
+    // The photo is looked up by account every time (R1).
+    expect(media.findAvatar).toHaveBeenCalledTimes(2);
+
+    media.findAvatar.mockResolvedValue({
+      storageKey: "avatars/v2",
+      checkedAt: new Date(),
+    });
+    storage.getSignedUrl.mockResolvedValueOnce("https://storage/v2");
+    expect(await sut.avatar("account-1", "chat-1")).toEqual({
+      kind: "link",
+      url: "https://storage/v2",
+    });
+  });
+
+  it("another account's chat is not found even when its photo's link is cached", async () => {
+    media.findAvatar.mockResolvedValueOnce({
+      storageKey: "avatars/k",
+      checkedAt: new Date(),
+    });
+    await sut.avatar("account-1", "chat-1");
+    media.findAvatar.mockResolvedValueOnce(null);
+    await expect(sut.avatar("account-2", "chat-1")).rejects.toMatchObject({
       code: ErrorCodes.MEDIA_NOT_FOUND,
     });
   });

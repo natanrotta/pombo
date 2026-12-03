@@ -75,6 +75,58 @@ describe.skipIf(noTestDatabase)("PrismaOfficialOutboxRepository", () => {
     });
   });
 
+  it("a send brings back a deleted chat (F5)", async () => {
+    const { message } = await enqueue();
+    await prisma.chat.update({
+      where: { id: message.chatId },
+      data: { deleted_at: NOW },
+    });
+    const next = await enqueue({ now: at("12:05:00") });
+    expect(next.message.chatId).toBe(message.chatId);
+    expect(
+      (await prisma.chat.findUniqueOrThrow({ where: { id: message.chatId } }))
+        .deleted_at,
+    ).toBeNull();
+  });
+
+  describe("openChat (Nova conversa)", () => {
+    const open = (phone = "5511988887777") =>
+      sut.openChat({
+        accountId: device.accountId,
+        deviceId: device.deviceId,
+        phone,
+      });
+
+    it("creates the chat of the phone, with its contact, no place in the inbox and no window", async () => {
+      const chatId = await open();
+      const chat = await prisma.chat.findUniqueOrThrow({
+        where: { id: chatId },
+      });
+      expect(chat).toMatchObject({
+        type: "WHATSAPP_OFFICIAL",
+        phone: "5511988887777",
+        // Nothing was said: the inbox lists it at its first message.
+        last_message_at: null,
+        close_window_at: null,
+        deleted_at: null,
+      });
+      expect(chat.contact_id).not.toBeNull();
+    });
+
+    it("finds the chat a send uses, keeps its place, and brings it back if deleted", async () => {
+      const { message } = await enqueue({ to: { phone: "5511988887777" } });
+      await prisma.chat.update({
+        where: { id: message.chatId },
+        data: { deleted_at: NOW },
+      });
+
+      expect(await open("5511988887777")).toBe(message.chatId);
+      expect(
+        await prisma.chat.findUniqueOrThrow({ where: { id: message.chatId } }),
+      ).toMatchObject({ deleted_at: null, last_message_at: NOW });
+    });
+  });
+
   it("a file sent from an upload is linked to its message's media", async () => {
     const image = {
       outgoing: {

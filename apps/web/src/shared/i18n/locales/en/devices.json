@@ -126,6 +126,10 @@
       "WHATSAPP": "WhatsApp",
       "WHATSAPP_OFFICIAL": "Official API",
       "INSTAGRAM": "Instagram"
+    },
+    "syncHistory": {
+      "label": "Sync history (last {{days}} days)",
+      "description": "When pairing, imports the chats and messages of the last {{days}} days that are on the phone. It may take a few minutes."
     }
   },
   "secret": {
@@ -285,7 +289,26 @@
         "INSTAGRAM": "The account stays on Instagram."
       }
     },
-    "notFound": "Device not found."
+    "notFound": "Device not found.",
+    "historySync": {
+      "title": "Message history",
+      "description": "Imports the messages of the last {{days}} days that are on the phone, chat by chat.",
+      "running": "An import is in progress.",
+      "action": "Sync now",
+      "started": "Sync started. Follow it in the corner of the screen.",
+      "confirm": {
+        "title": "Sync the history",
+        "description": "Pingo will ask the phone for the messages of the last {{days}} days of each chat. It may take several minutes, and the phone must stay connected. What is already saved is not repeated.",
+        "confirm": "Sync"
+      }
+    },
+    "profile": {
+      "refresh": "Refresh device data",
+      "refreshing": "Refreshing the data…",
+      "refreshStarted": "Refreshing the device's data. It shows up here as soon as it arrives.",
+      "name": "Profile name",
+      "about": "About"
+    }
   },
   "reason": {
     "connecting": "Connecting",
@@ -516,5 +539,35 @@
     },
     "instagramId": "Account ID",
     "copyInstagramId": "Copy the account ID"
+  },
+  "historySync": {
+    "region": "History sync",
+    "title_one": "Syncing history",
+    "title_other": "Syncing {{count}} histories",
+    "minimize": "Minimize",
+    "restore": "Show the sync",
+    "close": "Close",
+    "cancel": "Cancel",
+    "progressLabel": "Progress of {{name}}",
+    "pill": "History {{percent}}%",
+    "status": {
+      "QUEUED": "Queued…",
+      "RUNNING": "{{percent}}%",
+      "DONE": "Done",
+      "FAILED": "Could not finish",
+      "CANCELED": "Canceled"
+    },
+    "chats": "{{done}} of {{total}} chats",
+    "error": {
+      "HISTORY_SYNC_UNAVAILABLE": "The phone disconnected. Connect the device and try again.",
+      "default": "Something went wrong. Try again later."
+    },
+    "cancelConfirm": {
+      "title": "Cancel the sync",
+      "description": "What was already imported stays saved. You can sync again later.",
+      "confirm": "Cancel sync",
+      "keep": "Keep going"
+    },
+    "canceled": "Sync canceled."
   }
 }

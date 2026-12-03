@@ -20,6 +20,7 @@ import {
   UpdateDeviceWebhooksData,
 } from "@modules/devices/domain/repository/devices-repository.interface";
 import { type DeviceStatus } from "@modules/devices/domain/value-object/device-status";
+import type { DeviceRef } from "@modules/devices/domain/value-object/device-ref";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { Prisma } from "@generated/prisma/client";
@@ -70,6 +71,13 @@ export class PrismaDevicesRepository implements IDevicesRepository {
         messagesPerChat: data.waiting_messages_per_chat,
       },
       waitingSince: hooks.get("onWaiting")?.enabled_at ?? null,
+      profile: {
+        avatarKey: data.avatar_key,
+        name: data.profile_name,
+        about: data.profile_about,
+        requestedAt: data.profile_requested_at,
+        checkedAt: data.profile_checked_at,
+      },
       createdAt: data.created_at,
       updatedAt: data.updated_at,
     };
@@ -91,6 +99,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       phoneLastSeenAt: session.phone_last_seen_at,
       outreachPausedUntil: session.outreach_paused_until,
       lastConnectedAt: session.last_connected_at,
+      syncHistory: session.sync_history,
     });
   }
 
@@ -192,6 +201,18 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     return this.findOne({ id, account_id: accountId });
   }
 
+  async findRef(accountId: string, id: string): Promise<DeviceRef | null> {
+    const row = await prisma.device
+      .findFirst({
+        where: { id, account_id: accountId },
+        select: { id: true, account_id: true, type: true },
+      })
+      .catch((error: unknown) => {
+        throw mapPrismaError(error);
+      });
+    return row && { id: row.id, accountId: row.account_id, type: row.type };
+  }
+
   async findByName(accountId: string, name: string): Promise<AnyDevice | null> {
     return this.findOne({ name, account_id: accountId });
   }
@@ -264,7 +285,7 @@ export class PrismaDevicesRepository implements IDevicesRepository {
           type: "WHATSAPP",
           name: data.name,
           // The connector only sees a device that has this row.
-          whatsapp: { create: {} },
+          whatsapp: { create: { sync_history: data.syncHistory } },
           signing_secret: data.webhookSecret,
         },
         include: WITH_DETAILS,

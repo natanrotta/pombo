@@ -12,10 +12,11 @@ import {
   saveMessageReaction,
   settlePersonReactor,
 } from "@core/database/save-message-reaction";
-import type {
-  message_status as Status,
-  Prisma,
-} from "@generated/prisma/client";
+import type { Prisma } from "@generated/prisma/client";
+import {
+  canMoveStatus,
+  STATUS_RANK,
+} from "@modules/conversations/domain/value-object/status-order";
 import type { OfficialTarget } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
 import type {
   IdentityChange,
@@ -38,27 +39,6 @@ import {
 } from "./official-chat.transaction";
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
-
-/** How far each state is. The two that are missing never change by themselves. */
-const RANK: Record<Status, number> = {
-  PENDING: 0,
-  SENDING: 1,
-  UNCERTAIN: 1,
-  SERVER_ACK: 2,
-  DELIVERY_ACK: 3,
-  READ: 4,
-  PLAYED: 5,
-  FAILED: 0,
-};
-
-/** A message that was delivered did not fail, whatever comes later. And one that
- *  failed only leaves that state when somebody got it. */
-function canMove(from: Status, to: Status): boolean {
-  if (to === "FAILED")
-    return from !== "FAILED" && RANK[from] < RANK.DELIVERY_ACK;
-  if (from === "FAILED") return RANK[to] >= RANK.DELIVERY_ACK;
-  return RANK[to] > RANK[from];
-}
 
 /** Something of the person arrived: the chat moves up and, unless it was a
  *  notice, the 24 h window opens. Meta's time, so a late delivery never gives
@@ -333,8 +313,8 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
         if (!chatId || !row) return false;
 
         const from = row.status ?? "PENDING";
-        const isNew = canMove(from, to);
-        const rank = RANK[to];
+        const isNew = canMoveStatus(from, to);
+        const rank = STATUS_RANK[to];
         if (isNew) {
           await tx.whatsapp_official_outbox.updateMany({
             where: { id: row.id },
@@ -346,11 +326,13 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
           data: {
             wa_message_id: row.wa_message_id ?? update.waMessageId,
             // A read one was delivered, even if Meta does not say so.
-            ...(rank >= RANK.DELIVERY_ACK && {
+            ...(rank >= STATUS_RANK.DELIVERY_ACK && {
               delivered_at: row.delivered_at ?? occurredAt,
             }),
-            ...(rank >= RANK.READ && { read_at: row.read_at ?? occurredAt }),
-            ...(rank >= RANK.PLAYED && {
+            ...(rank >= STATUS_RANK.READ && {
+              read_at: row.read_at ?? occurredAt,
+            }),
+            ...(rank >= STATUS_RANK.PLAYED && {
               played_at: row.played_at ?? occurredAt,
             }),
             ...(update.pricing && {

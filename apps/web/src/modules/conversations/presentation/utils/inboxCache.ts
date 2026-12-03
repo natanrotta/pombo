@@ -37,7 +37,7 @@ const insertSorted = (chats: Chat[], chat: Chat): Chat[] => {
  * the API returned for `askedIds` under the list's filter: an asked chat that
  * is not in it left the list (it was read on the "unread" tab, say). A found
  * chat moves to its place; one that sorts after everything loaded is left for
- * the next page, which will bring it.
+ * the next page, which will bring it. One with no message is never listed.
  */
 export function patchInbox<P extends InboxCachePage>(
   data: InboxCache<P>,
@@ -52,6 +52,9 @@ export function patchInbox<P extends InboxCachePage>(
   );
 
   for (const chat of found) {
+    // Found by its id, a chat with no message yet ("Nova conversa") is opened,
+    // never listed: its first message brings it in.
+    if (!chat.lastMessageAt) continue;
     const target = pages.findIndex((page) => {
       const last = lastOf(page.chats);
       return last !== undefined && comesBefore(chat, last);

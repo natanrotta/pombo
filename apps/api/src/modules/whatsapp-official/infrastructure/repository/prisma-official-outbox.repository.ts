@@ -142,6 +142,36 @@ export class PrismaOfficialOutboxRepository implements IOfficialOutboxRepository
     return { message, isNew: message.id === id };
   }
 
+  async openChat({
+    accountId,
+    deviceId,
+    phone,
+  }: {
+    accountId: string;
+    deviceId: string;
+    phone: string;
+  }): Promise<string> {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const chatId = await resolveChat(
+          tx,
+          { accountId, deviceId },
+          { phone, bsuid: null },
+        );
+        // Nothing was said: it keeps its place, and one with no message has
+        // none (the inbox lists it at its first message).
+        await tx.$executeRaw`
+          UPDATE chat SET deleted_at = NULL WHERE id = ${chatId}`;
+        // A new chat: `chat_live` only hears an update (one that came back).
+        await tx.$executeRaw`
+          SELECT live_event(${accountId}, 'chat.updated', ${deviceId}, ${chatId}, NULL)`;
+        return chatId;
+      });
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
   async claimNext(
     chatId: string,
     now: Date,

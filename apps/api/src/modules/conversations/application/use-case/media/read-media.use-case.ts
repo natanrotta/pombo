@@ -12,9 +12,11 @@ import {
   isInlineType,
   MEDIA_LINK_SECONDS,
 } from "@modules/conversations/domain/value-object/media-file";
-import { GoneError, NotFoundError } from "@shared/error";
+import { GoneError, InternalError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
+import type { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import type { IStorageProvider } from "@shared/provider/storage-provider.interface";
+import { cachedInlineUrl } from "@shared/util/cached-inline-url";
 
 /** A stored file is a short-lived link to the storage, or its bytes; one that
  *  is not stored is read live from its channel. */
@@ -52,6 +54,8 @@ export class ReadMediaUseCase {
     private readonly channels: ChannelRegistry,
     @inject(DI_TOKENS.StorageProvider)
     private readonly storage: IStorageProvider,
+    @inject(DI_TOKENS.CacheProvider)
+    private readonly cache: ICacheProvider,
   ) {}
 
   async execute(accountId: string, mediaId: string): Promise<MediaRead> {
@@ -75,17 +79,20 @@ export class ReadMediaUseCase {
     // Every message with media has a row (`message_media_create`).
     if (!media) throw notFound();
     const read = await this.read(media, "file");
-    if (read.kind !== "file") throw new Error("A file read returned a link");
+    if (read.kind !== "file")
+      throw new InternalError("A file read returned a link");
     return read;
   }
 
+  /** The same link while it has time left, so the browser keeps the photo. */
   async avatar(accountId: string, chatId: string): Promise<MediaRead> {
     const avatar = await this.media.findAvatar(accountId, chatId);
     if (!avatar || !this.storage.isConfigured()) throw notFound();
-    const url = await this.storage.getSignedUrl(
+    const url = await cachedInlineUrl(
+      this.cache,
+      this.storage,
       avatar.storageKey,
       MEDIA_LINK_SECONDS,
-      { disposition: "inline" },
     );
     return { kind: "link", url };
   }

@@ -46,4 +46,8 @@ export interface InboxFilter {
   channel: DeviceType | null;
   /** A piece of the name, the number or the username; empty for none. */
   search: string;
+  /** ISO 8601: only chats whose last message is at or after it. */
+  from: string | null;
+  /** ISO 8601: only chats whose last message is at or before it. */
+  to: string | null;
 }

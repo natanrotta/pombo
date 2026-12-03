@@ -43,4 +43,14 @@ describe("ChatAvatar", () => {
       screen.getByRole("img", { name: "API oficial · Vendas" }),
     ).toBeInTheDocument();
   });
+
+  it("loads the contact's photo when the channel gave one", () => {
+    renderWithProviders(
+      <ChatAvatar name="Ana Souza" src="https://api.test/media/avatars/c1" />,
+    );
+    expect(avatar().querySelector("img")).toHaveAttribute(
+      "src",
+      "https://api.test/media/avatars/c1",
+    );
+  });
 });

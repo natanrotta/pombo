@@ -8,8 +8,10 @@ import {
 } from "@modules/conversations/application/use-case/channel-messages";
 import type { ChannelSendResult } from "@modules/conversations/domain/provider/channel.interface";
 import {
+  DeleteChatUseCase,
   ListMessagesUseCase,
   MarkChatReadUseCase,
+  StartChatUseCase,
 } from "@modules/conversations/application/use-case/conversations";
 import {
   GetInboxSummaryUseCase,
@@ -34,6 +36,21 @@ export class ConversationController {
     const useCase = container.resolve(ListInboxUseCase);
     const data = await useCase.execute(req.auth.accountId, req.body);
     return res.status(200).json({ ok: true, data });
+  }
+
+  /** "Nova conversa": the chat of a number, found or created. */
+  async startChat(req: Request, res: Response): Promise<Response> {
+    const data = await container
+      .resolve(StartChatUseCase)
+      .execute(req.auth.accountId, req.body);
+    return res.json({ ok: true, data });
+  }
+
+  /** "Apagar conversa": out of the inbox, in Pingo only. */
+  async deleteChat(req: Request, res: Response): Promise<Response> {
+    const { id } = req.params as { id: string };
+    await container.resolve(DeleteChatUseCase).execute(req.auth.accountId, id);
+    return res.status(204).send();
   }
 
   async summary(req: Request, res: Response): Promise<Response> {

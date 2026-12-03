@@ -26,6 +26,13 @@ export interface MetaHealth extends MetaPhoneNumber {
   errorCode: number | null;
 }
 
+/** The WhatsApp profile of the number: what the people it talks to see. The
+ *  picture's URL expires. */
+export interface MetaBusinessProfile {
+  about: string | null;
+  pictureUrl: string | null;
+}
+
 /** A phone (digits), or a BSUID when the phone is not known. */
 export type MetaRecipient =
   { phone: string; bsuid?: never } | { bsuid: string; phone?: never };
@@ -106,6 +113,13 @@ export interface IMetaCloudApi {
     phoneNumberId: string,
     mediaId: string,
   ): Promise<MetaDownload>;
+
+  getBusinessProfile(
+    token: string,
+    phoneNumberId: string,
+  ): Promise<MetaBusinessProfile>;
+  /** The profile picture, from one of Meta's own hosts, without the token. */
+  downloadPicture(url: string): Promise<MetaDownload>;
 
   listTemplates(
     token: string,

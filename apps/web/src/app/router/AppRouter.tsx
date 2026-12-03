@@ -11,8 +11,11 @@ import { PageTransition } from "@/shared/components/animations/PageTransition";
 import { AppShell } from "@/shared/components/layout/AppShell";
 import { LiveEventsProvider } from "@/shared/contexts/LiveEventsProvider";
 import { RouteContentSkeleton } from "@/shared/components/skeletons/RouteContentSkeleton";
-import { useInboxSummary } from "@/modules/conversations";
-import type { Device } from "@/modules/devices";
+import {
+  useIncomingMessageSound,
+  useInboxSummary,
+} from "@/modules/conversations";
+import { HistorySyncWidget, type Device } from "@/modules/devices";
 
 // Lazy-loaded pages — each becomes a separate chunk
 const RegisterPage = lazyWithRetry(() =>
@@ -128,8 +131,15 @@ function PublicLayout() {
 // also when the code of the other screens is worth loading ahead.
 function ShellWithInbox({ children }: PropsWithChildren) {
   const { data: hasUnread = false } = useInboxSummary();
+  useIncomingMessageSound();
   useEffect(() => schedulePagePreload(PROTECTED_PAGES), []);
-  return <AppShell hasUnread={hasUnread}>{children}</AppShell>;
+  return (
+    <AppShell hasUnread={hasUnread}>
+      {children}
+      {/* The imports of WhatsApp Web history, over every page. */}
+      <HistorySyncWidget />
+    </AppShell>
+  );
 }
 
 // Single layout route for all protected pages. AppShell + rail stay mounted

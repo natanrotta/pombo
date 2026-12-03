@@ -342,7 +342,7 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
     expect(await mine(new Date(startedAt.getTime() + 60_000))).toBeDefined();
   });
 
-  it("a private chat without a contact has nowhere to keep a photo", async () => {
+  it("a private chat that lost its contact gets a new one, which keeps the photo", async () => {
     const group = await prisma.chat.create({
       data: {
         account_id: device.accountId,
@@ -360,13 +360,22 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
         name: "Sem contato",
       },
     });
+    // F5 (AC-5.3): `chat_repair_contact` gives it a contact again at once.
     await prisma.chat.update({
       where: { id: lone.id },
       data: { contact_id: null },
     });
+    const { contact_id } = await prisma.chat.findUniqueOrThrow({
+      where: { id: lone.id },
+    });
+    expect(contact_id).not.toBeNull();
     const now = new Date();
     expect(await sut.setAvatarInternal(group.id, "avatars/g", now)).toBe(true);
-    expect(await sut.setAvatarInternal(lone.id, "avatars/l", now)).toBe(false);
+    expect(await sut.setAvatarInternal(lone.id, "avatars/l", now)).toBe(true);
+    expect(
+      (await prisma.contact.findUniqueOrThrow({ where: { id: contact_id! } }))
+        .avatar_key,
+    ).toBe("avatars/l");
     expect(await sut.setAvatarInternal(randomUUID(), "avatars/x", now)).toBe(
       false,
     );

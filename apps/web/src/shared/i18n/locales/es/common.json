@@ -127,17 +127,15 @@
     "replyChoice": "Eligió",
     "openLink": "Abrir {{title}}",
     "instagram": {
-      "comment": "Comentario en la publicación",
-      "mention": "Te mencionó",
-      "storyMention": "Mención en la historia",
-      "storyMentionBody": "{{who}} te mencionó",
+      "comment": "Comentó tu publicación",
+      "mention": "Te mencionó en una publicación",
+      "storyMention": "Te mencionó en su historia",
       "storyReply": "Respondió a tu historia",
       "share": "Compartió una publicación",
       "shareReel": "Compartió un reel",
       "shareStory": "Compartió una historia",
       "open": "Abrir en Instagram",
-      "viewStory": "Ver historia",
-      "untitledPost": "Publicación sin texto"
+      "viewStory": "Ver historia"
     },
     "mediaState": {
       "ready": "Medio listo",

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { FiInbox } from "@/shared/components/icons";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
+import { useConfirm } from "@/shared/hooks/useConfirm";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { usePageVisible } from "@/shared/hooks/usePageVisible";
 import type { Device } from "@/modules/devices";
@@ -21,7 +22,6 @@ import {
   type ReplyTarget,
 } from "@/modules/conversations/presentation/components/ConversationComposer";
 import { ConversationHeader } from "@/modules/conversations/presentation/components/ConversationHeader";
-import { InteractionActions } from "@/modules/conversations/presentation/components/InteractionActions";
 import {
   MessageRow,
   type MessageActionHandlers,
@@ -37,11 +37,15 @@ import {
 } from "@/modules/conversations/presentation/hooks/useChatInteractions";
 import { useChatMessages } from "@/modules/conversations/presentation/hooks/useChatMessages";
 import { useChatSends } from "@/modules/conversations/presentation/hooks/useChatSends";
-import { useAutoMarkRead } from "@/modules/conversations/presentation/hooks/useConversations";
+import {
+  useAutoMarkRead,
+  useDeleteChat,
+} from "@/modules/conversations/presentation/hooks/useConversations";
 import { useMessageDelete } from "@/modules/conversations/presentation/hooks/useMessageDelete";
 import { useMessageReactions } from "@/modules/conversations/presentation/hooks/useMessageReactions";
 import { useMessagingWindow } from "@/modules/conversations/presentation/hooks/useMessagingWindow";
 import { chatTitle } from "@/modules/conversations/presentation/utils/chatTitle";
+import { waitingTime } from "@/modules/conversations/presentation/utils/waitingTime";
 import {
   messageActionsOf,
   writeStateOf,
@@ -126,6 +130,19 @@ export function ChatConversation({
   const sends = useChatSends(chat, thread.messages);
   const { send, retry, discard, keyOf, pending } = sends;
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const deleteChat = useDeleteChat();
+  const chatDelete = useConfirm();
+  // Out of the list at once, and the conversation closes: a failure says why
+  // and puts it back (`useDeleteChat`).
+  const confirmChatDelete = () =>
+    chatDelete.confirm((chatId) => {
+      setIsDetailsOpen(false);
+      deleteChat
+        .mutateAsync(chatId)
+        .then(() => showSuccess(t("deleteChat.done")))
+        .catch(() => undefined);
+      onBack();
+    });
   const [sentCount, setSentCount] = useState(0);
   const [today] = useState(() => new Date());
 
@@ -243,6 +260,13 @@ export function ChatConversation({
     },
     [],
   );
+  const { mutate: hideInteraction, ...hide } = useHideInteraction();
+  const handleToggleHidden = useCallback(
+    (interaction: InstagramInteraction) =>
+      hideInteraction({ interaction, hidden: !interaction.isHidden }),
+    [hideInteraction],
+  );
+  const hidingId = hide.isPending ? hide.variables?.interaction.id : undefined;
   const messageActions = useMemo<MessageActionHandlers>(
     () => ({
       context: actionContext,
@@ -250,8 +274,18 @@ export function ChatConversation({
       onQuote: handleQuote,
       onCopy: handleCopy,
       onDelete: handleDelete,
+      onAnswer: handleReply,
+      onToggleHidden: handleToggleHidden,
     }),
-    [actionContext, react, handleQuote, handleCopy, handleDelete],
+    [
+      actionContext,
+      react,
+      handleQuote,
+      handleCopy,
+      handleDelete,
+      handleReply,
+      handleToggleHidden,
+    ],
   );
   const { remove, isDeleting } = deletes;
   const confirmDelete = () => {
@@ -261,14 +295,6 @@ export function ChatConversation({
     }
     setDeleteAsk(null);
   };
-  const { mutate: hideInteraction, ...hide } = useHideInteraction();
-  const handleToggleHidden = useCallback(
-    (interaction: InstagramInteraction) =>
-      hideInteraction({ interaction, hidden: !interaction.isHidden }),
-    [hideInteraction],
-  );
-  const hidingId = hide.isPending ? hide.variables?.interaction.id : undefined;
-
   // A quote goes to the line it answers, which is tinted for a moment once it
   // is drawn (the line says when: `onReached`). Every jump is a new one (`id`),
   // so the same quote taken again focuses its line again.
@@ -318,6 +344,20 @@ export function ChatConversation({
     return buildTimeline(rows, isGroup);
   }, [thread.messages, pending, keyOf, chatId, jid, isGroup]);
 
+  // Instagram says under our last message when the person saw it.
+  const seen = useMemo(() => {
+    if (device.type !== "INSTAGRAM") return null;
+    const last = [...entries]
+      .reverse()
+      .find(({ message, send }) => message.fromMe && send === null);
+    const readAt = last?.message.status === "READ" ? last.message.readAt : null;
+    return last && readAt ? { key: last.key, readAt } : null;
+  }, [device.type, entries]);
+  const seenLabel = seen
+    ? t("seen", { time: waitingTime(seen.readAt, now, t) })
+    : undefined;
+  const peerName = chatTitle(chat, t);
+
   const handleSend = useCallback(
     (
       request: SendRequest,
@@ -348,21 +388,10 @@ export function ChatConversation({
           messageActions={messageActions}
           chosenReaction={entry.send ? undefined : chosenOf(entry.message.id)}
           isDeleting={!entry.send && isDeleting(entry.message.id)}
-          actions={
-            interaction ? (
-              <InteractionActions
-                interaction={interaction}
-                target={
-                  replyTarget?.interactionId === interaction.id
-                    ? replyTarget.kind
-                    : null
-                }
-                onReply={handleReply}
-                onToggleHidden={handleToggleHidden}
-                isHiding={interaction.id === hidingId}
-              />
-            ) : undefined
-          }
+          interaction={interaction}
+          isHiding={interaction !== undefined && interaction.id === hidingId}
+          peerName={peerName}
+          footnote={entry.key === seen?.key ? seenLabel : undefined}
         />
       );
     },
@@ -379,10 +408,10 @@ export function ChatConversation({
       messageActions,
       chosenOf,
       isDeleting,
-      replyTarget,
-      handleReply,
-      handleToggleHidden,
       hidingId,
+      peerName,
+      seen?.key,
+      seenLabel,
     ],
   );
 
@@ -484,6 +513,15 @@ export function ChatConversation({
         device={device}
         messagingWindow={shownWindow}
         now={now}
+        onDeleteChat={() => chatDelete.requestConfirm(chat.id)}
+      />
+      <ConfirmDialog
+        isOpen={chatDelete.isOpen}
+        onClose={chatDelete.cancel}
+        onConfirm={confirmChatDelete}
+        title={t("deleteChat.title")}
+        description={t("deleteChat.description")}
+        confirmLabel={t("deleteChat.confirm")}
       />
     </Flex>
   );

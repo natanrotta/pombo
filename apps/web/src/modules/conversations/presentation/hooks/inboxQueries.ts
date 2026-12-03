@@ -167,3 +167,35 @@ export function clearInboxUnread(
     (chat) => chat && clear(chat),
   );
 }
+
+/**
+ * A chat that was deleted leaves every list at once, on screen or not, and
+ * the chat read by its id; the read again that follows (`refreshInboxChats`)
+ * confirms it, or puts it back if the delete failed.
+ */
+export function removeInboxChat(
+  queryClient: QueryClient,
+  chatId: string,
+): void {
+  queryClient.setQueriesData<InboxCache<InboxListPage>>(
+    { queryKey: queryKeys.conversations.allChats() },
+    (data) =>
+      data && "pages" in data
+        ? {
+            ...data,
+            pages: data.pages.map((page) =>
+              page.chats.some((chat) => chat.id === chatId)
+                ? {
+                    ...page,
+                    chats: page.chats.filter((chat) => chat.id !== chatId),
+                  }
+                : page,
+            ),
+          }
+        : data,
+  );
+  queryClient.removeQueries({
+    queryKey: queryKeys.conversations.chat(chatId),
+    exact: true,
+  });
+}

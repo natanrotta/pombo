@@ -1,7 +1,9 @@
 import {
+  type ChatPreviewDTO,
   ErrorCodes,
   type InboxPageDTO,
   type InboxQueryDTO,
+  type StartChatDTO,
 } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import { apiUrl } from "@/core/http/apiUrl";
@@ -32,11 +34,15 @@ const queryOf = ({
   deviceIds,
   channel,
   search,
+  from,
+  to,
 }: InboxFilter): InboxQueryDTO => ({
   tab,
   ...(deviceIds.length > 0 ? { deviceIds: [...deviceIds] } : {}),
   ...(channel ? { types: [channel] } : {}),
   ...(search ? { search: search.slice(0, MAX_SEARCH_LENGTH) } : {}),
+  ...(from ? { from } : {}),
+  ...(to ? { to } : {}),
 });
 
 /** The photo is a path of the API: the browser loads it by itself. */
@@ -88,6 +94,19 @@ export class HttpConversationRepository implements ConversationRepository {
       ),
     );
     return pages.flatMap((page) => page.chats.map(withAvatar));
+  }
+
+  async startChat(deviceId: string, phone: string): Promise<Chat> {
+    // A POST: the number stays out of the URL.
+    const chat = await httpClient.post<never, ChatPreviewDTO, StartChatDTO>(
+      "/chats",
+      { deviceId, phone },
+    );
+    return withAvatar(chat);
+  }
+
+  async deleteChat(chatId: string): Promise<void> {
+    await httpClient.delete(`/chats/${chatId}`);
   }
 
   getSummary(signal?: AbortSignal): Promise<InboxSummary> {

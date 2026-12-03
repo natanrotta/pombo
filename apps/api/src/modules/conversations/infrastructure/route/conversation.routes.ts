@@ -13,6 +13,7 @@ import {
   MarkChatReadDTOSchema,
   ReactChatMessageDTOSchema,
   SearchInboxMessagesDTOSchema,
+  StartChatDTOSchema,
 } from "@modules/conversations/application/dto/conversation.dto";
 import { UuidParamSchema } from "@shared/dto/common.dto";
 import { ConversationController } from "../controller/conversation.controller";
@@ -44,6 +45,21 @@ conversationRoutes.post(
   guard,
   validateRequest({ body: SearchInboxMessagesDTOSchema }),
   asyncHandler(controller.searchMessages.bind(controller)),
+);
+
+conversationRoutes.post(
+  "/chats",
+  guard,
+  validateRequest({ body: StartChatDTOSchema }),
+  asyncHandler(controller.startChat.bind(controller)),
+);
+
+// After the static paths of `/chats`. Its id is no phone: it may be in the URL.
+conversationRoutes.delete(
+  "/chats/:id",
+  guard,
+  validateRequest({ params: UuidParamSchema }),
+  asyncHandler(controller.deleteChat.bind(controller)),
 );
 
 conversationRoutes.post(

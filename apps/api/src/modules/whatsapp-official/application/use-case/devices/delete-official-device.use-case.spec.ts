@@ -9,19 +9,42 @@ import {
 } from "@modules/whatsapp-official/test/official.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { AppConfig } from "@shared/provider/app-config.interface";
+import { InMemoryCacheProvider } from "@test/mocks/in-memory-cache.provider";
 import { DeleteOfficialDeviceUseCase } from "./delete-official-device.use-case";
 
 function setup(config: Partial<AppConfig> = {}) {
   const context = makeOfficialContext(config);
   const { accounts, meta, official, logger } = context;
-  const sut = new DeleteOfficialDeviceUseCase(accounts, meta, official, logger);
+  const cache = new InMemoryCacheProvider();
+  const sut = new DeleteOfficialDeviceUseCase(
+    accounts,
+    meta,
+    official,
+    logger,
+    cache,
+  );
   return {
     ...context,
+    cache,
     execute: () => sut.execute("account-1", "user-1", "device-1"),
   };
 }
 
 describe("DeleteOfficialDeviceUseCase", () => {
+  it("evicts the cached ref of the device once it is deleted", async () => {
+    const { execute, cache } = setup();
+    await cache.set(
+      "device-ref:device-1",
+      JSON.stringify({
+        id: "device-1",
+        accountId: "account-1",
+        type: "WHATSAPP_OFFICIAL",
+      }),
+    );
+    await execute();
+    expect(cache.has("device-ref:device-1")).toBe(false);
+  });
+
   it("keeps the subscription while the WABA has another device", async () => {
     const { execute, accounts, meta, logger } = setup();
     await execute();

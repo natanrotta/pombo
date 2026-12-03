@@ -15,6 +15,10 @@ import {
   UnlinkDeviceUseCase,
   DeleteDeviceUseCase,
 } from "@modules/devices/application/use-case/devices";
+import {
+  ReadDeviceAvatarUseCase,
+  RequestDeviceProfileRefreshUseCase,
+} from "@modules/devices/application/use-case/device-profiles";
 
 /**
  * WhatsApp device management (single-operator admin surface). Every route sits
@@ -102,6 +106,25 @@ export class DeviceController {
     const useCase = container.resolve(ConnectDeviceUseCase);
     const result = await useCase.execute(req.auth.accountId, id);
     return res.status(202).json({ ok: true, data: result });
+  }
+
+  /** 202: the refresh runs in a job; the device comes back with
+   *  `profile.refreshing`, and the new profile arrives live. */
+  async refreshProfile(req: Request, res: Response): Promise<Response> {
+    const { id } = req.params as { id: string };
+    const useCase = container.resolve(RequestDeviceProfileRefreshUseCase);
+    const result = await useCase.execute(req.auth.accountId, id);
+    return res.status(202).json({ ok: true, data: result });
+  }
+
+  /** The device's own photo: a redirect to a link of the storage that expires
+   *  in minutes, so an <img> can point here. */
+  async avatar(req: Request, res: Response): Promise<void> {
+    const { id } = req.params as { id: string };
+    const url = await container
+      .resolve(ReadDeviceAvatarUseCase)
+      .execute(req.auth.accountId, id);
+    res.set("Cache-Control", "private, no-store").redirect(302, url);
   }
 
   async disconnect(req: Request, res: Response): Promise<Response> {

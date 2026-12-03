@@ -133,8 +133,26 @@ interface DeviceBaseDTO {
   /** Like `hasReceiveSecret`, for `onWaiting`. */
   hasWaitingSecret: boolean;
   waiting: WaitingSettings;
+  /** The device's own photo, a path of the API that changes with the photo
+   *  (`GET /devices/:id/avatar`). `null` when there is none: show the initials. */
+  avatarUrl: string | null;
+  profile: DeviceProfileDTO;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The device's own profile as its provider shows it, refreshed by
+ *  `POST /devices/:id/profile-refresh` and after each connection. */
+export interface DeviceProfileDTO {
+  /** The name the provider shows (push name, verified name, Instagram name).
+   *  Not the device's `name`, which the user chose. */
+  name: string | null;
+  /** The about (WhatsApp) or the biography (Instagram), when there is one. */
+  about: string | null;
+  /** A refresh is queued or running. */
+  refreshing: boolean;
+  /** When the last refresh ended. `null`: never. */
+  checkedAt: string | null;
 }
 
 /** An unofficial device. */
@@ -157,6 +175,8 @@ export interface WhatsAppDeviceDTO extends DeviceBaseDTO {
   /** While in the future, messages to people who never wrote are refused. */
   outreachPausedUntil: string | null;
   lastConnectedAt: string | null;
+  /** Chosen at creation: the pairing imports the last 90 days of messages. */
+  syncHistory: boolean;
 }
 
 /** An official device. It has no session, so it is never connected or
@@ -212,6 +232,9 @@ export type DeviceResponseDTO =
 export interface RegisterDeviceRequestDTO {
   /** 1–100 chars, unique within the account (`DEVICE_NAME_TAKEN`). */
   name: string;
+  /** The pairing asks the phone for the last `HISTORY_SYNC_DAYS` days and
+   *  stores those messages. Off when absent: only the chats are learned. */
+  syncHistory?: boolean;
 }
 
 /** `PATCH /devices/:id` body: renames a device of any type. Trimmed, 1–100
@@ -280,4 +303,47 @@ export interface ConnectionLogEntryDTO {
   reason: string | null;
   code: number | null;
   createdAt: string;
+}
+
+/** How far back an import of the WhatsApp Web history goes. */
+export const HISTORY_SYNC_DAYS = 90;
+
+/** What started an import: the pairing (when the device was created with
+ *  `syncHistory`) or a person ("sync now"). */
+export const HISTORY_SYNC_TRIGGERS = ["PAIRING", "MANUAL"] as const;
+export type HistorySyncTrigger = (typeof HISTORY_SYNC_TRIGGERS)[number];
+
+/** QUEUED and RUNNING are active: one at a time per device. The messages an
+ *  import stored stay whatever its end. */
+export const HISTORY_SYNC_STATUSES = [
+  "QUEUED",
+  "RUNNING",
+  "DONE",
+  "FAILED",
+  "CANCELED",
+] as const;
+export type HistorySyncStatus = (typeof HISTORY_SYNC_STATUSES)[number];
+
+/** An import of the WhatsApp Web history of a device. `done` of `total`:
+ *  chats for a MANUAL one, the percent the phone reports for a PAIRING one
+ *  (`total` 100). `total` is 0 until it is known. */
+export interface HistorySyncDTO {
+  id: string;
+  deviceId: string;
+  /** The device's name, for the progress widget. */
+  deviceName: string;
+  trigger: HistorySyncTrigger;
+  status: HistorySyncStatus;
+  total: number;
+  done: number;
+  /** An `ErrorCode` when FAILED (`HISTORY_SYNC_UNAVAILABLE`, …). */
+  errorCode: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+/** `GET /history-syncs` query. `active=true`: only QUEUED and RUNNING. */
+export interface ListHistorySyncsQueryDTO {
+  active?: boolean;
 }

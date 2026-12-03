@@ -7,6 +7,8 @@ import type {
   GetOfficialMessageUseCase,
   MarkOfficialChatReadUseCase,
   SendOfficialMessageUseCase,
+  SendOfficialReadReceiptUseCase,
+  StartOfficialChatUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { OfficialChannel } from "./official-channel.service";
@@ -15,12 +17,36 @@ const TARGET = "3f1c2f0e-0000-4000-8000-000000000009";
 
 describe("OfficialChannel", () => {
   const execute = vi.fn();
+  const readReceipt = vi.fn().mockResolvedValue(undefined);
+  const startChat = vi.fn().mockResolvedValue({ chatId: "c1" });
   const sut = new OfficialChannel(
     { execute } as unknown as SendOfficialMessageUseCase,
     {} as MarkOfficialChatReadUseCase,
     {} as DownloadOfficialMediaUseCase,
     {} as GetOfficialMessageUseCase,
+    { execute: readReceipt } as unknown as SendOfficialReadReceiptUseCase,
+    { execute: startChat } as unknown as StartOfficialChatUseCase,
   );
+
+  it("starts a chat by number through its use case", async () => {
+    const request = { accountId: "a", deviceId: "d", phone: "5511988887777" };
+    await expect(sut.startChat(request)).resolves.toEqual({ chatId: "c1" });
+    expect(startChat).toHaveBeenCalledWith(request);
+  });
+
+  it("sends a read receipt through its use case", async () => {
+    const target = {
+      accountId: "a",
+      deviceId: "d",
+      chatId: "c",
+      jid: null,
+      igsid: null,
+      windowClosesAt: null,
+      messages: [{ waMessageId: "wamid.1", senderJid: null }],
+    };
+    await sut.sendReadReceipt(target);
+    expect(readReceipt).toHaveBeenCalledWith(target);
+  });
   const send = (message: ChannelMessage) =>
     sut.send({
       accountId: "a",

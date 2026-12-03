@@ -80,6 +80,18 @@ export class FakeMetaCloudApi implements IMetaCloudApi {
       mimeType: "image/jpeg",
     });
 
+  getBusinessProfile: IMetaCloudApi["getBusinessProfile"] = (...args) =>
+    this.reply("getBusinessProfile", args, {
+      about: "Doces",
+      pictureUrl: "https://pps.whatsapp.net/v/photo.jpg",
+    });
+
+  downloadPicture: IMetaCloudApi["downloadPicture"] = (...args) =>
+    this.reply("downloadPicture", args, {
+      body: Readable.from([Buffer.from("photo")]),
+      mimeType: "image/jpeg",
+    });
+
   listTemplates: IMetaCloudApi["listTemplates"] = (...args) =>
     this.reply("listTemplates", args, { templates: [], nextCursor: null });
 

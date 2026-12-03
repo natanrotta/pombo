@@ -22,6 +22,7 @@ const repositories = vi.hoisted(() => ({
     listInbox: vi.fn(),
     findInboxChats: vi.fn(),
     listMessages: vi.fn(),
+    startChat: vi.fn(),
   },
   devices: { list: vi.fn() },
   messaging: { send: vi.fn(), getSent: vi.fn() },
@@ -124,6 +125,8 @@ describe("InboxPage", () => {
       channel: null,
       deviceIds: [],
       search: "",
+      from: null,
+      to: null,
     });
   });
 
@@ -134,7 +137,7 @@ describe("InboxPage", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Todas", "Não lidas", "Aguardando", "Mídias", "Grupos"]);
+    ).toEqual(["Todas", "Não lidas", "Aguardando", "Grupos"]);
 
     await userEvent.click(within(tabs).getByRole("tab", { name: "Não lidas" }));
     await waitFor(() => expect(lastFilter().tab).toBe("unread"));
@@ -181,6 +184,39 @@ describe("InboxPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("filters by a period from the menu, in the URL, shown as a tag that removes it", async () => {
+    renderInbox();
+    await row("Vendas");
+    await userEvent.click(screen.getByRole("button", { name: "Filtros" }));
+    await userEvent.click(
+      await screen.findByRole("menuitemradio", { name: "Últimos 7 dias" }),
+    );
+    await waitFor(() => expect(lastLocation).toBe("?period=7d"));
+    await waitFor(() => expect(lastFilter().from).not.toBeNull());
+    expect(lastFilter().to).toBeNull();
+    expect(lastLocation).toBe("?period=7d");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remover Últimos 7 dias" }),
+    );
+    await waitFor(() => expect(lastFilter().from).toBeNull());
+    expect(lastLocation).toBe("");
+  });
+
+  it("takes the days of a custom period from the link, with fields to change them", async () => {
+    renderInbox("/inbox?period=custom&from=2026-11-01&to=2026-11-15");
+    await row("Vendas");
+    expect(lastFilter().from).toBe(new Date(2026, 10, 1).toISOString());
+    expect(lastFilter().to).toBe(
+      new Date(new Date(2026, 10, 16).getTime() - 1).toISOString(),
+    );
+    expect(screen.getByLabelText("De")).toHaveValue("2026-11-01");
+    expect(screen.getByLabelText("Até")).toHaveValue("2026-11-15");
+    expect(
+      screen.getByRole("button", { name: /^Remover .+ – .+/ }),
+    ).toBeInTheDocument();
+  });
+
   it("clears every filter from an empty list", async () => {
     renderInbox("/inbox?device=support");
     await row("Suporte");
@@ -201,6 +237,8 @@ describe("InboxPage", () => {
       channel: null,
       deviceIds: [],
       search: "",
+      from: null,
+      to: null,
     });
     expect(
       screen.getByRole("textbox", { name: "Buscar conversa" }),
@@ -241,7 +279,14 @@ describe("InboxPage", () => {
     await row("Vendas");
     await thread();
     expect(conversations.findInboxChats).toHaveBeenCalledWith(
-      { tab: "all", channel: null, deviceIds: [], search: "" },
+      {
+        tab: "all",
+        channel: null,
+        deviceIds: [],
+        search: "",
+        from: null,
+        to: null,
+      },
       ["chat-support"],
       expect.any(AbortSignal),
     );
@@ -279,6 +324,58 @@ describe("InboxPage", () => {
     ).toBeInTheDocument();
     expect(new Set(reads())).toEqual(new Set(["chat-support"]));
   }, 10_000);
+
+  it("starts a conversation by number and opens it", async () => {
+    // Nothing was said yet: no list has it, only a read by its id finds it.
+    const started = makeChat({
+      id: "chat-new",
+      deviceId: "sales",
+      name: "Bia",
+      lastMessage: null,
+      lastMessageAt: null,
+    });
+    conversations.startChat.mockResolvedValue(started);
+    conversations.findInboxChats.mockResolvedValue([started]);
+    conversations.listMessages.mockResolvedValue({
+      messages: [],
+      nextBefore: null,
+      windowClosesAt: null,
+      serverTime: new Date().toISOString(),
+    });
+    renderInbox();
+    await row("Vendas");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Nova conversa" }),
+    );
+    const modal = await screen.findByRole("dialog");
+    await userEvent.type(
+      within(modal).getByRole("textbox", { name: "Número" }),
+      "48999999999",
+    );
+    await userEvent.click(
+      within(modal).getByRole("button", { name: "Abrir conversa" }),
+    );
+
+    await waitFor(() =>
+      expect(conversations.startChat).toHaveBeenCalledWith(
+        "sales",
+        "5548999999999",
+      ),
+    );
+    await waitFor(() => expect(lastLocation).toContain("chat=chat-new"));
+    // The conversation opens, empty, ready for the first message.
+    expect(
+      await screen.findByRole("textbox", { name: /mensagem/i }),
+    ).toBeInTheDocument();
+    expect(conversations.listMessages.mock.calls[0]?.slice(0, 2)).toEqual([
+      "sales",
+      "chat-new",
+    ]);
+    expect(
+      screen.queryByRole("option", { name: /Bia/ }),
+    ).not.toBeInTheDocument();
+  });
 
   it("sends to the devices page when there is none", async () => {
     devices.list.mockResolvedValue([]);

@@ -145,6 +145,39 @@ describe("DeviceController", () => {
     });
   });
 
+  it("refreshProfile → 202 with the device that is refreshing", async () => {
+    mockExecute.mockResolvedValue({ id: "d1", profile: { refreshing: true } });
+    const { req, res, status, json } = mockReqRes({ params: { id: "d1" } });
+
+    await controller.refreshProfile(req, res);
+
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1");
+    expect(status).toHaveBeenCalledWith(202);
+    expect(json).toHaveBeenCalledWith({
+      ok: true,
+      data: { id: "d1", profile: { refreshing: true } },
+    });
+  });
+
+  it("avatar redirects to a link that no cache keeps", async () => {
+    mockExecute.mockResolvedValue("https://storage.test/photo?sig=1");
+    const redirect = vi.fn();
+    const set = vi.fn().mockReturnValue({ redirect });
+    const req = {
+      params: { id: "d1" },
+      auth: { userId: "u-1", accountId: "acc-1" },
+    } as unknown as Request;
+
+    await controller.avatar(req, { set } as unknown as Response);
+
+    expect(mockExecute).toHaveBeenCalledWith("acc-1", "d1");
+    expect(set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
+    expect(redirect).toHaveBeenCalledWith(
+      302,
+      "https://storage.test/photo?sig=1",
+    );
+  });
+
   it("disconnect and unlink → 200 with the status", async () => {
     mockExecute.mockResolvedValue({ id: "d1", status: "DISCONNECTED" });
     const { req, res, status } = mockReqRes({ params: { id: "d1" } });

@@ -11,6 +11,10 @@ import { makeOfficialDevice, makeWhatsAppDevice } from "@/test/factories";
 import { ErrorCodes } from "@pingo/shared-types";
 import { AppError } from "@/core/errors/AppError";
 import { queryKeys } from "@/core/query/queryKeys";
+import {
+  LiveEventsContext,
+  type LiveEventsListener,
+} from "@/shared/contexts/liveEventsContext";
 import type {
   Device,
   DeviceGroup,
@@ -30,6 +34,7 @@ import {
   useDisconnectDevice,
   usePrefetchDevice,
   useRefreshDevice,
+  useRefreshDeviceProfile,
   useRenameDevice,
   useUnlinkDevice,
   useUpdateDeviceWebhooks,
@@ -50,6 +55,7 @@ const { devicesRepository, handleErrorMock } = vi.hoisted(() => ({
     getQr: vi.fn(),
     listGroups: vi.fn(),
     delete: vi.fn(),
+    refreshProfile: vi.fn(),
   } as unknown as Mocked<DeviceRepository>,
   handleErrorMock: vi.fn(),
 }));
@@ -1293,5 +1299,101 @@ describe("useUpdateDeviceWebhooks", () => {
       deviceA,
     );
     expect(isInvalidated(queryClient, queryKeys.devices.list())).toBe(false);
+  });
+});
+
+describe("useRefreshDeviceProfile", () => {
+  it("asks for the refresh and stores the device that is refreshing", async () => {
+    queryClient.setQueryData(queryKeys.devices.list(), [deviceA, deviceB]);
+    queryClient.setQueryData(queryKeys.devices.detail("a"), deviceA);
+    const refreshing = makeDevice("a", {
+      profile: { ...deviceA.profile, refreshing: true },
+    });
+    devicesRepository.refreshProfile.mockResolvedValue(refreshing);
+
+    const { result } = renderHook(() => useRefreshDeviceProfile("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    await act(() => result.current.mutateAsync());
+
+    expect(devicesRepository.refreshProfile).toHaveBeenCalledWith("a");
+    expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toEqual(
+      refreshing,
+    );
+    expect(
+      queryClient.getQueryData<Device[]>(queryKeys.devices.list()),
+    ).toEqual([refreshing, deviceB]);
+  });
+
+  it("hands a failure to the error handler", async () => {
+    const error = new AppError("nope", ErrorCodes.DEVICE_NOT_FOUND, 404);
+    devicesRepository.refreshProfile.mockRejectedValue(error);
+
+    const { result } = renderHook(() => useRefreshDeviceProfile("a"), {
+      wrapper: createWrapper(queryClient),
+    });
+    await act(() => result.current.mutateAsync().catch(() => undefined));
+
+    expect(handleErrorMock).toHaveBeenCalledWith(error);
+  });
+});
+
+describe("useDeviceDetail live", () => {
+  function liveWrapper(listeners: LiveEventsListener[]) {
+    const Inner = createWrapper(queryClient);
+    const live = {
+      subscribe: (listener: LiveEventsListener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+    };
+    return function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <LiveEventsContext.Provider value={live}>
+          <Inner>{children}</Inner>
+        </LiveEventsContext.Provider>
+      );
+    };
+  }
+
+  it("reads the device again when the stream says it changed", async () => {
+    const listeners: LiveEventsListener[] = [];
+    devicesRepository.getById.mockResolvedValue(deviceA);
+    renderHook(() => useDeviceDetail("a"), {
+      wrapper: liveWrapper(listeners),
+    });
+    await waitFor(() =>
+      expect(devicesRepository.getById).toHaveBeenCalledTimes(1),
+    );
+
+    const withPhoto = makeDevice("a", { avatarUrl: "/devices/a/avatar?v=1" });
+    devicesRepository.getById.mockResolvedValue(withPhoto);
+    act(() => {
+      for (const listener of listeners) {
+        listener.onEvent?.({
+          type: "device.updated",
+          deviceId: "b",
+          chatId: null,
+          messageId: null,
+        });
+      }
+    });
+    expect(devicesRepository.getById).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      for (const listener of listeners) {
+        listener.onEvent?.({
+          type: "device.updated",
+          deviceId: "a",
+          chatId: null,
+          messageId: null,
+        });
+      }
+    });
+    await waitFor(() =>
+      expect(queryClient.getQueryData(queryKeys.devices.detail("a"))).toEqual(
+        withPhoto,
+      ),
+    );
   });
 });

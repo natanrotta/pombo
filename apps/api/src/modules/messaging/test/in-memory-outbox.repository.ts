@@ -86,12 +86,32 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
       }
     }
     const { firstContact, ...props } = data;
+    // The phone only opens the chat (Prisma's repository); a row has none.
+    delete props.phone;
     const message = this.seed({
       ...props,
       isFirstContact: firstContact !== null,
       createdAt: new Date(),
     });
     return { kind: "created", message };
+  }
+
+  /** The chats `openChat` opened, by their JID. */
+  readonly opened: { deviceId: string; jid: string; phone: string | null }[] =
+    [];
+
+  async openChat({
+    deviceId,
+    jid,
+    phone,
+  }: {
+    deviceId: string;
+    jid: string;
+    phone: string | null;
+  }): Promise<string | null> {
+    if (!this.accountOf.has(deviceId)) return null;
+    this.opened.push({ deviceId, jid, phone });
+    return `chat-${jid}`;
   }
 
   async purge(): Promise<number> {

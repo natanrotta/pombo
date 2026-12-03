@@ -9,6 +9,8 @@ import type {
   DeviceGroupDTO,
   DeviceQrResponseDTO,
   DeviceResponseDTO,
+  HistorySyncDTO,
+  HistorySyncProgressDTO,
   InstagramDeviceDTO,
   InstagramSetupDTO,
   OfficialDeviceDTO,
@@ -27,6 +29,7 @@ import type {
 } from "@pingo/shared-types";
 
 export type {
+  HistorySyncStatus,
   DeviceStatus,
   DeviceType,
   DeviceWebhookHook,
@@ -68,3 +71,8 @@ export type PairingCode = PairingCodeResponseDTO;
 export type DeviceQr = DeviceQrResponseDTO;
 export type DeviceGroup = DeviceGroupDTO;
 export type DeviceConnectionResult = DeviceConnectionResponseDTO;
+
+/** An import of the WhatsApp Web history. */
+export type HistorySync = HistorySyncDTO;
+/** What the live stream says of an import as it moves. */
+export type HistorySyncProgress = HistorySyncProgressDTO;

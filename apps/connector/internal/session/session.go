@@ -799,6 +799,10 @@ func (s *Session) loadClient(ctx context.Context) (*whatsmeow.Client, error) {
 	// whatsmeow's own retry store would keep sent messages in plain text.
 	client.GetMessageForRetry = s.messageForRetry
 	client.PrePairCallback = s.beforePair
+	if device.SyncHistory {
+		// Read only by a pairing: a login with stored keys sends no props.
+		client.GetClientPayload = fullSyncPayload(keys)
+	}
 	client.SetWebsocketHTTPClient(newHTTPClient())
 	client.SetMediaHTTPClient(newMediaHTTPClient())
 	client.SetPreLoginHTTPClient(newHTTPClient())

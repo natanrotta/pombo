@@ -71,6 +71,17 @@ describe("patchInbox", () => {
     ]);
   });
 
+  it("never lists a chat with no message, even once the list is all loaded", () => {
+    // "Nova conversa": the API finds it by its id; no list has it yet.
+    const all = cache([[at("a", 9)], null]);
+    const empty = makeChat({
+      id: "new",
+      lastMessage: null,
+      lastMessageAt: null,
+    });
+    expect(ids(patchInbox(all, [empty], ["new"]))).toEqual([["a"]]);
+  });
+
   it("keeps the pages that did not change", () => {
     const before = loaded();
     const result = patchInbox(before, [at("a", 12)], ["a"]);

@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router-dom";
 import {
+  makeHistorySync,
   makeInstagramDevice,
   makeOfficialDevice,
   makeWhatsAppDevice,
@@ -30,6 +31,9 @@ const devices = vi.hoisted(() => ({
   delete: vi.fn(),
   listWebhookDeliveries: vi.fn(),
   listConnectionLog: vi.fn(),
+  listHistorySyncs: vi.fn(),
+  startHistorySync: vi.fn(),
+  refreshProfile: vi.fn(),
 }));
 vi.mock("@/core/di/repositories", () => ({ repositories: { devices } }));
 // It needs a data router, which the test one is not.
@@ -106,6 +110,7 @@ beforeEach(() => {
   devices.list.mockResolvedValue([]);
   devices.listWebhookDeliveries.mockResolvedValue([]);
   devices.listConnectionLog.mockResolvedValue([]);
+  devices.listHistorySyncs.mockResolvedValue([]);
   devices.getOfficialSetup.mockResolvedValue({
     enabled: true,
     callbackUrl: "https://api.pingo.test/webhook",
@@ -161,6 +166,53 @@ describe("the header", () => {
       "href",
       "/inbox?device=d1",
     );
+  });
+});
+
+describe("the device's own profile", () => {
+  it.each([
+    ["WhatsApp", makeWhatsAppDevice()],
+    ["official", makeOfficialDevice()],
+    ["Instagram", makeInstagramDevice()],
+  ])(
+    "a %s device refreshes its data, with a toast as it starts",
+    async (_, device) => {
+      devices.refreshProfile.mockResolvedValue({
+        ...device,
+        profile: { ...device.profile, refreshing: true },
+      });
+      render(device);
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: "Atualizar dados do dispositivo",
+        }),
+      );
+      expect(devices.refreshProfile).toHaveBeenCalledWith(device.id);
+      expect(showSuccess).toHaveBeenCalledWith(
+        "Atualizando os dados do dispositivo. Eles aparecem aqui assim que chegarem.",
+      );
+      // Busy until the new profile arrives.
+      expect(
+        await screen.findByRole("button", { name: /Atualizando os dados/ }),
+      ).toBeDisabled();
+    },
+  );
+
+  it("shows the device's photo in the header, and its profile in the data", async () => {
+    render(
+      makeWhatsAppDevice({
+        avatarUrl: "/devices/d1/avatar?v=1",
+        profile: {
+          name: "Ana Vendas",
+          about: "Atendemos das 9h às 18h",
+          refreshing: false,
+          checkedAt: "2026-12-01T10:00:00.000Z",
+        },
+      }),
+    );
+    expect(await screen.findByText("Ana Vendas")).toBeInTheDocument();
+    expect(screen.getByText("Atendemos das 9h às 18h")).toBeInTheDocument();
+    expect(document.querySelector('[data-cy="device-avatar"]')).not.toBeNull();
   });
 });
 
@@ -495,6 +547,58 @@ describe("the connection of a WhatsApp number", () => {
     expect(devices.unlink).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Desvincular" }));
     await waitFor(() => expect(devices.unlink).toHaveBeenCalledWith("d1"));
+  });
+
+  it("syncs the history only after a confirmation", async () => {
+    devices.startHistorySync.mockResolvedValue(
+      makeHistorySync({ status: "QUEUED", done: 0, total: 0 }),
+    );
+    render(connected);
+    const connection = await panel("device-connection");
+    await userEvent.click(
+      await connection.findByRole("button", { name: "Sincronizar agora" }),
+    );
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText(/últimos 90 dias de cada conversa/)).toBeVisible();
+    expect(devices.startHistorySync).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Sincronizar" }));
+
+    await waitFor(() =>
+      expect(devices.startHistorySync).toHaveBeenCalledWith("d1"),
+    );
+    expect(showSuccess).toHaveBeenCalledWith(
+      "Sincronização iniciada. Acompanhe no canto da tela.",
+    );
+    // One import at a time: the button waits for it to end.
+    expect(
+      await connection.findByText("Uma importação está em andamento."),
+    ).toBeVisible();
+    expect(
+      connection.getByRole("button", { name: "Sincronizar agora" }),
+    ).toBeDisabled();
+  });
+
+  it("does not sync when the confirmation is dismissed", async () => {
+    render(connected);
+    const connection = await panel("device-connection");
+    await userEvent.click(
+      await connection.findByRole("button", { name: "Sincronizar agora" }),
+    );
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    expect(devices.startHistorySync).not.toHaveBeenCalled();
+  });
+
+  it("offers the history sync only while connected", async () => {
+    render({ ...connected, status: "DISCONNECTED" });
+    const connection = await panel("device-connection");
+    await connection.findByText("Sessão encerrada");
+    expect(
+      connection.queryByRole("button", { name: "Sincronizar agora" }),
+    ).not.toBeInTheDocument();
   });
 
   it("connects with the QR Code inline", async () => {

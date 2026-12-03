@@ -40,7 +40,17 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     expect(chat.close_window_at!.getTime()).toBeGreaterThan(Date.now());
     expect(chat.unread_count).toBe(1);
     expect(await eventTypes(target.deviceId)).toEqual(["message.received"]);
-    // Once the person has a name, nobody asks Meta again.
+    // A name alone does not join their comments: Meta is asked again.
+    await sut.saveProfile(target.deviceId, first.chatId, {
+      name: "Ana",
+      username: null,
+    });
+    const nameless = await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "m-1b" }),
+    );
+    expect(nameless.needsProfile).toBe(true);
+    // Once the person has a username, nobody asks Meta again.
     await sut.saveProfile(target.deviceId, first.chatId, {
       name: "Ana",
       username: "ana",
@@ -361,6 +371,87 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       type: "OUTBOUND",
       source: "phone",
     });
+  });
+
+  it("receipts move our messages forward up to their watermark, never back", async () => {
+    const t0 = new Date("2026-01-01T10:00:00Z");
+    const at = (seconds: number) => new Date(t0.getTime() + seconds * 1000);
+    const { chatId } = await sut.saveMessage(
+      target,
+      instagramMessage({ occurredAt: t0 }),
+    );
+    for (const [mid, second] of [
+      ["out-a", 10],
+      ["out-b", 20],
+      ["out-c", 30],
+    ] as const) {
+      await sut.saveMessage(
+        target,
+        instagramMessage({ mid, isEcho: true, occurredAt: at(second) }),
+      );
+    }
+    const statuses = async () =>
+      Object.fromEntries(
+        (
+          await prisma.message.findMany({
+            where: { chat_id: chatId, type: "OUTBOUND" },
+          })
+        ).map((row) => [
+          row.wa_message_id,
+          [row.status, row.delivered_at?.getTime() ?? null, row.read_at],
+        ]),
+      );
+
+    expect(
+      await sut.saveReceipt(target, {
+        peer: "998877",
+        status: "DELIVERY_ACK",
+        mids: [],
+        watermark: at(20),
+      }),
+    ).toBe("done");
+    expect(await statuses()).toEqual({
+      "out-a": ["DELIVERY_ACK", at(20).getTime(), null],
+      "out-b": ["DELIVERY_ACK", at(20).getTime(), null],
+      "out-c": ["SERVER_ACK", null, null],
+    });
+
+    // Seen by its newest message: the ones before it are seen too. A read one
+    // was delivered, and keeps the first time it was.
+    await sut.saveReceipt(target, {
+      peer: "998877",
+      status: "READ",
+      mids: ["out-b"],
+      watermark: at(15),
+    });
+    expect(await statuses()).toEqual({
+      "out-a": ["READ", at(20).getTime(), at(15)],
+      "out-b": ["READ", at(20).getTime(), at(15)],
+      "out-c": ["SERVER_ACK", null, null],
+    });
+
+    // A late delivery changes only what it moves forward.
+    await sut.saveReceipt(target, {
+      peer: "998877",
+      status: "DELIVERY_ACK",
+      mids: ["out-c"],
+      watermark: at(25),
+    });
+    expect(await statuses()).toEqual({
+      "out-a": ["READ", at(20).getTime(), at(15)],
+      "out-b": ["READ", at(20).getTime(), at(15)],
+      "out-c": ["DELIVERY_ACK", at(25).getTime(), null],
+    });
+
+    // Nobody's chat: nothing to wait for.
+    expect(
+      await sut.saveReceipt(target, {
+        peer: "111",
+        status: "READ",
+        mids: [],
+        watermark: at(40),
+      }),
+    ).toBe("done");
   });
 
   it("a private answer starts the chat once, without opening the window, in either order", async () => {

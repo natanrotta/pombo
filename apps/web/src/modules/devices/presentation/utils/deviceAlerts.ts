@@ -45,9 +45,7 @@ export function mustWaitToConnect(
 
 /** What needs the owner's attention on a device, the most serious first. */
 export const deviceAlerts = (device: Device, now: number): DeviceAlert[] =>
-  device.type === "WHATSAPP"
-    ? whatsAppAlerts(device, now)
-    : metaAlerts(device);
+  device.type === "WHATSAPP" ? whatsAppAlerts(device, now) : metaAlerts(device);
 
 /** An account of Instagram is not a number: the same states, its own texts. */
 const INSTAGRAM_KEYS = {

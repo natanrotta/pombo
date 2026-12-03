@@ -687,6 +687,54 @@ describe("GraphMetaCloudApi", () => {
     });
   });
 
+  describe("the number's own profile", () => {
+    it("reads the about and the picture of its WhatsApp profile", async () => {
+      meta.answer(200, {
+        data: [
+          {
+            about: "Doces",
+            profile_picture_url: "https://pps.whatsapp.net/v/p.jpg",
+            messaging_product: "whatsapp",
+          },
+        ],
+      });
+      await expect(sut.getBusinessProfile(TOKEN, "200")).resolves.toEqual({
+        about: "Doces",
+        pictureUrl: "https://pps.whatsapp.net/v/p.jpg",
+      });
+      expect(meta.received[0]!.path).toBe(
+        "/v27.0/200/whatsapp_business_profile",
+      );
+      expect(meta.received[0]!.query.get("fields")).toBe(
+        "about,profile_picture_url",
+      );
+
+      meta.answer(200, { data: [] });
+      await expect(sut.getBusinessProfile(TOKEN, "200")).resolves.toEqual({
+        about: null,
+        pictureUrl: null,
+      });
+    });
+
+    it("downloads the picture only from Meta, without the token", async () => {
+      const url = "https://pps.whatsapp.net/v/p.jpg";
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(
+          new Response("jpeg", { headers: { "content-type": "image/jpeg" } }),
+        );
+      const { body, mimeType } = await sut.downloadPicture(url);
+      expect(mimeType).toBe("image/jpeg");
+      expect((await buffer(body)).toString()).toBe("jpeg");
+      expect(fetch.mock.calls[0]![1]).not.toHaveProperty("headers");
+      fetch.mockRestore();
+
+      expect(
+        await failure(sut.downloadPicture("https://evil.test/p.jpg")),
+      ).toBeInstanceOf(MetaUnreachableError);
+    });
+  });
+
   describe("downloadMedia", () => {
     const download = () => sut.downloadMedia(TOKEN, "200", "900");
 

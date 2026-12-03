@@ -3,7 +3,10 @@ import { DI_TOKENS } from "@core/container/tokens";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
 import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
+import { deviceRefCacheKey } from "@modules/devices/application/service/device-ref-cache";
+import type { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+import { invalidateCache } from "@shared/util/with-cache";
 
 /** Deletes the device and everything it owns. With the last one of its WABA,
  *  Meta stops calling us about it. */
@@ -18,6 +21,8 @@ export class DeleteOfficialDeviceUseCase {
     private readonly official: OfficialMetaService,
     @inject(DI_TOKENS.LoggerProvider)
     private readonly logger: ILoggerProvider,
+    @inject(DI_TOKENS.CacheProvider)
+    private readonly cache: ICacheProvider,
   ) {}
 
   async execute(
@@ -27,6 +32,7 @@ export class DeleteOfficialDeviceUseCase {
   ): Promise<void> {
     const { token, wabaId } = await this.official.find(accountId, deviceId);
     const isLast = await this.accounts.delete(accountId, deviceId);
+    await invalidateCache(this.cache, deviceRefCacheKey(deviceId));
     this.logger.info(
       { accountId, userId, deviceId },
       "official device deleted",
