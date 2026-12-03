@@ -46,7 +46,7 @@ render in the styleguide page (§ 2.4). `shared/components/chat` is the message 
 `@pingo/shared-types`: the inbox, the sandbox and the template preview all show it, so it is shared
 from the start. It imports no module: what only a module knows (a file's URL, the text of an error
 reason, a retry) comes in as a prop. `shared/components/layout` is the app shell (`AppShell`,
-`SidebarNav`, `MobileHeader`, `MobileBottomNav`, `navigation.ts`). `shared/components/icons` is the
+`ShellFrame`, `AppRail`, `MobileBottomNav`, `AccountMenu`, `navigation.ts`). `shared/components/icons` is the
 only icon source for product code. `shared/lib/error-reporter.ts` is the only file that imports the
 Bugsnag SDK. The look itself (palettes, semantic tokens, text styles, recipes) lives in
 `packages/theme`; `app/theme` only composes it.
@@ -168,8 +168,8 @@ They exist today. Do not copy them, and do not add to the list:
 
 | Where | What it breaks |
 |---|---|
-| `shared/components/layout/{MobileHeader,SidebarUserMenu}.tsx`, `shared/components/ui/LanguageSelector.tsx` | `shared` reads `useAuth` from `@/modules/auth` (the shell shows the signed-in user; the selector saves the language) |
-| `shared/components/layout/{navigation.ts,SidebarUserMenu.tsx}` | `shared` reads `ROUTE_PATHS` from `app/router` |
+| `shared/components/layout/AccountMenu.tsx`, `shared/components/ui/LanguageSelector.tsx` | `shared` reads `useAuth` and `useChangeLanguage` from `@/modules/auth` (the shell shows the signed-in user; the language is saved on the profile) |
+| `shared/components/layout/{navigation.ts,AccountMenu.tsx}` | `shared` reads `ROUTE_PATHS` from `app/router` |
 | `auth/presentation/pages/SignInPage.tsx` | reaches into `modules/development` past its barrel: the lazy `import()` of § 2.4 |
 
 ### 3.2 The three types of device

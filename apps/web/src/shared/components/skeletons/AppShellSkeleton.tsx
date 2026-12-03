@@ -1,50 +1,49 @@
-import { Box, Flex, Skeleton, SkeletonCircle } from "@chakra-ui/react";
+import { Box, Flex, type BoxProps } from "@chakra-ui/react";
 import { ShellFrame } from "@/shared/components/layout/ShellFrame";
-import { navigationSections } from "@/shared/components/layout/navigation";
-import { PAGE_GUTTER_TOP, PAGE_GUTTER_X } from "@/shared/constants/layout";
+import { navigationItems } from "@/shared/components/layout/navigation";
+import {
+  PAGE_GUTTER_TOP,
+  PAGE_GUTTER_X,
+  RAIL_WIDTH,
+} from "@/shared/constants/layout";
 import { RouteContentSkeleton } from "./RouteContentSkeleton";
 
 /**
  * Placeholder for the whole authenticated shell while the session is being
- * resolved. It renders inside the same `ShellFrame` as `AppShell`, so nothing
- * jumps when the real shell mounts.
+ * resolved. It renders inside the same `ShellFrame` as `AppShell`, with the
+ * rail's and the bottom bar's shapes, so nothing jumps when the real shell
+ * mounts.
  */
 export function AppShellSkeleton() {
   return (
     <ShellFrame
       isBusy
       rail={
-        <Flex direction="column" align="center" h="full" py={4} gap={4}>
-          <Skeleton boxSize={8} borderRadius="lg" />
-          <Flex direction="column" justify="space-between" flex={1}>
-            {navigationSections.map((section) => (
-              <Flex key={section.id} direction="column" gap={1}>
-                {section.items.map((item) => (
-                  <Skeleton key={item.to} boxSize={8} borderRadius="lg" />
-                ))}
-              </Flex>
+        <Flex w={RAIL_WIDTH} flexShrink={0} direction="column" align="center">
+          <Placeholder boxSize={9} borderRadius="lg" mt={2} />
+          <Flex direction="column" gap={2} mt="26px">
+            {navigationItems.map((item) => (
+              <Placeholder key={item.id} boxSize="44px" />
             ))}
           </Flex>
-          <SkeletonCircle size="8" />
+          <Box flex="1" />
+          <Placeholder boxSize={9} mb={2} />
         </Flex>
       }
-      topBar={
+      bottomNav={
         <Flex
-          display={{ base: "flex", lg: "none" }}
           align="center"
-          justify="space-between"
-          px={4}
-          py={2.5}
-          borderBottomWidth="1px"
-          borderColor="border.subtle"
-          bg="bg.topbar"
+          gap={2}
+          px={1}
+          pt={2}
+          pb="calc(env(safe-area-inset-bottom) + 8px)"
         >
-          <Flex align="center" gap={3}>
-            <Skeleton boxSize="40px" borderRadius="md" />
-            <Skeleton boxSize={8} borderRadius="lg" />
-            <Skeleton h="14px" w="56px" borderRadius="md" />
+          <Flex flex="1" justify="space-around">
+            {navigationItems.map((item) => (
+              <Placeholder key={item.id} w={12} h={10} />
+            ))}
           </Flex>
-          <SkeletonCircle size="8" />
+          <Placeholder boxSize={9} />
         </Flex>
       }
     >
@@ -55,4 +54,9 @@ export function AppShellSkeleton() {
       </Box>
     </ShellFrame>
   );
+}
+
+/** A quiet shape on the backdrop: the skeleton's shimmer is for the panel. */
+function Placeholder(props: BoxProps) {
+  return <Box bg="bg.rail" borderRadius="full" {...props} />;
 }

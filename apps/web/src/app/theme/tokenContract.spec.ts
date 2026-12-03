@@ -15,10 +15,9 @@ import { system } from "@/app/theme";
  *  2. No value falls in the yellow/orange/amber range (hard project rule;
  *     attention is violet).
  *  3. The interface is black and gray: color only marks a state (`status.*`),
- *     draws the conversation (`chat.*`), a connected device's pulse, or paints
- *     the sky behind the glass.
+ *     draws the conversation (`chat.*`) or a connected device's pulse.
  *  4. The pairs of text and surface that carry the UI reach WCAG AA, and the
- *     rail icons reach 3:1 over any part of the sky.
+ *     rail icons reach 3:1 on the backdrop.
  *  5. Every token the app names in a color/shadow/textStyle prop exists.
  *     Chakra types these props as open strings, so a missing token
  *     type-checks, lints and renders — the declaration is just dropped.
@@ -59,6 +58,17 @@ const SAME_IN_BOTH_MODES = new Set<string>([
   // with the theme.
   "colors.chat.overlay",
   "colors.chat.on-overlay",
+  // The backdrop around the panel is night in both modes, and so is what the
+  // rail draws on it.
+  "colors.bg.backdrop",
+  "colors.bg.backdrop-glow",
+  "colors.bg.rail",
+  "colors.bg.rail-hover",
+  "colors.text.rail",
+  "colors.text.rail-hover",
+  "colors.border.rail",
+  "colors.border.rail-strong",
+  "colors.border.rail-active",
 ]);
 
 function rawStrings(value: unknown): string[] {
@@ -121,7 +131,7 @@ function isWarm(r: number, g: number, b: number): boolean {
 
 /** Where color is allowed. Error rings are part of the error state. */
 const COLORED_TOKEN =
-  /^colors\.(status|chat|bg\.sky)\.|^shadows\.(shadow\.live(Low|High)|input-error)$/;
+  /^colors\.(status|chat)\.|^shadows\.(shadow\.live(Low|High)|input-error)$/;
 const COLORED_PALETTE_REF =
   /\{colors\.(red|pink|purple|cyan|blue|teal|green)\./;
 
@@ -319,7 +329,6 @@ const TEXT_PAIRS: [text: string, surfaces: string[]][] = [
   ["chat.on-tick", ["chat.bg", "chat.tick"]],
 ];
 
-const SKY = ["bg.sky.high", "bg.sky.mid", "bg.sky.low"];
 /** WCAG's minimum for icons. */
 const AA_ICON = 3;
 
@@ -348,42 +357,30 @@ describe("design token contract", () => {
   );
 
   it.each(["_light", "_dark"] as const)(
-    "keeps content on the sky readable (%s)",
+    "keeps the rail readable on the backdrop (%s)",
     (mode) => {
-      const failures = SKY.flatMap((sky) =>
-        // With and without a cloud on top.
-        [[sky], [sky, "bg.sky.cloud"]].flatMap((backdrop) => [
-          // The auth screen's headline sits straight on the sky.
-          ["text.primary", backdrop, AA] as const,
-          // Rail icons: at rest, on hover and active.
-          ["text.rail", [...backdrop, "bg.frame"], AA_ICON] as const,
-          [
-            "text.primary",
-            [...backdrop, "bg.frame", "bg.nav-hover"],
-            AA_ICON,
-          ] as const,
-          [
-            "text.primary",
-            [...backdrop, "bg.frame", "bg.nav-active"],
-            AA_ICON,
-          ] as const,
-        ]),
+      const failures = (
+        [
+          // Icons at rest, under the pointer, and the unread dot.
+          ["text.rail", ["bg.backdrop", "bg.rail"]],
+          ["text.rail-hover", ["bg.backdrop", "bg.rail", "bg.rail-hover"]],
+          ["status.success.onInk", ["bg.backdrop", "bg.rail"]],
+        ] as const
       )
         .map(
-          ([text, surfaces, minimum]) =>
+          ([text, surfaces]) =>
             [
               `${text} on ${surfaces.join(" + ")}`,
               ratioOf(text, [...surfaces], mode),
-              minimum,
             ] as const,
         )
-        .filter(([, ratio, minimum]) => ratio < minimum);
+        .filter(([, ratio]) => ratio < AA_ICON);
 
       expect(failures).toEqual([]);
     },
   );
 
-  it("uses color only for states and the sky", () => {
+  it("uses color only for states", () => {
     const offenders = [
       ...collectLeaves(colors, "colors.", []),
       ...semanticLeaves.filter(

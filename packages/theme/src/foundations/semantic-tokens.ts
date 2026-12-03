@@ -8,8 +8,8 @@ import { defineSemanticTokens } from "@chakra-ui/react";
 // The values are the prototype's (`--panel`, `--bg-2`, `--bg-3`, `--line`,
 // `--line-2`, `--text`, `--text-2`, `--text-3`, `--btn`…). The interface is
 // black and gray. Color means something: a state (`status.*`), the
-// conversation (`chat.*`) or the backdrop behind the glass (`bg.sky.*`), never
-// decoration. Attention is violet: there is no yellow, orange or amber.
+// conversation (`chat.*`), never decoration. Attention is violet: there is no
+// yellow, orange or amber.
 export const semanticTokens = defineSemanticTokens({
   colors: {
     bg: {
@@ -23,9 +23,9 @@ export const semanticTokens = defineSemanticTokens({
       // The floating layers (menus, popovers, dialogs, drawers): the panel
       // itself, lifted by its shadow ring rather than by a lighter fill.
       panel: { value: { _light: "#ffffff", _dark: "#0f0f10" } },
-      // The page around the panels (`--canvas`), and pages without the frame.
+      // The page under the panels (`--canvas`), and the auth screens.
       canvas: { value: { _light: "#f6f6f7", _dark: "#0a0a0b" } },
-      // The content panel inside the frame.
+      // The content panel, beside the rail.
       shell: { value: { _light: "#ffffff", _dark: "#0f0f10" } },
       surface: { value: { _light: "#ffffff", _dark: "#0f0f10" } },
       elevated: { value: { _light: "#ffffff", _dark: "#0f0f10" } },
@@ -37,50 +37,24 @@ export const semanticTokens = defineSemanticTokens({
       // tag (`--bg-3`).
       hover: { value: { _light: "{colors.neutral.100}", _dark: "#1b1b1d" } },
       active: { value: { _light: "{colors.neutral.200}", _dark: "#212123" } },
-      glass: {
-        value: {
-          _light: "rgba(255, 255, 255, 0.82)",
-          _dark: "rgba(15, 15, 16, 0.82)",
-        },
-      },
-      topbar: {
-        value: {
-          _light: "rgba(255, 255, 255, 0.92)",
-          _dark: "rgba(15, 15, 16, 0.90)",
-        },
-      },
       // Tooltip chip and the notice at the bottom of the screen: ink in both
       // modes, with a rim of light in dark.
       ink: { value: { _light: "{colors.neutral.900}", _dark: "#09090a" } },
-      // The sky behind the frame, top to bottom, with its clouds
-      // (`SkyBackdrop`). The only decorative color in the system.
-      sky: {
-        high: { value: { _light: "#86bbdc", _dark: "#101a26" } },
-        mid: { value: { _light: "#d7e4ea", _dark: "#1d2a36" } },
-        low: { value: { _light: "#a3b8c1", _dark: "#0f171c" } },
-        cloud: {
-          value: {
-            _light: "rgba(255, 255, 255, 0.85)",
-            _dark: "rgba(255, 255, 255, 0.07)",
-          },
+      // The night around the content panel, with a faint glow at the top
+      // left. Dark in both modes: the panel is what follows the theme.
+      backdrop: { value: { _light: "#070708", _dark: "#070708" } },
+      "backdrop-glow": { value: { _light: "#17181b", _dark: "#17181b" } },
+      // The capsule of the rail over the backdrop, and the wash of an item
+      // under the pointer.
+      rail: {
+        value: {
+          _light: "rgba(255, 255, 255, 0.04)",
+          _dark: "rgba(255, 255, 255, 0.04)",
         },
       },
-      // The glass frame: a translucent sheet over the sky, blurred by the shell,
-      // with a bright rim (`border.glass`, `shadows.glass`). The rail has no
-      // fill of its own and lives on this glass.
-      frame: {
+      "rail-hover": {
         value: {
-          _light: "rgba(255, 255, 255, 0.36)",
-          _dark: "rgba(255, 255, 255, 0.06)",
-        },
-      },
-      // The active item of the rail: a light tile on the glass.
-      "nav-active": {
-        value: { _light: "#f7f7f7", _dark: "rgba(255, 255, 255, 0.14)" },
-      },
-      "nav-hover": {
-        value: {
-          _light: "rgba(255, 255, 255, 0.40)",
+          _light: "rgba(255, 255, 255, 0.07)",
           _dark: "rgba(255, 255, 255, 0.07)",
         },
       },
@@ -138,8 +112,14 @@ export const semanticTokens = defineSemanticTokens({
       inverse: { value: { _light: "#ffffff", _dark: "{colors.neutral.900}" } },
       link: { value: { _light: "{colors.neutral.900}", _dark: "#ededed" } },
       brand: { value: { _light: "{colors.neutral.900}", _dark: "#ededed" } },
-      // Icons at rest on the glass rail.
-      rail: { value: { _light: "#2a2a2a", _dark: "#c9c9c9" } },
+      // Icons of the rail at rest, and under the pointer (on `bg.backdrop`).
+      rail: {
+        value: {
+          _light: "rgba(255, 255, 255, 0.52)",
+          _dark: "rgba(255, 255, 255, 0.52)",
+        },
+      },
+      "rail-hover": { value: { _light: "#ffffff", _dark: "#ffffff" } },
       // On the ink chip (`bg.ink`).
       onInk: { value: { _light: "{colors.neutral.50}", _dark: "#ededed" } },
       // On `bg.brand.solid`: it flips with the fill, so never use it on red.
@@ -155,11 +135,24 @@ export const semanticTokens = defineSemanticTokens({
       emphasized: { value: { _light: "#d4d4d4", _dark: "#36363a" } },
       // The edge of a control under the pointer.
       strong: { value: { _light: "#c4c4c4", _dark: "#434346" } },
-      // The bright rim of a glass surface.
-      glass: {
+      // On the backdrop: the edge of the rail's capsule, and the ring of the
+      // account button at rest and open.
+      rail: {
         value: {
-          _light: "rgba(255, 255, 255, 0.70)",
-          _dark: "rgba(255, 255, 255, 0.12)",
+          _light: "rgba(255, 255, 255, 0.07)",
+          _dark: "rgba(255, 255, 255, 0.07)",
+        },
+      },
+      "rail-strong": {
+        value: {
+          _light: "rgba(255, 255, 255, 0.14)",
+          _dark: "rgba(255, 255, 255, 0.14)",
+        },
+      },
+      "rail-active": {
+        value: {
+          _light: "rgba(255, 255, 255, 0.55)",
+          _dark: "rgba(255, 255, 255, 0.55)",
         },
       },
       brand: { value: { _light: "{colors.neutral.900}", _dark: "#ededed" } },
@@ -431,16 +424,8 @@ export const semanticTokens = defineSemanticTokens({
             "0 0 0 1px rgba(255, 255, 255, 0.12), 0 12px 30px -8px rgba(0, 0, 0, 0.80)",
         },
       },
-      // Pingo only: the auth card and the pulse of a connected
-      // device (its keyframes interpolate the last two).
-      authCard: {
-        value: {
-          _light:
-            "0 0 0 1px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.05)",
-          _dark:
-            "0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.40)",
-        },
-      },
+      // Pingo only: the pulse of a connected device (its keyframes
+      // interpolate the two).
       liveLow: {
         value: {
           _light:
@@ -456,30 +441,6 @@ export const semanticTokens = defineSemanticTokens({
           _dark:
             "0 0 0 1px rgba(76, 195, 138, 0.26), 0 0 30px rgba(76, 195, 138, 0.10)",
         },
-      },
-    },
-    // The active tile of the rail.
-    "nav-active": {
-      value: {
-        _light: "0 1px 2px rgba(0, 0, 0, 0.08)",
-        _dark: "inset 0 1px 0 rgba(255, 255, 255, 0.08)",
-      },
-    },
-    // The glass frame: a bright inner rim and a soft drop onto the sky.
-    glass: {
-      value: {
-        _light:
-          "inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 32px -8px rgba(0, 0, 0, 0.20), 0 40px 80px -40px rgba(0, 0, 0, 0.30)",
-        _dark:
-          "inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px -8px rgba(0, 0, 0, 0.50), 0 40px 80px -40px rgba(0, 0, 0, 0.80)",
-      },
-    },
-    // The content panel inside the frame.
-    frame: {
-      value: {
-        _light: "0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.06)",
-        _dark:
-          "0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.40)",
       },
     },
     // Focus: bare keys, so `boxShadow: "outline"` keeps working.

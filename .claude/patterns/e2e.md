@@ -472,7 +472,7 @@ await expect(page.getByRole("button", { name: /salvar|save/i })).toBeEnabled();
 
 ## Pingo UI behaviors that trip a spec
 
-- **The main menu exists twice.** `SidebarNavItems` and `MobileBottomNav` both render `<nav aria-label="Navegação principal">`, and CSS hides one of them. `.filter({ visible: true })` picks the one on screen, so the same locator serves the desktop and the mobile specs (`AppShell.page.ts`).
+- **The main menu has two shapes.** `AppRail` (from 900px) and `MobileBottomNav` (below) both render `<nav aria-label="Navegação principal">`; only the one for the viewport is mounted, so the same locator serves the desktop and the mobile specs (`AppShell.page.ts`). The account menu (`user-menu-trigger`) is at the bottom of the rail and at the end of the bottom bar; there is no mobile header or drawer.
 - **The connected states cannot be reached.** With `WHATSAPP_ENABLED=false` no device becomes `CONNECTED`, so the Sandbox composer, its queue and the group picker need `page.route` mocks. `messaging/sandbox-send.spec.ts` is the reference: small mock helpers at the top of the file, registered before `goto()`.
 - **Only the connector writes conversations**, and the e2e stack runs without it, so the inbox needs mocks (`conversations/inbox-reply.spec.ts`).
 - **Chakra draws its own checkbox over the native one.** Assert on `getByRole("checkbox")`, and change it with the keyboard (focus + Space): a click on the hidden input is intercepted (`ApiTokenPage.page.ts`).

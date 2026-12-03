@@ -5,6 +5,7 @@ import type {
   Chat,
   ChatMessagesPage,
   ChatRef,
+  InboxSummary,
   MarkChatReadResult,
 } from "@/modules/conversations/domain/entities/Conversation";
 
@@ -34,6 +35,10 @@ export class HttpConversationRepository implements ConversationRepository {
       { signal },
     );
     return page.chats;
+  }
+
+  getSummary(signal?: AbortSignal): Promise<InboxSummary> {
+    return httpClient.get<never, InboxSummary>("/chats/summary", { signal });
   }
 
   listMessages(

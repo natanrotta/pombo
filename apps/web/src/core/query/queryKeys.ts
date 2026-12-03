@@ -57,6 +57,8 @@ export const queryKeys = {
     /** `deviceId` is empty for the list of every device. */
     chats: (deviceId: string, search: string) =>
       [...queryKeys.conversations.allChats(), deviceId, search] as const,
+    /** The unread chats of the account: the dot on the menu. */
+    summary: () => [...queryKeys.conversations.all, "summary"] as const,
     /** The newest messages of a conversation, which are polled. */
     messages: (chatId: string) =>
       [...queryKeys.conversations.all, "messages", chatId] as const,

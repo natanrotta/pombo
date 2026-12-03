@@ -100,7 +100,11 @@ export function InboxPage() {
         />
       ) : (
         <Flex
-          h={{ base: "calc(100dvh - 240px)", lg: "calc(100dvh - 150px)" }}
+          // Fills what the page header leaves of the panel (the shell's
+          // content is a growing flex column). A zero basis keeps the chats
+          // from stretching it: the list scrolls inside instead.
+          flexGrow={1}
+          flexBasis="0px"
           minH="420px"
           bg="bg.surface"
           borderWidth="1px"

@@ -7,7 +7,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const conversations = vi.hoisted(() => ({
   listChats: vi.fn(),
+  getSummary: vi.fn(),
   listMessages: vi.fn(),
+  markRead: vi.fn(),
 }));
 vi.mock("@/core/di/repositories", () => ({
   repositories: { conversations },
@@ -16,8 +18,13 @@ vi.mock("@/core/query/useErrorHandler", () => ({
   useErrorHandler: () => ({ handleError: vi.fn() }),
 }));
 
-const { useChatMessages, useChats, useRefreshChatMessages } =
-  await import("./useConversations");
+const {
+  useChatMessages,
+  useChats,
+  useInboxSummary,
+  useMarkChatRead,
+  useRefreshChatMessages,
+} = await import("./useConversations");
 
 function wrapper() {
   const client = new QueryClient({
@@ -67,6 +74,51 @@ describe("useChats", () => {
   it("asks nothing while it is off", () => {
     renderHook(() => useChats("", "", false), { wrapper: wrapper() });
     expect(conversations.listChats).not.toHaveBeenCalled();
+  });
+});
+
+describe("useInboxSummary", () => {
+  const summary = (unreadChats: number) => ({
+    unreadChats,
+    serverTime: "2026-01-01T12:00:00.000Z",
+  });
+
+  it("says whether any chat of the account is unread, and keeps asking", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      conversations.getSummary
+        .mockResolvedValueOnce(summary(0))
+        .mockResolvedValue(summary(3));
+      const { result } = renderHook(() => useInboxSummary(), {
+        wrapper: wrapper(),
+      });
+      await waitFor(() => expect(result.current.data).toBe(false));
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await waitFor(() => expect(result.current.data).toBe(true));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks again once a chat is marked as read", async () => {
+    conversations.getSummary
+      .mockResolvedValueOnce(summary(1))
+      .mockResolvedValue(summary(0));
+    conversations.markRead.mockResolvedValue({ read: 1 });
+    const { result } = renderHook(
+      () => ({ summary: useInboxSummary(), markRead: useMarkChatRead() }),
+      { wrapper: wrapper() },
+    );
+    await waitFor(() => expect(result.current.summary.data).toBe(true));
+    await act(() =>
+      result.current.markRead.mutateAsync({
+        id: "c1",
+        deviceId: "d1",
+        type: "WHATSAPP_OFFICIAL",
+        jid: "c1",
+      }),
+    );
+    await waitFor(() => expect(result.current.summary.data).toBe(false));
   });
 });
 

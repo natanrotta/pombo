@@ -4,11 +4,9 @@ import { renderWithProviders } from "@/test/render";
 import { BUBBLE_SAMPLES } from "../components/styleguide/bubbleSamples";
 
 // The language switch saves the choice on the signed-in user.
-vi.mock("@/modules/auth", async () => {
-  const actual =
-    await vi.importActual<typeof import("@/modules/auth")>("@/modules/auth");
-  return { ...actual, useAuth: () => ({ user: null, updateProfile: vi.fn() }) };
-});
+vi.mock("@/modules/auth/presentation/context/useAuth", () => ({
+  useAuth: () => ({ user: null, updateProfile: vi.fn() }),
+}));
 
 const { StyleguidePage } = await import("./StyleguidePage");
 

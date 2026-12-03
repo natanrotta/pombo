@@ -1,94 +1,75 @@
-import type { ReactNode, Ref } from "react";
-import { Box, Flex } from "@chakra-ui/react";
-import { SkyBackdrop } from "@/shared/components/layout/SkyBackdrop";
-import { FRAME_INSET, RAIL_WIDTH } from "@/shared/constants/layout";
+import type { ReactNode } from "react";
+import { Box, Flex, useMediaQuery } from "@chakra-ui/react";
+import { WIDE_SHELL_QUERY } from "@/shared/constants/layout";
 
 interface ShellFrameProps {
+  /** Beside the panel, from `WIDE_SHELL_QUERY` up. */
   rail: ReactNode;
-  /** Above the scroll area: the phone's top bar. */
-  topBar: ReactNode;
+  /** Under the panel, below it. */
+  bottomNav: ReactNode;
   children: ReactNode;
-  mainRef?: Ref<HTMLDivElement>;
   isBusy?: boolean;
 }
 
+const BACKDROP =
+  "radial-gradient(1200px 600px at 0% 0%, {colors.bg.backdrop-glow} 0%, {colors.bg.backdrop} 60%)";
+
 /**
- * The authenticated frame, shared by `AppShell` and its skeleton. From `lg` up
- * it IS the screen: a glass sheet over the sky, the icon rail on the glass and a
- * white content panel beside it. Nothing scrolls the window there; `main` is
- * the only scroll root. Phones keep the window scroll.
+ * The authenticated frame, shared by `AppShell` and its skeleton: the content
+ * panel on the dark backdrop, with the rail beside it on a wide screen and the
+ * bottom navigation under it on a narrow one. It is exactly the screen, so the
+ * page never scrolls: `main` (`data-app-scroll`) is the only scroll root. It
+ * is a flex column, so a page can fill the height left to it (the inbox).
  */
 export function ShellFrame({
   rail,
-  topBar,
+  bottomNav,
   children,
-  mainRef,
   isBusy,
 }: ShellFrameProps) {
+  // Read on the first render, so the wrong navigation never flashes.
+  const [isWide] = useMediaQuery([WIDE_SHELL_QUERY], { ssr: false });
+
   return (
     <Flex
-      minH="100dvh"
-      h={{ lg: "100dvh" }}
-      overflow={{ lg: "hidden" }}
-      position="relative"
-      p={{ base: 0, lg: FRAME_INSET }}
+      data-app-shell=""
+      data-layout={isWide ? "wide" : "narrow"}
+      direction={isWide ? "row" : "column"}
+      h="100dvh"
+      overflow="hidden"
+      bg="bg.backdrop"
+      backgroundImage={BACKDROP}
+      pt={isWide ? "22px" : 2}
+      pe={isWide ? 5 : 2}
+      pb={isWide ? 5 : 0}
+      ps={isWide ? 0 : 2}
       aria-busy={isBusy || undefined}
     >
-      <SkyBackdrop display={{ base: "none", lg: "block" }} />
-      {/* The glass is a background layer, never an ancestor: an ancestor with
-          `backdrop-filter` becomes the containing block of every fixed overlay. */}
-      <Box
-        aria-hidden
-        display={{ base: "none", lg: "block" }}
-        position="absolute"
-        inset={FRAME_INSET}
-        borderRadius="3xl"
-        bg="bg.frame"
-        borderWidth="1px"
-        borderColor="border.glass"
-        boxShadow="glass"
-        backdropFilter="blur(18px) saturate(1.2)"
-        pointerEvents="none"
-      />
-
-      <Box
-        as="aside"
-        display={{ base: "none", lg: "block" }}
-        position="relative"
-        w={RAIL_WIDTH}
-        h="full"
-        flexShrink={0}
-      >
-        {rail}
-      </Box>
-
-      {/* `overflow: clip` rounds the corners without becoming a scroll
-          container, so the phone's sticky top bar still works. */}
+      {isWide && rail}
       <Flex
         direction="column"
         flex="1"
         minW={0}
         minH={0}
-        position="relative"
-        bg={{ base: "bg.canvas", lg: "bg.shell" }}
-        m={{ base: 0, lg: 2 }}
-        ml={0}
-        borderRadius={{ base: 0, lg: "2xl" }}
-        boxShadow={{ base: "none", lg: "frame" }}
-        overflow="clip"
+        bg="bg.shell"
+        borderRadius="2xl"
+        overflow="hidden"
       >
-        {topBar}
         <Box
           as="main"
-          ref={mainRef}
           data-app-scroll=""
-          flex={{ lg: "1" }}
-          minH={{ lg: 0 }}
-          overflowY={{ lg: "auto" }}
+          display="flex"
+          flexDirection="column"
+          flex="1"
+          minH={0}
+          overflowY="auto"
+          overscrollBehavior="contain"
+          bg="bg.canvas"
         >
           {children}
         </Box>
       </Flex>
+      {!isWide && bottomNav}
     </Flex>
   );
 }

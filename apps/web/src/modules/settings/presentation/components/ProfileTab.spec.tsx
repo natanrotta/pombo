@@ -27,27 +27,24 @@ const baseUser: ProfileTabUser = {
 
 let currentUser: ProfileTabUser = baseUser;
 
-vi.mock("@/modules/auth", async () => {
-  const actual = await vi.importActual<typeof import("@/modules/auth")>("@/modules/auth");
-  return {
-    ...actual,
-    useAuth: () => ({
-      user: currentUser,
-      isAuthenticated: true,
-      isLoading: false,
-      isSubmitting: false,
-      signIn: vi.fn(),
-      signUp: vi.fn(),
-      signInWithGoogle: vi.fn(),
-      signOut: vi.fn(),
-      refreshUser: vi.fn(),
-      updateProfile: updateProfileMock,
-      uploadAvatar: uploadAvatarMock,
-      requestPasswordReset: requestPasswordResetMock,
-      resetPassword: vi.fn(),
-    }),
-  };
-});
+// Mocked at its source, so the language switch of the tab reads it too.
+vi.mock("@/modules/auth/presentation/context/useAuth", () => ({
+  useAuth: () => ({
+    user: currentUser,
+    isAuthenticated: true,
+    isLoading: false,
+    isSubmitting: false,
+    signIn: vi.fn(),
+    signUp: vi.fn(),
+    signInWithGoogle: vi.fn(),
+    signOut: vi.fn(),
+    refreshUser: vi.fn(),
+    updateProfile: updateProfileMock,
+    uploadAvatar: uploadAvatarMock,
+    requestPasswordReset: requestPasswordResetMock,
+    resetPassword: vi.fn(),
+  }),
+}));
 
 const showSuccessMock = vi.fn();
 const showAutoSavedMock = vi.fn();
@@ -69,13 +66,14 @@ vi.mock("@/core/query/useErrorHandler", () => ({
 // Collapse the production 1500ms debounce so the autosave window closes
 // well inside the default 5s vitest timeout.
 vi.mock("@/shared/hooks/useDetailPageController", async () => {
-  const actual = await vi.importActual<typeof import("@/shared/hooks/useDetailPageController")>(
-    "@/shared/hooks/useDetailPageController"
-  );
+  const actual = await vi.importActual<
+    typeof import("@/shared/hooks/useDetailPageController")
+  >("@/shared/hooks/useDetailPageController");
   return {
     ...actual,
-    useDetailPageController: (opts: Parameters<typeof actual.useDetailPageController>[0]) =>
-      actual.useDetailPageController({ ...opts, delay: 10 }),
+    useDetailPageController: (
+      opts: Parameters<typeof actual.useDetailPageController>[0],
+    ) => actual.useDetailPageController({ ...opts, delay: 10 }),
   };
 });
 
@@ -100,7 +98,9 @@ describe("ProfileTab", () => {
     const ProfileTab = await importTab();
     renderWithProviders(<ProfileTab />);
 
-    expect(screen.getByRole("button", { name: /alterar senha/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /alterar senha/i }),
+    ).toBeInTheDocument();
   });
 
   it("renders a single 'Salvar' button, disabled when not dirty", async () => {
@@ -129,7 +129,7 @@ describe("ProfileTab", () => {
 
     await waitFor(() => expect(updateProfileMock).toHaveBeenCalledTimes(1));
     expect(updateProfileMock).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Ana Teste!" })
+      expect.objectContaining({ name: "Ana Teste!" }),
     );
   });
 
@@ -150,10 +150,14 @@ describe("ProfileTab", () => {
     const ProfileTab = await importTab();
     renderWithProviders(<ProfileTab />);
 
-    await userEvent.click(screen.getByRole("button", { name: /alterar senha/i }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /alterar senha/i }),
+    );
 
     await waitFor(() =>
-      expect(requestPasswordResetMock).toHaveBeenCalledWith({ email: "ana@teste.com" })
+      expect(requestPasswordResetMock).toHaveBeenCalledWith({
+        email: "ana@teste.com",
+      }),
     );
   });
 });

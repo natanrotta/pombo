@@ -18,6 +18,7 @@ import type {
 } from "@/modules/conversations/domain/entities/Conversation";
 
 const CHATS_POLL_INTERVAL_MS = 5_000;
+const SUMMARY_POLL_INTERVAL_MS = 10_000;
 const MESSAGES_POLL_INTERVAL_MS = 4_000;
 
 const GONE_CODES = new Set<string>([
@@ -46,6 +47,18 @@ export function useChats(deviceId: string, search: string, enabled = true) {
     // one filter under another.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === deviceId ? previous : undefined,
+  });
+}
+
+/** Whether a chat of any device of the account has a message not read: the
+ *  dot on the menu. Polled on every page, so it stays cheaper than the list. */
+export function useInboxSummary() {
+  return useQuery({
+    queryKey: queryKeys.conversations.summary(),
+    queryFn: ({ signal }) => repositories.conversations.getSummary(signal),
+    staleTime: STALE_TIMES.volatile,
+    refetchInterval: SUMMARY_POLL_INTERVAL_MS,
+    select: (summary) => summary.unreadChats > 0,
   });
 }
 
@@ -171,11 +184,16 @@ export function useMarkChatRead() {
   const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (chat: ChatRef) => repositories.conversations.markRead(chat),
-    // Their unread counters.
+    // Their unread counters, and the dot on the menu.
     onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.conversations.allChats(),
-      }),
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.conversations.allChats(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.conversations.summary(),
+        }),
+      ]),
     onError: (error) => handleError(error),
   });
 }

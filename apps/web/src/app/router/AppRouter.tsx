@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type PropsWithChildren } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { lazyWithRetry } from "@/app/router/lazyWithRetry";
@@ -9,65 +9,70 @@ import { RouteErrorBoundary } from "@/shared/components/ui/RouteErrorBoundary";
 import { PageTransition } from "@/shared/components/animations/PageTransition";
 import { AppShell } from "@/shared/components/layout/AppShell";
 import { RouteContentSkeleton } from "@/shared/components/skeletons/RouteContentSkeleton";
+import { useInboxSummary } from "@/modules/conversations";
 
 // Lazy-loaded pages — each becomes a separate chunk
 const RegisterPage = lazyWithRetry(() =>
   import("@/modules/auth/presentation/pages/RegisterPage").then((m) => ({
     default: m.RegisterPage,
-  }))
+  })),
 );
 const SignInPage = lazyWithRetry(() =>
-  import("@/modules/auth/presentation/pages/SignInPage").then((m) => ({ default: m.SignInPage }))
+  import("@/modules/auth/presentation/pages/SignInPage").then((m) => ({
+    default: m.SignInPage,
+  })),
 );
 const EmailVerificationPage = lazyWithRetry(() =>
-  import("@/modules/auth/presentation/pages/EmailVerificationPage").then((m) => ({
-    default: m.EmailVerificationPage,
-  }))
+  import("@/modules/auth/presentation/pages/EmailVerificationPage").then(
+    (m) => ({
+      default: m.EmailVerificationPage,
+    }),
+  ),
 );
 const ForgotPasswordPage = lazyWithRetry(() =>
   import("@/modules/auth/presentation/pages/ForgotPasswordPage").then((m) => ({
     default: m.ForgotPasswordPage,
-  }))
+  })),
 );
 const ResetPasswordPage = lazyWithRetry(() =>
   import("@/modules/auth/presentation/pages/ResetPasswordPage").then((m) => ({
     default: m.ResetPasswordPage,
-  }))
+  })),
 );
 const ProfilePage = lazyWithRetry(() =>
   import("@/modules/settings/presentation/pages/ProfilePage").then((m) => ({
     default: m.ProfilePage,
-  }))
+  })),
 );
 const ApiPage = lazyWithRetry(() =>
   import("@/modules/account/presentation/pages/ApiPage").then((m) => ({
     default: m.ApiPage,
-  }))
+  })),
 );
 const DevicesListPage = lazyWithRetry(() =>
   import("@/modules/devices/presentation/pages/DevicesListPage").then((m) => ({
     default: m.DevicesListPage,
-  }))
+  })),
 );
 const DeviceDetailPage = lazyWithRetry(() =>
   import("@/modules/devices/presentation/pages/DeviceDetailPage").then((m) => ({
     default: m.DeviceDetailPage,
-  }))
+  })),
 );
 const InboxPage = lazyWithRetry(() =>
   import("@/modules/conversations/presentation/pages/InboxPage").then((m) => ({
     default: m.InboxPage,
-  }))
+  })),
 );
 const TemplatesPage = lazyWithRetry(() =>
   import("@/modules/templates/presentation/pages/TemplatesPage").then((m) => ({
     default: m.TemplatesPage,
-  }))
+  })),
 );
 const SandboxPage = lazyWithRetry(() =>
   import("@/modules/messaging/presentation/pages/SandboxPage").then((m) => ({
     default: m.SandboxPage,
-  }))
+  })),
 );
 
 // Dev-only styleguide: excluded from production builds, so the chunk never
@@ -75,9 +80,11 @@ const SandboxPage = lazyWithRetry(() =>
 // runs against the Vite dev server).
 const StyleguidePage = import.meta.env.DEV
   ? lazyWithRetry(() =>
-      import("@/modules/development/presentation/pages/StyleguidePage").then((m) => ({
-        default: m.StyleguidePage,
-      }))
+      import("@/modules/development/presentation/pages/StyleguidePage").then(
+        (m) => ({
+          default: m.StyleguidePage,
+        }),
+      ),
     )
   : null;
 
@@ -95,14 +102,21 @@ function PublicLayout() {
   );
 }
 
-// Single layout route for all protected pages. AppShell + sidebar stay mounted
+// The shell shows the dot of the inbox: composed here, because `shared` does
+// not read the conversations module. Mounted only with a session.
+function ShellWithInbox({ children }: PropsWithChildren) {
+  const { data: hasUnread = false } = useInboxSummary();
+  return <AppShell hasUnread={hasUnread}>{children}</AppShell>;
+}
+
+// Single layout route for all protected pages. AppShell + rail stay mounted
 // across navigations — only the content inside PageTransition swaps, with a
 // cross-fade (old exits → new enters) via AnimatePresence.
 function ProtectedLayout() {
   const location = useLocation();
   return (
     <ProtectedRoute>
-      <AppShell>
+      <ShellWithInbox>
         <RouteErrorBoundary locationKey={location.key}>
           {/* Only while the lazy chunk downloads: each page owns its loading
               state once it mounts. The skeleton reveals itself after a short
@@ -111,7 +125,7 @@ function ProtectedLayout() {
             <PageTransition />
           </Suspense>
         </RouteErrorBoundary>
-      </AppShell>
+      </ShellWithInbox>
     </ProtectedRoute>
   );
 }
@@ -160,13 +174,13 @@ export function AppRouter() {
       {/* Protected routes share a single AppShell via the layout route below.
           This avoids remounting the shell / sidebar on every navigation. */}
       <Route element={<ProtectedLayout />}>
-        <Route path="/" element={<Navigate to={ROUTE_PATHS.devices} replace />} />
+        <Route
+          path="/"
+          element={<Navigate to={ROUTE_PATHS.devices} replace />}
+        />
 
         <Route path={ROUTE_PATHS.devices} element={<DevicesListPage />} />
-        <Route
-          path={ROUTE_PATHS.deviceDetail}
-          element={<DeviceDetailPage />}
-        />
+        <Route path={ROUTE_PATHS.deviceDetail} element={<DeviceDetailPage />} />
 
         <Route path={ROUTE_PATHS.inbox} element={<InboxPage />} />
         <Route path={ROUTE_PATHS.templates} element={<TemplatesPage />} />

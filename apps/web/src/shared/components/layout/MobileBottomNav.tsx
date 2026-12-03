@@ -1,90 +1,123 @@
 import { memo } from "react";
-import { Box, Flex, Icon, Text } from "@chakra-ui/react";
-import { NavLink } from "react-router-dom";
+import { chakra, Flex, Icon } from "@chakra-ui/react";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { AccountMenu } from "@/shared/components/layout/AccountMenu";
 import { SlidingHighlight } from "@/shared/components/layout/SlidingHighlight";
+import { UnreadDot } from "@/shared/components/layout/UnreadDot";
 import {
-  navigationSections,
+  activeNavigationIndex,
+  navigationItems,
   type NavigationItem,
 } from "@/shared/components/layout/navigation";
+import { useArrowKeyFocus } from "@/shared/hooks/useArrowKeyFocus";
 
-// Same source as the sidebar: the bottom nav is the flat list of every item.
-const bottomNavItems: NavigationItem[] = navigationSections.flatMap(
-  (section) => section.items,
-);
+const NavItemLink = chakra(Link);
 
 // One bottom bar per app, so one fixed shared-layout id is enough.
 const HIGHLIGHT_ID = "mobile-bottom-nav-highlight";
 
-const NavItem = memo(function NavItem({ item }: { item: NavigationItem }) {
+interface MobileBottomNavProps {
+  hasUnread: boolean;
+}
+
+/** The rail of a narrow screen, under the panel: the same items (icons only,
+ *  the names stay for screen readers) and the account menu at the end. */
+export const MobileBottomNav = memo(function MobileBottomNav({
+  hasUnread,
+}: MobileBottomNavProps) {
   const { t } = useTranslation("common");
-  const ItemIcon = item.icon;
+  const { pathname } = useLocation();
+  const activeIndex = activeNavigationIndex(pathname);
+  const handleKeyDown = useArrowKeyFocus("horizontal");
 
   return (
-    <NavLink to={item.to} style={{ flex: 1, minWidth: 0 }}>
-      {({ isActive }) => (
-        <Flex
-          direction="column"
-          align="center"
-          justify="center"
-          py={2}
-          color={isActive ? "text.primary" : "text.muted"}
-          transition="color 0.15s ease"
-          _active={{ transform: "scale(0.92)" }}
-        >
-          <Flex
-            align="center"
-            justify="center"
-            w="full"
-            maxW={12}
-            h={9}
-            position="relative"
-            borderRadius="full"
-          >
-            {isActive && (
-              <SlidingHighlight
-                layoutId={HIGHLIGHT_ID}
-                radius="full"
-                style={{ background: "var(--chakra-colors-bg-hover)" }}
-              />
-            )}
-            <Icon boxSize={5} position="relative">
-              <ItemIcon />
-            </Icon>
-          </Flex>
-          {/* Icons only on screen; the name stays for screen readers. */}
-          <Text srOnly>{t(item.labelKey)}</Text>
-        </Flex>
-      )}
-    </NavLink>
+    <Flex
+      align="center"
+      gap={2}
+      flexShrink={0}
+      px={1}
+      pt={2}
+      pb="calc(env(safe-area-inset-bottom) + 8px)"
+    >
+      <Flex
+        as="nav"
+        aria-label={t("layout.mainNavigation")}
+        flex="1"
+        minW={0}
+        onKeyDown={handleKeyDown}
+      >
+        {navigationItems.map((item, index) => (
+          <NavItem
+            key={item.id}
+            item={item}
+            isActive={index === activeIndex}
+            hasDot={Boolean(item.showsUnread) && hasUnread}
+          />
+        ))}
+      </Flex>
+      <AccountMenu placement="top-end" />
+    </Flex>
   );
 });
 
-/** The floating capsule: opaque, so no page text shows through the tabs. */
-export const MobileBottomNav = memo(function MobileBottomNav() {
+interface NavItemProps {
+  item: NavigationItem;
+  isActive: boolean;
+  hasDot: boolean;
+}
+
+const NavItem = memo(function NavItem({
+  item,
+  isActive,
+  hasDot,
+}: NavItemProps) {
   const { t } = useTranslation("common");
+  const ItemIcon = item.icon;
+  const label = t(item.labelKey);
 
   return (
-    <Box
-      display={{ base: "block", lg: "none" }}
-      position="fixed"
-      bottom="calc(env(safe-area-inset-bottom) + 12px)"
-      left={3}
-      right={3}
-      zIndex={10}
-      bg="bg.elevated"
-      borderWidth="1px"
-      borderColor="border.subtle"
+    <NavItemLink
+      to={item.to}
+      aria-current={isActive ? "page" : undefined}
+      aria-label={hasDot ? t("nav.withUnread", { label }) : label}
+      data-cy={`nav-${item.id}`}
+      flex="1"
+      minW={0}
+      display="flex"
+      justifyContent="center"
       borderRadius="full"
-      boxShadow="shadow.lg"
-      overflow="hidden"
-      px={1}
+      color={isActive ? "text.primary" : "text.rail"}
+      transition="color 0.15s ease"
+      _hover={isActive ? undefined : { color: "text.rail-hover" }}
+      _active={{ transform: "scale(0.94)" }}
+      _focusVisible={{
+        outline: "2px solid",
+        outlineColor: "border.focus",
+        outlineOffset: "2px",
+      }}
     >
-      <Flex as="nav" aria-label={t("layout.mainNavigation")}>
-        {bottomNavItems.map((item) => (
-          <NavItem key={item.to} item={item} />
-        ))}
+      <Flex
+        position="relative"
+        align="center"
+        justify="center"
+        w="full"
+        maxW={12}
+        h={10}
+        borderRadius="full"
+      >
+        {isActive && (
+          <SlidingHighlight
+            layoutId={HIGHLIGHT_ID}
+            radius="full"
+            style={{ background: "var(--chakra-colors-bg-shell)" }}
+          />
+        )}
+        <Icon boxSize="19px" strokeWidth={1.7} position="relative">
+          <ItemIcon />
+        </Icon>
+        {hasDot && <UnreadDot />}
       </Flex>
-    </Box>
+    </NavItemLink>
   );
 });

@@ -69,8 +69,9 @@ Before suggesting any component, consult what already exists:
 | Component | Usage |
 |-----------|-------|
 | `AppShell` | Main layout (sidebar + content) |
-| `SidebarNav` | Side navigation (items in `navigation.ts`) |
-| `MobileHeader` / `MobileBottomNav` | Mobile top bar / bottom navigation |
+| `AppRail` | Side navigation from 900px (items in `navigation.ts`) |
+| `MobileBottomNav` | Bottom navigation below 900px |
+| `AccountMenu` | Avatar menu: settings, theme, language, sign out, version |
 
 The full, current catalog is the dev-only style guide (`/dev/styleguide`, `modules/development/presentation/pages/StyleguidePage.tsx`) and `.claude/patterns/frontend.md` § "Reuse-First Catalog". Audit a screen against it: a hand-rolled piece that matches a catalog entry is a finding; a new pattern becomes a variant of an existing component and gets a spot on the style guide page.
 

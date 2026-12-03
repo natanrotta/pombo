@@ -54,7 +54,8 @@ const config = defineConfig({
       // the straight-sided forms (ss01, ss03).
       fontFeatureSettings: '"cv11", "ss01", "ss03"',
       fontOpticalSizing: "auto",
-      minH: "100vh",
+      // The app shell is exactly this tall, so the document never scrolls.
+      minH: "100dvh",
     },
     "::selection": { bg: "bg.active", color: "text.primary" },
     // Thin, neutral scrollbars: the default thick ones are the loudest chrome
@@ -62,6 +63,17 @@ const config = defineConfig({
     "*": {
       scrollbarWidth: "thin",
       scrollbarColor: "var(--chakra-colors-border-strong) transparent",
+    },
+    // The notice at the bottom of the screen (`components/ui/toaster`): over
+    // the panel beside the rail, and above the bottom navigation.
+    "html:has([data-app-shell][data-layout=wide])": {
+      "--toast-inset-start": "76px",
+      "--toast-inset-end": "20px",
+      "--toast-inset-bottom": "26px",
+    },
+    "html:has([data-app-shell][data-layout=narrow])": {
+      // The bottom navigation grows by the home indicator's inset.
+      "--toast-inset-bottom": "calc(72px + env(safe-area-inset-bottom))",
     },
     // An empty field never reads like a filled (or bold) value.
     "*::placeholder": { color: "text.placeholder", fontWeight: "400" },

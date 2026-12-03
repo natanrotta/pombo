@@ -321,8 +321,8 @@ function CardSection() {
   return (
     <StyleguideSection id="cards" title="Cards">
       <Stack gap={6}>
-        <SimpleGrid columns={{ base: 1, md: 3 }} gap={4}>
-          {(["default", "glass", "sunken"] as const).map((variant) => (
+        <SimpleGrid columns={{ base: 1, md: 2 }} gap={4}>
+          {(["default", "sunken"] as const).map((variant) => (
             <SectionCard key={variant} variant={variant} p={4}>
               <Text textStyle="label">SectionCard</Text>
               <StyleguideLabel>{variant}</StyleguideLabel>

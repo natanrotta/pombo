@@ -1,7 +1,7 @@
 import { defineTokens } from "@chakra-ui/react";
 
 // The prototype's corners: a tag (6), a control (8), a tile or a toast (10),
-// a popover (12), a panel, a dialog or a bubble (14). `3xl` is the glass frame.
+// a popover (12), a panel, a dialog or a bubble (14).
 export const radii = defineTokens.radii({
   none: { value: "0" },
   "2xs": { value: "3px" },

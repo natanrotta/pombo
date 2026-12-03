@@ -28,10 +28,11 @@
   "nav": {
     "devices": "Devices",
     "sandbox": "Sandbox",
-    "profile": "Profile",
-    "api": "API",
+    "settings": "Settings",
+    "api": "API & MCP",
     "inbox": "Inbox",
-    "templates": "Templates"
+    "templates": "Templates",
+    "withUnread": "{{label}}, with unread messages"
   },
   "notFound": {
     "title": "Page not found",
@@ -77,8 +78,9 @@
     "retryIn": "Wait {{time}}."
   },
   "layout": {
-    "openMenu": "Open menu",
-    "mainNavigation": "Main navigation"
+    "mainNavigation": "Main navigation",
+    "account": "Your account",
+    "language": "Language"
   },
   "forms": {
     "showPassword": "Show password",

@@ -14,9 +14,17 @@ import {
   FiX,
 } from "@/shared/components/icons";
 
+// The insets are variables so the app shell can center the notice over its
+// panel and keep it above the bottom navigation (`app/theme`).
 export const toaster = createToaster({
   placement: "bottom",
   pauseOnPageIdle: true,
+  offsets: {
+    top: "1rem",
+    left: "var(--toast-inset-start, 1rem)",
+    right: "var(--toast-inset-end, 1rem)",
+    bottom: "var(--toast-inset-bottom, 1.5rem)",
+  },
 });
 
 /**

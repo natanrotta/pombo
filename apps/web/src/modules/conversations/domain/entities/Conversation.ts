@@ -7,6 +7,7 @@ import type {
   ChatPreviewDTO,
   ChatMessageDTO,
   ChatMessagesPageDTO,
+  InboxSummaryDTO,
   MarkChatReadResponseDTO,
 } from "@pingo/shared-types";
 
@@ -17,3 +18,5 @@ export type ChatRef = Pick<Chat, "id" | "deviceId" | "type" | "jid">;
 export type ChatMessage = ChatMessageDTO;
 export type ChatMessagesPage = ChatMessagesPageDTO;
 export type MarkChatReadResult = MarkChatReadResponseDTO;
+/** How many chats of the account have a message not read. */
+export type InboxSummary = InboxSummaryDTO;

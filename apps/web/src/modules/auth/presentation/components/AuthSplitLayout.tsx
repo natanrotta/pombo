@@ -1,14 +1,6 @@
 import type { PropsWithChildren } from "react";
-import {
-  Box,
-  Flex,
-  Heading,
-  SimpleGrid,
-  Stack,
-  Text,
-} from "@chakra-ui/react";
+import { Box, Flex, Heading, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { SkyBackdrop } from "@/shared/components/layout/SkyBackdrop";
 import { AuthControls } from "@/modules/auth/presentation/components/AuthControls";
 import { PingoMascot } from "@pingo/theme/mascot";
 
@@ -19,8 +11,6 @@ import { PingoMascot } from "@pingo/theme/mascot";
 export function AuthSplitLayout({ children }: PropsWithChildren) {
   return (
     <Box position="relative" minH="100vh" bg="bg.canvas" overflow="hidden">
-      <SkyBackdrop />
-
       <Box
         position="absolute"
         top={{ base: 4, md: 6 }}
@@ -86,8 +76,7 @@ function AuthHero() {
           color="text.primary"
           mt={2}
         >
-          {t("hero.titleLead")}{" "}
-          {t("hero.titleHighlight")}.
+          {t("hero.titleLead")} {t("hero.titleHighlight")}.
         </Heading>
 
         <Text fontSize="lg" lineHeight="1.5" color="text.primary" maxW="36ch">
@@ -105,7 +94,13 @@ function AuthHero() {
 }
 
 /** A capability the product states on the auth screen. */
-function HeroPill({ label, isLive = false }: { label: string; isLive?: boolean }) {
+function HeroPill({
+  label,
+  isLive = false,
+}: {
+  label: string;
+  isLive?: boolean;
+}) {
   return (
     <Flex
       align="center"
@@ -154,10 +149,7 @@ function BrandEyebrow() {
   const { t } = useTranslation("common");
 
   return (
-    <Text
-      textStyle="label"
-      color="text.primary"
-    >
+    <Text textStyle="label" color="text.primary">
       {t("platform.name")}
     </Text>
   );

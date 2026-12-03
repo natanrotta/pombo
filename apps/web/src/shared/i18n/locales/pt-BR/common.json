@@ -28,10 +28,11 @@
   "nav": {
     "devices": "Dispositivos",
     "sandbox": "Sandbox",
-    "profile": "Perfil",
-    "api": "API",
+    "settings": "Configurações",
+    "api": "API e MCP",
     "inbox": "Conversas",
-    "templates": "Modelos"
+    "templates": "Modelos",
+    "withUnread": "{{label}}, com mensagens não lidas"
   },
   "notFound": {
     "title": "Página não encontrada",
@@ -77,8 +78,9 @@
     "retryIn": "Aguarde {{time}}."
   },
   "layout": {
-    "openMenu": "Abrir menu",
-    "mainNavigation": "Navegação principal"
+    "mainNavigation": "Navegação principal",
+    "account": "Sua conta",
+    "language": "Idioma"
   },
   "forms": {
     "showPassword": "Mostrar senha",

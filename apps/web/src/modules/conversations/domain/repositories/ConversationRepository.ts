@@ -2,6 +2,7 @@ import type {
   Chat,
   ChatMessagesPage,
   ChatRef,
+  InboxSummary,
   MarkChatReadResult,
 } from "@/modules/conversations/domain/entities/Conversation";
 
@@ -12,6 +13,8 @@ export interface ConversationRepository {
     search: string,
     signal?: AbortSignal,
   ): Promise<Chat[]>;
+  /** The unread chats of every device of the account. */
+  getSummary(signal?: AbortSignal): Promise<InboxSummary>;
   /** 20 messages, newest first. `before` is the previous page's
    *  `nextBefore`. */
   listMessages(

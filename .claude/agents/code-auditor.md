@@ -120,7 +120,7 @@ Use these checks aggressively (high-leverage, easy to grep). A grep hit is a can
 | F-H6 | Raw `<Input>` / `<Textarea>` / `<Select>` from Chakra in feature code (must use `FormField` etc) | § Forms |
 | F-H8 | `<Spinner>` as primary loading state instead of skeleton | § Loading / Error / Empty States |
 | F-H10 | `.map(...).map((x) => <SomeRow ...>)` where `SomeRow` is not `memo()` | § UI Component |
-| F-H16 | `useColorMode()` used to pick a **color** (an icon or a label that follows the mode is fine: `SidebarUserMenu`, `ColorModeToggle`) | § Semantic Tokens |
+| F-H16 | `useColorMode()` used to pick a **color** (an icon or a label that follows the mode is fine: `AccountMenu`, `ColorModeToggle`) | § Semantic Tokens |
 | F-H24 | Module dir under `apps/web/src/modules/*` with no `index.ts` barrel (`ls apps/web/src/modules/*/index.ts`) | `frontend-modules.md` §2.2 |
 | F-H25 | Cross-module deep import: `@/modules/<other>/(domain\|infrastructure\|presentation)/` from a file in a *different* module (must use the barrel `@/modules/<other>`). `core/di/repositories.ts` and `app/router/AppRouter.tsx` may reach in (composition), and the lazy `import()` of `modules/development` in `SignInPage` is a named exception | `frontend-modules.md` §3, §3.1 |
 | F-H26 | File under `modules/*/presentation/**` importing `@/modules/*/infrastructure/**` or `../**/infrastructure/**` (also flagged by `no-restricted-imports` in `apps/web/.eslintrc.cjs`) | `frontend-modules.md` §2.1 |

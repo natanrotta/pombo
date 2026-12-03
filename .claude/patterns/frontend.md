@@ -470,8 +470,8 @@ The values live in `packages/theme/src/foundations/semantic-tokens.ts` — read 
 
 | Family | Tokens | Use |
 |--------|--------|-----|
-| Background | `bg.canvas` · `bg.surface` · `bg.elevated` · `bg.sunken` · `bg.muted` · `bg.hover` · `bg.active` · `bg.glass` · `bg.topbar` · `bg.overlay` · `bg.scrim` · `bg.ink` | page on phones, cards, popovers, insets and header bands, hover/active fills, frosted bars, the modal backdrop, the lighter drawer scrim, the ink chip (tooltip, toast) |
-| Shell | `bg.sky.{high,mid,low,cloud}` · `bg.frame` · `bg.shell` · `bg.nav-active` · `bg.nav-hover` · `text.rail` · `border.glass` | the sky (`SkyBackdrop`), the glass frame, the content panel, the rail's items and icons |
+| Background | `bg.canvas` · `bg.surface` · `bg.elevated` · `bg.sunken` · `bg.muted` · `bg.hover` · `bg.active` · `bg.overlay` · `bg.scrim` · `bg.ink` | the page under the panel, cards, popovers, insets and header bands, hover/active fills, the modal backdrop, the lighter drawer scrim, the ink chip (tooltip, toast) |
+| Shell | `bg.backdrop` · `bg.backdrop-glow` · `bg.rail` · `bg.rail-hover` · `bg.shell` · `text.rail` · `text.rail-hover` · `border.rail` · `border.rail-strong` · `border.rail-active` | the dark backdrop behind the app (and its glow), the rail capsule and its items, the content panel (also the active tab and the page header), the rail's icons, the rings on the backdrop. The backdrop family is dark in both modes (`SAME_IN_BOTH_MODES`) |
 | Primary fills | `bg.brand.{subtle,subtle-hover,emphasis,solid,solid-hover,solid-active}` | the primary action: ink in light mode, paper in dark |
 | Text | `text.primary` · `text.secondary` · `text.muted` · `text.placeholder` · `text.disabled` · `text.inverse` · `text.link` · `text.brand` · `text.onBrand` · `text.onInk` | `text.onBrand` flips with `bg.brand.solid`, so on a red fill use `white` |
 | Border | `border.subtle` · `border.default` · `border.strong` · `border.brand` · `border.focus` | `border.brand` (ink) marks what is selected; a live device uses `status.success.border` |
@@ -490,13 +490,13 @@ text: { link: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral
 **Traps that type-check and still render wrong:**
 - A semantic token with `base` instead of `_light`. Chakra ships its own `bg.*`, `fg.*`, `border.*` and `shadows.xs…2xl` with `_light`; the merge keeps both keys and Chakra's `_light` wins in light mode, so ours is silently ignored there.
 - `bgGradient="linear(...)"` (the v2 string) renders nothing. v3 wants `bgGradient="to-br"` + `gradientFrom`/`gradientTo`; a radial wash has no shorthand, so write `backgroundImage="radial-gradient(...)"` (`F-C21`).
-- `{colors.x.y}` resolves inside any raw CSS value and follows the color mode, even in a portal: `backgroundImage="radial-gradient(circle, {colors.bg.sky.cloud}, transparent)"`. To paint one semantic color as a layer over `bg`, use a one-color gradient: `linear-gradient({colors.t}, {colors.t})`.
+- `{colors.x.y}` resolves inside any raw CSS value and follows the color mode, even in a portal: `backgroundImage="radial-gradient(circle, {colors.bg.backdrop-glow}, transparent)"`. To paint one semantic color as a layer over `bg`, use a one-color gradient: `linear-gradient({colors.t}, {colors.t})`.
 - Chakra's default `input`/`textarea` recipe has its own grey focus ring. A recipe that overrides only `base` loses to it: `fieldBase` is repeated inside `variants.variant.outline` with `focusVisibleRing: "none"`. Keep both. The same goes for the button `size` variants, declared only so the default stays `sm` (Chakra's is `md`).
 - Chakra v3's `_groupHover` / `_groupFocusWithin` match the `group` **class**, not `role="group"`.
 - `MenuItem` needs a unique `value`; without it, it can render and never fire `onClick`.
 - `PinInput` takes an array with exactly `count` strings: `Array.from({ length: N }, (_, i) => pin[i] ?? "")`, read back through `valueAsString` (see `EmailVerificationPage`). A short array leaves `undefined` in the last boxes.
 
-**The token contract:** `app/theme/tokenContract.spec.ts` checks that every semantic token has a light and a dark value that Chakra's defaults do not override; that no value or used palette is yellow/orange/amber; that color appears only in `status.*`, `chat.*`, `bg.sky.*`, the live-device shadows and `input-error`; that a token has the same value in both modes only when it is listed in `SAME_IN_BOTH_MODES` (the `onInk` tones, the picture veil); that the main text and surface pairs (both primary buttons included) reach WCAG AA in both modes, and the rail icons 3:1 over any part of the sky; that every token named in `apps/web/src` and `packages/theme/src` exists; and that no app source outside `app/theme` writes a color literal (hex, `rgb()`, `hsl()`): a color is always a token. Write token names as literal strings (in a config map if needed), never as template strings, so the spec can see them. Prove a new assertion with a throwaway failing case first: this spec has passed while looking at the wrong files.
+**The token contract:** `app/theme/tokenContract.spec.ts` checks that every semantic token has a light and a dark value that Chakra's defaults do not override; that no value or used palette is yellow/orange/amber; that color appears only in `status.*`, `chat.*`, the live-device shadows and `input-error`; that a token has the same value in both modes only when it is listed in `SAME_IN_BOTH_MODES` (the `onInk` tones, the picture veil, the backdrop and rail family); that the main text and surface pairs (both primary buttons included) reach WCAG AA in both modes, and the rail icons and the unread dot 3:1 over the backdrop and the rail capsule; that every token named in `apps/web/src` and `packages/theme/src` exists; and that no app source outside `app/theme` writes a color literal (hex, `rgb()`, `hsl()`): a color is always a token. Write token names as literal strings (in a config map if needed), never as template strings, so the spec can see them. Prove a new assertion with a throwaway failing case first: this spec has passed while looking at the wrong files.
 
 **The typography contract:** `app/theme/typographyContract.spec.ts` checks the two families (Inter for body and headings, Geist Mono only through `textStyle="mono"`), the loaded weights, that no call site sets `fontFamily`, and that no `fontSize` is a loose px/rem value (`16px` is the one exception).
 
@@ -510,7 +510,7 @@ text: { link: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral
 | `neutral` | Text, borders, backgrounds: a pure gray (the prototype's `#0A0A0A` ink to `#FAFAFA` paper). `gray` is an alias, so stock Chakra parts match |
 | `status.*` (own values) | Success green, error red, info blue and attention **violet** (`status.warning.*`), written as values in `semantic-tokens.ts`, not read from Chakra's ramps |
 
-**Color means something.** The interface is black and gray; color marks a state or paints the sky behind the glass, never decoration. `status.success` is the only green. `status.info` is the only blue: live work, such as a device pairing or a message being sent, which in green would read as connected.
+**Color means something.** The interface is black and gray; color marks a state or draws a conversation, never decoration. `status.success` is the only green. `status.info` is the only blue: live work, such as a device pairing or a message being sent, which in green would read as connected.
 
 **Hard rule (user preference):** **NEVER use yellow, orange or amber tones.** Use `status.warning.*` (violet) for warnings, `status.error.*` (red) for errors, `status.success.*` (green) for success. This applies to backgrounds, borders, text, badges, icons, gradients — everywhere.
 
@@ -521,8 +521,7 @@ Surfaces are separated by a 1px border (`border.subtle`) and almost no shadow; e
 - **Scale:** `xs` to `2xl` (Chakra's own recipes read these too).
 - **Surfaces:** `shadow.card` / `shadow.cardHover` (the `Panel`), `shadow.panel`, `shadow.lg`, `shadow.inner`, `shadow.control` (outline buttons and icon tiles), `shadow.solid` (the solid button's inner highlight), `shadow.segment` (the active chip of a segmented control).
 - **Floating:** `shadow.drawer` (the drawer's open edge), `shadow.toast` (the ink chip at the bottom).
-- **Shell:** `glass` (the frame), `frame` (the content panel), `nav-active` (the active tile of the rail).
-- **Pingo only:** `shadow.authCard` (auth screens), `shadow.liveLow` / `shadow.liveHigh` (the two ends of the live-device glow).
+- **Pingo only:** `shadow.liveLow` / `shadow.liveHigh` (the two ends of the live-device glow).
 - **Focus:** `outline`, `input-focus`, `input-error`.
 
 Menus, popovers, dialogs, drawers, tooltips and selects get their surface, radius, elevation and motion from `packages/theme/src/foundations/slot-recipes.ts`: do not restyle them in a snippet or at a call site. An unknown shadow name renders nothing; `tokenContract.spec.ts` fails on it.
@@ -596,7 +595,7 @@ Hover, focus and state changes are short transitions on background, border, text
 | Component | Purpose |
 |-----------|---------|
 | `PageHeader` | The ONE page header: a 56px band with an `icon` tile (required), an optional `parent={{ label, to }}` breadcrumb, `title`, `description`, `count`/`countLabel` pill, `actions` and `primaryAction` — use it on every list/detail page; never hand-roll a title row |
-| `SectionCard` | Content section (variants: `default` / `glass` / `sunken`) |
+| `SectionCard` | Content section (variants: `default` / `sunken`) |
 | `StatTiles` | The counters above a list: one bordered block split into tiles (tiny label + big number, tone-coloured) |
 | `EntityCard` | List card (avatar + title + badges + meta + actions; `hoverAction` reveals the call to action, `isLive` makes a live entity breathe) |
 | `ViewToggle` | Cards ⇄ rows switch for a list |
@@ -650,11 +649,15 @@ Fields (`shared/components/forms/`) add `SecretField` (a token or a webhook secr
 
 ### App shell (`shared/components/layout/`)
 
-From `lg` up, `AppShell` is the whole screen: `ShellFrame` puts a glass frame (24px radius) over `SkyBackdrop`, with the icon rail on the glass and a white content panel (16px radius) beside it. `AppShellSkeleton` uses the same frame. The window never scrolls there; `main` (`data-app-scroll`) is the only scroll root, so use it, not `window`, for scroll logic. The glass is a background layer, never an ancestor: an ancestor with `backdrop-filter` would trap every `position: fixed` overlay. The sky is CSS gradients over `bg.sky.*`, with no image, and the auth screens reuse it.
+`AppShell` is exactly the screen (`100dvh`, `overflow: hidden`) on every width: `ShellFrame` paints the dark backdrop (`bg.backdrop` and a glow) and puts the rounded content panel (`bg.shell`) on it. The page never scrolls; `main` (`data-app-scroll`) is the only scroll root, so use it, not `window`, for scroll logic. `PageTransition` brings it back to the top once the old page has faded out. `main`, the shell's content and the transition are flex columns that grow, so a page that must fill the panel (the inbox) takes `flexGrow={1}` with `flexBasis="0px"` and a `minH`, never a `calc(100dvh - …)`. `ShellFrame` marks itself `data-app-shell` and `data-layout="wide" | "narrow"`, and `app/theme` reads that to place the toasts over the panel, above the bottom bar on a phone. `AppShellSkeleton` uses the same frame.
 
-The sidebar is a fixed 60px icon rail (`shared/constants/layout.ts`): the logo, 32px items, then settings and the user menu at the bottom. Names show in a tooltip on hover and on keyboard focus, and stay in the accessibility tree. Phones keep the window scroll, with `MobileHeader`, `MobileBottomNav` (an icon-only capsule) and a labelled drawer. `SidebarNav`, `SidebarNavItems` and `SidebarUserMenu` serve both through `variant: "rail" | "drawer"`.
+From 900px (`WIDE_SHELL_QUERY`, `RAIL_WIDTH` in `shared/constants/layout.ts`) `AppRail` sits on the backdrop beside the panel: the logo, the items in a capsule, and `AccountMenu` at the bottom. The active item is a tab of the panel's color that slides to it (inverted corners, no motion under `prefers-reduced-motion`). Names show in a tooltip on hover and on keyboard focus, and stay in the accessibility tree. Below 900px the rail goes away and `MobileBottomNav` takes the same items under the panel, with `AccountMenu` at its end. Both navs carry `aria-current="page"` on the item of the route and move with the arrow keys (`useArrowKeyFocus`, with Home and End). `UnreadDot` marks Conversas while a chat is unread: the shell takes `hasUnread`, and `app/router` feeds it from `useInboxSummary` (the conversations module, which polls `GET /chats/summary`).
 
-Navigation lives in one file, `navigation.ts` (sections `main` and `footer`). The route animation is `shared/components/animations/PageTransition`.
+`AccountMenu` is the avatar menu: who is signed in, Configurações, the theme, the language (a radio group, `useChangeLanguage`), Sair and the build version.
+
+`PageHeader` is the band at the top of every page: it bleeds to the panel's edges and sticks to the top of `main` while the page scrolls under it.
+
+Navigation lives in one file, `navigation.ts` (`navigationItems` and `activeNavigationIndex`). The route animation is `shared/components/animations/PageTransition`.
 
 ---
 

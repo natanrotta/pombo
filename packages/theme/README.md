@@ -36,5 +36,5 @@ Import the font once, at the app's entry: `import "@pingo/theme/fonts";`
 ## Rules
 
 - Components use semantic tokens only; a new visual need is a new semantic token here, never a hex value in an app.
-- Every semantic token has a `_light` and a `_dark` value (never `base`: Chakra's own `_light` would win). The interface is black and gray: color only marks a state (`status.*`, attention is violet, never yellow, orange or amber), draws a conversation (`chat.*`) or paints the sky (`bg.sky.*`). The main text and surface pairs reach WCAG AA. `apps/web/src/app/theme/tokenContract.spec.ts` and `typographyContract.spec.ts` fail otherwise, and also when the app references a token this package no longer defines.
+- Every semantic token has a `_light` and a `_dark` value (never `base`: Chakra's own `_light` would win). The interface is black and gray: color only marks a state (`status.*`, attention is violet, never yellow, orange or amber) or draws a conversation (`chat.*`). The main text and surface pairs reach WCAG AA. `apps/web/src/app/theme/tokenContract.spec.ts` and `typographyContract.spec.ts` fail otherwise, and also when the app references a token this package no longer defines.
 - A change here changes every screen: update the DEV gallery (`/dev/styleguide`) and the visual baselines (`yarn test:e2e --update-snapshots` in `apps/web`) in the same change.
