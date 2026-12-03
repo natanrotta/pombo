@@ -34,6 +34,7 @@ import {
   connectedSince,
   deviceHandle,
 } from "@/modules/devices/presentation/utils/deviceDisplay";
+import { isTokenExpiring } from "@/modules/devices/presentation/utils/deviceAlerts";
 import { groupDevicesByType } from "@/modules/devices/presentation/utils/filterDevices";
 import type { DevicesLayout } from "@/modules/devices/presentation/hooks/useDevicesLayout";
 
@@ -54,6 +55,29 @@ interface DevicesTableProps {
 
 const getRowId = (device: Device) => device.id;
 const EMPTY_VALUE = "—";
+
+const EXPIRY_COLORS = {
+  none: "text.muted",
+  ok: "text.secondary",
+  warning: "status.warning.fg",
+  error: "status.error.fg",
+} as const;
+
+/** How the end of a device's token reads: a QR number has no token, and one of
+ *  Meta's may never expire. Close to its end (or past it) it stands out. */
+function tokenExpiry(
+  device: Device,
+  now: number,
+): { at: string | null; never: boolean; tone: keyof typeof EXPIRY_COLORS } {
+  if (device.type === "WHATSAPP") {
+    return { at: null, never: false, tone: "none" };
+  }
+  const at = device.tokenExpiresAt;
+  if (at === null) return { at, never: true, tone: "none" };
+  if (Date.parse(at) <= now) return { at, never: false, tone: "error" };
+  const tone = isTokenExpiring(device, now) ? "warning" : "ok";
+  return { at, never: false, tone };
+}
 
 /**
  * The devices (`.tbl` of Dispositivos): who, its state, its channel, its
@@ -171,6 +195,32 @@ export const DevicesTable = memo(function DevicesTable({
           );
         },
       },
+      {
+        key: "tokenExpiry",
+        header: t("list.columns.tokenExpiry"),
+        width: "150px",
+        align: "end",
+        render: (device) => {
+          // The list is polled, so each render has a recent clock.
+          const { at, never, tone } = tokenExpiry(device, Date.now());
+          return (
+            <Text
+              textStyle="numeric"
+              fontSize="xs"
+              color={EXPIRY_COLORS[tone]}
+              whiteSpace="nowrap"
+              data-cy="device-token-expiry"
+              data-tone={tone}
+            >
+              {at
+                ? formatDateTime(at)
+                : never
+                  ? t("official.tokenNeverExpires")
+                  : EMPTY_VALUE}
+            </Text>
+          );
+        },
+      },
     ],
     [t],
   );
@@ -244,7 +294,7 @@ export const DevicesTable = memo(function DevicesTable({
       onRowHover={onHover}
       renderRowActions={renderRowActions}
       rowHeight="64px"
-      minWidth="860px"
+      minWidth="1010px"
       empty={empty}
     />
   );

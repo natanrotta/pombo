@@ -46,7 +46,8 @@
       "status": "Estado",
       "channel": "Canal",
       "handle": "Número / cuenta",
-      "since": "Conectado desde"
+      "since": "Conectado desde",
+      "tokenExpiry": "Vencimiento del token"
     },
     "actions": {
       "label": "Acciones de {{name}}",

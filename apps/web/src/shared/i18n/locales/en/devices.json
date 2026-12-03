@@ -46,7 +46,8 @@
       "status": "Status",
       "channel": "Channel",
       "handle": "Number / account",
-      "since": "Connected since"
+      "since": "Connected since",
+      "tokenExpiry": "Token expiry"
     },
     "actions": {
       "label": "Actions for {{name}}",

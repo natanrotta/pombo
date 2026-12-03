@@ -9,6 +9,7 @@ import {
   makeWhatsAppDevice,
 } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
+import { formatDateTime } from "@/shared/utils/date";
 
 const { devices, dialog } = vi.hoisted(() => ({
   devices: {
@@ -142,7 +143,7 @@ beforeEach(() => {
 });
 
 describe("DevicesListPage", () => {
-  it("lists the devices in five columns", async () => {
+  it("lists the devices in six columns", async () => {
     render();
     await table();
     expect(
@@ -153,6 +154,7 @@ describe("DevicesListPage", () => {
       "Canal",
       "Número / conta",
       "Conectado desde",
+      "Validade do token",
     ]);
 
     const vendas = within(await waitFor(() => rowOf("Vendas")));
@@ -164,7 +166,8 @@ describe("DevicesListPage", () => {
     // Not connected now: no "since", and no number before it is paired.
     const suporte = within(rowOf("Suporte"));
     expect(suporte.getByText("Desconectado")).toBeInTheDocument();
-    expect(suporte.getAllByText("—")).toHaveLength(2);
+    // And a QR number has no token.
+    expect(suporte.getAllByText("—")).toHaveLength(3);
 
     expect(
       within(rowOf("Loja no Instagram")).getByText("@loja.da.ana"),
@@ -172,6 +175,47 @@ describe("DevicesListPage", () => {
     expect(
       within(rowOf("Oficial")).getByText("+55 11 99999-0000"),
     ).toBeInTheDocument();
+  });
+
+  it("says when the token of Meta ends, and marks one close to its end", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const at = (days: number) =>
+      new Date(Date.now() + days * day).toISOString();
+    const expiry = (name: string) =>
+      rowOf(name).querySelector<HTMLElement>(
+        '[data-cy="device-token-expiry"]',
+      )!;
+    devices.list.mockResolvedValue([
+      VENDAS,
+      makeOfficialDevice({
+        id: "o-far",
+        name: "Longe",
+        tokenExpiresAt: at(40),
+      }),
+      makeOfficialDevice({
+        id: "o-near",
+        name: "Perto",
+        tokenExpiresAt: at(5),
+      }),
+      makeOfficialDevice({
+        id: "o-past",
+        name: "Vencido",
+        tokenExpiresAt: at(-1),
+      }),
+      makeInstagramDevice({ tokenExpiresAt: null }),
+    ]);
+    render();
+    await table();
+    await waitFor(() => rowOf("Longe"));
+
+    expect(expiry("Longe")).toHaveTextContent(formatDateTime(at(40)));
+    expect(expiry("Longe")).toHaveAttribute("data-tone", "ok");
+    expect(expiry("Perto")).toHaveTextContent(formatDateTime(at(5)));
+    expect(expiry("Perto")).toHaveAttribute("data-tone", "warning");
+    expect(expiry("Vencido")).toHaveTextContent(formatDateTime(at(-1)));
+    expect(expiry("Vencido")).toHaveAttribute("data-tone", "error");
+    expect(expiry("Loja no Instagram")).toHaveTextContent("Não expira");
+    expect(expiry("Vendas")).toHaveTextContent("—");
   });
 
   it("opens a device from its row", async () => {
