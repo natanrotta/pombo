@@ -12,6 +12,10 @@ const REQUIRED_SCOPES = [
   "whatsapp_business_messaging",
 ];
 
+/** The question that Meta refused: about the token alone, or about the
+ *  account with it. */
+export type TokenCheckStep = "inspect" | "phone_numbers" | "subscribe";
+
 /** Checks a token before it is saved. */
 @injectable()
 export class MetaTokenService {
@@ -30,7 +34,7 @@ export class MetaTokenService {
     const info = await this.meta
       .inspectToken(token)
       .catch((error: unknown): never => {
-        throw this.translate(error);
+        throw this.translate(error, "inspect");
       });
     if (!info.isValid || info.appId !== this.config.META_APP_ID) {
       this.refused(info.isValid ? "another_app" : "not_valid");
@@ -55,16 +59,22 @@ export class MetaTokenService {
   }
 
   /** What an error means while somebody types the credentials. */
-  translate(error: unknown): unknown {
+  translate(error: unknown, during: TokenCheckStep): unknown {
     if (!(error instanceof MetaApiError)) return error;
+    const context = { during, metaCode: error.metaCode };
     switch (error.reason) {
       case "auth_invalid":
-        this.refused("meta_refused", { metaCode: error.metaCode });
+        this.refused("meta_refused", context);
         return invalidToken();
       case "permission_missing":
-      case "invalid_request": // an id that the token cannot see
-        this.refused("meta_refused", { metaCode: error.metaCode });
+        this.refused("meta_refused", context);
         return noAccess();
+      case "invalid_request":
+        this.refused("meta_refused", context);
+        // Inspecting a token names no account: what Meta does not accept there
+        // is the token itself, one of another app. With an account, it is an id
+        // that the token cannot see.
+        return during === "inspect" ? invalidToken() : noAccess();
       default:
         return error;
     }

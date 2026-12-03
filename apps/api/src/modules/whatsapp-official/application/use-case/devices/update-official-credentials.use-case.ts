@@ -43,7 +43,7 @@ export class UpdateOfficialCredentialsUseCase {
     try {
       await this.meta.subscribe(token, wabaId);
     } catch (error) {
-      throw this.tokens.translate(error);
+      throw this.tokens.translate(error, "subscribe");
     }
     await this.accounts.updateToken(
       accountId,

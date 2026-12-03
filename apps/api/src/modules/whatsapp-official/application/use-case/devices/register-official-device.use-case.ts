@@ -3,7 +3,10 @@ import { inject, injectable } from "tsyringe";
 import type { RegisterDeviceResponseDTO } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { RegisterOfficialDeviceDTO } from "@modules/whatsapp-official/application/dto/official-device.dto";
-import { MetaTokenService } from "@modules/whatsapp-official/application/service/meta-token.service";
+import {
+  MetaTokenService,
+  type TokenCheckStep,
+} from "@modules/whatsapp-official/application/service/meta-token.service";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
 import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
@@ -38,7 +41,7 @@ export class RegisterOfficialDeviceUseCase {
   ): Promise<RegisterDeviceResponseDTO> {
     this.official.assertEnabled();
     const tokenExpiresAt = await this.tokens.verify(token, wabaId);
-    const phones = await this.check(() =>
+    const phones = await this.check("phone_numbers", () =>
       this.meta.listPhoneNumbers(token, wabaId),
     );
     const phone = phones.find(({ id }) => id === phoneId);
@@ -61,7 +64,7 @@ export class RegisterOfficialDeviceUseCase {
       phone,
     });
     try {
-      await this.check(() => this.meta.subscribe(token, wabaId));
+      await this.check("subscribe", () => this.meta.subscribe(token, wabaId));
     } catch (error) {
       // It would never receive anything. Trying again is one click away.
       await this.accounts.delete(accountId, id).catch((reason: unknown) => {
@@ -84,11 +87,14 @@ export class RegisterOfficialDeviceUseCase {
     return { id, webhookSecret };
   }
 
-  private async check<R>(call: () => Promise<R>): Promise<R> {
+  private async check<R>(
+    during: TokenCheckStep,
+    call: () => Promise<R>,
+  ): Promise<R> {
     try {
       return await call();
     } catch (error) {
-      throw this.tokens.translate(error);
+      throw this.tokens.translate(error, during);
     }
   }
 }

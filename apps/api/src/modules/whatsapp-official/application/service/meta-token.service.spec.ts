@@ -128,6 +128,18 @@ describe("MetaTokenService", () => {
       ).rejects.toMatchObject({ code: ErrorCodes.OFFICIAL_TOKEN_INVALID });
     });
 
+    it("takes a token that Meta will not even inspect for one of another app", async () => {
+      // Meta's answer to our app asking about a token that is not its own.
+      const { sut, logger } = setup(new MetaApiError(100, null));
+      await expect(sut.verify("token", "100")).rejects.toMatchObject({
+        code: ErrorCodes.OFFICIAL_TOKEN_INVALID,
+      });
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        { why: "meta_refused", during: "inspect", metaCode: 100 },
+        "official token refused",
+      );
+    });
+
     it("says when Meta does not answer", async () => {
       const error = new MetaUnreachableError(false);
       await expect(setup(error).sut.verify("token", "100")).rejects.toBe(error);
@@ -143,13 +155,16 @@ describe("MetaTokenService", () => {
       [100, ErrorCodes.OFFICIAL_TOKEN_NO_ACCESS],
     ])("%i is %s, without what Meta said", (code, expected) => {
       const { sut, logger } = setup();
-      const error = sut.translate(new MetaApiError(code, "secret"));
+      const error = sut.translate(
+        new MetaApiError(code, "secret"),
+        "phone_numbers",
+      );
       expect(error).toMatchObject({ statusCode: 400, code: expected });
       expect(error).not.toHaveProperty("metaDetails");
-      // The log keeps Meta's code, which tells a wrong id from a missing
-      // permission, and not its text.
+      // The log keeps the question and Meta's code, which tell a wrong id
+      // from a missing permission, and not its text.
       expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-        { why: "meta_refused", metaCode: code },
+        { why: "meta_refused", during: "phone_numbers", metaCode: code },
         "official token refused",
       );
       expect(loggedText(logger)).not.toContain("secret");
@@ -160,7 +175,7 @@ describe("MetaTokenService", () => {
       new MetaUnreachableError(true),
       new Error("boom"),
     ])("keeps any other error: %s", (error) => {
-      expect(setup().sut.translate(error)).toBe(error);
+      expect(setup().sut.translate(error, "subscribe")).toBe(error);
     });
   });
 });

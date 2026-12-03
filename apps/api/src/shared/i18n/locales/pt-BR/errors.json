@@ -71,7 +71,7 @@
   "DEVICE_TYPE_MISMATCH": "Esta operação não existe para este tipo de dispositivo",
   "OFFICIAL_DISABLED": "A API oficial do WhatsApp não está configurada neste ambiente",
   "OFFICIAL_TOKEN_INVALID": "A Meta não aceitou o token. Confira se ele está válido e se foi gerado no aplicativo do Pingo",
-  "OFFICIAL_TOKEN_NO_ACCESS": "O token não tem acesso a esta conta do WhatsApp. Ele precisa das permissões whatsapp_business_management e whatsapp_business_messaging",
+  "OFFICIAL_TOKEN_NO_ACCESS": "O token não tem acesso a esta conta do WhatsApp. Confira o ID da conta e se o token tem as permissões whatsapp_business_management e whatsapp_business_messaging",
   "OFFICIAL_PHONE_NOT_FOUND": "Este número não pertence à conta do WhatsApp informada",
   "OFFICIAL_ALREADY_REGISTERED": "Este número ou esta conta do WhatsApp já está em uso",
   "META_UNAVAILABLE": "A Meta não respondeu. Tente de novo em instantes",
