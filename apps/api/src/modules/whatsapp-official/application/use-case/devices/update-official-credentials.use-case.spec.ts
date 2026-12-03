@@ -19,7 +19,7 @@ function setup() {
     accounts,
     devices,
     meta,
-    new MetaTokenService(meta, config),
+    new MetaTokenService(meta, config, logger),
     official,
     logger,
   );

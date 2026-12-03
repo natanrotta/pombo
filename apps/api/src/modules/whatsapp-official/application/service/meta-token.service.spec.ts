@@ -4,7 +4,10 @@ import {
   MetaApiError,
   MetaUnreachableError,
 } from "@modules/whatsapp-official/domain/value-object/meta-error";
-import { makeOfficialContext } from "@modules/whatsapp-official/test/official.sut";
+import {
+  loggedText,
+  makeOfficialContext,
+} from "@modules/whatsapp-official/test/official.sut";
 import { MetaTokenService } from "./meta-token.service";
 
 const MANAGEMENT = "whatsapp_business_management";
@@ -20,9 +23,9 @@ const makeToken = (overrides: Partial<MetaToken> = {}): MetaToken => ({
 });
 
 function setup(token: MetaToken | Error = makeToken()) {
-  const { meta, config } = makeOfficialContext();
+  const { meta, config, logger } = makeOfficialContext();
   meta.answer("inspectToken", token);
-  return { meta, sut: new MetaTokenService(meta, config) };
+  return { meta, logger, sut: new MetaTokenService(meta, config, logger) };
 }
 
 describe("MetaTokenService", () => {
@@ -60,6 +63,39 @@ describe("MetaTokenService", () => {
         statusCode: 400,
         code: ErrorCodes.OFFICIAL_TOKEN_NO_ACCESS,
       });
+    });
+
+    it("needs both when Meta lists only others", async () => {
+      await expect(
+        setup(makeToken({ scopes: ["public_profile"] })).sut.verify("t", "100"),
+      ).rejects.toMatchObject({ code: ErrorCodes.OFFICIAL_TOKEN_NO_ACCESS });
+    });
+
+    it("leaves the answer to Meta when it lists no permission at all", async () => {
+      // An empty list says nothing. Whoever calls then asks Meta for the
+      // account itself, and that refuses a token with no access.
+      const { sut, logger } = setup(makeToken({ scopes: [] }));
+      await expect(sut.verify("token", "100")).resolves.toBeNull();
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("still keeps to the accounts of a token that lists no permission", async () => {
+      const targets = { [MANAGEMENT]: ["101"] };
+      await expect(
+        setup(makeToken({ scopes: [], targets })).sut.verify("token", "100"),
+      ).rejects.toMatchObject({ code: ErrorCodes.OFFICIAL_TOKEN_NO_ACCESS });
+    });
+
+    it("logs why it refused, and never the token or the account", async () => {
+      const { sut, logger } = setup(makeToken({ scopes: [MANAGEMENT] }));
+      await expect(sut.verify("EAAG-secret", "100")).rejects.toMatchObject({
+        code: ErrorCodes.OFFICIAL_TOKEN_NO_ACCESS,
+      });
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        { why: "no_access", missing: [MESSAGING], outOfReach: [] },
+        "official token refused",
+      );
+      expect(loggedText(logger)).not.toContain("EAAG-secret");
     });
 
     it.each([
@@ -106,9 +142,17 @@ describe("MetaTokenService", () => {
       [10, ErrorCodes.OFFICIAL_TOKEN_NO_ACCESS],
       [100, ErrorCodes.OFFICIAL_TOKEN_NO_ACCESS],
     ])("%i is %s, without what Meta said", (code, expected) => {
-      const error = setup().sut.translate(new MetaApiError(code, "secret"));
+      const { sut, logger } = setup();
+      const error = sut.translate(new MetaApiError(code, "secret"));
       expect(error).toMatchObject({ statusCode: 400, code: expected });
       expect(error).not.toHaveProperty("metaDetails");
+      // The log keeps Meta's code, which tells a wrong id from a missing
+      // permission, and not its text.
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        { why: "meta_refused", metaCode: code },
+        "official token refused",
+      );
+      expect(loggedText(logger)).not.toContain("secret");
     });
 
     it.each([

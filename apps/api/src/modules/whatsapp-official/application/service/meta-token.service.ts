@@ -5,6 +5,7 @@ import { MetaApiError } from "@modules/whatsapp-official/domain/value-object/met
 import { type AppError, BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { AppConfig } from "@shared/provider/app-config.interface";
+import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
 const REQUIRED_SCOPES = [
   "whatsapp_business_management",
@@ -19,6 +20,8 @@ export class MetaTokenService {
     private readonly meta: IMetaCloudApi,
     @inject(DI_TOKENS.AppConfig)
     private readonly config: AppConfig,
+    @inject(DI_TOKENS.LoggerProvider)
+    private readonly logger: ILoggerProvider,
   ) {}
 
   /** It has to come from our app, whose secret signs the webhooks, and reach the
@@ -30,16 +33,24 @@ export class MetaTokenService {
         throw this.translate(error);
       });
     if (!info.isValid || info.appId !== this.config.META_APP_ID) {
+      this.refused(info.isValid ? "another_app" : "not_valid");
       throw invalidToken();
     }
-    // Meta only lists the accounts when the token is limited to some. Whoever
-    // calls this then asks Meta for the account itself, which is the real check.
-    const canReach = REQUIRED_SCOPES.every(
-      (scope) =>
-        info.scopes.includes(scope) &&
-        (info.targets[scope]?.includes(wabaId) ?? true),
+    // What Meta lists is a shortcut, not the check: whoever calls this then asks
+    // Meta for the account itself. A list with a permission missing answers
+    // right away. An empty one says nothing, so the question goes to Meta. And
+    // Meta only names the accounts when the token is limited to some.
+    const listsScopes = info.scopes.length > 0;
+    const missing = REQUIRED_SCOPES.filter(
+      (scope) => listsScopes && !info.scopes.includes(scope),
     );
-    if (!canReach) throw noAccess();
+    const outOfReach = REQUIRED_SCOPES.filter(
+      (scope) => !(info.targets[scope]?.includes(wabaId) ?? true),
+    );
+    if (missing.length > 0 || outOfReach.length > 0) {
+      this.refused("no_access", { missing, outOfReach });
+      throw noAccess();
+    }
     return info.expiresAt;
   }
 
@@ -48,13 +59,21 @@ export class MetaTokenService {
     if (!(error instanceof MetaApiError)) return error;
     switch (error.reason) {
       case "auth_invalid":
+        this.refused("meta_refused", { metaCode: error.metaCode });
         return invalidToken();
       case "permission_missing":
       case "invalid_request": // an id that the token cannot see
+        this.refused("meta_refused", { metaCode: error.metaCode });
         return noAccess();
       default:
         return error;
     }
+  }
+
+  /** Why, for whoever reads the log: the screen only says which field. Never
+   *  the token, an id, or what Meta wrote. */
+  private refused(why: string, context: Record<string, unknown> = {}): void {
+    this.logger.warn({ why, ...context }, "official token refused");
   }
 }
 

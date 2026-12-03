@@ -25,7 +25,7 @@ function setup(config: Partial<AppConfig> = {}) {
   const sut = new RegisterOfficialDeviceUseCase(
     accounts,
     meta,
-    new MetaTokenService(meta, context.config),
+    new MetaTokenService(meta, context.config, logger),
     official,
     logger,
   );
@@ -125,6 +125,42 @@ describe("RegisterOfficialDeviceUseCase", () => {
     });
     expect(accounts.register).not.toHaveBeenCalled();
     expect(meta.callsTo("subscribe")).toEqual([]);
+  });
+
+  describe("a token for which Meta lists no permission", () => {
+    const noScopes = {
+      isValid: true,
+      appId: "app-1",
+      expiresAt: null,
+      scopes: [],
+      targets: {},
+    };
+
+    it("registers when Meta itself gives the account", async () => {
+      const { sut, meta, accounts } = setup();
+      meta.answer("inspectToken", noScopes);
+      accounts.register.mockResolvedValue("device-1");
+
+      await expect(
+        sut.execute("account-1", "user-1", dto),
+      ).resolves.toMatchObject({ id: "device-1" });
+      expect(meta.calls.map(({ method }) => method)).toEqual([
+        "inspectToken",
+        "listPhoneNumbers",
+        "subscribe",
+      ]);
+    });
+
+    it("is refused when Meta does not", async () => {
+      const { sut, meta, accounts } = setup();
+      meta.answer("inspectToken", noScopes);
+      meta.answer("listPhoneNumbers", new MetaApiError(200, null));
+
+      await expect(
+        sut.execute("account-1", "user-1", dto),
+      ).rejects.toMatchObject({ code: ErrorCodes.OFFICIAL_TOKEN_NO_ACCESS });
+      expect(accounts.register).not.toHaveBeenCalled();
+    });
   });
 
   it("says when the token cannot see the numbers", async () => {
