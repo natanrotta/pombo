@@ -50,7 +50,9 @@ import {
   CloudUpload,
   Code,
   Compass,
+  Contact,
   Copy,
+  CornerUpLeft,
   Cpu,
   CreditCard,
   Database,
@@ -63,11 +65,13 @@ import {
   EyeOff,
   File,
   FileText,
+  Film,
   Filter,
   Grid,
   Hash,
   HardDrive,
   Headphones,
+  Heart,
   Heading2,
   Home,
   Image,
@@ -88,6 +92,7 @@ import {
   MessageCircle,
   Mic,
   Minimize2,
+  Minus,
   Moon,
   Package,
   PanelsTopLeft,
@@ -112,9 +117,11 @@ import {
   Smartphone,
   ShieldAlert,
   SlidersHorizontal,
+  Smile,
   Square,
   SquareCheckBig,
   Star,
+  Sticker,
   Sun,
   Tag,
   Terminal,
@@ -162,7 +169,7 @@ type IconProps = SVGProps<SVGSVGElement> & {
  */
 function lucide(Base: IconType, displayName: string): IconType {
   const Wrapped = forwardRef<SVGSVGElement, IconProps>((props, ref) =>
-    createElement(Base, { size: "1em", ...props, ref })
+    createElement(Base, { size: "1em", ...props, ref }),
   );
   Wrapped.displayName = displayName;
   return Wrapped as IconType;
@@ -201,6 +208,7 @@ export const FiClock = lucide(Clock, "FiClock");
 export const FiCode = lucide(Code, "FiCode");
 export const FiCompass = lucide(Compass, "FiCompass");
 export const FiCopy = lucide(Copy, "FiCopy");
+export const FiCornerUpLeft = lucide(CornerUpLeft, "FiCornerUpLeft");
 export const FiCpu = lucide(Cpu, "FiCpu");
 export const FiCreditCard = lucide(CreditCard, "FiCreditCard");
 export const FiDatabase = lucide(Database, "FiDatabase");
@@ -213,11 +221,13 @@ export const FiEye = lucide(Eye, "FiEye");
 export const FiEyeOff = lucide(EyeOff, "FiEyeOff");
 export const FiFile = lucide(File, "FiFile");
 export const FiFileText = lucide(FileText, "FiFileText");
+export const FiFilm = lucide(Film, "FiFilm");
 export const FiFilter = lucide(Filter, "FiFilter");
 export const FiGrid = lucide(Grid, "FiGrid");
 export const FiHardDrive = lucide(HardDrive, "FiHardDrive");
 export const FiHash = lucide(Hash, "FiHash");
 export const FiHeadphones = lucide(Headphones, "FiHeadphones");
+export const FiHeart = lucide(Heart, "FiHeart");
 export const FiHelpCircle = lucide(CircleHelp, "FiHelpCircle");
 export const FiHome = lucide(Home, "FiHome");
 export const FiImage = lucide(Image, "FiImage");
@@ -238,6 +248,7 @@ export const FiMenu = lucide(Menu, "FiMenu");
 export const FiMessageCircle = lucide(MessageCircle, "FiMessageCircle");
 export const FiMic = lucide(Mic, "FiMic");
 export const FiMinimize2 = lucide(Minimize2, "FiMinimize2");
+export const FiMinus = lucide(Minus, "FiMinus");
 export const FiMoon = lucide(Moon, "FiMoon");
 export const FiMoreHorizontal = lucide(Ellipsis, "FiMoreHorizontal");
 export const FiMoreVertical = lucide(EllipsisVertical, "FiMoreVertical");
@@ -263,6 +274,7 @@ export const FiShield = lucide(Shield, "FiShield");
 export const FiShieldAlert = lucide(ShieldAlert, "FiShieldAlert");
 export const FiSlash = lucide(Ban, "FiSlash");
 export const FiSliders = lucide(SlidersHorizontal, "FiSliders");
+export const FiSmile = lucide(Smile, "FiSmile");
 export const FiSquare = lucide(Square, "FiSquare");
 export const FiStar = lucide(Star, "FiStar");
 export const FiSun = lucide(Sun, "FiSun");
@@ -282,9 +294,11 @@ export const FiX = lucide(X, "FiX");
 export const FiXCircle = lucide(CircleX, "FiXCircle");
 export const FiZap = lucide(Zap, "FiZap");
 export const LuBuilding2 = lucide(Building2, "LuBuilding2");
+export const LuContact = lucide(Contact, "LuContact");
 export const LuHeading2 = lucide(Heading2, "LuHeading2");
 export const LuListOrdered = lucide(ListOrdered, "LuListOrdered");
 export const LuQuote = lucide(Quote, "LuQuote");
+export const LuSticker = lucide(Sticker, "LuSticker");
 
 // Brand / fill marks with no Lucide equivalent — inlined in BrandIcons.tsx.
 export {

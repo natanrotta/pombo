@@ -1,0 +1,47 @@
+import { chakra } from "@chakra-ui/react";
+import { useTranslation } from "react-i18next";
+
+export interface BubbleQuoteData {
+  /** Who wrote the quoted message; ours shows as "Você". */
+  author?: string | null;
+  /** A line of it: its text, or what it was ("Foto", "Áudio"). */
+  text: string;
+  fromMe: boolean;
+}
+
+/**
+ * The message a bubble answers (`.bq`): a tinted box with a bar on its start
+ * edge, green for ours and violet for theirs, cut to one line.
+ */
+export function BubbleQuote({ author, text, fromMe }: BubbleQuoteData) {
+  const { t } = useTranslation("common");
+  const tone = fromMe ? "chat.quote-me" : "chat.quote-them";
+
+  return (
+    <chakra.span
+      data-cy="bubble-quote"
+      display="flex"
+      flexDirection="column"
+      gap="1px"
+      mx="-1"
+      mt="0.5"
+      mb="5px"
+      ps="2.5"
+      pe="9px"
+      pt="5px"
+      pb="1.5"
+      borderRadius="md"
+      bg="chat.wash"
+      borderStartWidth="3px"
+      borderStartColor={tone}
+      minW={0}
+    >
+      <chakra.span fontSize="xs" fontWeight="600" color={tone}>
+        {fromMe ? t("chat.you") : (author ?? "")}
+      </chakra.span>
+      <chakra.span fontSize="xs" color="text.secondary" truncate maxW="420px">
+        {text}
+      </chakra.span>
+    </chakra.span>
+  );
+}

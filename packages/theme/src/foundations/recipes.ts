@@ -3,61 +3,54 @@ import { defineRecipe } from "@chakra-ui/react";
 // Single-slot component recipes. `createSystem` merges them over Chakra v3's
 // default recipes. The multi-part components are in `slot-recipes.ts`.
 
-// One easing for every interactive surface: a quick, decelerating curve that
-// settles without bounce. Shared by buttons and fields so the whole product
-// moves with the same hand.
-const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+// One curve for every interactive surface, the prototype's `.2,.8,.2,1`.
+const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+
+// The keyboard focus of every control: a 2px ink outline, 2px away
+// (`:focus-visible{outline:2px solid var(--text)}`).
+const focusRing = {
+  outlineWidth: "2px",
+  outlineStyle: "solid",
+  outlineColor: "border.brand",
+  outlineOffset: "2px",
+} as const;
 
 export const buttonRecipe = defineRecipe({
   base: {
-    // Canonical button shape: softly rounded, interface weight (500). Every
-    // `<Button>` inherits this radius — call sites must NOT override
-    // `borderRadius`/`rounded` so the whole app stays uniform.
+    // Canonical button shape (`.btn`): an 8px corner, the interface weight.
+    // Call sites must NOT override `borderRadius`/`rounded`.
     borderRadius: "md",
     fontWeight: "500",
-    letterSpacing: "-0.005em",
-    transitionProperty: "background-color, border-color, color, box-shadow, transform, opacity",
-    transitionDuration: "160ms",
-    transitionTimingFunction: EASE_OUT,
-    // Calm hover (no lift); a press settles the button a hair into the page.
+    letterSpacing: "-0.011em",
+    whiteSpace: "nowrap",
+    transitionProperty:
+      "background-color, border-color, color, box-shadow, transform, opacity",
+    transitionDuration: "150ms",
+    transitionTimingFunction: EASE,
+    // A press settles the button a hair into the page.
     _active: { transform: "scale(0.98)" },
-    // Keep the a11y keyboard focus ring but recolor it to the ink focus color. Chakra's
-    // default button ring binds to `colorPalette.focusRing` (grey); overriding
-    // the outline color directly on `_focusVisible` beats it deterministically
-    // regardless of a call site's `colorPalette`, so every button focuses the same.
-    _focusVisible: { outlineColor: "border.focus", outlineOffset: "2px" },
+    // Chakra's ring binds to `colorPalette.focusRing`; restating the outline on
+    // `_focusVisible` beats it whatever the call site's `colorPalette`.
+    _focusVisible: focusRing,
+    _disabled: { opacity: 0.4, cursor: "not-allowed", boxShadow: "none" },
   },
   variants: {
     variant: {
-      // Primary: flat ink with white text on light, paper with ink text on
-      // dark. No gradient, no glow.
+      // Primary (`.btn-dark`): ink with white text on light, paper with ink
+      // text on dark, a light top edge. No gradient, no glow.
       solid: {
         bg: "bg.brand.solid",
         color: "text.onBrand",
-        boxShadow: "shadow.control",
+        borderWidth: "1px",
+        borderColor: "transparent",
+        boxShadow: "shadow.solid",
         _hover: { bg: "bg.brand.solid-hover" },
         _active: { bg: "bg.brand.solid-active", transform: "scale(0.98)" },
-        // A solid button that opens a menu keeps its fill while open (Chakra's
-        // default `_expanded` would paint `colorPalette.solid`).
+        // A solid button that opens a menu keeps its fill while open.
         _expanded: { bg: "bg.brand.solid-hover" },
       },
-      // Quiet filled action: a soft neutral wash, ink text.
-      subtle: {
-        bg: "bg.hover",
-        color: "text.primary",
-        _hover: { bg: "bg.active" },
-        _active: { bg: "bg.active", transform: "scale(0.98)" },
-      },
-      ghost: {
-        color: "text.primary",
-        bg: "transparent",
-        _hover: { bg: "bg.hover" },
-        _active: { bg: "bg.active", transform: "scale(0.98)" },
-        _expanded: { bg: "bg.hover" },
-      },
-      // Secondary: a white chip with a hairline edge and a contact shadow —
-      // the everyday action button. `borderWidth` is explicit so the
-      // edge is identical everywhere, whatever Chakra's default outline sets.
+      // Secondary (`.btn`): the panel color, a hairline edge and a contact
+      // shadow — the everyday action.
       outline: {
         borderWidth: "1px",
         borderColor: "border.default",
@@ -68,82 +61,112 @@ export const buttonRecipe = defineRecipe({
         _active: { bg: "bg.hover", transform: "scale(0.98)" },
         _expanded: { bg: "bg.muted", borderColor: "border.strong" },
       },
-      // Destructive secondary action (e.g. "Delete" next to a primary CTA): the
-      // `outline` shape in the error palette.
+      // Quiet text action (`.btn-ghost`): gray text, a wash on hover.
+      ghost: {
+        color: "text.secondary",
+        bg: "transparent",
+        borderWidth: "1px",
+        borderColor: "transparent",
+        _hover: { bg: "bg.hover", color: "text.primary" },
+        _active: { bg: "bg.active", transform: "scale(0.98)" },
+        _expanded: { bg: "bg.hover", color: "text.primary" },
+      },
+      // An icon-only tool (`.ib`): the faintest ink until it is pointed at.
+      quiet: {
+        color: "text.muted",
+        bg: "transparent",
+        _hover: { bg: "bg.hover", color: "text.primary" },
+        _active: { bg: "bg.active", transform: "scale(0.98)" },
+        _expanded: { bg: "bg.hover", color: "text.primary" },
+        _pressed: { bg: "bg.hover", color: "text.primary" },
+      },
+      // A soft neutral wash, ink text.
+      subtle: {
+        bg: "bg.hover",
+        color: "text.primary",
+        _hover: { bg: "bg.active" },
+        _active: { bg: "bg.active", transform: "scale(0.98)" },
+      },
+      // Destructive secondary action (`.btn-red`): the outline shape with red
+      // text, a red wash on hover.
       dangerOutline: {
         borderWidth: "1px",
-        borderColor: "status.error.border",
+        borderColor: "border.default",
         color: "status.error.fg",
         bg: "bg.surface",
         boxShadow: "shadow.control",
-        _hover: { bg: "status.error.bg" },
+        _hover: { bg: "status.error.bg", borderColor: "status.error.border" },
         _active: { bg: "status.error.bg", transform: "scale(0.98)" },
       },
+      // Destructive primary action (`.btn-red-solid`).
       danger: {
-        bg: "red.600",
+        bg: "status.error.solid",
         // Not `text.onBrand`: that one turns dark in dark mode.
         color: "white",
+        borderWidth: "1px",
+        borderColor: "transparent",
         boxShadow: "shadow.control",
-        _hover: { bg: "red.700" },
-        _active: { bg: "red.800", transform: "scale(0.98)" },
+        _hover: { bg: "status.error.solid-hover" },
+        _active: { bg: "status.error.solid-hover", transform: "scale(0.98)" },
       },
     },
-    // Sizes mirror Chakra v3's defaults verbatim; declared locally so the
-    // recipe can set `size: "sm"` as the default; v3's built-in recipe defaults
-    // to "md", which would silently grow every unsized Button.
+    // The prototype's heights: 26 (`.btn-xs`), 32 (`.btn`), 36 (a large
+    // action). Declared here so the default is `sm`; Chakra's is `md`.
     size: {
       "2xs": {
-        h: "6",
-        minW: "6",
-        textStyle: "xs",
+        h: "22px",
+        minW: "22px",
+        fontSize: "2xs",
         px: "2",
         gap: "1",
-        _icon: { width: "3.5", height: "3.5" },
+        borderRadius: "sm",
+        _icon: { width: "3", height: "3" },
       },
       xs: {
-        h: "8",
-        minW: "8",
-        textStyle: "xs",
+        h: "26px",
+        minW: "26px",
+        fontSize: "xs",
         px: "2.5",
-        gap: "1",
-        _icon: { width: "4", height: "4" },
+        gap: "1.5",
+        borderRadius: "7px",
+        _icon: { width: "3.5", height: "3.5" },
       },
       sm: {
-        h: "9",
-        minW: "9",
-        px: "3.5",
-        textStyle: "sm",
-        gap: "2",
+        h: "8",
+        minW: "8",
+        px: "3",
+        fontSize: "sm",
+        gap: "1.5",
         _icon: { width: "4", height: "4" },
       },
       md: {
-        h: "10",
-        minW: "10",
-        textStyle: "sm",
-        px: "4",
+        h: "9",
+        minW: "9",
+        fontSize: "sm",
+        px: "3.5",
         gap: "2",
-        _icon: { width: "5", height: "5" },
+        _icon: { width: "4", height: "4" },
       },
       lg: {
-        h: "11",
-        minW: "11",
-        textStyle: "md",
-        px: "5",
-        gap: "3",
-        _icon: { width: "5", height: "5" },
+        h: "10",
+        minW: "10",
+        fontSize: "md",
+        px: "4",
+        gap: "2",
+        _icon: { width: "4.5", height: "4.5" },
       },
       xl: {
-        h: "12",
-        minW: "12",
-        textStyle: "md",
+        h: "11",
+        minW: "11",
+        fontSize: "md",
         px: "5",
         gap: "2.5",
         _icon: { width: "5", height: "5" },
       },
       "2xl": {
-        h: "16",
-        minW: "16",
-        textStyle: "lg",
+        h: "14",
+        minW: "14",
+        fontSize: "lg",
         px: "7",
         gap: "3",
         _icon: { width: "6", height: "6" },
@@ -156,41 +179,47 @@ export const buttonRecipe = defineRecipe({
   },
 });
 
-// A small pill.
+// The pill (`.pl`): a rounded, tinted chip with a dot. `StatusBadge` paints it.
 export const badgeRecipe = defineRecipe({
   base: {
     display: "inline-flex",
     alignItems: "center",
-    gap: 1,
+    gap: "1.5",
     borderRadius: "full",
     fontWeight: "500",
-    fontSize: "2xs",
-    letterSpacing: "0.01em",
-    lineHeight: 1.3,
-    px: 2,
-    py: 0.5,
+    letterSpacing: "-0.006em",
+    lineHeight: "1",
     textTransform: "none",
     whiteSpace: "nowrap",
   },
+  variants: {
+    size: {
+      sm: { h: "5", px: "2", fontSize: "2xs" },
+      md: { h: "22px", px: "2.5", fontSize: "xs" },
+      lg: { h: "6", px: "3", fontSize: "xs" },
+    },
+  },
+  defaultVariants: { size: "md" },
 });
 
-// Shared "outline" field chrome — the single source of truth for the border
-// language across every form field (Input, Textarea, native Select,
-// NumberInput, and every hand-rolled field trigger that spreads or mirrors it).
+// Shared field chrome (`.inp`) — the one border language of every form field
+// (Input, Textarea, native Select, NumberInput, and every hand-rolled trigger
+// that spreads or mirrors it).
 export const fieldBase = {
   borderRadius: "md",
   bg: "bg.surface",
   borderColor: "border.default",
   borderWidth: "1px",
-  boxShadow: "shadow.control",
+  boxShadow: "none",
   color: "text.primary",
+  // 16px on phones: below that, iOS Safari zooms into a focused field.
   fontSize: { base: "16px", md: "sm" },
+  letterSpacing: "-0.011em",
   transitionProperty: "border-color, box-shadow, background-color",
-  transitionDuration: "160ms",
-  transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
-  // The hairline darkens on hover; focus darkens it further and adds a soft
-  // 3px halo, so the active field is unmistakable without color.
+  transitionDuration: "150ms",
+  transitionTimingFunction: EASE,
   _hover: { borderColor: "border.strong" },
+  // Focus darkens the edge and adds a soft 3px halo (`--focus`).
   _focusVisible: {
     borderColor: "border.focus",
     bg: "bg.surface",
@@ -198,19 +227,22 @@ export const fieldBase = {
   },
   _invalid: {
     borderColor: "status.error.fg",
+    _focusVisible: { borderColor: "status.error.fg", boxShadow: "input-error" },
   },
-  // `text.placeholder`, one step lighter than `text.muted`: an example
-  // ("01310-100", "Av. Paulista") must never read as a filled value.
-  _placeholder: { color: "text.placeholder", fontSize: "sm" },
+  // Lighter than `text.muted`: an example must never read as a filled value.
+  _placeholder: {
+    color: "text.placeholder",
+    fontSize: { base: "16px", md: "sm" },
+  },
   _disabled: {
     borderColor: "border.subtle",
     bg: "bg.muted",
     boxShadow: "none",
-    opacity: 0.7,
+    opacity: 0.6,
     cursor: "not-allowed",
   },
   _readOnly: {
-    borderColor: "border.default",
+    borderColor: "border.subtle",
     bg: "bg.muted",
     boxShadow: "none",
     cursor: "default",
@@ -218,39 +250,34 @@ export const fieldBase = {
   },
 } as const;
 
-// The `outline` variant override is the linchpin of the field standard.
-// Chakra v3's DEFAULT input/textarea recipe ships `outline` with
-// `focusVisibleRing: "inside"` bound to `colorPalette.focusRing` (grey), and our
-// custom recipe previously overrode only `base` — so that grey ring survived the
-// config merge and overrode `fieldBase`'s `_focusVisible` on every field
-// (the "grey focused input" bug). Re-asserting `fieldBase` in the variant and
-// setting `focusVisibleRing: "none"` kills the ring so our edge + halo wins.
+// The `outline` variant restates `fieldBase`: Chakra's default `outline` ships
+// a `focusVisibleRing` bound to `colorPalette.focusRing`, which beats `base`.
 const fieldOutlineVariant = { ...fieldBase, focusVisibleRing: "none" } as const;
 
+/** The height of a field: 40px on phones (the text is 16px there), 32px from md. */
+export const FIELD_HEIGHT = { base: "40px", md: "32px" } as const;
+
 export const inputRecipe = defineRecipe({
-  // 40px everywhere: the text stays 16px on phones (iOS anti-zoom), so a
-  // taller box only made every form look oversized there.
-  base: { ...fieldBase, h: "40px" },
+  base: { ...fieldBase, h: FIELD_HEIGHT, px: "2.5" },
   variants: { variant: { outline: fieldOutlineVariant } },
   defaultVariants: { variant: "outline" },
 });
 
 export const textareaRecipe = defineRecipe({
-  base: { ...fieldBase },
+  base: { ...fieldBase, px: "2.5", py: "2", lineHeight: "1.5" },
   variants: { variant: { outline: fieldOutlineVariant } },
   defaultVariants: { variant: "outline" },
 });
 
 // `Heading` always draws on the heading family with the title rhythm. Chakra's
 // own recipe hands each size to a default text style that carries its own
-// `lineHeight` (and `-0.025em` only from 4xl up), and a variant beats `base` —
-// so the rhythm is restated per size, not just once in `base`.
-const headingRhythm = { lineHeight: "1.2", letterSpacing: "-0.02em" } as const;
+// `lineHeight`, and a variant beats `base` — so the rhythm is restated per size.
+const headingRhythm = { lineHeight: "1.3", letterSpacing: "-0.015em" } as const;
 
 export const headingRecipe = defineRecipe({
   base: {
     fontFamily: "heading",
-    fontWeight: "500",
+    fontWeight: "600",
     ...headingRhythm,
   },
   variants: {
@@ -260,12 +287,26 @@ export const headingRecipe = defineRecipe({
       md: { textStyle: "md", ...headingRhythm },
       lg: { textStyle: "lg", ...headingRhythm },
       xl: { textStyle: "xl", ...headingRhythm },
-      "2xl": { textStyle: "2xl", ...headingRhythm },
+      "2xl": { textStyle: "2xl", lineHeight: "1.2", letterSpacing: "-0.02em" },
       "3xl": { textStyle: "3xl", lineHeight: "1.2", letterSpacing: "-0.025em" },
-      "4xl": { textStyle: "4xl", lineHeight: "1.2", letterSpacing: "-0.025em" },
-      "5xl": { textStyle: "5xl", lineHeight: "1.2", letterSpacing: "-0.025em" },
-      "6xl": { textStyle: "6xl", lineHeight: "1.2", letterSpacing: "-0.025em" },
-      "7xl": { textStyle: "7xl", lineHeight: "1.2", letterSpacing: "-0.025em" },
+      "4xl": {
+        textStyle: "4xl",
+        lineHeight: "1.15",
+        letterSpacing: "-0.025em",
+      },
+      "5xl": { textStyle: "5xl", lineHeight: "1.1", letterSpacing: "-0.03em" },
+      "6xl": { textStyle: "6xl", lineHeight: "1.1", letterSpacing: "-0.03em" },
+      "7xl": { textStyle: "7xl", lineHeight: "1.1", letterSpacing: "-0.03em" },
+    },
+  },
+});
+
+// Skeletons: a soft pulse between the two quiet grays; `pulse` is Chakra's
+// keyframe, and reduced motion collapses it.
+export const skeletonRecipe = defineRecipe({
+  variants: {
+    variant: {
+      pulse: { background: "bg.hover" },
     },
   },
 });

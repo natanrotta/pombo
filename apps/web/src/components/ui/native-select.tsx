@@ -1,6 +1,6 @@
 import { NativeSelect as Select } from "@chakra-ui/react";
 import * as React from "react";
-import { fieldBase } from "@pingo/theme";
+import { FIELD_HEIGHT, fieldBase } from "@pingo/theme";
 
 interface NativeSelectRootProps extends Select.RootProps {
   icon?: React.ReactNode;
@@ -54,7 +54,7 @@ export const NativeSelectField = React.forwardRef<
     <Select.Field
       ref={ref}
       {...fieldBase}
-      h="40px"
+      h={FIELD_HEIGHT}
       focusVisibleRing="none"
       _focus={{
         borderColor: "border.focus",

@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { initErrorReporter } from "./shared/lib/error-reporter";
 import { installStaleChunkReloadListener } from "./shared/utils/chunkReload";
-// Geist, self-hosted by the design system: no third-party font request.
+// Inter and Geist Mono, self-hosted by the design system: no third-party font request.
 import "@pingo/theme/fonts";
 import "./shared/i18n";
 import { App } from "./app/App";
@@ -18,5 +18,5 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <BrowserRouter>
       <App />
     </BrowserRouter>
-  </React.StrictMode>
+  </React.StrictMode>,
 );

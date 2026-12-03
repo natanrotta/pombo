@@ -3,7 +3,10 @@ import { useNotify } from "@/shared/hooks/useNotify";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/modules/auth";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
-import { segmentedItem, segmentedTrack } from "@/shared/components/ui/segmented";
+import {
+  segmentedItem,
+  segmentedTrack,
+} from "@/shared/components/ui/segmented";
 
 const LANGUAGES = [
   { value: "pt-BR", flag: "🇧🇷", code: "pt-br" },
@@ -52,10 +55,7 @@ export function LanguageSelector() {
   }
 
   return (
-    <Flex
-      align="center"
-      {...segmentedTrack}
-    >
+    <Flex align="center" {...segmentedTrack}>
       {LANGUAGES.map((lang) => {
         const isActive = currentLanguage === lang.value;
         const label = getNativeName(lang.value);
@@ -69,8 +69,6 @@ export function LanguageSelector() {
             align="center"
             justify="center"
             gap={1.5}
-            px={3}
-            fontSize="xs"
             {...segmentedItem(isActive)}
             onClick={() => handleChange(lang.value)}
           >

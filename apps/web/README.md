@@ -4,7 +4,7 @@ The Pingo dashboard — a React + Vite single-page app where an account manages 
 
 **Design system:** `@pingo/theme` (`packages/theme`) — tokens, semantic tokens, text styles and recipes. The app only composes it.
 
-**Type:** Geist Sans (400–700) for everything, self-hosted by `@pingo/theme/fonts`.
+**Type:** Inter for everything and Geist Mono for IDs, tokens and code, self-hosted by `@pingo/theme/fonts`.
 
 **Stack:** React 19 · Vite 5 · TypeScript (strict) · Chakra UI v3 (+ `next-themes`) · TanStack Query 5 · axios · react-hook-form + Zod · react-i18next (pt-BR / en / es) · lucide-react · Bugsnag · Vitest (unit) · Playwright (e2e).
 

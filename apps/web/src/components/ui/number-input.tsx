@@ -1,6 +1,6 @@
 import { NumberInput as ChakraNumberInput } from "@chakra-ui/react";
 import * as React from "react";
-import { fieldBase } from "@pingo/theme";
+import { FIELD_HEIGHT, fieldBase } from "@pingo/theme";
 
 export interface NumberInputProps extends ChakraNumberInput.RootProps {}
 
@@ -12,12 +12,11 @@ export const NumberInputRoot = React.forwardRef<
   return (
     <ChakraNumberInput.Root ref={ref} variant="outline" width="full" {...rest}>
       {children}
-      <ChakraNumberInput.Control
-        borderColor="border.default"
-        color="text.muted"
-      >
-        <ChakraNumberInput.IncrementTrigger _active={{ bg: "bg.hover" }} />
-        <ChakraNumberInput.DecrementTrigger _active={{ bg: "bg.hover" }} />
+      {/* The stepper column (`.stepper`): its look is the theme's
+          `numberInput` slot recipe. */}
+      <ChakraNumberInput.Control>
+        <ChakraNumberInput.IncrementTrigger _active={{ bg: "bg.active" }} />
+        <ChakraNumberInput.DecrementTrigger _active={{ bg: "bg.active" }} />
       </ChakraNumberInput.Control>
     </ChakraNumberInput.Root>
   );
@@ -34,8 +33,8 @@ export const NumberInputField = React.forwardRef<
     <ChakraNumberInput.Input
       ref={ref}
       {...fieldBase}
-      h="40px"
-      fontSize="sm"
+      h={FIELD_HEIGHT}
+      pe="9"
       focusVisibleRing="none"
       {...props}
     />

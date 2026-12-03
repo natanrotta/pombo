@@ -35,9 +35,9 @@ function ActionMenuComponent({ items }: ActionMenuProps) {
       <MenuTrigger asChild>
         <IconButton
           aria-label={t("actions.actions")}
-          variant="ghost"
+          // The recipe's `quiet` icon tool (`.ib`), outside Chakra's typegen.
+          variant={"quiet" as "ghost"}
           size="sm"
-          borderRadius="md"
         >
           <FiMoreVertical />
         </IconButton>
@@ -51,7 +51,7 @@ function ActionMenuComponent({ items }: ActionMenuProps) {
             disabled={item.isDisabled}
           >
             {item.icon ? (
-              <Icon boxSize={4}>
+              <Icon boxSize="15px">
                 <item.icon />
               </Icon>
             ) : null}
@@ -69,7 +69,7 @@ function ActionMenuComponent({ items }: ActionMenuProps) {
             _highlighted={{ bg: "status.error.bg", color: "status.error.fg" }}
           >
             {item.icon ? (
-              <Icon boxSize={4} color="status.error.fg">
+              <Icon boxSize="15px" color="status.error.fg">
                 <item.icon />
               </Icon>
             ) : null}

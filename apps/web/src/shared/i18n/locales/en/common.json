@@ -11,7 +11,9 @@
     "send": "Send",
     "retry": "Try again",
     "reload": "Reload page",
-    "actions": "Actions"
+    "actions": "Actions",
+    "copy": "Copy",
+    "copyFailed": "Could not copy"
   },
   "status": {
     "active": "Active",
@@ -96,5 +98,67 @@
     "WHATSAPP": "WhatsApp",
     "WHATSAPP_OFFICIAL": "Official API",
     "INSTAGRAM": "Instagram"
+  },
+  "tag": {
+    "remove": "Remove {{name}}"
+  },
+  "table": {
+    "selected": "Selected"
+  },
+  "secret": {
+    "show": "Show value",
+    "hide": "Hide value"
+  },
+  "chat": {
+    "you": "You",
+    "deleted": "This message was deleted",
+    "deletedForMe": "You deleted this message",
+    "edited": "Edited",
+    "status": {
+      "pending": "Sending",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "played": "Played",
+      "failed": "Not sent"
+    },
+    "failed": "Not sent",
+    "unsupported": "This kind of message can't be shown here",
+    "unsupportedKind": "Unsupported message ({{kind}})",
+    "location": "Location",
+    "liveLocation": "Live location",
+    "openMap": "Open in maps",
+    "contacts_one": "{{count}} contact",
+    "contacts_other": "{{count}} contacts",
+    "unnamedContact": "Unnamed contact",
+    "template": "Template",
+    "gif": "GIF",
+    "playGif": "Play GIF: {{name}}",
+    "voice": "Voice message",
+    "audio": "Audio",
+    "play": "Play",
+    "pause": "Pause",
+    "image": "Image",
+    "video": "Video",
+    "sticker": "Sticker",
+    "document": "Document",
+    "download": "Download {{name}}",
+    "heart": "Heart",
+    "reactions": "Reactions: {{list}}",
+    "replyChoice": "Chose",
+    "openLink": "Open {{title}}",
+    "instagram": {
+      "comment": "Comment on a post",
+      "mention": "Mentioned you",
+      "storyMention": "Story mention",
+      "storyMentionBody": "{{who}} mentioned you",
+      "storyReply": "Replied to your story",
+      "share": "Shared a post",
+      "shareReel": "Shared a reel",
+      "shareStory": "Shared a story",
+      "open": "Open on Instagram",
+      "viewStory": "View story",
+      "untitledPost": "Post without a caption"
+    }
   }
 }

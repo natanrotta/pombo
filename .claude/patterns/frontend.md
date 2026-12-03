@@ -470,12 +470,13 @@ The values live in `packages/theme/src/foundations/semantic-tokens.ts` — read 
 
 | Family | Tokens | Use |
 |--------|--------|-----|
-| Background | `bg.canvas` · `bg.surface` · `bg.elevated` · `bg.sunken` · `bg.muted` · `bg.hover` · `bg.active` · `bg.glass` · `bg.topbar` · `bg.overlay` · `bg.ink` | page on phones, cards, popovers, insets and header bands, hover/active fills, frosted bars, scrim, tooltip chip |
+| Background | `bg.canvas` · `bg.surface` · `bg.elevated` · `bg.sunken` · `bg.muted` · `bg.hover` · `bg.active` · `bg.glass` · `bg.topbar` · `bg.overlay` · `bg.scrim` · `bg.ink` | page on phones, cards, popovers, insets and header bands, hover/active fills, frosted bars, the modal backdrop, the lighter drawer scrim, the ink chip (tooltip, toast) |
 | Shell | `bg.sky.{high,mid,low,cloud}` · `bg.frame` · `bg.shell` · `bg.nav-active` · `bg.nav-hover` · `text.rail` · `border.glass` | the sky (`SkyBackdrop`), the glass frame, the content panel, the rail's items and icons |
 | Primary fills | `bg.brand.{subtle,subtle-hover,emphasis,solid,solid-hover,solid-active}` | the primary action: ink in light mode, paper in dark |
 | Text | `text.primary` · `text.secondary` · `text.muted` · `text.placeholder` · `text.disabled` · `text.inverse` · `text.link` · `text.brand` · `text.onBrand` · `text.onInk` | `text.onBrand` flips with `bg.brand.solid`, so on a red fill use `white` |
 | Border | `border.subtle` · `border.default` · `border.strong` · `border.brand` · `border.focus` | `border.brand` (ink) marks what is selected; a live device uses `status.success.border` |
-| Status | `status.{success,warning,error,info,neutral}.{fg,bg,border}` · `status.{success,warning,error,info}.solid` | badges, toasts (`solid` = the filled icon badge) |
+| Status | `status.{success,warning,error,info,neutral}.{fg,bg,border}` · `status.{success,warning,error,info}.{solid,onInk}` · `status.error.solid-hover` | pills, notices; `solid` is a filled mark (and the danger button's fill, which keeps white text at AA); `onInk` is the tone on the ink chip, the same in both modes (the toast's icon) |
+| Conversation | `chat.{bg,in,in-border,out,out-border,text,meta,tick,wash,media,quote-me,quote-them,story-from,story-to,heart,overlay,on-overlay,on-tick}` · `chat.author.{1..4}` | only the message bubbles (`shared/components/chat`): the wall, the two bubbles, time and ticks, the read-tick blue, a tint over a bubble, the quote bars, the story ring, the heart, the veil over a picture, an author's name in a group |
 
 Dark mode is automatic via the `_dark` half of each token's value — **never** write color-mode conditionals (`useColorMode().colorMode === "dark" ? ... : ...`) in components. Only the mode switchers (`ColorModeToggle`, the user menu) read the mode, plus `GoogleSignInButton`, because Google's widget takes its theme as a string prop.
 
@@ -495,9 +496,9 @@ text: { link: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral
 - `MenuItem` needs a unique `value`; without it, it can render and never fire `onClick`.
 - `PinInput` takes an array with exactly `count` strings: `Array.from({ length: N }, (_, i) => pin[i] ?? "")`, read back through `valueAsString` (see `EmailVerificationPage`). A short array leaves `undefined` in the last boxes.
 
-**The token contract:** `app/theme/tokenContract.spec.ts` checks that every semantic token has a light and a dark value that Chakra's defaults do not override; that no value or used palette is yellow/orange/amber; that color appears only in `status.*`, `bg.sky.*`, the live-device shadows and `input-error`; that the main text and surface pairs (both primary buttons included) reach WCAG AA in both modes, and the rail icons 3:1 over any part of the sky; and that every token named in `apps/web/src` and `packages/theme/src` exists. Write token names as literal strings (in a config map if needed), never as template strings, so the spec can see them. Prove a new assertion with a throwaway failing case first: this spec has passed while looking at the wrong files.
+**The token contract:** `app/theme/tokenContract.spec.ts` checks that every semantic token has a light and a dark value that Chakra's defaults do not override; that no value or used palette is yellow/orange/amber; that color appears only in `status.*`, `chat.*`, `bg.sky.*`, the live-device shadows and `input-error`; that a token has the same value in both modes only when it is listed in `SAME_IN_BOTH_MODES` (the `onInk` tones, the picture veil); that the main text and surface pairs (both primary buttons included) reach WCAG AA in both modes, and the rail icons 3:1 over any part of the sky; that every token named in `apps/web/src` and `packages/theme/src` exists; and that no app source outside `app/theme` writes a color literal (hex, `rgb()`, `hsl()`): a color is always a token. Write token names as literal strings (in a config map if needed), never as template strings, so the spec can see them. Prove a new assertion with a throwaway failing case first: this spec has passed while looking at the wrong files.
 
-**The typography contract:** `app/theme/typographyContract.spec.ts` checks the single family, the loaded weights, that no call site sets `fontFamily`, and that no `fontSize` is a loose px/rem value (`16px` is the one exception).
+**The typography contract:** `app/theme/typographyContract.spec.ts` checks the two families (Inter for body and headings, Geist Mono only through `textStyle="mono"`), the loaded weights, that no call site sets `fontFamily`, and that no `fontSize` is a loose px/rem value (`16px` is the one exception).
 
 **Static assets:** a file used by the app goes in `apps/web/assets/` and is imported through `@assets/...` (Vite fingerprints it; `index.html` uses the relative `./assets/...`). `apps/web/public/` is only for a URL that must not change: the API puts `${FRONTEND_URL}/pingo-icon.svg` in its e-mails. Before you move or rename a public file, search `apps/api` too, or the e-mails ship a broken image.
 
@@ -506,20 +507,20 @@ text: { link: { value: { _light: "{colors.neutral.900}", _dark: "{colors.neutral
 | Palette | Usage |
 |---------|-------|
 | `brand` | Not a ramp: only the `colorPalette` slots of the primary action (ink in light, paper in dark) |
-| `neutral` | Text, borders, backgrounds: a slightly warm gray. `gray` is an alias, so stock Chakra parts match |
-| `green` / `red` (Chakra's) | Success / error, through `status.success.*` and `status.error.*` |
-| `purple` (Chakra's) | Warnings / attention states, through `status.warning.*` |
+| `neutral` | Text, borders, backgrounds: a pure gray (the prototype's `#0A0A0A` ink to `#FAFAFA` paper). `gray` is an alias, so stock Chakra parts match |
+| `status.*` (own values) | Success green, error red, info blue and attention **violet** (`status.warning.*`), written as values in `semantic-tokens.ts`, not read from Chakra's ramps |
 
 **Color means something.** The interface is black and gray; color marks a state or paints the sky behind the glass, never decoration. `status.success` is the only green. `status.info` is the only blue: live work, such as a device pairing or a message being sent, which in green would read as connected.
 
-**Hard rule (user preference):** **NEVER use yellow or orange tones.** Use `status.warning.*` (purple) for warnings, `status.error.*` (red) for errors, `status.success.*` (green) for success. This applies to backgrounds, borders, text, badges, icons, gradients — everywhere.
+**Hard rule (user preference):** **NEVER use yellow, orange or amber tones.** Use `status.warning.*` (violet) for warnings, `status.error.*` (red) for errors, `status.success.*` (green) for success. This applies to backgrounds, borders, text, badges, icons, gradients — everywhere.
 
 ### Shadows
 
 Surfaces are separated by a 1px border (`border.subtle`) and almost no shadow; elevation is for what floats. Each level of the scale is a hairline ring, a tight contact shadow and a soft ambient one. In dark mode the ring becomes a rim of light.
 
 - **Scale:** `xs` to `2xl` (Chakra's own recipes read these too).
-- **Surfaces:** `shadow.card` / `shadow.cardHover`, `shadow.panel`, `shadow.lg`, `shadow.inner`, `shadow.control` (buttons, fields and icon tiles).
+- **Surfaces:** `shadow.card` / `shadow.cardHover` (the `Panel`), `shadow.panel`, `shadow.lg`, `shadow.inner`, `shadow.control` (outline buttons and icon tiles), `shadow.solid` (the solid button's inner highlight), `shadow.segment` (the active chip of a segmented control).
+- **Floating:** `shadow.drawer` (the drawer's open edge), `shadow.toast` (the ink chip at the bottom).
 - **Shell:** `glass` (the frame), `frame` (the content panel), `nav-active` (the active tile of the rail).
 - **Pingo only:** `shadow.authCard` (auth screens), `shadow.liveLow` / `shadow.liveHigh` (the two ends of the live-device glow).
 - **Focus:** `outline`, `input-focus`, `input-error`.
@@ -543,18 +544,22 @@ Always responsive object syntax:
 
 ### Typography
 
-One family carries everything: **Geist Sans** (400, 500, 600, 700), self-hosted by `@pingo/theme/fonts`. Hierarchy comes from size, weight and color; there is no second face, no mono and no italic, so never set `fontFamily`. Pick a `textStyle` first; otherwise use a step of the rem scale (`fontSize="2xs"` to `"4xl"`), never px.
+Two families, self-hosted by `@pingo/theme/fonts`: **Inter** (variable, with optical sizing, for everything) and **Geist Mono** (400, 500) for machine text: IDs, tokens, URLs, secrets, code. Mono is reached only through `textStyle="mono"` (or `code`/`kbd`, which the global CSS sets), so never set `fontFamily`. The body tracks at `-0.011em` with Inter's `cv11`/`ss01`/`ss03` features. Hierarchy comes from size, weight and color; there is no italic (a deleted message is upright too). Pick a `textStyle` first; otherwise use a step of the rem scale (`fontSize="2xs"` 11px to `"4xl"` 28px), never px.
 
 | `textStyle` | Use |
 |---|---|
 | `display` | The auth card title |
 | `title` | Card, modal and section title |
+| `sectionTitle` | The title in a `Panel`'s header band |
 | `subtitle` | The supporting line under a title |
+| `tab` / `tag` | A `PageTabs` label / a `Tag` chip |
 | `body` / `label` | Reading text / emphasized text |
 | `caption` | Secondary description |
 | `overline` | Uppercase label: stat tile, column header |
 | `numeric` | Numbers, phones, tokens, times (tabular digits). It sets no size: pair it with a `fontSize` |
 | `numericLg` | The big number of a stat tile |
+| `mono` | Geist Mono: IDs, tokens, URLs, secrets (`CopyField`, `SecretField`) |
+| `bubble` / `bubbleMeta` | A message bubble's text / its time and ticks |
 
 A form label takes its style from the app theme's `field` recipe, through the `Field` snippet.
 
@@ -565,7 +570,8 @@ Field text is `16px` on phones (`fieldBase`): below that, iOS Safari zooms the p
 Hover, focus and state changes are short transitions on background, border, text color, shadow or opacity. On hover a card raises its elevation (`shadow.card` → `shadow.cardHover`, see `EntityCard`) and stays where it is; a pressed button settles to 98%. (`SectionCard` still has an `isInteractive` lift; no screen uses it, so do not start.)
 
 - **Entrances:** framer-motion, with `EASE_ORGANIC = [0.22, 1, 0.36, 1]` and `TRANSITION_FAST` (200ms), `TRANSITION_DEFAULT` (250ms), `TRANSITION_SLOW` (300ms), `TRANSITION_PAGE_SWAP` (400ms, auth cards). `EASE_ORGANIC` is typed as a 4-tuple because framer-motion 12 refuses a plain `number[]`. The shared components already animate in, so a screen rarely needs its own.
-- **Floating layers and modals:** `pingo-pop-*` and `pingo-dialog-*`, in `packages/theme/src/foundations/animations.ts`, through the slot recipes.
+- **Floating layers, modals and drawers:** `pingo-pop-*`, `pingo-dialog-*`, `pingo-drawer-*` and `pingo-fade-*`, in `packages/theme/src/foundations/animations.ts`, through the slot recipes, on the `easings` tokens (`standard`, `exit`, `spring`, `glide`). The tab underline (`pingo-tab-in`) and a reaction (`pingo-reaction-pop`) use the same file.
+- **Reduced motion:** `motionGlobalCss` (in the theme's global CSS) shortens every animation and transition to nothing under `prefers-reduced-motion: reduce`, and `AppProviders` wraps the app in `<MotionConfig reducedMotion="user">` for framer-motion. A looping GIF does not autoplay then: a GIF video waits with its controls, a GIF image behind a still tile and a "play GIF" button. Nothing needs its own switch, except a loop, which has no end to rest on: it states its still look under `_motionReduce` with `animation: "none"` (the live dot of `StatusBadge` keeps a soft steady ring; a typing dot sits at full opacity).
 - **Sidebar:** the rail is fixed, so nothing in it resizes; `SlidingHighlight` moves the active tile and respects `prefers-reduced-motion`.
 - **Route change:** `<PageTransition>`, a short cross-fade keyed by pathname.
 - **Loops:** only for a live or pending state: `livePulse` (a connected device) and `statusBlink` (pairing, sending), declared as `keyframes` in `app/theme/index.ts`. The only other motion is the mascot's; do not add a decorative loop.
@@ -597,7 +603,15 @@ Hover, focus and state changes are short transitions on background, border, text
 | `InlineSelect` | Borderless select that sits inside another control's chrome (the `FilterBar`'s status picker). `variant="menu"` when the options have icons (the inbox device filter) |
 | `DeviceTypeIcon` | Which API a device uses: the WhatsApp glyph, with a seal for the official API. Neutral color, always named (`showLabel` shows the name) |
 | `ProgressBar` | How much of a known amount of work is done (an upload) |
-| `StatusBadge` | Colored status badge |
+| `StatusBadge` | The pill (`.pl`): a tone dot and a label. `isLive` rings the dot (a connected device), `isPending` blinks it, `hideDot` drops it |
+| `Tag` | The small gray chip (`.tag`), with an optional icon and an optional × (`onRemove`, an active filter) |
+| `CountBadge` | A count: `solid` (ink, unread) or `subtle` (gray, beside a tab); caps at `max` (`99+`); draws nothing at zero |
+| `SegmentedControl` | The segmented control (`.seg`) as a `radiogroup`: arrows, Home and End move the choice; icon-only options keep their label as the name |
+| `PageTabs` | The underlined tabs of a page (Chakra `Tabs`, automatic activation): icon, gray count, a red alert dot; optional panel children |
+| `Panel` | The panel (`.panel`): surface, hairline, 14px radius, `shadow.card`, and an optional header band (icon, `sectionTitle`, description, actions) |
+| `DataTable` | The table with a fixed header (`role="table"`): grid columns, a selected row with an ink bar (said in words to a screen reader: `aria-selected` belongs to a `grid`, not a `table`), a row that opens on click/Enter/Space, actions revealed on hover and focus, an `empty` slot |
+| `AppDrawer` | The side panel on the right (Chakra `Drawer`): title, close, body, footer split by a hairline |
+| `CopyField` | A read-only value with a copy button (`.cf`, `md`; `.tcopy`, `sm`): the button turns into a check and a live region says it was copied; a refused clipboard is said in a short line under it |
 | `InfoRow` | Label/value row inside a section |
 | `Notice` | Tinted box for something the user must know where they are (`warning` / `error` / `info`, optional title) |
 | `EmptyState` | Plain empty state: icon, title, description, CTA |
@@ -610,14 +624,21 @@ Hover, focus and state changes are short transitions on background, border, text
 | `FilterBar` | The list filter row: search icon, query, clear affordance and an optional `trailing` control |
 | `DetailPageGuard` | Loading/error/not-found wrapper for detail pages |
 | `ColorModeToggle` | Dark/light segmented control (`shape="pill"` on the auth screens) |
+| `toaster` (`components/ui/toaster.tsx`) | The bottom notice: an ink chip whose tone is only its icon color (`status.*.onInk`); reached through `useNotify` |
 | `LanguageSelector` | Locale switch (pt-BR / en / es) |
 | `GlobalErrorBoundary` / `RouteErrorBoundary` | Root and per-route render-error boundaries |
 
+Fields (`shared/components/forms/`) add `SecretField` (a token or a webhook secret behind dots in mono, with an eye; never autofilled) and `NumberField` (the numeric stepper, two stacked arrows); skeletons add `TableSkeleton` (the `DataTable` rhythm).
+
+### Message bubbles (`shared/components/chat/`)
+
+`ChatBubble` draws one `ChatMessageDTO` of any kind; `resolveBubbleKind` decides how (a GIF is a looping video or image, a voice note an audio, a person's choice an `interactive` with a `reply`, a story reply a text with a context, Instagram's heart a text that is only "❤️"). The caller passes the chat's device type as `channel` (`ChatDTO.type`): only on Instagram is that text a heart. A message that cannot be read (`content: null`) or of a type the build does not know is drawn as unsupported (or as its text, when it has one). Its parts (`BubbleBody`, `BubbleMeta`, `BubbleQuote`, `BubbleMedia`, `BubbleAudio`, `BubbleDocument`, `BubbleLocation`, `BubbleContacts`, `BubbleActions`, `BubbleReactions`, `BubbleFailure`, `InstagramContextCard`) and `ChatDaySeparator` are used through it. What only a module knows comes in as props: the file's URL (`mediaSrc`), the post picture (`previewSrc`), the quoted message, the wording of an error (`errorText`) and the retry. Only an `http(s)` link in a message is ever opened (`safeHref`), in a new tab; a file's address reaches a `src` or an `href` only as an app path, an `http(s)` URL or a `blob:` (`safeMediaSrc`). A contact card without `phones` shows the first `TEL` of its vCard.
+
 **Rule:** check this catalog **before** creating any new shared UI. Duplication is a defect.
 
-**Styleguide:** the pieces above and the fields render in their main states (all but `DetailPageGuard`, the native `InlineSelect` and the two error boundaries) on the DEV-only route `/dev/styleguide` (`modules/development`, mounted only when `import.meta.env.DEV`; a production build that bundles it fails — `frontend-modules.md` § 2.4). A new or changed shared primitive gets a spot there, and the visual baselines in `e2e/tests/design-system/` get updated in the same change. A look that resembles an existing piece becomes a variant of it, not a copy (`F-H33`). Interactive primitives without a unique semantic selector carry a `data-cy` (the app's test-id attribute; the list is in `e2e.md`).
+**Styleguide:** the pieces above, the fields and every bubble kind (light and dark side by side, through Chakra's `<Theme appearance>`) render in their main states (all but `DetailPageGuard`, the native `InlineSelect` and the two error boundaries) on the DEV-only route `/dev/styleguide` (`modules/development`, mounted only when `import.meta.env.DEV`; a production build that bundles it fails — `frontend-modules.md` § 2.4). A new or changed shared primitive gets a spot there, and the visual baselines in `e2e/tests/design-system/` get updated in the same change. A look that resembles an existing piece becomes a variant of it, not a copy (`F-H33`). Interactive primitives without a unique semantic selector carry a `data-cy` (the app's test-id attribute; the list is in `e2e.md`).
 
-**Custom button variants:** the recipe's `danger` and `dangerOutline` variants are not in Chakra's generated types, and every recipe variant paints explicit tokens regardless of `colorPalette` — on a `Button` it has no effect (`colorPalette="red"` renders black), so never use it to signal danger. A destructive primary action uses `variant={"danger" as "solid"}` (see `ConfirmDialog`, pinned by `AppModal.spec.tsx`); a destructive secondary action uses `variant={"dangerOutline" as "outline"}` (see `DeviceDetailPage`). The cast only bridges the missing typegen.
+**Custom button variants:** the recipe's `danger`, `dangerOutline` and `quiet` (the bare icon tool, `.ib`) variants are not in Chakra's generated types, and every recipe variant paints explicit tokens regardless of `colorPalette` — on a `Button` it has no effect (`colorPalette="red"` renders black), so never use it to signal danger. A destructive primary action uses `variant={"danger" as "solid"}` (see `ConfirmDialog`, pinned by `AppModal.spec.tsx`); a destructive secondary action uses `variant={"dangerOutline" as "outline"}` (see `DeviceDetailPage`). The cast only bridges the missing typegen.
 
 ### Mascot (`@pingo/theme/mascot`)
 

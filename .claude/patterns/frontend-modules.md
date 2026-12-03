@@ -38,10 +38,14 @@ The folders of each area (add one only when none of these fits):
 | `app/` | `App.tsx`, `providers`, `router` (with `guards/`), `theme` |
 | `core/` | `di`, `errors`, `http`, `query` |
 | `shared/` | `components`, `constants`, `contexts`, `hooks`, `i18n`, `lib`, `types`, `utils` (plus `appVersion.ts`) |
-| `shared/components/` | `ui`, `forms`, `layout`, `skeletons`, `animations`, `icons` |
+| `shared/components/` | `ui`, `forms`, `chat`, `layout`, `skeletons`, `animations`, `icons` |
 
 `shared/components/ui` is the design system and `shared/components/forms` holds the fields; both
-render in the styleguide page (§ 2.4). `shared/components/layout` is the app shell (`AppShell`,
+render in the styleguide page (§ 2.4). `shared/components/chat` is the message bubble of every kind
+(`ChatBubble` and its parts, `resolveBubbleKind`), drawn from the `ChatMessageDTO` of
+`@pingo/shared-types`: the inbox, the sandbox and the template preview all show it, so it is shared
+from the start. It imports no module: what only a module knows (a file's URL, the text of an error
+reason, a retry) comes in as a prop. `shared/components/layout` is the app shell (`AppShell`,
 `SidebarNav`, `MobileHeader`, `MobileBottomNav`, `navigation.ts`). `shared/components/icons` is the
 only icon source for product code. `shared/lib/error-reporter.ts` is the only file that imports the
 Bugsnag SDK. The look itself (palettes, semantic tokens, text styles, recipes) lives in

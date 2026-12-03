@@ -2,7 +2,6 @@ import {
   createSystem,
   defaultConfig,
   defineConfig,
-  defineRecipe,
   defineSlotRecipe,
 } from "@chakra-ui/react";
 import { fieldAnatomy } from "@chakra-ui/react/anatomy";
@@ -18,20 +17,6 @@ import { pingoThemeConfig } from "@pingo/theme";
  */
 export const COLOR_MODE_STORAGE_KEY = "pingo-color-mode";
 
-// The web app's button sizes, one step tighter than the shared theme.
-const webButtonRecipe = defineRecipe({
-  variants: {
-    size: {
-      "2xs": { h: "6", minW: "6", px: "2" },
-      xs: { h: "7", minW: "7", px: "2.5" },
-      sm: { h: "8", minW: "8", px: "3" },
-      md: { h: "9", minW: "9", px: "3.5" },
-      lg: { h: "10", minW: "10", px: "4", textStyle: "sm" },
-      xl: { h: "11", minW: "11", px: "5", textStyle: "sm" },
-    },
-  },
-});
-
 // Every form label reads the same: a small, medium-weight caption, one step
 // under the field's own text — never a second headline in the card.
 const webFieldRecipe = defineSlotRecipe({
@@ -43,13 +28,15 @@ const webFieldRecipe = defineSlotRecipe({
       color: "text.secondary",
       lineHeight: "1.4",
     },
+    helperText: { fontSize: "xs", color: "text.muted", lineHeight: "1.5" },
+    errorText: { fontSize: "xs", color: "status.error.fg", lineHeight: "1.5" },
   },
 });
 
 const config = defineConfig({
   globalCss: {
     html: {
-      // Geist at 400/500 renders thinner and crisper on macOS this way. The
+      // Inter renders thinner and crisper on macOS this way. The
       // vendor-prefixed names are outside Chakra's typed props: spread in.
       ...{
         WebkitFontSmoothing: "antialiased",
@@ -62,6 +49,11 @@ const config = defineConfig({
       color: "text.primary",
       fontFamily: "body",
       fontSize: "sm",
+      letterSpacing: "-0.011em",
+      // Inter's alternates the prototype turns on: the open digits (cv11) and
+      // the straight-sided forms (ss01, ss03).
+      fontFeatureSettings: '"cv11", "ss01", "ss03"',
+      fontOpticalSizing: "auto",
       minH: "100vh",
     },
     "::selection": { bg: "bg.active", color: "text.primary" },
@@ -75,7 +67,6 @@ const config = defineConfig({
     "*::placeholder": { color: "text.placeholder", fontWeight: "400" },
   },
   theme: {
-    recipes: { button: webButtonRecipe },
     slotRecipes: { field: webFieldRecipe },
     keyframes: {
       // A live device breathes; nothing else in the UI glows.

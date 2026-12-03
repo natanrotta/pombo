@@ -1,0 +1,312 @@
+import { useState } from "react";
+import {
+  Button,
+  Flex,
+  SimpleGrid,
+  Stack,
+  Text,
+  useDisclosure,
+} from "@chakra-ui/react";
+import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
+import { AppDrawer } from "@/shared/components/ui/AppDrawer";
+import { CopyField } from "@/shared/components/ui/CopyField";
+import { CountBadge } from "@/shared/components/ui/CountBadge";
+import {
+  DataTable,
+  type DataTableColumn,
+} from "@/shared/components/ui/DataTable";
+import { EmptyState } from "@/shared/components/ui/EmptyState";
+import { PageTabs } from "@/shared/components/ui/PageTabs";
+import { Panel } from "@/shared/components/ui/Panel";
+import { SegmentedControl } from "@/shared/components/ui/SegmentedControl";
+import { StatusBadge } from "@/shared/components/ui/StatusBadge";
+import { Tag } from "@/shared/components/ui/Tag";
+import { SecretField } from "@/shared/components/forms/SecretField";
+import { NumberField } from "@/shared/components/forms/NumberField";
+import { TableSkeleton } from "@/shared/components/skeletons/TableSkeleton";
+import {
+  FiCode,
+  FiInbox,
+  FiList,
+  FiMessageCircle,
+  FiSettings,
+} from "@/shared/components/icons";
+import { StyleguideLabel } from "./StyleguideLabel";
+import { StyleguideSection } from "./StyleguideSection";
+
+interface DemoDevice {
+  id: string;
+  name: string;
+  type: "WHATSAPP" | "WHATSAPP_OFFICIAL" | "INSTAGRAM";
+  status: "success" | "warning" | "error";
+  statusLabel: string;
+  sent: number;
+}
+
+const DEVICES: DemoDevice[] = [
+  {
+    id: "1",
+    name: "Atendimento",
+    type: "WHATSAPP_OFFICIAL",
+    status: "success",
+    statusLabel: "Conectado",
+    sent: 1284,
+  },
+  {
+    id: "2",
+    name: "Vendas",
+    type: "WHATSAPP",
+    status: "warning",
+    statusLabel: "Reconectar",
+    sent: 312,
+  },
+  {
+    id: "3",
+    name: "@cuidda",
+    type: "INSTAGRAM",
+    status: "error",
+    statusLabel: "Desconectado",
+    sent: 0,
+  },
+];
+
+const COLUMNS: DataTableColumn<DemoDevice>[] = [
+  {
+    key: "name",
+    header: "Dispositivo",
+    width: "minmax(0, 2fr)",
+    render: (row) => (
+      <Flex align="center" gap={2.5} minW={0}>
+        <DeviceTypeIcon type={row.type} />
+        <Text truncate fontWeight="500">
+          {row.name}
+        </Text>
+      </Flex>
+    ),
+  },
+  {
+    key: "status",
+    header: "Status",
+    render: (row) => (
+      <StatusBadge status={row.status} label={row.statusLabel} />
+    ),
+  },
+  {
+    key: "sent",
+    header: "Enviadas",
+    align: "end",
+    width: "100px",
+    render: (row) => (
+      <Text textStyle="numeric">{row.sent.toLocaleString("pt-BR")}</Text>
+    ),
+  },
+];
+
+function PillsAndTags() {
+  const [tags, setTags] = useState(["Oficial", "QR", "Instagram"]);
+  return (
+    <Stack gap={3}>
+      <StyleguideLabel>Pílulas, tags e contadores</StyleguideLabel>
+      <Flex gap={2} wrap="wrap" align="center">
+        <StatusBadge status="success" label="Conectado" isLive />
+        <StatusBadge status="info" label="Pareando" isPending />
+        <StatusBadge status="warning" label="Atenção (violeta)" />
+        <StatusBadge status="error" label="Falhou" />
+        <StatusBadge status="neutral" label="Sem ponto" hideDot />
+      </Flex>
+      <Flex gap={2} wrap="wrap" align="center">
+        {tags.map((tag) => (
+          <Tag
+            key={tag}
+            onRemove={() =>
+              setTags((current) => current.filter((item) => item !== tag))
+            }
+          >
+            {tag}
+          </Tag>
+        ))}
+        <Tag icon={<FiCode />}>sem remoção</Tag>
+        <CountBadge count={3} />
+        <CountBadge count={128} />
+        <CountBadge count={12} variant="subtle" />
+      </Flex>
+    </Stack>
+  );
+}
+
+function Switches() {
+  const [mode, setMode] = useState<"reply" | "comment" | "note">("reply");
+  const [range, setRange] = useState<"7d" | "30d" | "90d">("7d");
+  const [tab, setTab] = useState("overview");
+  return (
+    <Stack gap={4}>
+      <StyleguideLabel>Controle segmentado e abas</StyleguideLabel>
+      <Flex gap={3} wrap="wrap" align="center">
+        <SegmentedControl
+          ariaLabel="Modo de resposta"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "reply", label: "Resposta", icon: <FiMessageCircle /> },
+            { value: "comment", label: "Comentário" },
+            { value: "note", label: "Nota", disabled: true },
+          ]}
+        />
+        <SegmentedControl
+          ariaLabel="Período"
+          value={range}
+          onChange={setRange}
+          options={[
+            { value: "7d", label: "7 dias" },
+            { value: "30d", label: "30 dias" },
+            { value: "90d", label: "90 dias" },
+          ]}
+        />
+      </Flex>
+      <PageTabs
+        ariaLabel="Seções do dispositivo"
+        value={tab}
+        onChange={setTab}
+        px={0}
+        items={[
+          { value: "overview", label: "Visão geral", icon: <FiInbox /> },
+          { value: "logs", label: "Registros", icon: <FiList />, count: 24 },
+          {
+            value: "webhooks",
+            label: "Webhooks",
+            hasAlert: true,
+            alertLabel: "Um webhook falhou",
+          },
+          {
+            value: "settings",
+            label: "Ajustes",
+            icon: <FiSettings />,
+            disabled: true,
+          },
+        ]}
+      >
+        <Text color="text.secondary" pt={3}>
+          Conteúdo da aba “{tab}”.
+        </Text>
+      </PageTabs>
+    </Stack>
+  );
+}
+
+function FieldsAndValues() {
+  const [secret, setSecret] = useState("whsec_9f2c41aa07d3");
+  const [count, setCount] = useState(3);
+  return (
+    <SimpleGrid columns={{ base: 1, md: 2 }} gap={4}>
+      <Stack gap={3}>
+        <CopyField
+          label="URL do webhook"
+          value="https://api.pingo.dev/webhooks/abc123"
+          copyLabel="Copiar URL"
+        />
+        <Flex gap={2} align="center">
+          <StyleguideLabel>Em uma linha:</StyleguideLabel>
+          <CopyField
+            size="sm"
+            value="pgo_ab12cd34"
+            displayValue="pgo_ab12…cd34"
+            copyLabel="Copiar token"
+          />
+        </Flex>
+      </Stack>
+      <Stack gap={3}>
+        <SecretField
+          label="Segredo do webhook"
+          value={secret}
+          onChange={setSecret}
+          helperText="Assina cada envio."
+        />
+        <NumberField
+          label="Tentativas (passo numérico)"
+          value={count}
+          onChange={setCount}
+          min={0}
+          max={10}
+        />
+      </Stack>
+    </SimpleGrid>
+  );
+}
+
+/**
+ * The base components of the prototype that the first sections do not show:
+ * pill, tag, counter, segmented control, tabs, panel, table with a fixed
+ * header, copy and secret fields, the numeric stepper, the drawer and the
+ * table skeleton.
+ */
+export function ComponentsSection() {
+  const drawer = useDisclosure();
+  const [selected, setSelected] = useState<string | null>("1");
+
+  return (
+    <StyleguideSection id="components" title="Componentes base">
+      <Stack gap={8}>
+        <PillsAndTags />
+        <Switches />
+        <FieldsAndValues />
+        <Stack gap={3}>
+          <StyleguideLabel>
+            Painel com tabela (cabeçalho fixo) e esqueleto
+          </StyleguideLabel>
+          <SimpleGrid columns={{ base: 1, lg: 2 }} gap={4}>
+            <Panel
+              title="Dispositivos"
+              description="Os números e contas conectados."
+              actions={
+                <Button size="xs" variant="outline" onClick={drawer.onOpen}>
+                  Abrir gaveta
+                </Button>
+              }
+            >
+              <DataTable
+                ariaLabel="Dispositivos"
+                columns={COLUMNS}
+                rows={DEVICES}
+                getRowId={(row) => row.id}
+                selectedId={selected}
+                onRowClick={(row) => setSelected(row.id)}
+              />
+            </Panel>
+            <Panel title="Carregando">
+              <TableSkeleton rows={3} />
+            </Panel>
+          </SimpleGrid>
+          <Panel title="Vazio">
+            <DataTable
+              ariaLabel="Sem itens"
+              columns={COLUMNS}
+              rows={[]}
+              getRowId={(row) => row.id}
+              empty={
+                <EmptyState
+                  title="Nenhum dispositivo"
+                  description="Conecte o primeiro número."
+                  size="sm"
+                />
+              }
+            />
+          </Panel>
+        </Stack>
+      </Stack>
+      <AppDrawer
+        isOpen={drawer.open}
+        onClose={drawer.onClose}
+        title="Detalhes"
+        footer={
+          <Button size="sm" variant="outline" onClick={drawer.onClose}>
+            Fechar
+          </Button>
+        }
+      >
+        <Text color="text.secondary">
+          Uma gaveta à direita, com fundo escurecido e foco preso.
+        </Text>
+      </AppDrawer>
+    </StyleguideSection>
+  );
+}

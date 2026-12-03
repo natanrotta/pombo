@@ -11,7 +11,9 @@
     "send": "Enviar",
     "retry": "Tentar novamente",
     "reload": "Recarregar página",
-    "actions": "Ações"
+    "actions": "Ações",
+    "copy": "Copiar",
+    "copyFailed": "Não foi possível copiar"
   },
   "status": {
     "active": "Ativo",
@@ -96,5 +98,67 @@
     "WHATSAPP": "WhatsApp",
     "WHATSAPP_OFFICIAL": "API oficial",
     "INSTAGRAM": "Instagram"
+  },
+  "tag": {
+    "remove": "Remover {{name}}"
+  },
+  "table": {
+    "selected": "Selecionado"
+  },
+  "secret": {
+    "show": "Mostrar valor",
+    "hide": "Ocultar valor"
+  },
+  "chat": {
+    "you": "Você",
+    "deleted": "Mensagem apagada",
+    "deletedForMe": "Você apagou esta mensagem",
+    "edited": "Editada",
+    "status": {
+      "pending": "Enviando",
+      "sent": "Enviada",
+      "delivered": "Entregue",
+      "read": "Lida",
+      "played": "Ouvida",
+      "failed": "Não enviada"
+    },
+    "failed": "Não enviada",
+    "unsupported": "Este tipo de mensagem não pode ser exibido aqui",
+    "unsupportedKind": "Mensagem não suportada ({{kind}})",
+    "location": "Localização",
+    "liveLocation": "Localização em tempo real",
+    "openMap": "Abrir no mapa",
+    "contacts_one": "{{count}} contato",
+    "contacts_other": "{{count}} contatos",
+    "unnamedContact": "Contato sem nome",
+    "template": "Modelo",
+    "gif": "GIF",
+    "playGif": "Reproduzir GIF: {{name}}",
+    "voice": "Mensagem de voz",
+    "audio": "Áudio",
+    "play": "Reproduzir",
+    "pause": "Pausar",
+    "image": "Imagem",
+    "video": "Vídeo",
+    "sticker": "Figurinha",
+    "document": "Documento",
+    "download": "Baixar {{name}}",
+    "heart": "Coração",
+    "reactions": "Reações: {{list}}",
+    "replyChoice": "Escolheu",
+    "openLink": "Abrir {{title}}",
+    "instagram": {
+      "comment": "Comentário na publicação",
+      "mention": "Mencionou você",
+      "storyMention": "Menção no story",
+      "storyMentionBody": "{{who}} mencionou você",
+      "storyReply": "Respondeu ao story",
+      "share": "Compartilhou uma publicação",
+      "shareReel": "Compartilhou um reel",
+      "shareStory": "Compartilhou um story",
+      "open": "Abrir no Instagram",
+      "viewStory": "Ver story",
+      "untitledPost": "Publicação sem legenda"
+    }
   }
 }

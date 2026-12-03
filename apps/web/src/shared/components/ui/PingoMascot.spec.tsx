@@ -34,11 +34,16 @@ function offset(name: string, root = mascot()): { x: number; y: number } {
 }
 
 async function nextFrame() {
-  await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  await act(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+  );
 }
 
 async function pointerTo(x: number, y: number) {
-  window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y }));
+  window.dispatchEvent(
+    new MouseEvent("pointermove", { clientX: x, clientY: y }),
+  );
   await nextFrame();
 }
 
@@ -55,7 +60,10 @@ function animationSeconds(root: HTMLElement, name: string): number {
   return 0;
 }
 
-function mockReducedMotion(isReduced: () => boolean, onListen?: (listener: () => void) => void) {
+function mockReducedMotion(
+  isReduced: () => boolean,
+  onListen?: (listener: () => void) => void,
+) {
   const matchMedia = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(
     (query: string) =>
@@ -64,7 +72,8 @@ function mockReducedMotion(isReduced: () => boolean, onListen?: (listener: () =>
         get matches() {
           return query.includes("prefers-reduced-motion") && isReduced();
         },
-        addEventListener: (_: string, listener: () => void) => onListen?.(listener),
+        addEventListener: (_: string, listener: () => void) =>
+          onListen?.(listener),
         removeEventListener: () => undefined,
       }) as unknown as MediaQueryList,
   );
@@ -140,10 +149,14 @@ describe("the gaze", () => {
         <PingoMascot size="lg" />
       </>,
     );
-    expect(add.mock.calls.filter(([type]) => type === "pointermove")).toHaveLength(1);
+    expect(
+      add.mock.calls.filter(([type]) => type === "pointermove"),
+    ).toHaveLength(1);
 
     unmount();
-    expect(remove.mock.calls.filter(([type]) => type === "pointermove")).toHaveLength(1);
+    expect(
+      remove.mock.calls.filter(([type]) => type === "pointermove"),
+    ).toHaveLength(1);
   });
 
   it("re-centers the eyes and stops every animation when frozen", async () => {
@@ -179,9 +192,17 @@ describe("the gaze", () => {
 
   it("switches off every animation and transition under reduced motion", () => {
     renderWithProviders(<PingoMascot />);
-    const block = /@media\(prefers-reduced-motion:reduce\)\{([^@]*?)\}\}/.exec(injectedCss());
-    expect(block?.[1]).toMatch(/animation:none!important/);
-    expect(block?.[1]).toMatch(/transition:none!important/);
+    // The mascot's own block, not the app-wide one (`motionGlobalCss`, which
+    // shortens every animation on `*, *::before, *::after`).
+    const block = [
+      ...injectedCss().matchAll(
+        /@media\(prefers-reduced-motion:reduce\)\{([^@]*?)\}\}/g,
+      ),
+    ]
+      .map((match) => match[1])
+      .find((rule) => !rule.startsWith("*,"));
+    expect(block).toMatch(/animation:none!important/);
+    expect(block).toMatch(/transition:none!important/);
   });
 });
 
@@ -196,7 +217,9 @@ describe("the states", () => {
     expect(animationSeconds(mascot("speaking"), "body")).toBeLessThan(
       animationSeconds(mascot("idle"), "body"),
     );
-    expect(animationSeconds(mascot("speaking"), "beak-lower")).toBeGreaterThan(0);
+    expect(animationSeconds(mascot("speaking"), "beak-lower")).toBeGreaterThan(
+      0,
+    );
     expect(animationSeconds(mascot("idle"), "beak-lower")).toBe(0);
   });
 
@@ -227,9 +250,11 @@ describe("the idle quirks", () => {
   it("draws every part the quirk rules move", () => {
     renderWithProviders(<PingoMascot />);
     const moved = new Set(
-      [...injectedCss().matchAll(/data-mascot-quirk='\w+'\]\[data-part='([\w-]+)'\]/g)].map(
-        ([, name]) => name,
-      ),
+      [
+        ...injectedCss().matchAll(
+          /data-mascot-quirk='\w+'\]\[data-part='([\w-]+)'\]/g,
+        ),
+      ].map(([, name]) => name),
     );
     expect(moved.size).toBeGreaterThan(8);
     for (const name of moved) expect(() => part(mascot(), name)).not.toThrow();
@@ -253,7 +278,9 @@ describe("the idle quirks", () => {
     renderWithProviders(<PingoMascot />);
     const move = () =>
       act(() => {
-        window.dispatchEvent(new MouseEvent("pointermove", { clientX: 10, clientY: 10 }));
+        window.dispatchEvent(
+          new MouseEvent("pointermove", { clientX: 10, clientY: 10 }),
+        );
       });
 
     act(() => vi.advanceTimersByTime(8000));
@@ -285,7 +312,9 @@ describe("the idle quirks", () => {
     expect(quirk()).not.toBe("sleepy");
 
     unmount();
-    expect(remove.mock.calls.filter(([event]) => event === "keydown")).toHaveLength(1);
+    expect(
+      remove.mock.calls.filter(([event]) => event === "keydown"),
+    ).toHaveLength(1);
   });
 
   it("plays nothing under reduced motion", () => {

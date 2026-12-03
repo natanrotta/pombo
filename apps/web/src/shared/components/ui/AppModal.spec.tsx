@@ -169,7 +169,7 @@ describe("ConfirmDialog", () => {
     const css = injectedCssFor(
       await screen.findByRole("button", { name: "Excluir" }),
     );
-    expect(css).toContain("background:var(--chakra-colors-red-600)");
+    expect(css).toContain("background:var(--chakra-colors-status-error-solid)");
     expect(css).not.toContain("background:var(--chakra-colors-bg-brand-solid)");
   });
 

@@ -45,30 +45,21 @@ export const DialogHeader = React.forwardRef<
   HTMLDivElement,
   ChakraDialog.HeaderProps
 >(function DialogHeader(props, ref) {
-  return (
-    <ChakraDialog.Header
-      ref={ref}
-      fontSize="md"
-      fontWeight="500"
-      color="text.primary"
-      pb="2"
-      {...props}
-    />
-  );
+  return <ChakraDialog.Header ref={ref} color="text.primary" {...props} />;
 });
 
 export const DialogBody = React.forwardRef<
   HTMLDivElement,
   ChakraDialog.BodyProps
 >(function DialogBody(props, ref) {
-  return <ChakraDialog.Body ref={ref} color="text.primary" py="4" {...props} />;
+  return <ChakraDialog.Body ref={ref} color="text.primary" {...props} />;
 });
 
 export const DialogFooter = React.forwardRef<
   HTMLDivElement,
   ChakraDialog.FooterProps
 >(function DialogFooter(props, ref) {
-  return <ChakraDialog.Footer ref={ref} pt="2" {...props} />;
+  return <ChakraDialog.Footer ref={ref} {...props} />;
 });
 
 export const DialogCloseTrigger = React.forwardRef<

@@ -49,7 +49,7 @@ export function AppModal({
   onClose,
   title,
   size,
-  borderRadius = "lg",
+  borderRadius,
   primaryActionLabel,
   onPrimaryAction,
   isPrimaryLoading,
@@ -83,7 +83,7 @@ export function AppModal({
         mx={{ base: 3, md: 0 }}
       >
         <DialogHeader>
-          <DialogTitle fontSize={{ base: "md", md: "lg" }}>{title}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogCloseTrigger
           aria-label={t("actions.close")}

@@ -4,7 +4,10 @@ import { useColorMode } from "@/components/ui/color-mode";
 import { FiMoon, FiSun } from "@/shared/components/icons";
 import type { IconType } from "@/shared/components/icons";
 import { useTranslation } from "react-i18next";
-import { segmentedItem, segmentedTrack } from "@/shared/components/ui/segmented";
+import {
+  segmentedItem,
+  segmentedTrack,
+} from "@/shared/components/ui/segmented";
 
 interface ColorModeToggleProps {
   /** `pill` on the auth screens, `rounded` inside a settings card. */
@@ -45,7 +48,7 @@ function ColorModeToggleComponent({ shape = "rounded" }: ColorModeToggleProps) {
             placeItems="center"
             w={shape === "pill" ? "38px" : "36px"}
             {...segmentedItem(isActive)}
-            borderRadius={shape === "pill" ? "full" : "md"}
+            borderRadius={shape === "pill" ? "full" : "7px"}
           >
             <Icon boxSize={3.5}>
               <ModeIcon />
