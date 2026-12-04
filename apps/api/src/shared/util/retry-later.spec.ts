@@ -27,12 +27,33 @@ describe("RetryLater", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("tells only the last attempt that nothing follows it", async () => {
-    const sut = new RetryLater();
-    const attempt = vi.fn().mockResolvedValue(false);
-    sut.schedule(attempt);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(attempt.mock.calls).toEqual([[false], [false], [true]]);
+  it("with a key, nothing more is scheduled while one of that key waits", async () => {
+    const sut = new RetryLater([10, 10]);
+    const first = vi.fn().mockResolvedValue(false);
+    const again = vi.fn().mockResolvedValue(true);
+    const other = vi.fn().mockResolvedValue(true);
+    sut.schedule(first, "status:1");
+    sut.schedule(again, "status:1");
+    sut.schedule(other, "status:2");
+    expect(sut.size).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(15);
+    // Still waiting for its second attempt: the same thing delivered again.
+    sut.schedule(again, "status:1");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(first).toHaveBeenCalledTimes(2);
+    expect(again).not.toHaveBeenCalled();
+    expect(other).toHaveBeenCalledOnce();
+    expect(sut.size).toBe(0);
+
+    // Given up: the key is free again, as it is once settled.
+    sut.schedule(again, "status:1");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(again).toHaveBeenCalledOnce();
+    sut.schedule(again, "status:1");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(again).toHaveBeenCalledTimes(2);
+    expect(sut.size).toBe(0);
   });
 
   it("stops at the attempt that settles it", async () => {

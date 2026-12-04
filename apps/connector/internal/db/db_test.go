@@ -764,6 +764,102 @@ func TestSeededChatsOnlyCountAsKnownWhenThePersonWrote(t *testing.T) {
 	}
 }
 
+// The API's replies lock the chats they change in the order of their ids. The
+// seed holds no chat while it waits for one with a smaller id, whatever the
+// order of the history and of the JIDs.
+func TestSeedingLocksTheChatsThatExistInTheOrderOfTheirIDs(t *testing.T) {
+	d, deviceID := testDB(t)
+	suffix := uuid.NewString()[8:]
+	low, high := "00000000"+suffix, "ffffffff"+suffix
+	// The JIDs sort the other way round, and so does the history below.
+	for id, jid := range map[string]string{high: "a@lid", low: "b@lid"} {
+		exec(t, d, `INSERT INTO chat (id, account_id, device_id, jid)
+			SELECT $2, account_id, id, $3 FROM device WHERE id = $1`, deviceID, id, jid)
+	}
+	holder, err := d.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM chat WHERE id = $1 FOR UPDATE`, low); err != nil {
+		t.Fatal(err)
+	}
+
+	seeded := make(chan error, 1)
+	go func() {
+		seeded <- d.SeedChats(t.Context(), deviceID, []KnownChat{
+			{Chat: Chat{JID: "a@lid"}, LastMessageAt: time.Now()},
+			{Chat: Chat{JID: "new@lid"}, LastMessageAt: time.Now()},
+			{Chat: Chat{JID: "b@lid"}, LastMessageAt: time.Now()},
+		})
+	}()
+	waitUntil(t, d, `SELECT EXISTS (
+		SELECT 1 FROM pg_stat_activity
+		WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM chat WHERE device_id%')`)
+	free := one[int](t, d, `SELECT count(*)::int FROM (
+		SELECT 1 FROM chat WHERE id = $1 FOR UPDATE SKIP LOCKED) free`, high)
+	if free != 1 {
+		t.Error("the seed holds the chat with the larger id while it waits for the smaller one")
+	}
+	if err := holder.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-seeded; err != nil {
+		t.Fatal(err)
+	}
+	if n := one[int](t, d, `SELECT count(*)::int FROM chat WHERE device_id = $1 AND last_message_at IS NOT NULL`, deviceID); n != 3 {
+		t.Errorf("%d chats seeded, want 3", n)
+	}
+}
+
+// The API's replies compare created_at with when a chat was announced or
+// dismissed, and they hold the chat meanwhile. A message whose transaction
+// began before that, and that was stored after it, is dated after it.
+func TestAMessageIsDatedWhenItIsStoredNotWhenItsTransactionBegan(t *testing.T) {
+	d, deviceID := testDB(t)
+	if err := d.SaveMessage(t.Context(), deviceID, inbound("FIRST", "1@lid", "")); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := d.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(t.Context(),
+		`SELECT 1 FROM chat WHERE device_id = $1 AND jid = '1@lid' FOR UPDATE`, deviceID); err != nil {
+		t.Fatal(err)
+	}
+
+	saved := make(chan error, 1)
+	go func() { saved <- d.SaveMessage(t.Context(), deviceID, inbound("LATE", "1@lid", "")) }()
+	waitUntil(t, d, `SELECT EXISTS (
+		SELECT 1 FROM pg_stat_activity
+		WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%INSERT INTO chat%')`)
+	// What the replies do with the chat held: announce it, as of now.
+	var announcedAt time.Time
+	if err := holder.QueryRow(t.Context(), `
+		UPDATE chat SET announced_at = clock_timestamp()
+		WHERE device_id = $1 AND jid = '1@lid' RETURNING announced_at`, deviceID).Scan(&announcedAt); err != nil {
+		t.Fatal(err)
+	}
+	// The column keeps milliseconds: the two must not round to the same one.
+	if _, err := holder.Exec(t.Context(), `SELECT pg_sleep(0.005)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-saved; err != nil {
+		t.Fatal(err)
+	}
+	isAfter := one[bool](t, d, `
+		SELECT m.created_at > c.announced_at FROM message m JOIN chat c ON c.id = m.chat_id
+		WHERE m.device_id = $1 AND m.wa_message_id = 'LATE'`, deviceID)
+	if !isAfter {
+		t.Error("a message stored after the chat was announced is dated before it")
+	}
+}
+
 func TestClaimKeepsEachChatInOrder(t *testing.T) {
 	d, deviceID := testDB(t)
 	a1 := enqueue(t, d, deviceID, "a@lid", false, 30*time.Second)

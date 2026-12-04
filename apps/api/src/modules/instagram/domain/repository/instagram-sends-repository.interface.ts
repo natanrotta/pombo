@@ -96,8 +96,11 @@ export interface IInstagramSendsRepository {
     isNew: boolean;
     to: string | null;
   }>;
-  /** Meta took it. Its echo may have come first. A reaction has no `mid`:
-   *  from then on its target shows it, as ours. */
+  /** Meta took it. Its echo may have come first and settled the send, with
+   *  the id that Meta names from then on: that one stays, and nothing is told
+   *  again. An echo stored as typed elsewhere under this same `mid` gives its
+   *  place to the send. A reaction has no `mid`: from then on its target shows
+   *  it, as ours. */
   complete(send: InstagramSend, mid: string | null): Promise<void>;
   /** It is FAILED, with why. `now` is when Meta was asked: a window it says is
    *  closed was closed by then. */

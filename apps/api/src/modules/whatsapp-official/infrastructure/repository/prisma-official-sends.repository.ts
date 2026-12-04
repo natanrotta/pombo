@@ -12,6 +12,7 @@ import { prisma } from "@core/database/prisma/prisma-client";
 import { carrierStatus, shownType } from "@core/database/reaction-carrier";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { isKeyInUse, KeyInUseError } from "@core/database/send-key";
+import { storedAt } from "@core/database/stored-at";
 import type { Prisma } from "@generated/prisma/client";
 import {
   readMessageError,
@@ -150,6 +151,8 @@ export class PrismaOfficialSendsRepository implements IOfficialSendsRepository {
             template_id: data.templateId,
             status: "PENDING",
             occurred_at: now,
+            // The chat is locked by now.
+            created_at: await storedAt(tx),
           },
         });
         // A reaction is no message of the chat: it does not move it up.

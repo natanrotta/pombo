@@ -12,6 +12,7 @@ export {
   mockStorageProvider,
   mockQueueProvider,
   mockLoggerProvider,
+  mockErrorReporter,
   mockMailProvider,
   mockDatabaseStatusProvider,
   mockNodeExporterMetricsProvider,

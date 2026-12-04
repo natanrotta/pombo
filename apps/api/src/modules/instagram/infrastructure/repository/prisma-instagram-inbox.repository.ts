@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { recordChatActivity } from "@core/database/chat-activity";
 import { injectable } from "tsyringe";
-import type { InstagramPostRef } from "@pingo/shared-types";
+import type { InstagramPostRef, StoredContent } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { saveMessageReaction } from "@core/database/save-message-reaction";
 import { Prisma } from "@generated/prisma/client";
-import { NOT_A_CARRIER } from "@core/database/reaction-carrier";
+import { notACarrier } from "@core/database/reaction-carrier";
 import { statusesBefore } from "@modules/conversations/domain/value-object/status-order";
 import type { InstagramTarget } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type {
@@ -40,12 +40,17 @@ const rowsOf = (mid: string) => Prisma.sql`
 
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, "\\$&");
 
+/** The id that Meta's send answers with is "new_ig_dm_item:…" in base64; its
+ *  echo comes with another one ("ig_dm_item:…"). */
+const SEND_ID_PREFIX = "bmV3X";
+/** How far from the send its echo may be: seconds, in practice. */
+const ECHO_WINDOW_MS = 2 * 60 * 1000;
+
 @injectable()
 export class PrismaInstagramInboxRepository implements IInstagramInboxRepository {
   async saveMessage(
     target: InstagramTarget,
     message: InstagramMessage,
-    { isLastAttempt = false }: { isLastAttempt?: boolean } = {},
   ): Promise<{ outcome: InboxOutcome; chatId: string; needsProfile: boolean }> {
     try {
       return await prisma.$transaction(async (tx) => {
@@ -53,7 +58,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
         const outcome = message.isDeleted
           ? await this.delete(tx, target.deviceId, chat.id, message)
           : message.isEcho
-            ? await this.saveEcho(tx, target, chat.id, message, isLastAttempt)
+            ? await this.saveEcho(tx, target, chat.id, message)
             : await this.saveReceived(tx, target, chat.id, message);
         return { outcome, chatId: chat.id, needsProfile: chat.needsProfile };
       });
@@ -199,17 +204,19 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
       await prisma.$transaction(async (tx) => {
         const chatId = await this.chatOfPrivateReply(tx, target, message);
         if (chatId === null) return;
-        // Its echo, if it came first, did not know who sent it.
+        // Its echo, if it came first, did not know who sent it. `created_at`:
+        // see `core/database/stored-at.ts`.
         const [saved] = await tx.$queryRaw<{ id: string; is_new: boolean }[]>`
           INSERT INTO message
             (id, account_id, device_id, chat_id, type, content_type, content,
              wa_message_id, source, sent_by_user_id, status, delivered_at,
-             occurred_at)
+             occurred_at, created_at)
           VALUES
             (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId}, 'OUTBOUND',
              'text', ${JSON.stringify({ text: message.text })}, ${message.mid},
              ${message.source}::message_source, ${message.sentByUserId},
-             'DELIVERY_ACK', ${message.occurredAt}, ${message.occurredAt})
+             'DELIVERY_ACK', ${message.occurredAt}, ${message.occurredAt},
+             clock_timestamp())
           ON CONFLICT (chat_id, wa_message_id) DO UPDATE SET
             source = EXCLUDED.source, sent_by_user_id = EXCLUDED.sent_by_user_id
           RETURNING id, (xmax = 0) AS is_new`;
@@ -468,36 +475,58 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
   }
 
   /**
-   * What the account sent. One that Pingo sent already has its row, with the
-   * id that Meta's send answered: nothing but that id says that an echo is
-   * that message. While a send of this chat still waits for Meta's answer, the
-   * echo waits for it too (`unknown`). One whose id no row has, once nothing
-   * waits (or nothing tries again: `isLastAttempt`), was typed on the
-   * Instagram app, or sent by another tool.
+   * What the account sent. Meta's send answers with an id of its own, and the
+   * echo of that message comes with another: so one that Pingo sent is found
+   * by the echo's id (already claimed, or Meta sent it again) or, failing
+   * that, it is the oldest send of the chat that no echo claimed yet and that
+   * says the same, sent around that time. That row takes the echo's id, which
+   * is the one every later call of Meta's names. The echo may come before
+   * Meta's answer to the send: the send is then still PENDING, and the echo
+   * settles it. Anything else was typed on the Instagram app, or sent by
+   * another tool.
    */
   private async saveEcho(
     tx: Tx,
     target: InstagramTarget,
     chatId: string,
     message: InstagramMessage,
-    isLastAttempt: boolean,
   ): Promise<InboxOutcome> {
     const known = await tx.message.count({
       where: { chat_id: chatId, wa_message_id: message.mid },
     });
     if (known > 0) return "done";
-    if (!isLastAttempt) {
-      const sending = await tx.message.count({
-        where: {
-          chat_id: chatId,
-          type: "OUTBOUND",
-          status: "PENDING",
-          idempotency_key: { not: null },
-          wa_message_id: null,
-          ...NOT_A_CARRIER,
-        },
+
+    const ours = await this.claimSend(tx, chatId, message);
+    if (ours) {
+      await tx.message.update({
+        where: { id: ours.id },
+        data: { wa_message_id: message.mid },
       });
-      if (sending > 0) return "unknown";
+      // Instagram never says "delivered": its echo is as far as it goes
+      // before the person sees it. Never back from a "seen" that came first.
+      await tx.message.updateMany({
+        where: {
+          id: ours.id,
+          OR: [
+            { status: null },
+            { status: { in: statusesBefore("DELIVERY_ACK") } },
+          ],
+        },
+        data: { status: "DELIVERY_ACK", delivered_at: message.occurredAt },
+      });
+      // Meta's answer to the send did not come yet: its `complete` finds the
+      // row settled, and tells nothing again.
+      if (ours.isPending) {
+        await appendDeviceEvent(tx, target.deviceId, "message.sent", {
+          messageId: ours.id,
+          chatId,
+          chatJid: null,
+          messageType: ours.type,
+          origin: "pingo",
+          outboxId: ours.id,
+        });
+      }
+      return "done";
     }
 
     const saved = await this.insertParts(tx, target, chatId, message, "phone");
@@ -518,7 +547,59 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
     return "done";
   }
 
-  /** The rows that were new. `phone` makes them ours. */
+  /**
+   * The send of Pingo's that an echo is, locked: the oldest of the chat that
+   * still has the id of Meta's send, or none because Meta did not answer yet,
+   * with the same content, sent up to `ECHO_WINDOW_MS` from the echo. The
+   * oldest first, so two equal texts sent in a row get one echo each. An echo
+   * of several files is no send of Pingo's, which sends one at a time.
+   */
+  private async claimSend(
+    tx: Tx,
+    chatId: string,
+    message: InstagramMessage,
+  ): Promise<{
+    id: string;
+    type: InstagramMessagePart["type"];
+    isPending: boolean;
+  } | null> {
+    const [echoed] = message.parts;
+    if (!echoed || message.parts.length !== 1) return null;
+    const at = message.occurredAt.getTime();
+    const candidates = await tx.$queryRaw<
+      {
+        id: string;
+        content: string;
+        content_type: InstagramMessagePart["type"];
+        wa_message_id: string | null;
+      }[]
+    >`
+      SELECT m.id, m.content, m.content_type, m.wa_message_id FROM message m
+      WHERE m.chat_id = ${chatId}
+        AND m.type = 'OUTBOUND'
+        AND m.source IN ('dashboard', 'api', 'mcp')
+        AND ${notACarrier("m")}
+        AND m.deleted_at IS NULL
+        AND (m.wa_message_id LIKE ${`${SEND_ID_PREFIX}%`}
+          OR (m.wa_message_id IS NULL AND m.status = 'PENDING'))
+        AND m.occurred_at BETWEEN ${new Date(at - ECHO_WINDOW_MS)}
+          AND ${new Date(at + ECHO_WINDOW_MS)}
+      ORDER BY m.occurred_at, m.created_at, m.id
+      FOR UPDATE OF m`;
+    const sent = candidates.find((row) =>
+      sameContent(row.content, echoed.content),
+    );
+    return sent
+      ? {
+          id: sent.id,
+          type: sent.content_type,
+          isPending: sent.wa_message_id === null,
+        }
+      : null;
+  }
+
+  /** The rows that were new. `phone` makes them ours. The chat is locked, and
+   *  `created_at` is written here: see `core/database/stored-at.ts`. */
   private async insertParts(
     tx: Tx,
     { accountId, deviceId }: InstagramTarget,
@@ -533,7 +614,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
         INSERT INTO message
           (id, account_id, device_id, chat_id, type, content_type, content, raw,
            has_media, wa_message_id, reply_to_message_id, source, status,
-           delivered_at, occurred_at)
+           delivered_at, occurred_at, created_at)
         VALUES
           (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId},
            ${source === null ? "INBOUND" : "OUTBOUND"}::message_direction,
@@ -544,7 +625,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
            ${source}::message_source,
            ${source === null ? null : "DELIVERY_ACK"}::message_status,
            ${source === null ? null : part.occurredAt}::timestamp,
-           ${part.occurredAt})
+           ${part.occurredAt}, clock_timestamp())
         ON CONFLICT (chat_id, wa_message_id) DO NOTHING
         RETURNING id`;
       if (!row) continue;
@@ -559,4 +640,14 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
     }
     return saved;
   }
+}
+
+/** An echo is the message that Pingo sent when it says the same. */
+function sameContent(stored: string, echoed: StoredContent): boolean {
+  const ours = parseJson<StoredContent>(stored);
+  if (!ours) return false;
+  if (ours.text !== undefined || echoed.text !== undefined) {
+    return ours.text === echoed.text;
+  }
+  return ours.media !== undefined && echoed.media !== undefined;
 }

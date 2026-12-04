@@ -1,4 +1,5 @@
 export { ILoggerProvider } from "./logger-provider.interface";
+export { IErrorReporter, ErrorReportContext } from "./error-reporter.interface";
 export { AppConfig } from "./app-config.interface";
 export { IHashProvider } from "./hash-provider.interface";
 export { ICacheProvider, CacheStatus } from "./cache-provider.interface";

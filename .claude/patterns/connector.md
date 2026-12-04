@@ -138,6 +138,9 @@ what official devices had stored encrypted.
    device that is gone gives no row there (`db.ErrNotFound`), which is ignored and is not the same
    as a message that is already stored. A message is unique by `(chat_id, wa_message_id)`, and
    `reply_to_message_id` is looked up with that key when it is saved: null if that one is not stored.
+   `message.created_at` is the clock when the row is inserted (`clock_timestamp()`, in `insertMessage`),
+   with the chat locked, never the start of the transaction: the API's `replies` compares it with when
+   a chat was announced or dismissed (`core/database/stored-at.ts` there: change both together).
    The API also creates a chat (a group too: a queued send needs its `chat_id`), by the same key,
    when it queues a send to it or a person starts it ("Nova conversa", `core/database/open-whatsapp-chat.ts`): the inbox shows it before the
    connector sends; `upsertChat` completes the row. A chat deleted in the dashboard
@@ -155,7 +158,10 @@ what official devices had stored encrypted.
 12. **Bad timing must not become a reconnection.** A failed save makes the session reconnect. The
     trigger locks the chat after the message (when marking as read too), and the saves do the
     opposite. So `db.inTx` retries a deadlock, and also a chat whose new JID was taken meanwhile
-    (what runs inside it must be safe to repeat).
+    (what runs inside it must be safe to repeat). Whoever locks several chats takes them in the
+    order of their ids (`mergePhoneChat`, the API's `replies`). `SeedChats` writes many in one
+    transaction: it first locks the ones that exist in that order, and writes the new ones in the
+    order of their JIDs.
 
 13. **Only the author changes a message.** An edit or a delete for everyone (`wa.ChangeOf`) is
     saved like a received message, with the event `message.updated` (its `messageType` is what

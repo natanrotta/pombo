@@ -15,18 +15,17 @@ export interface IInstagramInboxRepository {
   /**
    * In one transaction: finds or creates the chat of the person and saves the
    * message, once. A message of the person opens the 24 h window and raises
-   * `message.received`. An echo is ours: one that Pingo sent is already here,
-   * by Meta's id, and one typed elsewhere raises `message.sent`. An echo that
-   * comes while a send of the chat waits for Meta's answer is `unknown`,
-   * unless nothing tries it again (`isLastAttempt`). A deleted one loses its
-   * content. `needsProfile`: the chat has no
-   * username yet, new or not (a name alone does not join it to the person's
-   * comments and mentions).
+   * `message.received`. An echo is ours: one that Pingo sent is already here
+   * (by the echo's id or, the first time, as the oldest send of the chat with
+   * the same content that no echo claimed yet, which takes that id and is
+   * settled if Meta had not answered it), and one typed elsewhere is saved and
+   * raises `message.sent`. A deleted one loses its content. `needsProfile`:
+   * the chat has no username yet, new or not (a name alone does not join it to
+   * the person's comments and mentions).
    */
   saveMessage(
     target: InstagramTarget,
     message: InstagramMessage,
-    options?: { isLastAttempt?: boolean },
   ): Promise<{ outcome: InboxOutcome; chatId: string; needsProfile: boolean }>;
   /** Only an edit newer than the last one. Without its text, the message is
    *  only marked as edited. */

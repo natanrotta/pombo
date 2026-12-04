@@ -4,6 +4,7 @@ import { openWhatsAppChat } from "@core/database/open-whatsapp-chat";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { isCarrier } from "@core/database/reaction-carrier";
+import { storedAt } from "@core/database/stored-at";
 import type { Prisma } from "@generated/prisma/client";
 import { OutboxMessage } from "@modules/messaging/domain/entity/outbox-message.entity";
 import type {
@@ -169,7 +170,9 @@ export class PrismaOutboxRepository implements IOutboxRepository {
             send_after: now,
             expires_at: data.expiresAt,
             occurred_at: now,
-            created_at: now,
+            // The chat is locked by now (`chatFor`), unless this only carries
+            // a reaction or a delete, which waits for nobody.
+            created_at: await storedAt(tx),
           },
           include: withChat,
         });

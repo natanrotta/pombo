@@ -4,6 +4,7 @@ import { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import { IStorageProvider } from "@shared/provider/storage-provider.interface";
 import { IQueueProvider } from "@shared/provider/queue-provider.interface";
 import { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+import type { IErrorReporter } from "@shared/provider/error-reporter.interface";
 import { IMailProvider } from "@shared/provider/mail-provider.interface";
 import { IDatabaseStatusProvider } from "@shared/provider/database-status-provider.interface";
 import { INodeExporterMetricsProvider } from "@shared/provider/node-exporter-metrics-provider.interface";
@@ -103,6 +104,10 @@ export function mockLoggerProvider(): MockOf<ILoggerProvider> {
     error: vi.fn(),
     debug: vi.fn(),
   };
+}
+
+export function mockErrorReporter(): MockOf<IErrorReporter> {
+  return { report: vi.fn() };
 }
 
 export function mockMailProvider(): MockOf<IMailProvider> {

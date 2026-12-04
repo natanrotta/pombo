@@ -10,6 +10,7 @@ const MAX_WAITING = 5_000;
  */
 export class RetryLater {
   private waiting = 0;
+  private readonly keys = new Set<string>();
 
   constructor(
     private readonly delaysMs: readonly number[] = DELAYS_MS,
@@ -23,32 +24,41 @@ export class RetryLater {
 
   /**
    * `attempt` answers whether it is settled: false, or a failure, runs it
-   * again after the next delay, and after the last one it is given up.
-   * `isLast` tells it that no other attempt follows.
+   * again after the next delay, and after the last one it is given up. With a
+   * `key`, nothing is scheduled while something of that key still waits: what
+   * feeds it may deliver the same thing many times.
    */
-  schedule(attempt: (isLast: boolean) => Promise<boolean>): void {
+  schedule(attempt: () => Promise<boolean>, key?: string): void {
+    if (key !== undefined && this.keys.has(key)) return;
     if (this.waiting >= this.maxWaiting) return;
     this.waiting += 1;
-    this.wait(attempt, 0);
+    if (key !== undefined) this.keys.add(key);
+    this.wait(attempt, key, 0);
   }
 
   private wait(
-    attempt: (isLast: boolean) => Promise<boolean>,
+    attempt: () => Promise<boolean>,
+    key: string | undefined,
     index: number,
   ): void {
     const delayMs = this.delaysMs[index];
     if (delayMs === undefined) {
-      this.waiting -= 1;
+      this.release(key);
       return;
     }
     setTimeout(() => {
       void Promise.resolve()
-        .then(() => attempt(index === this.delaysMs.length - 1))
+        .then(attempt)
         .catch(() => false)
         .then((isSettled) => {
-          if (isSettled) this.waiting -= 1;
-          else this.wait(attempt, index + 1);
+          if (isSettled) this.release(key);
+          else this.wait(attempt, key, index + 1);
         });
     }, delayMs).unref();
+  }
+
+  private release(key: string | undefined): void {
+    this.waiting -= 1;
+    if (key !== undefined) this.keys.delete(key);
   }
 }

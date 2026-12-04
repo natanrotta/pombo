@@ -357,28 +357,124 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     });
   });
 
-  it("an echo waits for its send, then is not saved twice", async () => {
+  // What Meta's send answers ("new_ig_dm_item:…" in base64) and what its echo
+  // comes with ("ig_dm_item:…"): never the same id.
+  const SEND_ID = "bmV3X2lnX2RtX2l0ZW06MTpzZW5k";
+  const ECHO_ID = "aWdfZG1faXRlbToxOmVjaG8";
+
+  it("send, then echo: the echo is that send, which takes its id, and nothing is stored twice", async () => {
     const { chatId } = await sut.saveMessage(target, instagramMessage());
-    const send = await beginSend(chatId, "key-1");
-    const echo = instagramMessage({ mid: "out-1", isEcho: true, text: "olá" });
-    // Meta did not answer the send yet: nothing says whose echo this is.
-    expect((await sut.saveMessage(target, echo)).outcome).toBe("unknown");
-    expect(await sentOf(chatId)).toHaveLength(1);
-    await sends.complete(send, "out-1");
+    const send = await beginSend(chatId, "key-1", "olá", "dashboard");
+    await sends.complete(send, SEND_ID);
+    const echo = instagramMessage({ mid: ECHO_ID, isEcho: true, text: "olá" });
     expect((await sut.saveMessage(target, echo)).outcome).toBe("done");
+    // Meta sent it again: found by its id now.
+    expect((await sut.saveMessage(target, echo)).outcome).toBe("done");
+
     const sent = await sentOf(chatId);
     expect(sent).toHaveLength(1);
     // Instagram never says "delivered": accepted by Meta, it is.
     expect(sent[0]).toMatchObject({
       id: send.id,
       status: "DELIVERY_ACK",
-      source: "api",
+      source: "dashboard",
+      wa_message_id: ECHO_ID,
     });
-    expect(sent[0]!.delivered_at).not.toBeNull();
+    expect(sent[0]!.idempotency_key).toBe("key-1");
     expect(await eventTypes(target.deviceId)).toEqual([
       "message.received",
       "message.sent:pingo",
     ]);
+  });
+
+  it("the echo never takes a send back from seen", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const send = await beginSend(chatId, "key-1");
+    await sends.complete(send, SEND_ID);
+    await sut.saveReceipt(target, {
+      peer: "998877",
+      status: "READ",
+      mids: [],
+      watermark: new Date(Date.now() + 1_000),
+    });
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: ECHO_ID, isEcho: true, text: "olá" }),
+    );
+    expect(await sentOf(chatId)).toMatchObject([
+      { id: send.id, status: "READ", wa_message_id: ECHO_ID },
+    ]);
+  });
+
+  it("echo, then Meta's answer: the echo settles the send, and the answer finds it settled", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const send = await beginSend(chatId, "key-1");
+    const echo = instagramMessage({ mid: ECHO_ID, isEcho: true, text: "olá" });
+    // Meta did not answer the send yet, and its echo is already here.
+    expect((await sut.saveMessage(target, echo)).outcome).toBe("done");
+    const settled = await sentOf(chatId);
+    expect(settled).toHaveLength(1);
+    expect(settled[0]).toMatchObject({
+      id: send.id,
+      status: "DELIVERY_ACK",
+      source: "api",
+      wa_message_id: ECHO_ID,
+    });
+    expect(settled[0]!.delivered_at).not.toBeNull();
+
+    await sends.complete(send, SEND_ID);
+    expect((await sut.saveMessage(target, echo)).outcome).toBe("done");
+    // One row, with the id every later call of Meta's names, and nothing left
+    // PENDING for the next boot to fail as interrupted.
+    expect(await sentOf(chatId)).toMatchObject([
+      { id: send.id, status: "DELIVERY_ACK", wa_message_id: ECHO_ID },
+    ]);
+    expect(
+      await prisma.message.count({
+        where: { chat_id: chatId, status: "PENDING" },
+      }),
+    ).toBe(0);
+    // Told once, as Pingo's.
+    expect(await eventTypes(target.deviceId)).toEqual([
+      "message.received",
+      "message.sent:pingo",
+    ]);
+    const [told] = await prisma.device_event.findMany({
+      where: { device_id: target.deviceId, type: "message.sent" },
+    });
+    expect(told!.payload).toMatchObject({
+      messageId: send.id,
+      outboxId: send.id,
+    });
+  });
+
+  it("an echo stored as typed on the app, with the id Meta then answers the send with, becomes that send", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const send = await beginSend(chatId, "key-1", "olá", "dashboard");
+    // It says something else (Meta changed the text), so nothing claimed it.
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "same-id", isEcho: true, text: "olá!" }),
+    );
+    expect(await sentOf(chatId)).toHaveLength(2);
+    await sut.saveReceipt(target, {
+      peer: "998877",
+      status: "READ",
+      mids: ["same-id"],
+      watermark: new Date(0),
+    });
+
+    await sends.complete(send, "same-id");
+    const sent = await sentOf(chatId);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      id: send.id,
+      source: "dashboard",
+      wa_message_id: "same-id",
+      // As far as the echo's row had got.
+      status: "READ",
+    });
+    expect(sent[0]!.read_at).not.toBeNull();
   });
 
   it("a receipt never reaches a send Meta did not answer yet, and reaches it after", async () => {
@@ -407,54 +503,60 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
     expect((await row()).status).toBe("READ");
   });
 
-  it("only its id says that an echo is a message Pingo sent", async () => {
+  it("an echo of a message typed on the Instagram app is a new row", async () => {
     const { chatId } = await sut.saveMessage(target, instagramMessage());
     const send = await beginSend(chatId, "key-3", "olá", "dashboard");
-    // What Meta's send answers: "new_ig_dm_item:…" in base64.
-    await sends.complete(send, "bmV3X2lnX2RtX2l0ZW06MTpzZW5k");
-    const own = instagramMessage({
-      mid: "bmV3X2lnX2RtX2l0ZW06MTpzZW5k",
-      isEcho: true,
-      text: "olá",
-    });
-    expect((await sut.saveMessage(target, own)).outcome).toBe("done");
-    expect((await sut.saveMessage(target, own)).outcome).toBe("done");
-    const sent = await sentOf(chatId);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({
-      id: send.id,
-      source: "dashboard",
-      wa_message_id: "bmV3X2lnX2RtX2l0ZW06MTpzZW5k",
-    });
-
-    // The same text under another id is no message of ours: nothing matches
-    // by what it says. It was typed on the app.
+    await sends.complete(send, SEND_ID);
+    // Another text: no send of Pingo's says that.
     const typed = instagramMessage({
-      mid: "aWdfZG1faXRlbToxOmVjaG8",
+      mid: ECHO_ID,
       isEcho: true,
-      text: "olá",
+      text: "pelo app",
     });
     expect((await sut.saveMessage(target, typed)).outcome).toBe("done");
     expect((await sut.saveMessage(target, typed)).outcome).toBe("done");
     expect(await sentOf(chatId)).toMatchObject([
-      { id: send.id, wa_message_id: "bmV3X2lnX2RtX2l0ZW06MTpzZW5k" },
+      { id: send.id, wa_message_id: SEND_ID, source: "dashboard" },
       {
         source: "phone",
         status: "DELIVERY_ACK",
-        wa_message_id: "aWdfZG1faXRlbToxOmVjaG8",
+        wa_message_id: ECHO_ID,
         idempotency_key: null,
       },
     ]);
+    expect(await eventTypes(target.deviceId)).toEqual([
+      "message.received",
+      "message.sent:pingo",
+      "message.sent:phone",
+    ]);
   });
 
-  it("the same text sent twice: each echo is the send that has its id", async () => {
+  it("the same text typed on the app long after a send is no echo of it", async () => {
+    const { chatId } = await sut.saveMessage(target, instagramMessage());
+    const send = await beginSend(chatId, "key-old");
+    await sends.complete(send, SEND_ID);
+    await prisma.message.update({
+      where: { id: send.id },
+      data: { occurred_at: new Date(Date.now() - 10 * 60_000) },
+    });
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: ECHO_ID, isEcho: true, text: "olá" }),
+    );
+    expect(await sentOf(chatId)).toMatchObject([
+      { id: send.id, wa_message_id: SEND_ID },
+      { source: "phone", wa_message_id: ECHO_ID },
+    ]);
+  });
+
+  it("the same text sent twice in a row: each echo claims one send, the oldest first", async () => {
     const { chatId } = await sut.saveMessage(target, instagramMessage());
     const older = await beginSend(chatId, "key-a", "olá", "dashboard");
     await sends.complete(older, "bmV3X2Ffb2xk");
     const newer = await beginSend(chatId, "key-b", "olá", "dashboard");
     await sends.complete(newer, "bmV3X2JfbmV3");
 
-    for (const mid of ["bmV3X2JfbmV3", "bmV3X2Ffb2xk"]) {
+    for (const mid of ["echo-1", "echo-2", "echo-1"]) {
       expect(
         (
           await sut.saveMessage(
@@ -465,68 +567,45 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       ).toBe("done");
     }
     expect(await sentOf(chatId)).toMatchObject([
-      { id: older.id, wa_message_id: "bmV3X2Ffb2xk", source: "dashboard" },
-      { id: newer.id, wa_message_id: "bmV3X2JfbmV3", source: "dashboard" },
+      { id: older.id, wa_message_id: "echo-1", source: "dashboard" },
+      { id: newer.id, wa_message_id: "echo-2", source: "dashboard" },
     ]);
-  });
-
-  it("an echo while a send of the chat waits for Meta waits too, and stores nothing", async () => {
-    const { chatId } = await sut.saveMessage(target, instagramMessage());
-    const send = await beginSend(chatId, "key-2", "tudo bem?", "dashboard");
-    const echo = instagramMessage({
-      mid: "out-2",
-      isEcho: true,
-      text: "tudo bem?",
-    });
-    expect((await sut.saveMessage(target, echo)).outcome).toBe("unknown");
-    // Whatever it says: another text waits just the same.
-    expect(
-      (
-        await sut.saveMessage(
-          target,
-          instagramMessage({ mid: "out-x", isEcho: true, text: "pelo app" }),
-        )
-      ).outcome,
-    ).toBe("unknown");
+    // A third one has no send left to be: it was typed on the app.
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "echo-3", isEcho: true, text: "olá" }),
+    );
     expect(await sentOf(chatId)).toMatchObject([
-      { id: send.id, status: "PENDING", wa_message_id: null },
+      { id: older.id },
+      { id: newer.id },
+      { source: "phone", wa_message_id: "echo-3" },
     ]);
-    expect(await eventTypes(target.deviceId)).toEqual(["message.received"]);
   });
 
-  it("at its last attempt, an echo nobody claimed was typed on the app", async () => {
+  it("an echo is never a send that failed, a reaction, or a send of another chat", async () => {
     const { chatId } = await sut.saveMessage(target, instagramMessage());
-    const send = await beginSend(chatId, "key-2", "tudo bem?", "dashboard");
-    const echo = instagramMessage({
-      mid: "out-2",
-      isEcho: true,
-      text: "tudo bem?",
-    });
-    expect(
-      (await sut.saveMessage(target, echo, { isLastAttempt: true })).outcome,
-    ).toBe("done");
-    const stored = await prisma.message.findFirstOrThrow({
-      where: { chat_id: chatId, wa_message_id: "out-2" },
-    });
-    expect(stored).toMatchObject({
-      type: "OUTBOUND",
-      source: "phone",
-      status: "DELIVERY_ACK",
-      idempotency_key: null,
-    });
-    // The send is left as it was: nothing took it over.
-    expect(
-      await prisma.message.findUniqueOrThrow({ where: { id: send.id } }),
-    ).toMatchObject({ status: "PENDING", wa_message_id: null });
-    const sent = await prisma.device_event.findMany({
-      where: { device_id: target.deviceId, type: "message.sent" },
-    });
-    expect(sent.map(({ payload }) => payload)).toEqual([
-      expect.objectContaining({ messageId: stored.id, origin: "phone" }),
+    const other = await sut.saveMessage(
+      target,
+      instagramMessage({ mid: "m-other", peer: "112233" }),
+    );
+    const elsewhere = await beginSend(other.chatId, "key-other");
+    const failed = await beginSend(chatId, "key-failed");
+    await sends.fail(
+      failed,
+      { code: 100, reason: "invalid_request", details: null },
+      new Date(),
+    );
+    await sut.saveMessage(
+      target,
+      instagramMessage({ mid: ECHO_ID, isEcho: true, text: "olá" }),
+    );
+    expect(await sentOf(chatId)).toMatchObject([
+      { id: failed.id, status: "FAILED", wa_message_id: null },
+      { source: "phone", wa_message_id: ECHO_ID },
     ]);
-    // And once saved, the same echo is nothing new.
-    expect((await sut.saveMessage(target, echo)).outcome).toBe("done");
-    expect(await sentOf(chatId)).toHaveLength(2);
+    expect(await sentOf(other.chatId)).toMatchObject([
+      { id: elsewhere.id, status: "PENDING", wa_message_id: null },
+    ]);
   });
 
   it("with nothing waiting, an echo no row has was typed on the app", async () => {

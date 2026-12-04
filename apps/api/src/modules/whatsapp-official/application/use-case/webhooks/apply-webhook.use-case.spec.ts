@@ -1,4 +1,10 @@
-import { mockQueueProvider } from "@test/mocks";
+import { mockErrorReporter, mockQueueProvider } from "@test/mocks";
+import { MetaApiError } from "@modules/whatsapp-official/domain/value-object/meta-error";
+import {
+  ConflictError,
+  DatabaseUnavailableError,
+  ErrorCodes,
+} from "@shared/error";
 import { StartTemplateSyncService } from "@modules/whatsapp-official/application/service/start-template-sync.service";
 import { TEMPLATE_FETCH_QUEUE } from "@modules/whatsapp-official/domain/value-object/official-queues";
 import {
@@ -53,6 +59,7 @@ function setup(received: WebhookItem[]) {
   const templates = mockMessageTemplatesRepository();
   const queues = mockQueueProvider();
   const retries = { schedule: vi.fn<RetryLater["schedule"]>() };
+  const reporter = mockErrorReporter();
   templates.startSync.mockResolvedValue({
     id: "sync-1",
     isNew: true,
@@ -65,6 +72,7 @@ function setup(received: WebhookItem[]) {
     new StartTemplateSyncService(templates, queues),
     logger,
     retries as unknown as RetryLater,
+    reporter,
   );
   return {
     accounts,
@@ -73,6 +81,7 @@ function setup(received: WebhookItem[]) {
     queues,
     logger,
     retries,
+    reporter,
     execute: () => sut.execute(received),
   };
 }
@@ -214,9 +223,36 @@ describe("ApplyWebhookUseCase", () => {
     expect(retries.schedule).not.toHaveBeenCalled();
   });
 
+  it("a batch looks each number up once, and marks each device once", async () => {
+    const other = { accountId: "account-2", deviceId: "device-2" };
+    const { execute, inbox, accounts } = setup(
+      items(
+        change({
+          messages: [text("wamid.1"), text("wamid.2")],
+          statuses: [status("wamid.3"), status("wamid.4")],
+        }),
+        change({ messages: [text("wamid.5"), text("wamid.6")] }, "201"),
+        change({ messages: [text("wamid.7")] }, "999"),
+      ),
+    );
+    accounts.findByPhoneNumberInternal.mockImplementation(async (id) =>
+      id === "200" ? target : id === "201" ? other : null,
+    );
+    await execute();
+
+    expect(inbox.saveInbound).toHaveBeenCalledTimes(4);
+    expect(inbox.applyStatus).toHaveBeenCalledTimes(2);
+    expect(
+      accounts.findByPhoneNumberInternal.mock.calls.map(([id]) => id),
+    ).toEqual(["200", "201", "999"]);
+    expect(
+      accounts.markWebhookReceivedInternal.mock.calls.map(([id]) => id),
+    ).toEqual(["device-1", "device-2"]);
+  });
+
   describe("failures", () => {
-    it("one that fails does not stop the others, and Meta sends all of it again", async () => {
-      const { execute, inbox } = setup(
+    it("one that may pass does not stop the others, and Meta sends all of it again", async () => {
+      const { execute, inbox, reporter } = setup(
         items(
           change({
             messages: [text("wamid.1"), text("wamid.2")],
@@ -224,29 +260,124 @@ describe("ApplyWebhookUseCase", () => {
           }),
         ),
       );
-      inbox.saveInbound.mockRejectedValueOnce(new Error("no database"));
+      const failure = new DatabaseUnavailableError({ code: "P1001" });
+      inbox.saveInbound.mockRejectedValueOnce(failure);
 
-      await expect(execute()).rejects.toThrow("no database");
+      await expect(execute()).rejects.toBe(failure);
       expect(inbox.saveInbound).toHaveBeenCalledTimes(2);
       expect(inbox.applyStatus).toHaveBeenCalledOnce();
+      expect(reporter.report).not.toHaveBeenCalled();
     });
 
-    it("the first failure is the one raised", async () => {
+    it("the first failure that may pass is the one raised", async () => {
       const { execute, inbox } = setup(
         items(change({ messages: [text("wamid.1"), text("wamid.2")] })),
       );
+      const first = new DatabaseUnavailableError();
       inbox.saveInbound
-        .mockRejectedValueOnce(new Error("no database"))
-        .mockRejectedValueOnce(new Error("another one"));
-      await expect(execute()).rejects.toThrow("no database");
+        .mockRejectedValueOnce(first)
+        .mockRejectedValueOnce(new MetaApiError(4, null));
+      await expect(execute()).rejects.toBe(first);
     });
 
     it("one that can be tried again is raised, even next to one that cannot be read", async () => {
       const { execute, inbox } = setup(
         items(change({ messages: [null, text("wamid.1")] })),
       );
-      inbox.saveInbound.mockRejectedValueOnce(new Error("no database"));
-      await expect(execute()).rejects.toThrow("no database");
+      inbox.saveInbound.mockRejectedValueOnce(new DatabaseUnavailableError());
+      await expect(execute()).rejects.toBeInstanceOf(DatabaseUnavailableError);
+    });
+
+    it.each([
+      [
+        "data the database refuses",
+        () => new ConflictError("Unique constraint violation"),
+        { error: "ConflictError", code: ErrorCodes.CONFLICT },
+        true,
+      ],
+      [
+        "a refusal of Meta's that asking again repeats",
+        () => new MetaApiError(190, "o texto: segredo"),
+        { error: "MetaApiError", code: ErrorCodes.META_REQUEST_FAILED },
+        true,
+      ],
+      [
+        "a fault of ours",
+        () => new TypeError("5511988887777 segredo"),
+        { error: "TypeError", code: null },
+        false,
+      ],
+    ])(
+      "%s is skipped: Meta gets its 200, and it is logged and reported without content",
+      async (_name, error, named, expected) => {
+        const { execute, inbox, logger, reporter } = setup(
+          items(
+            change({
+              messages: [text("wamid.1"), text("wamid.2")],
+              statuses: [status("wamid.3")],
+            }),
+          ),
+        );
+        const thrown = error();
+        inbox.saveInbound.mockRejectedValueOnce(thrown);
+        await expect(execute()).resolves.toBeUndefined();
+
+        expect(inbox.saveInbound).toHaveBeenCalledTimes(2);
+        expect(inbox.applyStatus).toHaveBeenCalledOnce();
+        const context = { kind: "message", deviceId: "device-1", ...named };
+        expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+          context,
+          expect.any(String),
+        );
+        expect(reporter.report).toHaveBeenCalledExactlyOnceWith(
+          thrown,
+          context,
+          expected,
+        );
+        expect(loggedText(logger)).not.toMatch(/segredo|5511988887777|wamid/);
+      },
+    );
+
+    it.each([
+      ["a limit of Meta's", () => new MetaApiError(4, null)],
+      ["Meta down", () => new MetaApiError(131000, null)],
+    ])("%s may pass: it is raised, not skipped", async (_name, error) => {
+      const { execute, templates, reporter } = setup(
+        items({ field: "message_template_components_update", value: {} }),
+      );
+      templates.startSync.mockRejectedValueOnce(error());
+      await expect(execute()).rejects.toBeInstanceOf(MetaApiError);
+      expect(reporter.report).not.toHaveBeenCalled();
+    });
+
+    it("something of the account that can never be applied is skipped, with no device", async () => {
+      const { execute, accounts, logger, reporter } = setup(
+        items({
+          field: "account_update",
+          value: { event: "VERIFIED_ACCOUNT" },
+        }),
+      );
+      accounts.requestHealthChecksInternal.mockRejectedValueOnce(
+        new TypeError("a fault"),
+      );
+      await expect(execute()).resolves.toBeUndefined();
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        { kind: "account", error: "TypeError", code: null, deviceId: null },
+        expect.any(String),
+      );
+      expect(reporter.report).toHaveBeenCalledOnce();
+    });
+
+    it("a number that cannot be looked up now makes Meta send it again, asked once", async () => {
+      const { execute, accounts, inbox } = setup(
+        items(change({ messages: [text("wamid.1"), text("wamid.2")] })),
+      );
+      accounts.findByPhoneNumberInternal.mockRejectedValue(
+        new DatabaseUnavailableError(),
+      );
+      await expect(execute()).rejects.toBeInstanceOf(DatabaseUnavailableError);
+      expect(inbox.saveInbound).not.toHaveBeenCalled();
+      expect(accounts.findByPhoneNumberInternal).toHaveBeenCalledOnce();
     });
 
     it("what cannot be read is logged by its field, and Meta is not asked for it again", async () => {
@@ -291,8 +422,8 @@ describe("ApplyWebhookUseCase", () => {
       // Still not here, and then here.
       inbox.applyStatus.mockResolvedValueOnce(false);
       const [attempt] = again(retries);
-      await expect(attempt!(false)).resolves.toBe(false);
-      await expect(attempt!(false)).resolves.toBe(true);
+      await expect(attempt!()).resolves.toBe(false);
+      await expect(attempt!()).resolves.toBe(true);
 
       expect(inbox.applyStatus).toHaveBeenCalledTimes(4);
       expect(inbox.applyStatus).toHaveBeenLastCalledWith(
@@ -311,7 +442,7 @@ describe("ApplyWebhookUseCase", () => {
       await expect(execute()).resolves.toBeUndefined();
       expect(retries.schedule).toHaveBeenCalledOnce();
 
-      await expect(again(retries)[0]!(false)).resolves.toBe(true);
+      await expect(again(retries)[0]!()).resolves.toBe(true);
       expect(inbox.changeIdentity).toHaveBeenCalledTimes(2);
     });
 
@@ -324,10 +455,41 @@ describe("ApplyWebhookUseCase", () => {
           }),
         ),
       );
-      inbox.saveInbound.mockRejectedValueOnce(new Error("no database"));
+      inbox.saveInbound.mockRejectedValueOnce(new DatabaseUnavailableError());
       inbox.applyStatus.mockResolvedValueOnce(false);
-      await expect(execute()).rejects.toThrow("no database");
+      await expect(execute()).rejects.toBeInstanceOf(DatabaseUnavailableError);
       expect(retries.schedule).toHaveBeenCalledOnce();
+    });
+
+    it("a status of a message Pingo never sent waits once, however often Meta delivers it", async () => {
+      const { execute, inbox, retries } = setup(
+        items(
+          change({ statuses: [status("wamid.1"), status("wamid.2")] }),
+          change({ statuses: [status("wamid.1")] }, "201"),
+        ),
+      );
+      inbox.applyStatus.mockResolvedValue(false);
+      await execute();
+      // Meta sends the same webhook again.
+      await execute();
+
+      const keys = retries.schedule.mock.calls.map(([, key]) => key);
+      expect(keys).toHaveLength(6);
+      expect(keys.every((key) => typeof key === "string")).toBe(true);
+      // One per message, status and number: the second delivery repeats them,
+      // and `RetryLater` schedules nothing for a key that still waits.
+      expect(new Set(keys).size).toBe(3);
+      expect(keys.slice(3)).toEqual(keys.slice(0, 3));
+    });
+
+    it("a new attempt marks nothing: Meta did not call again", async () => {
+      const { execute, inbox, retries, accounts } = setup(
+        items(change({ statuses: [status("wamid.1")] })),
+      );
+      inbox.applyStatus.mockResolvedValueOnce(false);
+      await execute();
+      await expect(again(retries)[0]!()).resolves.toBe(true);
+      expect(accounts.markWebhookReceivedInternal).toHaveBeenCalledOnce();
     });
 
     it("a new attempt that fails is not raised, and says nothing of what it had", async () => {
@@ -338,7 +500,7 @@ describe("ApplyWebhookUseCase", () => {
       await execute();
 
       inbox.applyStatus.mockRejectedValueOnce(new TypeError("5511988887777"));
-      await expect(again(retries)[0]!(false)).resolves.toBe(false);
+      await expect(again(retries)[0]!()).resolves.toBe(false);
       expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
         { kind: "status", error: "TypeError" },
         expect.any(String),
@@ -354,7 +516,7 @@ describe("ApplyWebhookUseCase", () => {
       await execute();
 
       accounts.findByPhoneNumberInternal.mockResolvedValue(null);
-      await expect(again(retries)[0]!(false)).resolves.toBe(true);
+      await expect(again(retries)[0]!()).resolves.toBe(true);
       expect(inbox.applyStatus).toHaveBeenCalledOnce();
     });
   });

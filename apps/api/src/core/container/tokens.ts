@@ -73,6 +73,8 @@ export const DI_TOKENS = {
   QueueProvider: "QueueProvider",
   EventBus: "EventBus",
   LoggerProvider: "LoggerProvider",
+  /** Reports a failure that was handled, so that nobody else would see it. */
+  ErrorReporter: "ErrorReporter",
   /** Tries again in memory what a webhook of Meta's was early for
    *  (`shared/util/retry-later`). One per process. */
   RetryLater: "RetryLater",

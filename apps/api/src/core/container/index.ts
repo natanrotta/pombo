@@ -19,6 +19,8 @@ import { registerInstagramModule } from "@modules/instagram/instagram.module";
 import { registerWebhooksModule } from "@modules/webhooks/webhooks.module";
 import { IMailProvider } from "@shared/provider/mail-provider.interface";
 import { RetryLater } from "@shared/util/retry-later";
+import type { IErrorReporter } from "@shared/provider/error-reporter.interface";
+import { FacadeErrorReporter } from "@core/service/error-reporter/facade-error-reporter";
 import { ConsoleMailProvider } from "@core/provider/mail/console-mail-provider";
 import { ResendMailProvider } from "@core/provider/mail/resend-mail-provider";
 
@@ -106,6 +108,10 @@ container.registerSingleton<IEventBus>(DI_TOKENS.EventBus, RedisEventBus);
 container.registerSingleton<ILoggerProvider>(
   DI_TOKENS.LoggerProvider,
   PinoLoggerProvider,
+);
+container.registerSingleton<IErrorReporter>(
+  DI_TOKENS.ErrorReporter,
+  FacadeErrorReporter,
 );
 container.register(DI_TOKENS.RetryLater, { useValue: new RetryLater() });
 

@@ -8,8 +8,13 @@ import type {
 } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
 import type { IInstagramInteractionsRepository } from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
-import { InstagramApiError } from "@modules/instagram/domain/value-object/instagram-error";
+import {
+  InstagramApiError,
+  InstagramUnreachableError,
+} from "@modules/instagram/domain/value-object/instagram-error";
 import type { InstagramWebhookItem } from "@modules/instagram/domain/value-object/instagram-webhook";
+import { AppError, isTransientError } from "@shared/error";
+import type { IErrorReporter } from "@shared/provider/error-reporter.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 import type { RetryLater } from "@shared/util/retry-later";
 
@@ -21,11 +26,27 @@ type Item<K extends InstagramWebhookItem["kind"]> = Extract<
   { kind: K }
 >;
 
+/** The device of an account of Meta's; null when it is not one of Pingo's. */
+type FindTarget = (instagramId: string) => Promise<InstagramTarget | null>;
+
+/** How long Meta is asked for something while it waits for the answer to its
+ *  own webhook. */
+const GRAPH_TIMEOUT_MS = 5_000;
+
+/** The kinds that may ask Meta for what the webhook did not bring. */
+const asksMeta = (item: InstagramWebhookItem): boolean =>
+  item.kind === "comment" || item.kind === "mention";
+
 /**
  * Applies what a webhook of Meta's about Instagram says, while Meta waits for
- * its answer. Each item is on its own: one that fails does not stop the
- * others, and the first failure is raised at the end, so Meta sends everything
- * again. Repeating an item changes nothing, in any order.
+ * its answer. Each item is on its own, and one that fails does not stop the
+ * others; the ones that may ask Meta for something go last, so Meta being
+ * slow delays nothing else. Only a failure that may pass (`isTransientError`:
+ * the database or Meta not answering now) is raised at the end, the first
+ * one, so Meta sends everything again. One that would fail the same way every
+ * time is logged, reported and skipped: Meta sending it again for days would
+ * fix nothing, and could end with Meta turning the app's webhooks off, for
+ * every account. Repeating an item changes nothing, in any order.
  */
 @injectable()
 export class ApplyInstagramWebhookUseCase {
@@ -44,29 +65,93 @@ export class ApplyInstagramWebhookUseCase {
     private readonly instagram: InstagramApiService,
     @inject(DI_TOKENS.RetryLater)
     private readonly retries: RetryLater,
+    @inject(DI_TOKENS.ErrorReporter)
+    private readonly reporter: IErrorReporter,
   ) {}
 
   async execute(items: InstagramWebhookItem[]): Promise<void> {
-    const errors: unknown[] = [];
-    for (const item of items) {
+    const find = this.oncePerBatch();
+    let transient: { error: unknown } | null = null;
+    const ordered = [
+      ...items.filter((item) => !asksMeta(item)),
+      ...items.filter(asksMeta),
+    ];
+    for (const item of ordered) {
       try {
-        if ((await this.apply(item)) === "unknown") this.applyLater(item);
+        if ((await this.apply(item, find)) === "unknown") this.applyLater(item);
       } catch (error) {
-        errors.push(error);
+        if (isTransientError(error)) transient ??= { error };
+        else await this.skip(item, error, find);
       }
     }
-    if (errors.length > 0) throw errors[0];
+    if (transient) throw transient.error;
+  }
+
+  /**
+   * Each account of the batch is looked up once, and its device is marked as
+   * reached by Meta once: a batch has many items of one account, and marking
+   * is a write on the same row for each.
+   */
+  private oncePerBatch(): FindTarget {
+    const found = new Map<string, Promise<InstagramTarget | null>>();
+    return (instagramId) => {
+      let target = found.get(instagramId);
+      if (!target) {
+        target = this.accounts
+          .findByInstagramIdInternal(instagramId)
+          .then(async (device) => {
+            if (device) {
+              await this.accounts.markWebhookReceivedInternal(
+                device.deviceId,
+                new Date(),
+              );
+            }
+            return device;
+          });
+        found.set(instagramId, target);
+      }
+      return target;
+    };
+  }
+
+  /** Without what the item says: its kind, what failed and whose it is. */
+  private async skip(
+    item: InstagramWebhookItem,
+    error: unknown,
+    find: FindTarget,
+  ): Promise<void> {
+    const target =
+      "accountId" in item ? await find(item.accountId).catch(() => null) : null;
+    const context = {
+      kind: item.kind,
+      // The class: the errors of the app do not set a `name`.
+      error: error instanceof Error ? error.constructor.name : "unknown",
+      code: error instanceof AppError ? error.code : null,
+      deviceId: target?.deviceId ?? null,
+    };
+    this.logger.error(
+      context,
+      "an item of an Instagram webhook can never be applied, and was skipped",
+    );
+    this.reporter.report(
+      error,
+      context,
+      error instanceof AppError && error.statusCode < 500,
+    );
   }
 
   /**
    * Meta is not made to wait, nor to send it again: the item alone is tried a
    * few more times, in memory. Most of them never come, so it is then given
-   * up without a word, and a restart loses it.
+   * up without a word, and a restart loses it. One that already waits is not
+   * scheduled again when Meta delivers it again.
    */
   private applyLater(item: InstagramWebhookItem): void {
-    this.retries.schedule(async (isLast) => {
+    this.retries.schedule(async () => {
       try {
-        return (await this.apply(item, isLast)) !== "unknown";
+        const find: FindTarget = (instagramId) =>
+          this.accounts.findByInstagramIdInternal(instagramId);
+        return (await this.apply(item, find)) !== "unknown";
       } catch (error) {
         this.logger.warn(
           {
@@ -77,13 +162,12 @@ export class ApplyInstagramWebhookUseCase {
         );
         return false;
       }
-    });
+    }, retryKey(item));
   }
 
-  /** `isLast`: nothing tries it again, so what it waits for is not coming. */
   private async apply(
     item: InstagramWebhookItem,
-    isLast = false,
+    find: FindTarget,
   ): Promise<Outcome> {
     if (item.kind === "invalid") {
       // Meta sending it again would not fix it: the reader needs a fix.
@@ -93,18 +177,12 @@ export class ApplyInstagramWebhookUseCase {
       );
       return "done";
     }
-    const target = await this.accounts.findByInstagramIdInternal(
-      item.accountId,
-    );
+    const target = await find(item.accountId);
     // Not an account of Pingo's.
     if (!target) return "done";
-    await this.accounts.markWebhookReceivedInternal(
-      target.deviceId,
-      new Date(),
-    );
     switch (item.kind) {
       case "message":
-        return this.saveMessage(target, item, isLast);
+        return this.saveMessage(target, item);
       case "edit":
         return this.inbox.saveEdit(target, item);
       case "reaction":
@@ -127,12 +205,10 @@ export class ApplyInstagramWebhookUseCase {
   private async saveMessage(
     target: InstagramTarget,
     { message }: Item<"message">,
-    isLastAttempt: boolean,
   ): Promise<Outcome> {
     const { outcome, chatId, needsProfile } = await this.inbox.saveMessage(
       target,
       message,
-      { isLastAttempt },
     );
     // The message is saved, and Meta's answer about who wrote it is not
     // waited for.
@@ -211,10 +287,11 @@ export class ApplyInstagramWebhookUseCase {
    * The older shape of the webhook only has the comment's id and text: who
    * wrote it and on which post are asked of Meta, so it goes to the chat of
    * its author like any other. Through `InstagramApiService`, so a bad token
-   * marks the device. Only Meta refusing this comment (deleted, or not found)
-   * keeps what came; anything else (a limit, Meta down, the token) is raised,
-   * and Meta sends the whole webhook again: saved without its author, it
-   * would never be completed, nor known as ours.
+   * marks the device. A refusal that asking again would repeat (the comment
+   * deleted or not found, the token, a permission) keeps what came: the
+   * comment is saved as it is. What may pass (a limit, Meta down or slow) is
+   * raised, and Meta sends the whole webhook again: saved without its author,
+   * it would never be completed, nor known as ours.
    */
   private async completeComment(
     { deviceId }: InstagramTarget,
@@ -224,7 +301,7 @@ export class ApplyInstagramWebhookUseCase {
     if (!credentials) return item;
     try {
       const details = await this.instagram.call(credentials, (access) =>
-        this.graph.comment(access, item.commentId),
+        withinWebhook(this.graph.comment(access, item.commentId)),
       );
       return {
         ...item,
@@ -239,12 +316,7 @@ export class ApplyInstagramWebhookUseCase {
         isPartial: false,
       };
     } catch (error) {
-      if (
-        error instanceof InstagramApiError &&
-        error.reason === "invalid_request"
-      ) {
-        return item;
-      }
+      if (error instanceof InstagramApiError && !error.canRetry) return item;
       throw error;
     }
   }
@@ -290,13 +362,15 @@ export class ApplyInstagramWebhookUseCase {
     const credentials = await this.accounts.findCredentialsInternal(deviceId);
     if (!credentials?.token) return null;
     try {
-      return await this.graph.mention(
-        {
-          instagramId: credentials.instagramId,
-          token: credentials.token,
-        },
-        mediaId,
-        commentId,
+      return await withinWebhook(
+        this.graph.mention(
+          {
+            instagramId: credentials.instagramId,
+            token: credentials.token,
+          },
+          mediaId,
+          commentId,
+        ),
       );
     } catch (error) {
       if (error instanceof InstagramApiError) return null;
@@ -317,14 +391,47 @@ export class ApplyInstagramWebhookUseCase {
     if (known) return known;
     const credentials = await this.accounts.findCredentialsInternal(deviceId);
     if (!credentials?.token) return null;
-    return this.graph
-      .permalink(
+    return withinWebhook(
+      this.graph.permalink(
         {
           instagramId: credentials.instagramId,
           token: credentials.token,
         },
         mediaId,
-      )
-      .catch(() => null);
+      ),
+    ).catch(() => null);
+  }
+}
+
+/**
+ * Meta's answer, or giving up on it after `GRAPH_TIMEOUT_MS`, as Meta not
+ * answering: its own webhook waits meanwhile, and gives up too. The call
+ * itself still ends by the timeout of who makes it.
+ */
+function withinWebhook<T>(call: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new InstagramUnreachableError(true)),
+      GRAPH_TIMEOUT_MS,
+    );
+  });
+  // Nobody waits for it once the time is up.
+  call.catch(() => undefined);
+  return Promise.race([call, late]).finally(() => clearTimeout(timer));
+}
+
+/** What makes two deliveries the same item that waits; only the kinds that
+ *  may wait have one. */
+function retryKey(item: InstagramWebhookItem): string | undefined {
+  switch (item.kind) {
+    case "message":
+      return `message:${item.accountId}:${item.message.mid}:${item.message.isDeleted}`;
+    case "edit":
+      return `edit:${item.accountId}:${item.mid}:${item.occurredAt.getTime()}`;
+    case "reaction":
+      return `reaction:${item.accountId}:${item.peer}:${item.mid}:${item.emoji}`;
+    default:
+      return undefined;
   }
 }

@@ -71,12 +71,13 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
         const chatId = await resolveChat(tx, target, message.from, {
           seenAt: occurredAt,
         });
+        // The chat is locked. `created_at`: see `core/database/stored-at.ts`.
         const [saved] = await tx.$queryRaw<{ id: string; chat_id: string }[]>`
           INSERT INTO message
             (id, account_id, device_id, chat_id, type, content_type,
              content, raw, has_media, media_mime_type,
              wa_message_id, sender_name, reply_to_message_id, is_forwarded,
-             occurred_at, error_code, error_reason, error_details)
+             occurred_at, error_code, error_reason, error_details, created_at)
           VALUES
             (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId}, 'INBOUND',
              ${message.type}::message_content_type, ${content}, ${raw},
@@ -87,7 +88,7 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
                 AND wa_message_id = ${message.replyToWaMessageId}),
              ${message.isForwarded}, ${occurredAt},
              ${error?.code ?? null}, ${error?.reason ?? null},
-             ${error?.details ?? null})
+             ${error?.details ?? null}, clock_timestamp())
           ON CONFLICT (chat_id, wa_message_id) DO NOTHING
           RETURNING id, chat_id`;
         // Meta sent it again: whatever it changed, it already did.

@@ -15,6 +15,12 @@ import {
   mockInstagramInteractionsRepository,
 } from "@modules/instagram/test/mock-instagram.repositories";
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
+import {
+  ConflictError,
+  DatabaseUnavailableError,
+  ErrorCodes,
+} from "@shared/error";
+import { mockErrorReporter } from "@test/mocks";
 import type { RetryLater } from "@shared/util/retry-later";
 import { ApplyInstagramWebhookUseCase } from "./apply-instagram-webhook.use-case";
 
@@ -40,6 +46,7 @@ function setup(received: InstagramWebhookItem[]) {
   const inbox = mockInstagramInboxRepository();
   const interactions = mockInstagramInteractionsRepository();
   const retries = { schedule: vi.fn<RetryLater["schedule"]>() };
+  const reporter = mockErrorReporter();
   const sut = new ApplyInstagramWebhookUseCase(
     inbox,
     context.accounts,
@@ -48,12 +55,14 @@ function setup(received: InstagramWebhookItem[]) {
     context.logger,
     context.instagram,
     retries as unknown as RetryLater,
+    reporter,
   );
   return {
     ...context,
     inbox,
     interactions,
     retries,
+    reporter,
     execute: () => sut.execute(received),
   };
 }
@@ -73,8 +82,6 @@ describe("ApplyInstagramWebhookUseCase", () => {
     expect(inbox.saveMessage).toHaveBeenCalledExactlyOnceWith(
       makeTarget(),
       expect.objectContaining({ mid: "m1", peer: "998877", isEcho: false }),
-      // The first time: an echo that came before its send may still wait.
-      { isLastAttempt: false },
     );
     expect(retries.schedule).not.toHaveBeenCalled();
   });
@@ -236,8 +243,8 @@ describe("ApplyInstagramWebhookUseCase", () => {
       // Still not here, and then here.
       inbox.saveEdit.mockResolvedValueOnce("unknown");
       const [attempt] = again(retries);
-      await expect(attempt!(false)).resolves.toBe(false);
-      await expect(attempt!(false)).resolves.toBe(true);
+      await expect(attempt!()).resolves.toBe(false);
+      await expect(attempt!()).resolves.toBe(true);
       expect(inbox.saveEdit).toHaveBeenCalledTimes(3);
       expect(inbox.saveMessage).toHaveBeenCalledOnce();
     });
@@ -269,30 +276,41 @@ describe("ApplyInstagramWebhookUseCase", () => {
       expect(retries.schedule).toHaveBeenCalledOnce();
     });
 
-    it("an echo that came before the result of its send is tried again", async () => {
-      const { execute, inbox, retries } = setup(items([], [dm()]));
+    it("a deletion of a message that is not here yet is tried again", async () => {
+      const { execute, inbox, retries } = setup(
+        items([], [dm({ is_deleted: true })]),
+      );
       inbox.saveMessage.mockResolvedValueOnce({
         outcome: "unknown",
         chatId: "chat-1",
         needsProfile: false,
       });
       await execute();
-      await expect(again(retries)[0]!(false)).resolves.toBe(true);
+      await expect(again(retries)[0]!()).resolves.toBe(true);
       expect(inbox.saveMessage).toHaveBeenCalledTimes(2);
     });
 
-    it("tells the inbox when nothing tries an echo again, so it is kept as typed elsewhere", async () => {
-      const { execute, inbox, retries } = setup(items([], [dm()]));
-      inbox.saveMessage.mockResolvedValueOnce({
-        outcome: "unknown",
-        chatId: "chat-1",
-        needsProfile: false,
-      });
+    it("what Meta delivers again while it waits has the same key, so it waits once", async () => {
+      const { execute, inbox, retries } = setup(edit);
+      inbox.saveEdit.mockResolvedValue("unknown");
       await execute();
-      await again(retries)[0]!(true);
-      expect(
-        inbox.saveMessage.mock.calls.map(([, , options]) => options),
-      ).toEqual([{ isLastAttempt: false }, { isLastAttempt: true }]);
+      await execute();
+      const keys = retries.schedule.mock.calls.map(([, key]) => key);
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toEqual(expect.any(String));
+      expect(keys[1]).toBe(keys[0]);
+    });
+
+    it("a new attempt looks the device up again, and marks nothing", async () => {
+      const { execute, inbox, retries, accounts } = setup(edit);
+      inbox.saveEdit.mockResolvedValueOnce("unknown");
+      await execute();
+      expect(accounts.markWebhookReceivedInternal).toHaveBeenCalledOnce();
+
+      accounts.findByInstagramIdInternal.mockResolvedValue(null);
+      await expect(again(retries)[0]!()).resolves.toBe(true);
+      expect(inbox.saveEdit).toHaveBeenCalledOnce();
+      expect(accounts.markWebhookReceivedInternal).toHaveBeenCalledOnce();
     });
 
     it("a new attempt that fails is not raised, and says nothing of what it had", async () => {
@@ -301,7 +319,7 @@ describe("ApplyInstagramWebhookUseCase", () => {
       await execute();
 
       inbox.saveEdit.mockRejectedValueOnce(new TypeError("998877"));
-      await expect(again(retries)[0]!(false)).resolves.toBe(false);
+      await expect(again(retries)[0]!()).resolves.toBe(false);
       expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
         { kind: "edit", error: "TypeError" },
         expect.any(String),
@@ -428,15 +446,163 @@ describe("ApplyInstagramWebhookUseCase", () => {
     expect(interactions.save).not.toHaveBeenCalled();
   });
 
-  it("one that fails does not stop the others, and the first failure is raised", async () => {
-    const { execute, inbox } = setup(
+  it("a batch looks its account up once, and marks its device once", async () => {
+    const { execute, inbox, accounts } = setup(
       items([], [dm(), dm({ mid: "m2" }), dm({ mid: "m3" })]),
     );
-    inbox.saveMessage
-      .mockRejectedValueOnce(new Error("no database"))
-      .mockRejectedValueOnce(new Error("another one"));
-    await expect(execute()).rejects.toThrow("no database");
+    await execute();
     expect(inbox.saveMessage).toHaveBeenCalledTimes(3);
+    expect(accounts.findByInstagramIdInternal).toHaveBeenCalledOnce();
+    expect(accounts.markWebhookReceivedInternal).toHaveBeenCalledOnce();
+  });
+
+  describe("failures", () => {
+    it("one that may pass does not stop the others, and the first one is raised", async () => {
+      const { execute, inbox, reporter } = setup(
+        items([], [dm(), dm({ mid: "m2" }), dm({ mid: "m3" })]),
+      );
+      const first = new DatabaseUnavailableError({ code: "P1001" });
+      inbox.saveMessage
+        .mockRejectedValueOnce(first)
+        .mockRejectedValueOnce(new DatabaseUnavailableError());
+      await expect(execute()).rejects.toBe(first);
+      expect(inbox.saveMessage).toHaveBeenCalledTimes(3);
+      expect(reporter.report).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "data the database refuses",
+        () => new ConflictError("Unique constraint violation"),
+        { error: "ConflictError", code: ErrorCodes.CONFLICT },
+        true,
+      ],
+      [
+        "a refusal of Meta's",
+        () => new InstagramApiError(190, null, "o texto: segredo"),
+        { error: "InstagramApiError", code: ErrorCodes.META_REQUEST_FAILED },
+        true,
+      ],
+      [
+        "a fault of ours",
+        () => new TypeError("998877 segredo"),
+        { error: "TypeError", code: null },
+        false,
+      ],
+    ])(
+      "%s is skipped: Meta gets its 200, and it is logged and reported without content",
+      async (_name, error, named, expected) => {
+        const { execute, inbox, logger, reporter } = setup(
+          items([], [dm({ text: "segredo" }), dm({ mid: "m2" })]),
+        );
+        const thrown = error();
+        inbox.saveMessage.mockRejectedValueOnce(thrown);
+        await expect(execute()).resolves.toBeUndefined();
+
+        expect(inbox.saveMessage).toHaveBeenCalledTimes(2);
+        const context = { kind: "message", deviceId: "device-1", ...named };
+        expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+          context,
+          expect.any(String),
+        );
+        expect(reporter.report).toHaveBeenCalledExactlyOnceWith(
+          thrown,
+          context,
+          expected,
+        );
+        expect(JSON.stringify(logger.error.mock.calls)).not.toMatch(
+          /segredo|998877/,
+        );
+      },
+    );
+
+    it("one that may pass is raised even next to one that never will", async () => {
+      const { execute, inbox, reporter } = setup(
+        items([], [dm(), dm({ mid: "m2" })]),
+      );
+      inbox.saveMessage
+        .mockRejectedValueOnce(new TypeError("a fault"))
+        .mockRejectedValueOnce(new DatabaseUnavailableError());
+      await expect(execute()).rejects.toBeInstanceOf(DatabaseUnavailableError);
+      expect(reporter.report).toHaveBeenCalledOnce();
+    });
+
+    it("an account that cannot be looked up now makes Meta send it again", async () => {
+      const { execute, accounts, inbox } = setup(
+        items([], [dm(), dm({ mid: "m2" })]),
+      );
+      accounts.findByInstagramIdInternal.mockRejectedValue(
+        new DatabaseUnavailableError(),
+      );
+      await expect(execute()).rejects.toBeInstanceOf(DatabaseUnavailableError);
+      expect(inbox.saveMessage).not.toHaveBeenCalled();
+      expect(accounts.findByInstagramIdInternal).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("while Meta is slow to answer", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    const partial = { field: "comments", value: { id: "176", text: "oi" } };
+
+    it("what asks Meta goes last, gives up after 5 s, and Meta sends it again", async () => {
+      const { execute, graph, inbox, interactions } = setup(
+        items([partial], [dm()]),
+      );
+      graph.comment.mockReturnValue(new Promise(() => {})); // never ends
+      const applied = execute();
+      const failure = expect(applied).rejects.toBeInstanceOf(
+        InstagramUnreachableError,
+      );
+      // The message did not wait for the comment, which came first.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(inbox.saveMessage).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(interactions.save).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await failure;
+      expect(interactions.save).not.toHaveBeenCalled();
+    });
+
+    it("a mention gives up the same way", async () => {
+      const { execute, graph, interactions } = setup(
+        items([{ field: "mentions", value: { media_id: "189" } }]),
+      );
+      graph.mention.mockReturnValue(new Promise(() => {}));
+      const failure = expect(execute()).rejects.toBeInstanceOf(
+        InstagramUnreachableError,
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      await failure;
+      expect(interactions.save).not.toHaveBeenCalled();
+    });
+
+    it("the link of a post that does not come in time is left out", async () => {
+      const { execute, graph, interactions } = setup(
+        items([
+          {
+            field: "comments",
+            value: {
+              id: "172",
+              text: "x",
+              from: { id: "2", username: "ana" },
+              media: { id: "181" },
+            },
+          },
+        ]),
+      );
+      interactions.isOurReplyInternal.mockResolvedValue(false);
+      interactions.findPermalinkInternal.mockResolvedValue(null);
+      graph.permalink.mockReturnValue(new Promise(() => {}));
+      const applied = execute();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(applied).resolves.toBeUndefined();
+      expect(interactions.save).toHaveBeenCalledWith(
+        makeTarget(),
+        expect.objectContaining({ commentId: "172", permalink: null }),
+      );
+    });
   });
 
   it("an item it cannot read is logged by its field, and the others are applied", async () => {
@@ -517,20 +683,28 @@ describe("ApplyInstagramWebhookUseCase", () => {
     },
   );
 
-  it("a bad token marks the device, and the comment waits for a new one", async () => {
-    const { execute, graph, interactions, accounts } = setup(
+  it("a bad token marks the device, and the comment is saved as it came", async () => {
+    const { execute, graph, interactions, accounts, reporter } = setup(
       items([{ field: "comments", value: { id: "176", text: "oi" } }]),
     );
     graph.comment.mockRejectedValue(new InstagramApiError(190, null, null));
-    await expect(execute()).rejects.toMatchObject({
-      reason: "auth_invalid",
-    });
+    // Meta sending it again would meet the same token.
+    await expect(execute()).resolves.toBeUndefined();
     expect(accounts.setStatusInternal).toHaveBeenCalledWith(
       "device-1",
       expect.any(String),
       "auth_invalid",
     );
-    expect(interactions.save).not.toHaveBeenCalled();
+    expect(interactions.save).toHaveBeenCalledWith(
+      makeTarget(),
+      expect.objectContaining({
+        commentId: "176",
+        authorId: null,
+        mediaId: null,
+        text: "oi",
+      }),
+    );
+    expect(reporter.report).not.toHaveBeenCalled();
 
     const sealed = setup(
       items([{ field: "comments", value: { id: "176", text: "oi" } }]),
@@ -538,11 +712,21 @@ describe("ApplyInstagramWebhookUseCase", () => {
     sealed.accounts.findCredentialsInternal.mockResolvedValue(
       makeCredentials({ token: null }),
     );
-    await expect(sealed.execute()).rejects.toMatchObject({
-      reason: "auth_invalid",
-    });
+    await expect(sealed.execute()).resolves.toBeUndefined();
     expect(sealed.graph.comment).not.toHaveBeenCalled();
-    expect(sealed.interactions.save).not.toHaveBeenCalled();
+    expect(sealed.interactions.save).toHaveBeenCalledWith(
+      makeTarget(),
+      expect.objectContaining({ commentId: "176", authorId: null }),
+    );
+  });
+
+  it("a missing permission keeps the comment too", async () => {
+    const { execute, graph, interactions } = setup(
+      items([{ field: "comments", value: { id: "176", text: "oi" } }]),
+    );
+    graph.comment.mockRejectedValue(new InstagramApiError(10, null, null));
+    await expect(execute()).resolves.toBeUndefined();
+    expect(interactions.save).toHaveBeenCalledOnce();
   });
 
   it("a whole comment is not asked of Meta", async () => {

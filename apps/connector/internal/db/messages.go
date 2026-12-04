@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -121,6 +123,11 @@ func ownExists(ctx context.Context, tx pgx.Tx, deviceID, waID string) (bool, err
 // ours was typed on the phone, or comes from the history (a send of Pingo's
 // has its row since it was accepted: fillOwn): WhatsApp has it, so it is at
 // least SERVER_ACK.
+//
+// The chat is locked by upsertChat, and created_at is the clock at the insert,
+// not the start of the transaction (the default): the API's replies compare it
+// with when a chat was announced or dismissed, under that same lock, so a
+// message stored after that must never be dated before it.
 func insertMessage(
 	ctx context.Context, tx pgx.Tx, deviceID string, chat storedChat, m *Message,
 ) (bool, error) {
@@ -128,11 +135,11 @@ func insertMessage(
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO message (id, account_id, device_id, chat_id, wa_message_id, sender_jid, sender_name,
 			type, content_type, has_media, media_mime_type, media_size, is_forwarded,
-			content, raw, occurred_at,
+			content, raw, occurred_at, created_at,
 			reply_to_message_id, source, status, delivered_at, read_at)
 		SELECT $1, $2, $3, $4, $5, $6, $7,
 			(CASE WHEN $8 THEN 'OUTBOUND' ELSE 'INBOUND' END)::message_direction,
-			$9, $10, $11, $12, $13, $14, $15, $16::timestamp(3),
+			$9, $10, $11, $12, $13, $14, $15, $16::timestamp(3), clock_timestamp(),
 			(SELECT id FROM message WHERE chat_id = $4 AND wa_message_id = $17),
 			CASE WHEN $8 THEN 'phone'::message_source END,
 			CASE
@@ -352,9 +359,33 @@ type KnownChat struct {
 // SeedChats records who already talks to this number, from the history the
 // phone sends at pairing. Without it every old contact would count as a first
 // contact. Message content is not kept.
+//
+// It writes many chats in one transaction, so the order of its locks matters:
+// whoever else locks several chats (the API's replies, mergePhoneChat) takes
+// them in the order of their ids. The chats that already exist, and the ones
+// under the phone JID that a merge would touch, are locked first, in that
+// order. The ones that do not exist yet have no id to sort by: they are
+// written in the order of the key they are upserted on (the JID), and nobody
+// else can lock a row before its insert commits. A chat the API creates
+// between the two steps is the gap that is left; inTx retries the deadlock.
 func (d *DB) SeedChats(ctx context.Context, deviceID string, chats []KnownChat) error {
+	ordered := slices.Clone(chats)
+	// Stable: two entries of one JID keep their order, and the last name wins.
+	slices.SortStableFunc(ordered, func(a, b KnownChat) int { return strings.Compare(a.JID, b.JID) })
+	jids := make([]string, 0, 2*len(ordered))
+	for _, chat := range ordered {
+		jids = append(jids, chat.JID)
+		if !chat.IsGroup && chat.Phone != "" {
+			jids = append(jids, chat.Phone+"@s.whatsapp.net")
+		}
+	}
 	return ignoreGone(d.inTx(ctx, func(tx pgx.Tx) error {
-		for _, chat := range chats {
+		if _, err := tx.Exec(ctx, `
+			SELECT id FROM chat WHERE device_id = $1 AND jid = ANY($2)
+			ORDER BY id FOR UPDATE`, deviceID, jids); err != nil {
+			return err
+		}
+		for _, chat := range ordered {
 			if _, err := upsertChat(ctx, tx, deviceID, chat.Chat, chat.LastMessageAt, true); err != nil {
 				return err
 			}

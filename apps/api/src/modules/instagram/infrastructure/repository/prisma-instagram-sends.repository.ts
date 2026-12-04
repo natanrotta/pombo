@@ -4,6 +4,7 @@ import type { StoredMessageType } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { recordChatActivity } from "@core/database/chat-activity";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { storedAt } from "@core/database/stored-at";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import {
   carrierStatus,
@@ -16,6 +17,7 @@ import {
 } from "@core/database/save-message-reaction";
 import { isKeyInUse, KeyInUseError } from "@core/database/send-key";
 import type { Prisma } from "@generated/prisma/client";
+import { statusesBefore } from "@modules/conversations/domain/value-object/status-order";
 import {
   readMessageError,
   toMessageError,
@@ -152,6 +154,8 @@ export class PrismaInstagramSendsRepository implements IInstagramSendsRepository
             reply_to_message_id: data.replyToMessageId,
             status: "PENDING",
             occurred_at: now,
+            // The chat is locked by now.
+            created_at: await storedAt(tx),
           },
         });
         // A reaction is no message of the chat: the chat neither moves nor
@@ -228,6 +232,14 @@ export class PrismaInstagramSendsRepository implements IInstagramSendsRepository
           });
           return;
         }
+        const before = await tx.message.findUniqueOrThrow({
+          where: { id },
+          select: { wa_message_id: true },
+        });
+        // Its echo came first and settled it, with the id every later call of
+        // Meta's names: that one stays, and it was already told.
+        if (before.wa_message_id !== null) return;
+        if (mid !== null) await this.dropEchoOf(tx, chatId, id, mid);
         // Instagram never says "delivered", only "seen": Meta accepting it
         // is as far as it goes before that. Never back from a receipt that
         // came first.
@@ -290,6 +302,41 @@ export class PrismaInstagramSendsRepository implements IInstagramSendsRepository
     } catch (cause) {
       throw mapPrismaError(cause);
     }
+  }
+
+  /**
+   * The echo of this send came before Meta's answer, with the same id, and
+   * nothing said it was this send (it said something else, or came long
+   * before): it was stored as typed on the app. The send takes its place, and
+   * keeps how far that row got. The chat is locked.
+   */
+  private async dropEchoOf(
+    tx: Prisma.TransactionClient,
+    chatId: string,
+    id: string,
+    mid: string,
+  ): Promise<void> {
+    const echo = await tx.message.findFirst({
+      where: {
+        chat_id: chatId,
+        wa_message_id: mid,
+        id: { not: id },
+        type: "OUTBOUND",
+        source: "phone",
+      },
+      select: { id: true, status: true, delivered_at: true, read_at: true },
+    });
+    if (!echo) return;
+    await tx.message.delete({ where: { id: echo.id } });
+    if (!echo.status) return;
+    await tx.message.updateMany({
+      where: { id, status: { in: statusesBefore(echo.status) } },
+      data: {
+        status: echo.status,
+        delivered_at: echo.delivered_at,
+        read_at: echo.read_at,
+      },
+    });
   }
 
   private async findOne(

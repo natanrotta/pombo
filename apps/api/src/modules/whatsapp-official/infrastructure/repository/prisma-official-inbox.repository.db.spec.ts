@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { storedAt } from "@core/database/stored-at";
+import { PrismaRepliesRepository } from "@modules/replies/infrastructure/repository/prisma-replies.repository";
 import type {
   InboundReaction,
   StatusUpdate,
@@ -709,6 +711,87 @@ describe.skipIf(noTestDatabase)("PrismaOfficialInboxRepository", () => {
       expect(found[0]!.messages).toHaveLength(16);
       expect(found[0]!.unread_count).toBe(15);
     });
+  });
+
+  // `replies` compares `message.created_at` with when the chat was announced,
+  // and the default of that column is when the transaction began.
+  it("a message stored after its chat was announced is not taken as announced, though its transaction began before", async () => {
+    const replies = new PrismaRepliesRepository();
+    const person = identity("BR.1", "5511988887777");
+    const announce = () =>
+      replies.announce(
+        device.deviceId,
+        {
+          type: "WHATSAPP_OFFICIAL",
+          since: new Date(Date.now() - 60 * 60_000),
+          now: new Date(),
+        },
+        ({ chats, waitingSince }) => ({
+          reason: "chat_limit",
+          chats,
+          waitingSince: waitingSince.toISOString(),
+        }),
+      );
+    const pause = (ms: number) =>
+      new Promise((resolve) => setTimeout(resolve, ms));
+    await sut.saveInbound(device, inbound(person, { occurredAt: new Date() }));
+    const [chat] = await chats();
+
+    // Somebody holds the person (what `resolveChat` takes before the chat):
+    // the next save begins its transaction, and waits.
+    let release = (): void => undefined;
+    const holder = prisma.$transaction(
+      async (tx) => {
+        for (const id of [person.bsuid, person.phone].sort()) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(
+            hashtextextended(${`official-chat:${device.deviceId}:${id}`}, 0))`;
+        }
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      },
+      { timeout: 10_000 },
+    );
+    await pause(100);
+    const late = sut.saveInbound(
+      device,
+      inbound(person, { occurredAt: new Date() }),
+    );
+    await pause(100);
+
+    // Meanwhile another message of the chat is stored, and all is announced.
+    await prisma.message.create({
+      data: {
+        account_id: device.accountId,
+        device_id: device.deviceId,
+        chat_id: chat!.id,
+        wa_message_id: `wamid.${randomUUID()}`,
+        type: "INBOUND",
+        content_type: "text",
+        content: "{}",
+        occurred_at: new Date(),
+        created_at: await storedAt(prisma),
+      },
+    });
+    expect(await announce()).toBe(true);
+    expect(await announce()).toBe(false);
+    await pause(5);
+
+    release();
+    await Promise.all([holder, late]);
+    const stored = await prisma.message.findMany({
+      where: { chat_id: chat!.id },
+      orderBy: { created_at: "asc" },
+    });
+    const { announced_at: announcedAt } = await prisma.chat.findUniqueOrThrow({
+      where: { id: chat!.id },
+    });
+    expect(stored).toHaveLength(3);
+    expect(stored[2]!.created_at.getTime()).toBeGreaterThan(
+      announcedAt!.getTime(),
+    );
+    // It still waits to be announced.
+    expect(await announce()).toBe(true);
   });
 
   it("finds what a message answers, and keeps its error", async () => {

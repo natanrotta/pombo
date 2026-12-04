@@ -290,7 +290,7 @@ export const postMessageId = (
  * up and is its newest message, but it is not a direct message: neither the
  * 24 h window nor `last_inbound_at` change. Ours (`source`) is a public answer:
  * when its echo came first, the second save says who posted it. Returns its id
- * and whether it is new.
+ * and whether it is new. `created_at`: see `core/database/stored-at.ts`.
  */
 export async function savePostMessage(
   tx: Tx,
@@ -310,14 +310,14 @@ export async function savePostMessage(
   const [saved] = await tx.$queryRaw<{ id: string; is_new: boolean }[]>`
     INSERT INTO message
       (id, account_id, device_id, chat_id, type, content_type, content,
-       wa_message_id, source, sent_by_user_id, status, occurred_at)
+       wa_message_id, source, sent_by_user_id, status, occurred_at, created_at)
     VALUES
       (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId},
        ${isOurs ? "OUTBOUND" : "INBOUND"}::message_direction,
        ${message.type}::message_content_type, ${JSON.stringify(message.content)},
        ${message.waMessageId}, ${message.source}::message_source,
        ${message.sentByUserId}, ${isOurs ? "SERVER_ACK" : null}::message_status,
-       ${message.occurredAt})
+       ${message.occurredAt}, clock_timestamp())
     ON CONFLICT (chat_id, wa_message_id) DO UPDATE SET
       source = CASE WHEN EXCLUDED.source IS NULL OR EXCLUDED.source = 'phone'
         THEN message.source ELSE EXCLUDED.source END,
