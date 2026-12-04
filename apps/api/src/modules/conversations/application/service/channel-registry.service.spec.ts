@@ -12,6 +12,7 @@ const channel = (
 ): IChannel & { send: ReturnType<typeof vi.fn> } => ({
   type,
   send: vi.fn().mockResolvedValue({ messageId: "m", status: "PENDING" }),
+  resend: vi.fn().mockResolvedValue({ messageId: "again", status: "PENDING" }),
   markRead: vi.fn().mockResolvedValue({ read: 1 }),
   findSent: vi.fn(),
   downloadMedia: vi.fn().mockResolvedValue({
@@ -53,6 +54,25 @@ describe("ChannelRegistry", () => {
   it("picks the channel of the device's type", () => {
     expect(registry.for("WHATSAPP")).toBe(whatsapp);
     expect(registry.for("WHATSAPP_OFFICIAL")).toBe(official);
+  });
+
+  it("sends a failed message again through the device's channel", async () => {
+    const request = {
+      accountId: "a",
+      deviceId: "d",
+      messageId: "failed-1",
+      idempotencyKey: "12345678",
+      source: "dashboard" as const,
+      allowedRecipients: [],
+    };
+    await expect(
+      registry.resend("WHATSAPP_OFFICIAL", request),
+    ).resolves.toEqual({ messageId: "again", status: "PENDING" });
+    expect(official.resend).toHaveBeenCalledExactlyOnceWith(request);
+    expect(whatsapp.resend).not.toHaveBeenCalled();
+    expect(() => registry.resend("INSTAGRAM", request)).toThrow(
+      expect.objectContaining({ code: ErrorCodes.CHANNEL_NOT_SUPPORTED }),
+    );
   });
 
   it("refuses a type no module registered", () => {

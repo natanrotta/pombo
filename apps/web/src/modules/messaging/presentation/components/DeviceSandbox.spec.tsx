@@ -53,8 +53,8 @@ const GREETING = "Olá! Esta é uma mensagem de teste do Pingo. 🐧";
 
 const sentAs = (status: MessageStatus, messageId = "m1"): SentMessage => ({
   messageId,
-  storedMessageId: null,
-  chatId: null,
+  storedMessageId: messageId,
+  chatId: "c1",
   status,
   failureReason: status === "FAILED" ? "not_on_whatsapp" : null,
   error: null,
@@ -360,6 +360,55 @@ describe("a send", () => {
     ).toBeInTheDocument();
     expect(ticks()).toEqual(["failed"]);
   });
+});
+
+describe("a send that Meta did not take", () => {
+  it.each([
+    ["refused", ErrorCodes.META_REQUEST_FAILED, 422],
+    ["did not answer", ErrorCodes.META_UNAVAILABLE, 503],
+  ])(
+    "(%s) shows as the failed message the API stored, with its reason, and stops the burst",
+    async (_what, code, status) => {
+      const error = {
+        reason: "recipient_blocked" as const,
+        code: 131026,
+        details: null,
+        action: null,
+      };
+      messaging.send.mockRejectedValue(
+        new AppError("A Meta recusou.", code, status, {
+          messageId: "m1",
+          chatId: "c1",
+          error,
+        }),
+      );
+      messaging.getSent.mockResolvedValue({
+        ...sentAs("FAILED"),
+        failureReason: null,
+        error,
+      });
+      renderWithProviders(<DeviceSandbox device={makeOfficialDevice()} />);
+      await typePhone();
+      await setCount(2);
+      await userEvent.click(sendButton());
+
+      expect(
+        await screen.findByText(/Este contato bloqueou o seu número\.$/),
+      ).toBeInTheDocument();
+      expect(ticks()).toEqual(["failed"]);
+      // Asked once: the same key would only answer the same.
+      expect(messaging.send).toHaveBeenCalledTimes(1);
+      // Followed by the id of the stored message.
+      await waitFor(() =>
+        expect(messaging.getSent).toHaveBeenCalledWith(
+          "o1",
+          "m1",
+          expect.anything(),
+        ),
+      );
+      expect(screen.queryByText("A Meta recusou.")).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("a send with no answer", () => {

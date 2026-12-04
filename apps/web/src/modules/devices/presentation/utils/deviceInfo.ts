@@ -18,12 +18,6 @@ export interface DeviceInfoItem {
   group: "identity" | "account";
 }
 
-/** The host each Instagram API answers on: a name, not a phrase. */
-const INSTAGRAM_API_HOSTS: Record<string, string> = {
-  FACEBOOK: "graph.facebook.com",
-  INSTAGRAM: "graph.instagram.com",
-};
-
 /** The read-only data of a device, in the order of the overview: who it is
  *  (Identificação), then the account behind it. The token and the first
  *  webhook are told by the credentials and the session cards. `t` is the
@@ -144,15 +138,6 @@ function channelInfo(device: Device, t: TFunction): DeviceInfoItem[] {
           value: device.instagramId,
           copyLabel: t("instagram.copyInstagramId"),
           isMono: true,
-        },
-        {
-          key: "api",
-          group: "account",
-          label: t("instagram.api"),
-          value: t(`instagram.apiNames.${device.api}`, {
-            defaultValue: device.api,
-          }),
-          hint: INSTAGRAM_API_HOSTS[device.api],
         },
       ];
   }

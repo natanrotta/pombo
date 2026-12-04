@@ -85,8 +85,6 @@
     "errors": {
       "required": "Enter a name.",
       "nameTooLong": "Use up to 100 characters.",
-      "notAToken": "Paste the whole token: 20 to 1000 characters, with no spaces.",
-      "fieldRequired": "Fill in this field.",
       "nameTaken": "A device with this name already exists."
     },
     "mayExist": {
@@ -119,81 +117,69 @@
     },
     "syncHistory": {
       "label": "Sync history (last {{days}} days)",
-      "description": "When pairing, imports the chats and messages of the last {{days}} days that are on the phone. It may take a few minutes."
+      "description": "Imports the chats of the last {{days}} days from the phone; it may take a few minutes."
     },
     "signup": {
       "button": {
         "WHATSAPP_OFFICIAL": "Log in with Facebook",
-        "INSTAGRAM": "Log in with Facebook",
-        "INSTAGRAM_LOGIN": "Log in with Instagram"
+        "INSTAGRAM": "Log in with Facebook"
       },
-      "helper": {
-        "WHATSAPP_OFFICIAL": "Opens a Meta window. Allow pop-ups for this site if it does not show.",
-        "INSTAGRAM": "For accounts linked to a Facebook Page.",
-        "INSTAGRAM_LOGIN": "For accounts with no Facebook Page: sign in with Instagram itself."
+      "helper": "Opens a Meta window: allow pop-ups if it does not show.",
+      "waiting": {
+        "login": "Finish the login in Meta's window.",
+        "connecting": "Connecting…"
       },
       "choose": {
-        "WHATSAPP_OFFICIAL": "Which number should be connected?",
-        "INSTAGRAM": "Which account should be connected?"
+        "WHATSAPP_OFFICIAL": "Choose the number",
+        "INSTAGRAM": "Choose the account"
       },
+      "retry": "Try again",
       "problem": {
-        "sdkUnavailable": "Meta's login could not be loaded. Turn off ad or tracking blockers for facebook.com and open this window again.",
-        "nothingFound": "The login gave access to nothing to connect. Sign in again and, in Meta's window, check the account Pingo may access.",
-        "instagramRefused": "Instagram did not finish the login. Allow pop-ups for this site and try again.",
+        "title": "Could not connect",
+        "sdkUnavailable": "Meta's login did not load. Turn off ad or tracking blockers for facebook.com and reload the page.",
+        "nothingFound": {
+          "WHATSAPP_OFFICIAL": "The login gave access to no number. Log in again and, in Meta's window, tick the WhatsApp Business account.",
+          "INSTAGRAM": "The Instagram account must be linked to a Facebook Page you manage, and that Page must be ticked in Meta's window."
+        },
+        "failed": "Something went wrong while connecting. Try again.",
         "setupFailed": "Meta's login could not be loaded."
-      },
-      "instagramWaiting": "Finish the login in Instagram's window.",
-      "instagramCallback": {
-        "done": "Login finished. You can close this window.",
-        "nothing": "Nothing to finish here. You can close this window."
       }
     },
     "guide": {
-      "howTitle": "How to connect",
-      "needsTitle": "Before you start, check",
       "WHATSAPP_OFFICIAL": {
-        "steps": {
-          "login": "Click Log in with Facebook and sign in with the account that manages the business at Meta.",
-          "pick": "In Meta's window, pick the business portfolio, the WhatsApp Business account and the number. If you have none yet, you can create them there.",
-          "done": "Confirm the permissions. Pingo registers the number by itself and shows the webhook secret."
-        },
+        "lead": "Connect the number with Meta's login. First, check:",
         "needs": {
-          "admin": "You must be an admin of the business portfolio (Business Manager) at Meta.",
-          "number": "The number must receive an SMS or a call for the verification code.",
-          "inUse": "A number in use in the WhatsApp or WhatsApp Business app must be deleted from the app first."
+          "admin": "You manage the business portfolio at Meta.",
+          "number": "The number can receive an SMS or a call for the verification code.",
+          "inUse": "The number is not in use in the WhatsApp or WhatsApp Business app."
         }
       },
       "INSTAGRAM": {
-        "steps": {
-          "login": "Click Log in with Facebook if the Instagram account is linked to a Facebook Page, or Log in with Instagram if it is not.",
-          "pick": "In the window that opens, check the account (and the Page) Pingo may access.",
-          "done": "If the login reaches more than one account, pick here which one to connect."
-        },
+        "lead": "Connect the account with Meta's login. First, check:",
         "needs": {
-          "professional": "The Instagram account must be professional (Business or Creator).",
-          "page": "To log in with Facebook, the account must be linked to a Facebook Page you manage.",
-          "access": "In the Instagram app, turn on Settings > Messages and story replies > Connected tools > Allow access to messages."
+          "professional": "The account is professional (Business or Creator).",
+          "page": "It is linked to a Facebook Page you manage.",
+          "access": "In the Instagram app, Allow access to messages is on."
         }
       }
     },
     "next": {
       "title": "Next steps",
-      "description": "The device is registered and can send. What is left is to confirm that messages arrive.",
       "WHATSAPP_OFFICIAL": {
-        "test": "Send a message from your phone to the number. The device turns active when it arrives.",
-        "webhooks": "On the device page, add the webhook URLs to get the events in your system."
+        "test": "Send a message to the number to activate the device.",
+        "webhooks": "Add the webhook URLs on the device page."
       },
       "INSTAGRAM": {
-        "access": "Check that Allow access to messages is on in the Instagram app.",
-        "test": "Send a direct message to this account from another one. The device turns active when it arrives.",
-        "webhooks": "On the device page, add the webhook URLs to get the events in your system."
+        "access": "Check Allow access to messages in the Instagram app.",
+        "test": "Send a direct message from another account to activate the device.",
+        "webhooks": "Add the webhook URLs on the device page."
       }
     }
   },
   "secret": {
     "title": "Save the webhook secret",
     "goToDevice": "Open device",
-    "warning": "This secret signs your webhooks and is shown only once. Save it now — it won't be shown again.",
+    "warning": "This secret signs your webhooks and is shown only now: save it.",
     "label": "Webhook secret",
     "copy": "Copy secret"
   },
@@ -204,14 +190,14 @@
     "scan": "Open WhatsApp > Linked devices > Link a device and scan the code.",
     "waiting": "Generating the QR code...",
     "connected": "Device connected.",
-    "error": "Couldn't start the connection. Please try again.",
+    "error": "Couldn't start the connection.",
     "retry": "Try again",
     "gatewayDisabled": {
       "title": "Connection unavailable in this environment",
       "description": "The WhatsApp gateway is turned off on this server, so no device can be paired here."
     },
     "reconnecting": "Reconnecting with the saved pairing...",
-    "stopped": "The connection stopped before it finished. Close this to see why in the history, or try again.",
+    "stopped": "The connection stopped before it finished: see why in the history, or try again.",
     "useCode": "Connect with a code",
     "useQr": "Use the QR code",
     "pair": {
@@ -340,7 +326,7 @@
         "since": "Active since {{date}}.",
         "pending": "Follow the setup steps below in Meta's console.",
         "offline": {
-          "CREDENTIALS_INVALID": "Replace the token under Credentials to send again.",
+          "CREDENTIALS_INVALID": "Log in again with Facebook in Credentials to send again.",
           "BLOCKED": "Sort it out at Meta. Then press \"Check now\" in Credentials."
         }
       }
@@ -474,11 +460,11 @@
     },
     "CREDENTIALS_INVALID": {
       "title": "Pingo lost its access to Meta",
-      "description": "In Credentials, on this page, sign in with Meta again or paste a new token. Until then, nothing is sent."
+      "description": "In Credentials, on this page, click Log in again with Facebook. Until then, nothing is sent."
     },
     "tokenExpiring": {
       "title": "Meta's token expires on {{date}}",
-      "description": "Pingo could not renew this token with Meta. Replace it in Credentials, on this page, before that date (a number of the official API can sign in with Meta again): after it, nothing is sent or received."
+      "description": "Pingo could not renew this token. In Credentials, on this page, click Log in again with Facebook before that date: after it, nothing is sent or received."
     },
     "BLOCKED": {
       "title": "Meta blocked this number from sending",
@@ -486,7 +472,7 @@
     },
     "instagramCredentials": {
       "title": "Pingo lost access to Instagram",
-      "description": "Paste a new token under Credentials, on this page. Until then, nothing is sent."
+      "description": "In Credentials, on this page, click Log in again with Facebook. Until then, nothing is sent."
     },
     "instagramBlocked": {
       "title": "Meta blocked the messages of this account",
@@ -608,15 +594,11 @@
   },
   "credentials": {
     "title": "Credentials",
-    "newToken": "New access token",
-    "save": "Replace token",
-    "saved": "Token replaced.",
-    "relogin": "Sign in with Meta again",
+    "relogin": "Log in again with Facebook",
     "renewed": "Token renewed.",
     "check": "Check now",
     "checkOk": "All good: Meta accepts the token and the account.",
     "checkProblem": "Meta reported a problem. See the state of the device.",
-    "placeholder": "Paste a new token to replace it",
     "scope": {
       "WHATSAPP_OFFICIAL": "Applies to every number of the same WhatsApp Business account.",
       "INSTAGRAM": "Applies only to this Instagram account."
@@ -660,17 +642,8 @@
   },
   "instagram": {
     "username": "Username",
-    "api": "Meta API",
-    "apis": {
-      "FACEBOOK": "Facebook Login (graph.facebook.com)",
-      "INSTAGRAM": "Instagram Login (graph.instagram.com)"
-    },
     "instagramId": "Account ID",
-    "copyInstagramId": "Copy the account ID",
-    "apiNames": {
-      "FACEBOOK": "Facebook Login",
-      "INSTAGRAM": "Instagram Login"
-    }
+    "copyInstagramId": "Copy the account ID"
   },
   "historySync": {
     "region": "History sync",

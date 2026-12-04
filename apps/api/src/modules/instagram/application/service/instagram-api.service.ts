@@ -83,7 +83,6 @@ export class InstagramApiService {
       }
       const result = await work({
         instagramId: credentials.instagramId,
-        api: credentials.api,
         token: credentials.token,
       });
       if (credentials.status === "BLOCKED") {

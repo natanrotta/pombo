@@ -66,21 +66,31 @@ func inbound(waID, chatJID, phone string) Message {
 	}
 }
 
+// enqueue is what the API does when it accepts a send: the chat of the JID,
+// and a PENDING message in it with what to send.
 func enqueue(t *testing.T, d *DB, deviceID, toJID string, firstContact bool, age time.Duration) string {
 	t.Helper()
 	id := uuid.NewString()
 	exec(t, d, `
-		INSERT INTO outbox_message (id, device_id, idempotency_key, request_hash, to_jid, type,
-			content, is_first_contact, expires_at, created_at, updated_at)
-		VALUES ($1, $2, $1, 'h', $3, 'text', '{}', $4, now() + interval '1 hour',
-			now() - make_interval(secs => $5), now())`,
+		INSERT INTO chat (account_id, device_id, jid, is_group, updated_at)
+		SELECT account_id, id, $2, $2 LIKE '%@g.us', now() FROM device WHERE id = $1
+		ON CONFLICT (device_id, jid) DO NOTHING`, deviceID, toJID)
+	exec(t, d, `
+		INSERT INTO message (id, account_id, device_id, chat_id, type, content_type, content, outgoing,
+			status, source, idempotency_key, request_hash, is_first_contact, send_after, expires_at,
+			occurred_at, created_at, updated_at)
+		SELECT $1, c.account_id, c.device_id, c.id, 'OUTBOUND', 'text', '{"text":"queued"}',
+			'{"type":"text","text":"queued"}', 'PENDING', 'api', $1, 'h', $4,
+			now() - make_interval(secs => $5), now() + interval '1 hour',
+			now() - make_interval(secs => $5), now() - make_interval(secs => $5), now()
+		FROM chat c WHERE c.device_id = $2 AND c.jid = $3`,
 		id, deviceID, toJID, firstContact, age.Seconds())
 	return id
 }
 
 func status(t *testing.T, d *DB, id string) string {
 	t.Helper()
-	return one[string](t, d, `SELECT status::text FROM outbox_message WHERE id = $1`, id)
+	return one[string](t, d, `SELECT status::text FROM message WHERE id = $1`, id)
 }
 
 func TestDSNDropsPrismaParametersAndRunsInUTC(t *testing.T) {
@@ -321,13 +331,18 @@ func TestAPhoneChatMergesIntoItsLID(t *testing.T) {
 	if !one[bool](t, d, `SELECT last_inbound_at IS NOT NULL FROM chat WHERE device_id = $1 AND jid = '99@lid'`, deviceID) {
 		t.Error("the merge forgot that the person had written")
 	}
+	// The two stored ones and the send that waits, which is a message too.
 	if n := one[int](t, d, `
 		SELECT count(*) FROM message m JOIN chat c ON c.id = m.chat_id
-		WHERE c.device_id = $1 AND c.jid = '99@lid'`, deviceID); n != 2 {
+		WHERE c.device_id = $1 AND c.jid = '99@lid'`, deviceID); n != 3 {
 		t.Errorf("%d messages moved", n)
 	}
-	if jid := one[string](t, d, `SELECT to_jid FROM outbox_message WHERE id = $1`, pending); jid != "99@lid" {
+	if jid := one[string](t, d, `
+		SELECT c.jid FROM message m JOIN chat c ON c.id = m.chat_id WHERE m.id = $1`, pending); jid != "99@lid" {
 		t.Errorf("the queued send stayed at %s", jid)
+	}
+	if item, err := d.ClaimNext(t.Context(), deviceID, "W"); err != nil || item == nil || item.ToJID != "99@lid" {
+		t.Errorf("the queued send would go to %+v, %v", item, err)
 	}
 }
 
@@ -531,7 +546,7 @@ func TestAMessageKeepsWhatItAnswersAndItsMedia(t *testing.T) {
 func TestASendKeepsWhoAskedForIt(t *testing.T) {
 	d, deviceID := testDB(t)
 	id := enqueue(t, d, deviceID, "a@lid", false, 0)
-	exec(t, d, `UPDATE outbox_message SET source = 'mcp', sent_by_user_id = 'user' WHERE id = $1`, id)
+	exec(t, d, `UPDATE message SET source = 'mcp', sent_by_user_id = 'user' WHERE id = $1`, id)
 	if _, err := d.ClaimNext(t.Context(), deviceID, "WA1"); err != nil {
 		t.Fatal(err)
 	}
@@ -554,8 +569,8 @@ func TestASendKeepsWhoAskedForIt(t *testing.T) {
 
 // A chat deleted in the dashboard (`chat.deleted_at`) is still the person's
 // one chat: the connector finds it by its JID, and a new message, received or
-// sent, brings it back with its history (the API's trigger
-// `message_revive_chat`). The history a sync imports does not.
+// sent, brings it back with its history (trackChat). The history a sync
+// imports does not.
 func TestANewMessageBringsBackADeletedChat(t *testing.T) {
 	d, deviceID := testDB(t)
 	ctx := t.Context()
@@ -594,6 +609,88 @@ func TestANewMessageBringsBackADeletedChat(t *testing.T) {
 	}
 	if n := one[int](t, d, `SELECT count(*) FROM chat WHERE device_id = $1`, deviceID); n != 1 {
 		t.Errorf("%d chats: the deleted one was not found again", n)
+	}
+}
+
+// Who waits for an answer is on the chat, written with each message that is
+// really stored (trackChat), as the API does for its channels
+// (recordChatActivity): the same cases as its specs.
+func TestTheChatKnowsSinceWhenThePersonWaits(t *testing.T) {
+	d, deviceID := testDB(t)
+	start := time.Now().UTC().Truncate(time.Second)
+	message := func(waID, jid, phone string, fromMe bool, minute int) Message {
+		m := inbound(waID, jid, phone)
+		m.FromMe, m.SentAt = fromMe, start.Add(time.Duration(minute)*time.Minute)
+		return m
+	}
+	save := func(waID, jid, phone string, fromMe bool, minute int) {
+		t.Helper()
+		if err := d.SaveMessage(t.Context(), deviceID, message(waID, jid, phone, fromMe, minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// "w<minute> a<minute>", with "-" for none.
+	expect := func(jid, want string) {
+		t.Helper()
+		got := one[string](t, d, `
+			SELECT COALESCE('w' || (extract(epoch FROM waiting_since - $3::timestamp) / 60)::int, '-')
+				|| ' ' || COALESCE('a' || (extract(epoch FROM answered_at - $3::timestamp) / 60)::int, '-')
+			FROM chat WHERE device_id = $1 AND jid = $2`, deviceID, jid, start)
+		if got != want {
+			t.Errorf("%s has %q, want %q", jid, got, want)
+		}
+	}
+
+	save("IN1", "a@lid", "", false, 1)
+	save("IN2", "a@lid", "", false, 2)
+	expect("a@lid", "w1 -")
+	// WhatsApp delivers it again: nothing moves.
+	save("IN2", "a@lid", "", false, 2)
+	expect("a@lid", "w1 -")
+	save("OUT3", "a@lid", "", true, 3)
+	expect("a@lid", "- a3")
+	// A message saved late, older than the answer, does not reopen the wait.
+	save("LATE", "a@lid", "", false, 2)
+	expect("a@lid", "- a3")
+	save("IN5", "a@lid", "", false, 5)
+	save("IN7", "a@lid", "", false, 7)
+	expect("a@lid", "w5 a3")
+	// An answer saved late, between two of theirs, leaves the wait at the second.
+	save("OUT6", "a@lid", "", true, 6)
+	expect("a@lid", "w7 a6")
+	// A notice of WhatsApp neither waits nor answers.
+	notice := message("SYS", "a@lid", "", true, 8)
+	notice.Type = "system"
+	if err := d.SaveMessage(t.Context(), deviceID, notice); err != nil {
+		t.Fatal(err)
+	}
+	expect("a@lid", "w7 a6")
+
+	// The imported history counts too, and what is already stored does not
+	// count twice.
+	history := []Message{
+		message("H1", "h@lid", "", false, 1), message("H2", "h@lid", "", true, 2),
+		message("H3", "h@lid", "", false, 3),
+	}
+	for range 2 {
+		if err := d.SaveHistory(t.Context(), deviceID, history[0].Chat, history); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect("h@lid", "w3 a2")
+
+	// Two chats of one person become one: the last answer of the two, and the
+	// first message after it.
+	save("P-IN1", "5511@s.whatsapp.net", "5511", false, 1)
+	save("P-OUT4", "5511@s.whatsapp.net", "5511", true, 4)
+	expect("5511@s.whatsapp.net", "- a4")
+	save("L-IN2", "99@lid", "", false, 2)
+	save("L-IN6", "99@lid", "", false, 6)
+	expect("99@lid", "w2 -")
+	save("L-IN9", "99@lid", "5511", false, 9)
+	expect("99@lid", "w6 a4")
+	if n := one[int](t, d, `SELECT count(*) FROM chat WHERE device_id = $1 AND jid LIKE '5511@%'`, deviceID); n != 0 {
+		t.Errorf("%d chats left under the phone, want them merged", n)
 	}
 }
 
@@ -691,16 +788,16 @@ func TestClaimKeepsEachChatInOrder(t *testing.T) {
 		t.Fatalf("claimed %+v while a1 was in flight", item)
 	}
 	// A rescheduled head still holds its own chat back.
-	if err := d.Reschedule(t.Context(), a1, time.Now().Add(time.Hour), "network"); err != nil {
+	if err := d.Reschedule(t.Context(), a1, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if item := claim(); item != nil {
 		t.Fatalf("%s overtook %s", item.ID, a1)
 	}
-	if err := d.Reschedule(t.Context(), a1, time.Now(), "network"); err != nil {
+	if err := d.Reschedule(t.Context(), a1, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	exec(t, d, `UPDATE outbox_message SET status = 'FAILED' WHERE id = $1`, a1)
+	exec(t, d, `UPDATE message SET status = 'FAILED' WHERE id = $1`, a1)
 	if item := claim(); item == nil || item.ID != a2 {
 		t.Fatalf("the chat did not move on: %+v", item)
 	}
@@ -710,7 +807,7 @@ func TestARetryKeepsItsWhatsAppID(t *testing.T) {
 	d, deviceID := testDB(t)
 	id := enqueue(t, d, deviceID, "a@lid", false, 0)
 	first, _ := d.ClaimNext(t.Context(), deviceID, "FIRST")
-	if err := d.Reschedule(t.Context(), id, time.Now().Add(-time.Second), "network"); err != nil {
+	if err := d.Reschedule(t.Context(), id, time.Now().Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	second, err := d.ClaimNext(t.Context(), deviceID, "SECOND")
@@ -848,6 +945,134 @@ func TestAnEchoSavedBeforeItsSendIsCompletedStillNamesTheSend(t *testing.T) {
 	}
 }
 
+// The queued row is the message: whoever comes first of the send's answer and
+// its echo fills it, the other changes nothing, and the send is told once.
+func TestASendAndItsEchoFillOneRowInEitherOrder(t *testing.T) {
+	for _, echoFirst := range []bool{true, false} {
+		d, deviceID := testDB(t)
+		ctx := t.Context()
+		id := enqueue(t, d, deviceID, "a@lid", false, 0)
+		quoted := uuid.NewString()
+		exec(t, d, `UPDATE message SET reply_to_message_id = $2, sent_by_user_id = 'user' WHERE id = $1`, id, quoted)
+		item, err := d.ClaimNext(ctx, deviceID, "BOTH")
+		if err != nil || item == nil || item.ID != id || item.ToJID != "a@lid" ||
+			item.Outgoing != `{"type":"text","text":"queued"}` {
+			t.Fatalf("claimed %+v, %v", item, err)
+		}
+		sent := inbound("BOTH", "a@lid", "")
+		sent.FromMe, sent.Content = true, `{"text":"as WhatsApp has it"}`
+		// The message it answers is not stored under WhatsApp's id here: what
+		// the API wrote stays.
+		sent.ReplyToWaID = "NOT-STORED"
+		steps := []func() error{
+			func() error { return d.CompleteSend(ctx, deviceID, id, sent) },
+			func() error { return d.SaveMessage(ctx, deviceID, sent) },
+		}
+		if echoFirst {
+			steps[0], steps[1] = steps[1], steps[0]
+		}
+		// A redelivered echo and a repeated answer change nothing either.
+		for _, step := range append(steps, steps...) {
+			if err := step(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := one[string](t, d, `
+			SELECT concat_ws(' ', count(*), bool_and(id = $2), min(status::text), min(content),
+				bool_and(raw IS NOT NULL), min(source::text), min(sent_by_user_id),
+				bool_and(reply_to_message_id = $3), min(wa_message_id))
+			FROM message WHERE device_id = $1`, deviceID, id, quoted); got != `1 t SERVER_ACK {"text":"as WhatsApp has it"} t api user t BOTH` {
+			t.Errorf("echo first %v: the message is %q", echoFirst, got)
+		}
+		if got := one[string](t, d, `
+			SELECT string_agg(concat_ws(' ', type, payload->>'origin',
+				payload->>'outboxId' = $2, payload->>'messageId' = $2), ',')
+			FROM device_event WHERE device_id = $1`, deviceID, id); got != "message.sent pingo t t" {
+			t.Errorf("echo first %v: events %q", echoFirst, got)
+		}
+		if !one[bool](t, d, `
+			SELECT answered_at IS NOT NULL AND last_message->>'id' = $2 FROM chat WHERE device_id = $1`,
+			deviceID, id) {
+			t.Errorf("echo first %v: the chat does not know the send", echoFirst)
+		}
+		// The connector answers a retry with it.
+		if own, err := d.FindOwnByWaID(ctx, deviceID, "BOTH"); err != nil || own.Raw == "" {
+			t.Errorf("echo first %v: %+v, %v", echoFirst, own, err)
+		}
+	}
+}
+
+// A message that WhatsApp sends again after it was deleted for everyone, or
+// what the owner typed on the phone and arrives twice, is never written again.
+func TestALateEchoWritesNothingAgain(t *testing.T) {
+	d, deviceID := testDB(t)
+	ctx := t.Context()
+	id := enqueue(t, d, deviceID, "a@lid", false, 0)
+	if _, err := d.ClaimNext(ctx, deviceID, "GONE"); err != nil {
+		t.Fatal(err)
+	}
+	sent := inbound("GONE", "a@lid", "")
+	sent.FromMe = true
+	if err := d.CompleteSend(ctx, deviceID, id, sent); err != nil {
+		t.Fatal(err)
+	}
+	change := MessageChange{ChatJID: "a@lid", WaID: "GONE", Outbound: true, Kind: ChangeDeleted, At: time.Now()}
+	if err := d.ApplyChange(ctx, deviceID, change); err != nil {
+		t.Fatal(err)
+	}
+	typed := inbound("TYPED", "a@lid", "")
+	typed.FromMe = true
+	for _, echo := range []Message{sent, typed, typed} {
+		if err := d.SaveMessage(ctx, deviceID, echo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !one[bool](t, d, `
+		SELECT content = '{}' AND raw IS NULL AND deleted_at IS NOT NULL FROM message WHERE id = $1`, id) {
+		t.Error("the echo brought back a deleted message")
+	}
+	if got := one[string](t, d, `
+		SELECT string_agg(concat_ws(' ', wa_message_id, source), ',' ORDER BY wa_message_id)
+		FROM message WHERE device_id = $1`, deviceID); got != "GONE api,TYPED phone" {
+		t.Errorf("messages %q", got)
+	}
+	if got := one[string](t, d, `
+		SELECT string_agg(concat_ws(' ', type, payload->>'origin'), ',' ORDER BY seq)
+		FROM device_event WHERE device_id = $1`, deviceID); got != "message.sent pingo,message.updated,message.sent phone" {
+		t.Errorf("events %q", got)
+	}
+}
+
+// A send that ends without WhatsApp taking it stays in its chat: FAILED with
+// why, or UNCERTAIN, which says why only in its event.
+func TestASendThatEndsKeepsItsRow(t *testing.T) {
+	for status, want := range map[string]string{OutboxFailed: "FAILED not_on_whatsapp t", OutboxUncertain: "UNCERTAIN"} {
+		d, deviceID := testDB(t)
+		id := enqueue(t, d, deviceID, "a@lid", false, 0)
+		if _, err := d.ClaimNext(t.Context(), deviceID, "END"); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.EndSend(t.Context(), deviceID, id, status, "not_on_whatsapp"); err != nil {
+			t.Fatal(err)
+		}
+		if got := one[string](t, d, `
+			SELECT concat_ws(' ', status, error_reason, failed_at IS NOT NULL OR NULL) FROM message
+			WHERE id = $1 AND content = '{"text":"queued"}'`, id); got != want {
+			t.Errorf("%s: the message is %q", status, got)
+		}
+		if got := one[string](t, d, `
+			SELECT concat_ws(' ', payload->>'status', payload->>'reason', payload->>'outboxId' = $2)
+			FROM device_event WHERE device_id = $1`, deviceID, id); got != status+" not_on_whatsapp t" {
+			t.Errorf("%s: event %q", status, got)
+		}
+		// It does not hold its chat.
+		next := enqueue(t, d, deviceID, "a@lid", false, 0)
+		if item, err := d.ClaimNext(t.Context(), deviceID, "NEXT"); err != nil || item == nil || item.ID != next {
+			t.Errorf("%s: the chat did not move on: %+v, %v", status, item, err)
+		}
+	}
+}
+
 func TestReceiptsOnlyMoveForward(t *testing.T) {
 	d, deviceID := testDB(t)
 	id := enqueue(t, d, deviceID, "a@lid", false, 0)
@@ -940,7 +1165,7 @@ func TestAReceiptThatCameFirstSetsTheTimes(t *testing.T) {
 func TestStaleMessagesExpireWithTheDeviceOffline(t *testing.T) {
 	d, deviceID := testDB(t)
 	id := enqueue(t, d, deviceID, "a@lid", false, 0)
-	exec(t, d, `UPDATE outbox_message SET expires_at = now() - interval '1 second' WHERE id = $1`, id)
+	exec(t, d, `UPDATE message SET expires_at = now() - interval '1 second' WHERE id = $1`, id)
 	if item, _ := d.ClaimNext(t.Context(), deviceID, "W"); item != nil {
 		t.Fatalf("sent an expired message: %+v", item)
 	}
@@ -949,6 +1174,16 @@ func TestStaleMessagesExpireWithTheDeviceOffline(t *testing.T) {
 	}
 	if got := status(t, d, id); got != OutboxFailed {
 		t.Fatalf("got %s", got)
+	}
+	// It stays in the chat, with why, and the caller is told.
+	if got := one[string](t, d, `
+		SELECT concat_ws(' ', error_reason, failed_at IS NOT NULL) FROM message WHERE id = $1`, id); got != "expired t" {
+		t.Errorf("the failed message says %q", got)
+	}
+	if got := one[string](t, d, `
+		SELECT concat_ws(' ', type, payload->>'status', payload->>'reason', payload->>'outboxId' = $2)
+		FROM device_event WHERE device_id = $1`, deviceID, id); got != "message.status FAILED expired t" {
+		t.Errorf("event %q", got)
 	}
 }
 
@@ -1059,18 +1294,37 @@ func TestAnOfficialDeviceDoesNotExistHere(t *testing.T) {
 	if err != nil || linked["official:1@s.whatsapp.net"] {
 		t.Errorf("it is linked: %v", err)
 	}
-	// The database does not even let it have a message to send.
-	_, err = d.pool.Exec(ctx, `
-		INSERT INTO outbox_message (id, device_id, idempotency_key, request_hash, to_jid, type, content, expires_at, updated_at)
-		VALUES ($1, $2, 'key', 'hash', '1@lid', 'text', 'x', now() + interval '1 hour', now())`,
-		uuid.NewString(), official)
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.ConstraintName != "outbox_message_whatsapp_fkey" {
-		t.Errorf("it can have a message to send: %v", err)
+	// Its sends are in the same table and are never the connector's: one
+	// that waits is not claimed, and no sweep settles one (an expired one, or
+	// one that looks claimed).
+	waiting, claimed := uuid.NewString(), uuid.NewString()
+	for id, status := range map[string]string{waiting: "PENDING", claimed: "SENDING"} {
+		exec(t, d, `
+			INSERT INTO message (id, account_id, device_id, chat_id, type, content_type, content, outgoing,
+				status, source, idempotency_key, request_hash, send_after, expires_at, occurred_at, updated_at)
+			SELECT $1, c.account_id, c.device_id, c.id, 'OUTBOUND', 'text', '{}', '{"type":"text"}',
+				$3::message_status, 'api', $1, 'h', now() - interval '1 hour', now() - interval '1 minute',
+				now(), now()
+			FROM chat c WHERE c.device_id = $2`, id, official, status)
 	}
+	exec(t, d, `UPDATE message SET expires_at = now() + interval '1 hour' WHERE id = $1`, claimed)
 	if item, err := d.ClaimNext(ctx, official, "W"); err != nil || item != nil {
 		t.Errorf("it would send: %+v, %v", item, err)
 	}
+	exec(t, d, `UPDATE message SET expires_at = now() - interval '1 minute' WHERE id = $1`, claimed)
+	if err := d.ExpireStale(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.RecoverInterrupted(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.EndSend(ctx, official, claimed, OutboxFailed, "r"); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(t, d, waiting) + " " + status(t, d, claimed); got != "PENDING SENDING" {
+		t.Errorf("its sends were settled here: %s", got)
+	}
+	exec(t, d, `DELETE FROM message WHERE device_id = $1`, official)
 	if !one[bool](t, d, `
 		SELECT identifier = '5599' AND updated_at = '2026-01-01'
 		  AND (SELECT count(*) FROM chat WHERE device_id = device.id) = 1

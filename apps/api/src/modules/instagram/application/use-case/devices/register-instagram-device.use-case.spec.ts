@@ -1,6 +1,7 @@
 import {
   InstagramApiError,
   InstagramPageAccessError,
+  InstagramPageNotFoundError,
 } from "@modules/instagram/domain/value-object/instagram-error";
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
@@ -34,12 +35,11 @@ describe("RegisterInstagramDeviceUseCase", () => {
         accountId: "account-1",
         instagramId: DTO.instagramId,
         username: "cuidda.demo",
-        api: "FACEBOOK",
         token: "ig-token",
       }),
     );
     expect(graph.subscribe).toHaveBeenCalledWith(
-      { instagramId: DTO.instagramId, api: "FACEBOOK", token: "ig-token" },
+      { instagramId: DTO.instagramId, token: "ig-token" },
       expect.arrayContaining(["messages", "comments", "mentions"]),
     );
   });
@@ -72,6 +72,18 @@ describe("RegisterInstagramDeviceUseCase", () => {
     await expect(sut.execute("account-1", "user-1", DTO)).rejects.toMatchObject(
       {
         code: ErrorCodes.INSTAGRAM_PAGE_PERMISSION_MISSING,
+      },
+    );
+    expect(accounts.delete).toHaveBeenCalledWith("account-1", "device-1");
+  });
+
+  it("refuses, and undoes the device, when the login reaches no Page of the account", async () => {
+    const { sut, accounts, graph } = setup();
+    graph.subscribe.mockRejectedValue(new InstagramPageNotFoundError());
+    await expect(sut.execute("account-1", "user-1", DTO)).rejects.toMatchObject(
+      {
+        statusCode: 400,
+        code: ErrorCodes.INSTAGRAM_PAGE_NOT_FOUND,
       },
     );
     expect(accounts.delete).toHaveBeenCalledWith("account-1", "device-1");

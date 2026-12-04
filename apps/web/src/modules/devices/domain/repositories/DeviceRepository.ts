@@ -5,12 +5,10 @@ import type {
   DeviceRef,
   InstagramDevice,
   InstagramSetup,
-  InstagramLoginSignupInput,
   InstagramSignupInput,
   OfficialDevice,
   OfficialSetup,
   OfficialSignupInput,
-  OfficialTokenInput,
   SignupInstagramAccount,
   SignupNumber,
   UpdateDeviceWebhooksInput,
@@ -78,26 +76,24 @@ export interface DeviceRepository {
   listSignupNumbers(accessToken: string): Promise<SignupNumber[]>;
   /** A number of a login with Facebook (embedded signup). */
   signupOfficial(input: OfficialSignupInput): Promise<CreatedDevice>;
-  /** Also for the other devices of the same WhatsApp Business Account. */
-  updateOfficialToken(
-    id: string,
-    input: OfficialTokenInput,
-  ): Promise<OfficialDevice>;
+  /** A new login with Facebook becomes the token, also for the other devices
+   *  of the same WhatsApp Business Account. */
+  updateOfficialToken(id: string, accessToken: string): Promise<OfficialDevice>;
   /** Asks Meta now whether the number can send. Nothing checks by the clock. */
   checkOfficialHealth(id: string): Promise<OfficialDevice>;
 
   getInstagramSetup(signal?: AbortSignal): Promise<InstagramSetup>;
   /** Asks Meta now whether the token still reaches the account. */
   checkInstagramHealth(id: string): Promise<InstagramDevice>;
-  updateInstagramToken(id: string, token: string): Promise<InstagramDevice>;
+  /** A new login with Facebook becomes the token. */
+  updateInstagramToken(
+    id: string,
+    accessToken: string,
+  ): Promise<InstagramDevice>;
   /** The accounts that a login with Facebook reaches. */
   listSignupInstagramAccounts(
     accessToken: string,
   ): Promise<SignupInstagramAccount[]>;
   /** An account of a login with Facebook. */
   signupInstagram(input: InstagramSignupInput): Promise<CreatedDevice>;
-  /** An account of Instagram's own login (no Facebook Page). */
-  signupInstagramLogin(
-    input: InstagramLoginSignupInput,
-  ): Promise<CreatedDevice>;
 }

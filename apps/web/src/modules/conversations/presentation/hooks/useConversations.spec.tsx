@@ -180,6 +180,15 @@ describe("useAutoMarkRead", () => {
     expect(conversations.markRead).toHaveBeenCalledTimes(2);
   });
 
+  it("marks a chat that is on screen from the first render in strict mode", async () => {
+    renderHook(() => useAutoMarkRead(unread, true), {
+      wrapper: wrapper(),
+      reactStrictMode: true,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(conversations.markRead).toHaveBeenCalledTimes(1);
+  });
+
   it("reads nothing when the chat is left, or scrolled away from, before the moment passes", async () => {
     const { rerender, unmount } = setup();
     await act(() => vi.advanceTimersByTimeAsync(500));

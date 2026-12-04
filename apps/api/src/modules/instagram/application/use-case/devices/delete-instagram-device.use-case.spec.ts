@@ -41,7 +41,6 @@ describe("DeleteInstagramDeviceUseCase", () => {
     expect(accounts.delete).toHaveBeenCalledWith("account-1", "device-1");
     expect(graph.unsubscribe).toHaveBeenCalledWith({
       instagramId: "17841473733036743",
-      api: "FACEBOOK",
       token: "ig-token",
     });
   });

@@ -22,6 +22,16 @@ it("sends a message of any channel with its key", async () => {
   });
 });
 
+it("sends a failed message again with a key of its own and no body", async () => {
+  await repository.resend("d1", "m1", "key-2");
+
+  expect(post).toHaveBeenCalledWith(
+    "/devices/d1/messages/m1/resend",
+    undefined,
+    { headers: { "Idempotency-Key": "key-2" } },
+  );
+});
+
 it("reads where a send is", async () => {
   const signal = new AbortController().signal;
   await repository.getSent("d1", "m1", signal);

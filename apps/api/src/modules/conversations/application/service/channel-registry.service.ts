@@ -12,6 +12,7 @@ import {
 import { DI_TOKENS } from "@core/container/tokens";
 import {
   type ChannelDeleteInput,
+  type ChannelResendInput,
   type ChannelSendInput,
   type ChannelSendResult,
   type IChannel,
@@ -107,6 +108,14 @@ export class ChannelRegistry {
       }
     }
     return this.for(type).send(input);
+  }
+
+  /** Sends a message that failed again, through the device's channel. */
+  resend(
+    type: DeviceType,
+    input: ChannelResendInput,
+  ): Promise<ChannelSendResult> {
+    return this.for(type).resend(input);
   }
 
   /** Opens the chat of a number, where a number starts a conversation. */

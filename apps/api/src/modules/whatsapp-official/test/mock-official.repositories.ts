@@ -1,7 +1,7 @@
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
 import type { IOfficialInboxRepository } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
-import type { IOfficialOutboxRepository } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
+import type { IOfficialSendsRepository } from "@modules/whatsapp-official/domain/repository/official-sends-repository.interface";
 import { makeCredentials } from "./official.factory";
 
 // What these keep depends on SQL, so specs only script their answers. By
@@ -71,20 +71,6 @@ export const mockOfficialAccountsRepository = () => ({
 });
 
 export const mockOfficialInboxRepository = () => ({
-  saveEvent: vi
-    .fn<IOfficialInboxRepository["saveEvent"]>()
-    .mockResolvedValue("event-1"),
-  findPendingEvent: vi
-    .fn<IOfficialInboxRepository["findPendingEvent"]>()
-    .mockResolvedValue(null),
-  completeEvent: vi
-    .fn<IOfficialInboxRepository["completeEvent"]>()
-    .mockResolvedValue(undefined),
-  claimPendingEvents: vi.fn<IOfficialInboxRepository["claimPendingEvents"]>(),
-  failEvent: vi.fn<IOfficialInboxRepository["failEvent"]>(),
-  reopenEvent: vi.fn<IOfficialInboxRepository["reopenEvent"]>(),
-  eventState: vi.fn<IOfficialInboxRepository["eventState"]>(),
-  purgeEvents: vi.fn<IOfficialInboxRepository["purgeEvents"]>(),
   saveInbound: vi
     .fn<IOfficialInboxRepository["saveInbound"]>()
     .mockResolvedValue(undefined),
@@ -104,41 +90,29 @@ export const mockOfficialInboxRepository = () => ({
   findRaw: vi.fn<IOfficialInboxRepository["findRaw"]>().mockResolvedValue(null),
 });
 
-export const mockOfficialOutboxRepository = () => ({
+export const mockOfficialSendsRepository = () => ({
   findById: vi
-    .fn<IOfficialOutboxRepository["findById"]>()
+    .fn<IOfficialSendsRepository["findById"]>()
+    .mockResolvedValue(null),
+  findSent: vi
+    .fn<IOfficialSendsRepository["findSent"]>()
     .mockResolvedValue(null),
   findByIdempotencyKey: vi
-    .fn<IOfficialOutboxRepository["findByIdempotencyKey"]>()
+    .fn<IOfficialSendsRepository["findByIdempotencyKey"]>()
     .mockResolvedValue(null),
-  enqueue: vi.fn<IOfficialOutboxRepository["enqueue"]>(),
-  openChat: vi.fn<IOfficialOutboxRepository["openChat"]>(),
-  claimNext: vi
-    .fn<IOfficialOutboxRepository["claimNext"]>()
-    .mockResolvedValue(null),
-  nextAttemptAt: vi
-    .fn<IOfficialOutboxRepository["nextAttemptAt"]>()
-    .mockResolvedValue(null),
+  begin: vi.fn<IOfficialSendsRepository["begin"]>(),
   complete: vi
-    .fn<IOfficialOutboxRepository["complete"]>()
+    .fn<IOfficialSendsRepository["complete"]>()
     .mockResolvedValue(undefined),
-  reschedule: vi
-    .fn<IOfficialOutboxRepository["reschedule"]>()
-    .mockResolvedValue(undefined),
-  fail: vi.fn<IOfficialOutboxRepository["fail"]>().mockResolvedValue(undefined),
-  markUncertain: vi
-    .fn<IOfficialOutboxRepository["markUncertain"]>()
-    .mockResolvedValue(undefined),
-  settleStale: vi.fn<IOfficialOutboxRepository["settleStale"]>(),
-  listOverdue: vi.fn<IOfficialOutboxRepository["listOverdue"]>(),
-  purge: vi.fn<IOfficialOutboxRepository["purge"]>(),
+  fail: vi.fn<IOfficialSendsRepository["fail"]>().mockResolvedValue(undefined),
+  openChat: vi.fn<IOfficialSendsRepository["openChat"]>(),
   saveMedia: vi
-    .fn<IOfficialOutboxRepository["saveMedia"]>()
+    .fn<IOfficialSendsRepository["saveMedia"]>()
     .mockResolvedValue(undefined),
   hasMedia: vi
-    .fn<IOfficialOutboxRepository["hasMedia"]>()
+    .fn<IOfficialSendsRepository["hasMedia"]>()
     .mockResolvedValue(true),
-  purgeMedia: vi.fn<IOfficialOutboxRepository["purgeMedia"]>(),
+  purgeMedia: vi.fn<IOfficialSendsRepository["purgeMedia"]>(),
 });
 
 export const mockMessageTemplatesRepository = () => ({

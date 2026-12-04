@@ -9,6 +9,7 @@ export { FilePicker } from "@/modules/official/presentation/components/FilePicke
 export { MediaUploadField } from "@/modules/official/presentation/components/MediaUploadField";
 export { MediaUploadStatus } from "@/modules/official/presentation/components/MediaUploadStatus";
 export {
+  failedSendOf,
   hadNoAnswer,
   isMessageGone,
   provesNotSent,

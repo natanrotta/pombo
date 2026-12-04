@@ -7,12 +7,12 @@ import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/inst
 import type { IInstagramAccountsRepository } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
 import type { IInstagramInteractionsRepository } from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
-import type { IInstagramOutboxRepository } from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
+import type { IInstagramSendsRepository } from "@modules/instagram/domain/repository/instagram-sends-repository.interface";
 import { GraphInstagramApi } from "@modules/instagram/infrastructure/provider/graph-instagram-api";
 import { PrismaInstagramAccountsRepository } from "@modules/instagram/infrastructure/repository/prisma-instagram-accounts.repository";
 import { PrismaInstagramInboxRepository } from "@modules/instagram/infrastructure/repository/prisma-instagram-inbox.repository";
 import { PrismaInstagramInteractionsRepository } from "@modules/instagram/infrastructure/repository/prisma-instagram-interactions.repository";
-import { PrismaInstagramOutboxRepository } from "@modules/instagram/infrastructure/repository/prisma-instagram-outbox.repository";
+import { PrismaInstagramSendsRepository } from "@modules/instagram/infrastructure/repository/prisma-instagram-sends.repository";
 import { POST_PICTURES } from "@modules/instagram/application/use-case/messages/preview-instagram-post.use-case";
 import { MemoCache } from "@shared/util/memo-cache";
 
@@ -29,9 +29,9 @@ export function registerInstagramModule(container: DependencyContainer): void {
     DI_TOKENS.InstagramInboxRepository,
     PrismaInstagramInboxRepository,
   );
-  container.registerSingleton<IInstagramOutboxRepository>(
-    DI_TOKENS.InstagramOutboxRepository,
-    PrismaInstagramOutboxRepository,
+  container.registerSingleton<IInstagramSendsRepository>(
+    DI_TOKENS.InstagramSendsRepository,
+    PrismaInstagramSendsRepository,
   );
   container.registerSingleton<IInstagramInteractionsRepository>(
     DI_TOKENS.InstagramInteractionsRepository,

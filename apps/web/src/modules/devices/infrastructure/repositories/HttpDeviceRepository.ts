@@ -7,12 +7,10 @@ import type {
   DeviceRef,
   InstagramDevice,
   InstagramSetup,
-  InstagramLoginSignupInput,
   InstagramSignupInput,
   OfficialDevice,
   OfficialSetup,
   OfficialSignupInput,
-  OfficialTokenInput,
   SignupInstagramAccount,
   SignupNumber,
   RenameDeviceInput,
@@ -186,13 +184,12 @@ export class HttpDeviceRepository implements DeviceRepository {
 
   updateOfficialToken(
     id: string,
-    input: OfficialTokenInput,
+    accessToken: string,
   ): Promise<OfficialDevice> {
-    return httpClient.patch<OfficialTokenInput, OfficialDevice>(
+    return httpClient.patch<{ accessToken: string }, OfficialDevice>(
       `/official/devices/${id}/credentials`,
-      input,
-      // A login is exchanged first, and then Meta is asked several things.
-      { timeout: 60_000 },
+      { accessToken },
+      RELOGIN_WAIT,
     );
   }
 
@@ -237,23 +234,20 @@ export class HttpDeviceRepository implements DeviceRepository {
     );
   }
 
-  signupInstagramLogin(
-    input: InstagramLoginSignupInput,
-  ): Promise<CreatedDevice> {
-    return httpClient.post<InstagramLoginSignupInput, CreatedDevice>(
-      "/instagram/signup/instagram-login",
-      input,
-      { timeout: 120_000 },
-    );
-  }
-
-  updateInstagramToken(id: string, token: string): Promise<InstagramDevice> {
-    return httpClient.patch<{ token: string }, InstagramDevice>(
+  updateInstagramToken(
+    id: string,
+    accessToken: string,
+  ): Promise<InstagramDevice> {
+    return httpClient.patch<{ accessToken: string }, InstagramDevice>(
       `/instagram/devices/${id}/credentials`,
-      { token },
+      { accessToken },
+      RELOGIN_WAIT,
     );
   }
 }
+
+/** The login is exchanged first, and then Meta is asked several things. */
+const RELOGIN_WAIT = { timeout: 60_000 };
 
 /** Each type is deleted by its own module of the API. */
 const DELETE_ROUTES: Record<DeviceRef["type"], (id: string) => string> = {

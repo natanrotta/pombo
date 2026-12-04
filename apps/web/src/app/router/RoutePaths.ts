@@ -12,10 +12,6 @@ export const ROUTE_PATHS = {
   api: "/api",
   settings: "/settings",
 
-  /** Where Instagram's login comes back to, in its own window
-   *  (`INSTAGRAM_LOGIN_CALLBACK_PATH`). */
-  instagramLoginCallback: "/oauth/instagram",
-
   notFound: "/404",
 
   /** DEV-only design-system gallery — never mounted in a production build. */

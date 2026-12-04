@@ -6,30 +6,22 @@ const metaId = z
   .trim()
   .regex(/^\d{5,25}$/);
 
-const tokenField = z.string().trim().min(20).max(1000).regex(/^\S+$/);
+/** What `RegisterOfficialDeviceUseCase` takes: the login's token, already
+ *  exchanged. No request carries it. */
+export interface RegisterOfficialDeviceDTO {
+  name: string;
+  token: string;
+  businessId: string;
+  phoneId: string;
+}
 
-export const RegisterOfficialDeviceDTOSchema = z
-  .object({
-    name: z.string().trim().min(1).max(100),
-    token: tokenField,
-    businessId: metaId,
-    phoneId: metaId,
-  })
-  .strict();
-
-export type RegisterOfficialDeviceDTO = z.infer<
-  typeof RegisterOfficialDeviceDTOSchema
->;
-
-/** What the login with Facebook gives: it can be bigger than a token typed by
- *  hand, never with a space. */
+/** What the login with Facebook gives: never with a space. */
 const loginField = z.string().trim().min(20).max(2000).regex(/^\S+$/);
 
-/** A token typed by hand, or what a new login with Facebook gave. */
-export const UpdateOfficialCredentialsDTOSchema = z.union([
-  z.object({ token: tokenField }).strict(),
-  z.object({ accessToken: loginField }).strict(),
-]);
+/** What a new login with Facebook gave: the only way to replace a token. */
+export const UpdateOfficialCredentialsDTOSchema = z
+  .object({ accessToken: loginField })
+  .strict();
 
 export type UpdateOfficialCredentialsDTO = z.infer<
   typeof UpdateOfficialCredentialsDTOSchema

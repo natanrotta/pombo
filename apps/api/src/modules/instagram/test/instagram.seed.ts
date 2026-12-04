@@ -22,7 +22,6 @@ export async function seedInstagram(): Promise<
         create: {
           instagram_id: instagramId,
           username: "cuidda.demo",
-          api: "FACEBOOK",
           token_encrypted: "sealed",
           token_changed_at: new Date(),
           status: "ACTIVE",

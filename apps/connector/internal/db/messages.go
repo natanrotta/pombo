@@ -70,46 +70,57 @@ func (d *DB) SaveMessage(ctx context.Context, deviceID string, m Message) error 
 		if err != nil {
 			return err
 		}
+		if m.FromMe {
+			// The echo of one of our sends: the row is there since the API
+			// accepted it, and has this id since the claim. It can come
+			// before CompleteSend, and then it is what completes the send.
+			filled, err := fillOwn(ctx, tx, deviceID, chat, "", &m)
+			if err != nil {
+				return err
+			}
+			if filled {
+				return ownSent(ctx, tx, deviceID, chat, m)
+			}
+			// Already stored, in whatever chat: a send that was completed, or
+			// a redelivery of what was typed on the phone.
+			stored, err := ownExists(ctx, tx, deviceID, m.WaID)
+			if err != nil || stored {
+				return err
+			}
+		}
 		inserted, err := insertMessage(ctx, tx, deviceID, chat, &m)
 		if err != nil || !inserted {
 			return err
 		}
+		if err := trackChat(ctx, tx, chat.ID, m, true); err != nil {
+			return err
+		}
 		event := messageReceived{MessageID: m.ID, ChatID: chat.ID, ChatJID: m.Chat.JID, MessageType: m.Type}
 		if m.FromMe {
-			// The echo of one of our sends can be saved before CompleteSend: the
-			// event still names the send, so the dashboard settles it.
-			outboxID, err := outboxOf(ctx, tx, deviceID, m.WaID)
-			if err != nil {
-				return err
-			}
-			origin := "phone"
-			if outboxID != "" {
-				origin = "pingo"
-			}
 			return appendEvent(ctx, tx, deviceID, EventMessageSent,
-				messageSent{messageReceived: event, Origin: origin, OutboxID: outboxID})
+				messageSent{messageReceived: event, Origin: "phone"})
 		}
 		return appendEvent(ctx, tx, deviceID, EventMessageReceived, event)
 	}))
 }
 
-// outboxOf is the id of the send of ours that has this WhatsApp id, or "".
-// The id is given when the send is claimed, before the socket.
-func outboxOf(ctx context.Context, tx pgx.Tx, deviceID, waID string) (string, error) {
-	var id string
+// ownExists reports whether the device has a message of ours with this
+// WhatsApp id. No unique index says so (a row is unique by chat): the writers
+// look first.
+func ownExists(ctx context.Context, tx pgx.Tx, deviceID, waID string) (bool, error) {
+	var exists bool
 	err := tx.QueryRow(ctx, `
-		SELECT id FROM outbox_message WHERE device_id = $1 AND wa_message_id = $2
-		LIMIT 1`, deviceID, waID).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	return id, err
+		SELECT EXISTS (
+			SELECT 1 FROM message
+			WHERE device_id = $1 AND wa_message_id = $2 AND type = 'OUTBOUND')`,
+		deviceID, waID).Scan(&exists)
+	return exists, err
 }
 
-// insertMessage returns false for a message that is already stored. What we sent
-// takes its source from the queue's row, and how far it got: WhatsApp has it,
-// and a receipt that came first is already there, written when the row was last
-// updated.
+// insertMessage returns false for a message that is already stored. One of
+// ours was typed on the phone, or comes from the history (a send of Pingo's
+// has its row since it was accepted: fillOwn): WhatsApp has it, so it is at
+// least SERVER_ACK.
 func insertMessage(
 	ctx context.Context, tx pgx.Tx, deviceID string, chat storedChat, m *Message,
 ) (bool, error) {
@@ -118,36 +129,77 @@ func insertMessage(
 		INSERT INTO message (id, account_id, device_id, chat_id, wa_message_id, sender_jid, sender_name,
 			type, content_type, has_media, media_mime_type, media_size, is_forwarded,
 			content, raw, occurred_at,
-			reply_to_message_id, source, sent_by_user_id, status, delivered_at, read_at)
+			reply_to_message_id, source, status, delivered_at, read_at)
 		SELECT $1, $2, $3, $4, $5, $6, $7,
 			(CASE WHEN $8 THEN 'OUTBOUND' ELSE 'INBOUND' END)::message_direction,
-			$9, $10, $11, $12, $13, $14, $15, $16,
+			$9, $10, $11, $12, $13, $14, $15, $16::timestamp(3),
 			(SELECT id FROM message WHERE chat_id = $4 AND wa_message_id = $17),
-			CASE WHEN $8 THEN COALESCE(o.source::text, 'phone')::message_source END,
-			o.sent_by_user_id,
+			CASE WHEN $8 THEN 'phone'::message_source END,
 			CASE
-				WHEN o.status IN ('DELIVERY_ACK', 'READ') THEN o.status
 				WHEN $8 AND $19 <> '' THEN $19::text::message_status
 				WHEN $8 THEN 'SERVER_ACK'
 			END,
+			CASE WHEN $8 AND $19 IN ('DELIVERY_ACK', 'READ', 'PLAYED') THEN $16::timestamp(3) END,
 			CASE
-				WHEN o.status IN ('DELIVERY_ACK', 'READ') THEN o.updated_at
-				WHEN $8 AND $19 IN ('DELIVERY_ACK', 'READ', 'PLAYED') THEN $16
-			END,
-			CASE
-				WHEN o.status = 'READ' THEN o.updated_at
-				WHEN $8 AND $19 IN ('READ', 'PLAYED') THEN $16
+				WHEN $8 AND $19 IN ('READ', 'PLAYED') THEN $16::timestamp(3)
 				-- A received message of the history was read on the phone: it
 				-- never counts as unread here.
-				WHEN NOT $8 AND $18 THEN $16
+				WHEN NOT $8 AND $18 THEN $16::timestamp(3)
 			END
-		FROM (SELECT) AS one
-		LEFT JOIN outbox_message o ON $8 AND o.device_id = $3 AND o.wa_message_id = $5
 		ON CONFLICT (chat_id, wa_message_id) DO NOTHING`,
 		m.ID, chat.AccountID, deviceID, chat.ID, m.WaID, m.SenderJID, nullable(m.SenderName),
 		m.FromMe, m.Type, m.HasMedia, nullable(m.MediaMime), mediaSize(m.MediaSize), m.IsForwarded,
 		m.Content, m.Raw, utc(m.SentAt), nullable(m.ReplyToWaID), m.Historic, m.HistoryStatus)
 	return err == nil && tag.RowsAffected() == 1, err
+}
+
+// trackChat is what a message that was just inserted changes in its chat,
+// besides the preview and the unread count (the trigger message_sync_chat).
+// The chat is locked by upsertChat.
+//
+//   - A deleted chat comes back, when revive: the history a sync imports is old
+//     and brings nothing back.
+//   - waiting_since is the first message the person sent after our last one
+//     (answered_at), null when nobody waits. A message saved late, older than
+//     our answer, does not reopen the wait, and an answer saved late can come
+//     between two of theirs. A system notice neither waits nor answers.
+//
+// The API runs the same statement for what it stores (recordChatActivity, in
+// core/database/chat-activity.ts): change both together.
+func trackChat(ctx context.Context, tx pgx.Tx, chatID string, m Message, revive bool) error {
+	if m.Type == "reaction" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE chat SET
+			deleted_at = CASE WHEN $5 THEN NULL ELSE deleted_at END,
+			waiting_since = CASE
+				WHEN NOT $4 OR answered_at >= $2::timestamp(3) THEN waiting_since
+				WHEN $3 THEN LEAST(waiting_since, $2::timestamp(3))
+				WHEN waiting_since > $2::timestamp(3) THEN waiting_since
+				WHEN waiting_since IS NULL THEN NULL
+				ELSE `+firstWaitingAfter("chat.id", "$2::timestamp(3)")+` END,
+			answered_at = CASE
+				WHEN $4 AND NOT $3 THEN GREATEST(answered_at, $2::timestamp(3))
+				ELSE answered_at END
+		WHERE id = $1`,
+		chatID, utc(m.SentAt), !m.FromMe, m.Type != "system", revive)
+	return err
+}
+
+// firstWaitingAfter is the SQL of the first message the person sent after
+// `after` that waits for an answer, read from the index of the chat (chat_id,
+// occurred_at, id). Both arguments are SQL written here, never a value.
+func firstWaitingAfter(chatID, after string) string {
+	return `(
+		SELECT w.occurred_at FROM message w
+		WHERE w.chat_id = ` + chatID + ` AND w.occurred_at > ` + after + `
+			AND w.type = 'INBOUND'
+			AND w.content_type NOT IN ('reaction', 'system')
+			AND COALESCE(w.wa_message_id, '') NOT LIKE 'comment:%'
+			AND COALESCE(w.wa_message_id, '') NOT LIKE 'mention:%'
+		ORDER BY w.occurred_at, w.id
+		LIMIT 1)`
 }
 
 // mediaSize is null when unknown. The sender declares it, so it can also be a
@@ -233,14 +285,7 @@ func mergePhoneChat(ctx context.Context, tx pgx.Tx, deviceID string, chat Chat) 
 	} else {
 		err = mergeChats(ctx, tx, phoneID, lidID, phoneJID, chat.JID)
 	}
-	if err != nil {
-		return err
-	}
-	// Unsent rows follow, or the same person would have two parallel queues.
-	_, err = tx.Exec(ctx, `
-		UPDATE outbox_message SET to_jid = $3, updated_at = now()
-		WHERE device_id = $1 AND to_jid = $2 AND status = 'PENDING'`,
-		deviceID, phoneJID, chat.JID)
+	// The sends that wait are messages of the chat: they went with it.
 	return err
 }
 
@@ -258,26 +303,35 @@ func renameChat(ctx context.Context, tx pgx.Tx, chatID, fromJID, toJID string) e
 }
 
 // mergeChats needs both chats locked. A message that both have is kept once,
-// and so is a reaction (the newest).
+// and so is a reaction (the newest). The chat that stays has the last answer
+// of the two and waits since the first message after it, read once the
+// messages have moved (as mergeChatActivity, in the API).
 func mergeChats(ctx context.Context, tx pgx.Tx, fromID, toID, fromJID, toJID string) error {
-	if _, err := tx.Exec(ctx, `
-		UPDATE chat SET
-			name = COALESCE(chat.name, old.name),
-			last_message_at = GREATEST(chat.last_message_at, old.last_message_at),
-			last_inbound_at = GREATEST(chat.last_inbound_at, old.last_inbound_at),
-			-- The moved messages do not fire message_revive_chat (an UPDATE):
-			-- a live chat that merges in keeps the one that stays live.
-			deleted_at = CASE WHEN old.deleted_at IS NULL THEN NULL ELSE chat.deleted_at END,
-			updated_at = now()
-		FROM chat old WHERE old.id = $1 AND chat.id = $2`, fromID, toID); err != nil {
-		return err
-	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE message m SET chat_id = $2, updated_at = now()
 		WHERE m.chat_id = $1 AND NOT EXISTS (
 			SELECT 1 FROM message o
 			WHERE o.chat_id = $2 AND o.wa_message_id = m.wa_message_id)`,
 		fromID, toID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE chat SET
+			name = COALESCE(chat.name, old.name),
+			last_message_at = GREATEST(chat.last_message_at, old.last_message_at),
+			last_inbound_at = GREATEST(chat.last_inbound_at, old.last_inbound_at),
+			-- A live chat that merges in keeps the one that stays live.
+			deleted_at = CASE WHEN old.deleted_at IS NULL THEN NULL ELSE chat.deleted_at END,
+			answered_at = GREATEST(chat.answered_at, old.answered_at),
+			has_post_messages = chat.has_post_messages OR old.has_post_messages,
+			waiting_since = `+firstWaitingAfter("chat.id",
+		"COALESCE(GREATEST(chat.answered_at, old.answered_at), '-infinity')")+`,
+			-- What was announced, reserved or dismissed in either still is.
+			announced_at = GREATEST(chat.announced_at, old.announced_at),
+			reserved_until = GREATEST(chat.reserved_until, old.reserved_until),
+			dismissed_at = GREATEST(chat.dismissed_at, old.dismissed_at),
+			updated_at = now()
+		FROM chat old WHERE old.id = $1 AND chat.id = $2`, fromID, toID); err != nil {
 		return err
 	}
 	if err := moveReactions(ctx, tx, fromID, toID, fromJID, toJID); err != nil {

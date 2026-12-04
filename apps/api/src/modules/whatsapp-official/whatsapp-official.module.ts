@@ -9,12 +9,12 @@ import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/m
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
 import type { IOfficialInboxRepository } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
-import type { IOfficialOutboxRepository } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
+import type { IOfficialSendsRepository } from "@modules/whatsapp-official/domain/repository/official-sends-repository.interface";
 import { GraphMetaCloudApi } from "@modules/whatsapp-official/infrastructure/provider/graph-meta-cloud-api";
 import { PrismaMessageTemplatesRepository } from "@modules/whatsapp-official/infrastructure/repository/prisma-message-templates.repository";
 import { PrismaOfficialAccountsRepository } from "@modules/whatsapp-official/infrastructure/repository/prisma-official-accounts.repository";
 import { PrismaOfficialInboxRepository } from "@modules/whatsapp-official/infrastructure/repository/prisma-official-inbox.repository";
-import { PrismaOfficialOutboxRepository } from "@modules/whatsapp-official/infrastructure/repository/prisma-official-outbox.repository";
+import { PrismaOfficialSendsRepository } from "@modules/whatsapp-official/infrastructure/repository/prisma-official-sends.repository";
 
 export function registerWhatsAppOfficialModule(
   container: DependencyContainer,
@@ -31,9 +31,9 @@ export function registerWhatsAppOfficialModule(
     DI_TOKENS.OfficialInboxRepository,
     PrismaOfficialInboxRepository,
   );
-  container.registerSingleton<IOfficialOutboxRepository>(
-    DI_TOKENS.OfficialOutboxRepository,
-    PrismaOfficialOutboxRepository,
+  container.registerSingleton<IOfficialSendsRepository>(
+    DI_TOKENS.OfficialSendsRepository,
+    PrismaOfficialSendsRepository,
   );
   container.registerSingleton<IMessageTemplatesRepository>(
     DI_TOKENS.MessageTemplatesRepository,

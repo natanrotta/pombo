@@ -13,6 +13,7 @@
     "account_blocked": "A conta do WhatsApp está restrita ou desativada pela Meta.",
     "auth_invalid": "O acesso à Meta expirou. Atualize o token do dispositivo.",
     "permission_missing": "O token não tem as permissões necessárias.",
+    "page_not_found": "O login não alcança a Página do Facebook ligada a esta conta do Instagram. Entre de novo e marque a Página vinculada à conta.",
     "payment_issue": "Há um problema com a forma de pagamento na conta do WhatsApp.",
     "phone_not_registered": "O número não está registrado na API oficial.",
     "display_name_not_approved": "O nome de exibição do número ainda não foi aprovado.",
@@ -38,7 +39,15 @@
     "messages_access_disabled": "A conta desligou \"Permitir acesso às mensagens\" no app do Instagram.",
     "app_review_required": "Até a análise do app na Meta, só pessoas com uma função no app podem receber mensagens.",
     "not_thread_owner": "Outro app está respondendo esta conversa no Instagram.",
-    "private_reply_unavailable": "Este comentário não aceita mais resposta privada: já tem uma, passou de 7 dias ou a live acabou."
+    "private_reply_unavailable": "Este comentário não aceita mais resposta privada: já tem uma, passou de 7 dias ou a live acabou.",
+    "not_on_whatsapp": "Este número não tem WhatsApp.",
+    "rejected_by_whatsapp": "O WhatsApp recusou a mensagem.",
+    "reachout_timelock": "O WhatsApp restringiu as mensagens deste número para novos contatos. Tente mais tarde.",
+    "new_contact_limit": "O limite de novos contatos deste número foi atingido. Tente mais tarde.",
+    "media_unavailable": "O arquivo não está mais disponível. Envie de novo.",
+    "media_too_large": "O arquivo é grande demais para o WhatsApp.",
+    "unsupported_media": "O WhatsApp não aceita este tipo de arquivo.",
+    "interrupted": "O envio foi interrompido. A mensagem pode ter sido enviada."
   },
   "file": {
     "choose": "Escolher arquivo",

@@ -13,6 +13,13 @@ export interface MessagingRepository {
     input: SendDeviceMessageInput,
     idempotencyKey: string,
   ): Promise<SentMessageAck>;
+  /** Sends a message that failed again, as a new message of the same chat
+   *  (the old one stays as it is). The key is of this new send. */
+  resend(
+    deviceId: string,
+    messageId: string,
+    idempotencyKey: string,
+  ): Promise<SentMessageAck>;
   /** Where a send of `send` (or of an official template) is. */
   getSent(
     deviceId: string,

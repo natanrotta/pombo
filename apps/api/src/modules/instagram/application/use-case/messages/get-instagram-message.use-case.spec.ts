@@ -1,4 +1,4 @@
-import { mockInstagramOutboxRepository } from "@modules/instagram/test/mock-instagram.repositories";
+import { mockInstagramSendsRepository } from "@modules/instagram/test/mock-instagram.repositories";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { GetInstagramMessageUseCase } from "./get-instagram-message.use-case";
 
@@ -16,7 +16,7 @@ describe("GetInstagramMessageUseCase", () => {
   };
 
   it("tells the state of a message of the account", async () => {
-    const outbox = mockInstagramOutboxRepository();
+    const outbox = mockInstagramSendsRepository();
     outbox.findById.mockResolvedValue(message);
     const out = await new GetInstagramMessageUseCase(outbox).execute(
       "account-1",
@@ -35,7 +35,7 @@ describe("GetInstagramMessageUseCase", () => {
   });
 
   it("a message of a device the token does not reach does not exist", async () => {
-    const outbox = mockInstagramOutboxRepository();
+    const outbox = mockInstagramSendsRepository();
     outbox.findById.mockResolvedValue(message);
     await expect(
       new GetInstagramMessageUseCase(outbox).execute(

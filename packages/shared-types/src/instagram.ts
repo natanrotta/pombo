@@ -9,13 +9,6 @@
 import type { MessageSource, MessageStatus } from "./messaging.js";
 import type { MetaLoginDTO, OfficialMessageStatusDTO } from "./official.js";
 
-/** Which of Meta's APIs accepts the token: `FACEBOOK` is graph.facebook.com
- *  (Unified Login, Facebook Login), `INSTAGRAM` is graph.instagram.com. Mirrors
- *  the Prisma `instagram_api` enum. */
-export const INSTAGRAM_APIS = ["FACEBOOK", "INSTAGRAM"] as const;
-
-export type InstagramApi = (typeof INSTAGRAM_APIS)[number];
-
 /** What a message is about, or what it shares. */
 export const INSTAGRAM_CONTEXTS = [
   /** The person mentioned the account in a story. */
@@ -113,18 +106,10 @@ export const INSTAGRAM_INTERACTIVE_LIMITS = {
   buttonTemplateTitleMax: 20,
 } as const;
 
-/** `POST /instagram/devices` body. Everything but the name comes from Meta's
- *  console. */
-export interface RegisterInstagramDeviceRequestDTO {
-  name: string;
-  /** The id of the professional account, as Meta's console shows it. */
-  instagramId: string;
-  token: string;
-}
-
-/** `PATCH /instagram/devices/:id/credentials` body. */
+/** `PATCH /instagram/devices/:id/credentials` body: the user's token of a new
+ *  login with Facebook. */
 export interface UpdateInstagramCredentialsRequestDTO {
-  token: string;
+  accessToken: string;
 }
 
 /** `GET /instagram/setup`: what to paste in Meta's console. */
@@ -135,30 +120,8 @@ export interface InstagramSetupDTO {
   verifyToken: string;
   /** The webhook fields to subscribe to. */
   fields: string[];
-  /** Null when the login with Facebook is not configured: only the form. */
+  /** Null when the login with Facebook is not configured. */
   login: MetaLoginDTO | null;
-  /** The login of Instagram itself, for an account with no Facebook Page. Null
-   *  when the Instagram app is not configured. */
-  instagramLogin: InstagramLoginDTO | null;
-}
-
-/** What the web needs to open Instagram's login (`instagram.com/oauth/authorize`). */
-export interface InstagramLoginDTO {
-  /** The Instagram app's id, not the Meta app's. */
-  appId: string;
-  scopes: string[];
-}
-
-/** Where Instagram's login comes back to, on the web's own origin. */
-export const INSTAGRAM_LOGIN_CALLBACK_PATH = "/oauth/instagram";
-
-/** `POST /instagram/signup/instagram-login` body. */
-export interface InstagramLoginSignupRequestDTO {
-  /** Empty: the account's @username. */
-  name: string;
-  code: string;
-  /** The same one the login was opened with. */
-  redirectUri: string;
 }
 
 /** `POST /instagram/signup/accounts` body. */

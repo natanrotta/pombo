@@ -1,16 +1,14 @@
-import { useState, type FormEvent } from "react";
-import { Box, Button, chakra, Flex, Text } from "@chakra-ui/react";
+import { Button, Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { FiKey } from "@/shared/components/icons";
-import { SecretField } from "@/shared/components/forms/SecretField";
 import { Panel } from "@/shared/components/ui/Panel";
 import { StatusBadge } from "@/shared/components/ui/StatusBadge";
-import { useFormState } from "@/shared/hooks/useFormState";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { formatDateTime } from "@/shared/utils/date";
 import { ToneTile } from "@/shared/components/ui/ToneTile";
 import {
   useCheckInstagramHealth,
+  useInstagramSetup,
   useUpdateInstagramToken,
 } from "@/modules/devices/presentation/hooks/useInstagramDevices";
 import { useMetaRelogin } from "@/modules/devices/presentation/hooks/useMetaRelogin";
@@ -20,10 +18,7 @@ import {
   useUpdateOfficialToken,
 } from "@/modules/devices/presentation/hooks/useOfficialDevices";
 import { isTokenExpiring } from "@/modules/devices/presentation/utils/deviceAlerts";
-import { validateToken } from "@/modules/devices/presentation/utils/officialDeviceForm";
 import type { MetaDevice } from "@/modules/devices/domain/entities/Device";
-
-const validators = { token: validateToken };
 
 interface DeviceCredentialsPanelProps {
   device: MetaDevice;
@@ -32,49 +27,40 @@ interface DeviceCredentialsPanelProps {
 /**
  * Credenciais of a device of Meta's APIs: whether its token still works (and
  * for how long), how to ask Meta now ("Verificar agora": nothing checks it by
- * the clock), and how to replace it. A number of the official API gets a new
- * one from a new login with Meta, as when it was connected; any device takes
- * one typed by hand. The current token never reaches the browser; the new one
- * is masked while typed and leaves the field (and the mutation cache) once
- * saved.
+ * the clock), and the one way to renew it: a new login with Facebook, with the
+ * login of the device's channel, as when it was connected. No token is ever
+ * typed, and the current one never reaches the browser.
  */
 export function DeviceCredentialsPanel({
   device,
 }: DeviceCredentialsPanelProps) {
   const { t } = useTranslation("devices");
   const { showSuccess, showWarning } = useNotify();
+  const isOfficial = device.type === "WHATSAPP_OFFICIAL";
   const official = useUpdateOfficialToken(device.id);
   const instagram = useUpdateInstagramToken(device.id);
-  const isOfficial = device.type === "WHATSAPP_OFFICIAL";
   const update = isOfficial ? official : instagram;
   const checkOfficial = useCheckOfficialHealth(device.id);
   const checkInstagram = useCheckInstagramHealth(device.id);
   const check = isOfficial ? checkOfficial : checkInstagram;
-  const setup = useOfficialSetup(isOfficial);
-  const relogin = useMetaRelogin(setup.data?.login ?? null);
-  const { t: tc } = useTranslation("common");
-  const form = useFormState<{ token: string }>({ token: "" }, validators);
-  // The field shows only once "Trocar token" is pressed.
-  const [isReplacing, setIsReplacing] = useState(false);
+  const officialSetup = useOfficialSetup(isOfficial);
+  const instagramSetup = useInstagramSetup(!isOfficial);
+  const setup = isOfficial ? officialSetup : instagramSetup;
+  const relogin = useMetaRelogin({
+    login: setup.data?.login ?? null,
+    whatsapp: isOfficial,
+  });
   // The device is polled, so each render has a recent clock.
   const health = tokenHealth(device, Date.now());
 
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!form.validate()) return;
-    const token = form.formData.token.trim();
-    const options = {
-      onSuccess: () => {
-        form.reset({ token: "" });
-        setIsReplacing(false);
-        showSuccess(t("credentials.saved"));
-      },
-      // It also holds the token. The field keeps it, to be corrected.
-      onSettled: () => update.reset(),
-    };
-    if (isOfficial) official.mutate({ token }, options);
-    else instagram.mutate(token, options);
-  };
+  /** Why the login cannot open, when it cannot. */
+  const problem = relogin.isUnavailable
+    ? t("create.signup.problem.sdkUnavailable")
+    : setup.isError
+      ? t("create.signup.problem.setupFailed")
+      : setup.data && !setup.data.login
+        ? t(isOfficial ? "create.officialDisabled" : "create.instagramDisabled")
+        : null;
 
   const handleCheck = () => {
     check.mutate(undefined, {
@@ -89,14 +75,11 @@ export function DeviceCredentialsPanel({
   const handleRelogin = async () => {
     const accessToken = await relogin.start();
     if (!accessToken) return;
-    official.mutate(
-      { accessToken },
-      {
-        onSuccess: () => showSuccess(t("credentials.renewed")),
-        // It also holds the login.
-        onSettled: () => official.reset(),
-      },
-    );
+    update.mutate(accessToken, {
+      onSuccess: () => showSuccess(t("credentials.renewed")),
+      // It also holds the login.
+      onSettled: () => update.reset(),
+    });
   };
 
   return (
@@ -128,71 +111,22 @@ export function DeviceCredentialsPanel({
           >
             {t("credentials.check")}
           </Button>
-          {isOfficial && relogin.isAvailable ? (
-            <Button
-              size="sm"
-              onClick={() => void handleRelogin()}
-              disabled={!relogin.isReady || isReplacing}
-              loading={relogin.isLoggingIn || official.isPending}
-              data-cy="credentials-relogin"
-            >
-              {t("credentials.relogin")}
-            </Button>
-          ) : null}
           <Button
-            variant="outline"
             size="sm"
-            onClick={() => {
-              if (isReplacing) form.reset({ token: "" });
-              setIsReplacing(!isReplacing);
-            }}
-            data-cy="credentials-toggle"
+            onClick={() => void handleRelogin()}
+            disabled={!relogin.isReady}
+            loading={relogin.isLoggingIn || update.isPending}
+            data-cy="credentials-relogin"
           >
-            {isReplacing ? tc("actions.cancel") : t("credentials.save")}
+            {t("credentials.relogin")}
           </Button>
         </Flex>
       }
     >
-      {relogin.isUnavailable ? (
+      {problem ? (
         <Text px="4" py="3" fontSize="sm" color="status.error.fg" role="alert">
-          {t("create.signup.problem.sdkUnavailable")}
+          {problem}
         </Text>
-      ) : null}
-      {isReplacing ? (
-        <chakra.form onSubmit={handleSubmit} noValidate px="4" py="3.5">
-          <Flex
-            direction={{ base: "column", md: "row" }}
-            align={{ base: "stretch", md: "flex-end" }}
-            gap="2"
-            maxW="640px"
-          >
-            <Box flex="1" minW={0}>
-              <SecretField
-                label={t("credentials.newToken")}
-                placeholder={t("credentials.placeholder")}
-                value={form.formData.token}
-                onChange={(value) => form.setField("token", value)}
-                error={
-                  form.errors.token &&
-                  t(
-                    form.errors.token === "required"
-                      ? "create.errors.fieldRequired"
-                      : "create.errors.notAToken",
-                  )
-                }
-              />
-            </Box>
-            <Button
-              type="submit"
-              variant="outline"
-              flexShrink={0}
-              disabled={!form.formData.token.trim()}
-              loading={update.isPending}
-            >
-              {t("credentials.save")}
-            </Button>
-          </Flex>
-        </chakra.form>
       ) : null}
     </Panel>
   );

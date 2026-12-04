@@ -103,6 +103,18 @@ export interface ChannelDeleteInput {
   allowedRecipients: string[];
 }
 
+export interface ChannelResendInput {
+  accountId: string;
+  deviceId: string;
+  /** The send that failed, as the chat has it. */
+  messageId: string;
+  /** Of the new send: the old one keeps its own. */
+  idempotencyKey: string;
+  source: MessageSource;
+  allowedRecipients: string[];
+  userId?: string;
+}
+
 /** The answer of a send: queued, not delivered. `recipient` is who WhatsApp
  *  will deliver it to; `chatId` where the official channels put it. */
 export interface ChannelSendResult {
@@ -147,6 +159,10 @@ export interface IChannel {
     deviceId: string,
     messageId: string,
   ): Promise<ChannelMedia>;
+  /** Sends again, as a new message, one of this device that failed and that
+   *  still has what it sent (`MESSAGE_NOT_RESENDABLE` otherwise). Every rule
+   *  of a send applies again. */
+  resend(input: ChannelResendInput): Promise<ChannelSendResult>;
   /** Takes one of our messages back for everybody, paced like a send. Only
    *  a channel with `deleteForEveryone` has it. */
   deleteForEveryone?(input: ChannelDeleteInput): Promise<ChannelSendResult>;

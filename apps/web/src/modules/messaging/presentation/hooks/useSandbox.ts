@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ErrorCodes } from "@pingo/shared-types";
+import { ErrorCodes, type MessageErrorDTO } from "@pingo/shared-types";
 import { AppError, retryAfterSeconds } from "@/core/errors/AppError";
 import { useFormState } from "@/shared/hooks/useFormState";
 import { newIdempotencyKey } from "@/shared/utils/idempotencyKey";
 import { canSendNow, type Device } from "@/modules/devices";
-import { hadNoAnswer, provesNotSent } from "@/modules/official";
+import { failedSendOf, hadNoAnswer, provesNotSent } from "@/modules/official";
 import { toTemplateContent } from "@/modules/templates";
 import type {
   MessageStatus,
@@ -46,6 +46,8 @@ export interface SandboxItem {
   isUnanswered?: boolean;
   /** What the send answered; the poll has the rest. */
   status: MessageStatus;
+  /** Why Meta did not take it, as the send's own answer said. */
+  error?: MessageErrorDTO;
   preview: PreviewContent;
   /** The chosen file in this browser. */
   mediaSrc?: string;
@@ -284,8 +286,9 @@ export function useSandbox(
   /**
    * Sends the burst one by one, each with its own key, revealing each bubble
    * as the API takes it. It stops at the first refusal (every message goes to
-   * the same recipient, so the next ones would be refused too) and at a send
-   * with no answer. The queue does the pacing.
+   * the same recipient, so the next ones would be refused too), at a send that
+   * Meta did not take (its bubble shows it failed) and at a send with no
+   * answer. The queue does the pacing.
    */
   const handleSend = useCallback(async () => {
     if (isSendingRef.current) return;
@@ -319,6 +322,21 @@ export function useSandbox(
             withItem(current, { ...base, messageId, status }),
           );
         } catch (error) {
+          const failed = failedSendOf(error);
+          if (failed) {
+            // Meta did not take it: the API stored it as failed, and its
+            // bubble says why (the poll by id has Meta's answer).
+            if (isAgain) keepUnanswered(null);
+            setItems((current) =>
+              withItem(current, {
+                ...base,
+                messageId: failed.messageId,
+                status: "FAILED",
+                error: failed.error,
+              }),
+            );
+            return;
+          }
           if (!isAgain && hadNoAnswer(error)) {
             keepUnanswered({ args, request: requestOf(args), index, total });
             setItems((current) =>

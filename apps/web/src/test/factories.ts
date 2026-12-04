@@ -147,7 +147,6 @@ export const makeInstagramDevice = (
   identifier: "@loja.da.ana",
   instagramId: "17841400000000001",
   username: "loja.da.ana",
-  api: "INSTAGRAM",
   status: "ACTIVE",
   statusReason: null,
   statusChangedAt: DATE,

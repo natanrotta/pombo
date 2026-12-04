@@ -5,6 +5,7 @@ import type {
   SentMessageDTO,
 } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
+import { isCarrier } from "@core/database/reaction-carrier";
 import { AppError, BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import {
@@ -14,6 +15,7 @@ import {
 import type {
   AvatarTarget,
   ChannelDeleteInput,
+  ChannelResendInput,
   ChannelMedia,
   ChannelMessage,
   ChannelSendInput,
@@ -30,7 +32,6 @@ import {
   type SendRecipient,
   SendMessageUseCase,
 } from "@modules/messaging/application/use-case/messages/send-message.use-case";
-import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import type { OutgoingMessage } from "@modules/messaging/domain/value-object/outgoing-content";
 
 const toOutgoing = (
@@ -80,7 +81,7 @@ const toOutgoing = (
 const recipientOf = (to: string): SendRecipient =>
   /^\d+$/.test(to) ? { phone: to } : { chatJid: to };
 
-/** The WhatsApp of a QR code: the outbox and the connector. */
+/** The WhatsApp of a QR code: a PENDING message, which the connector sends. */
 @injectable()
 export class WhatsAppChannel implements IChannel {
   readonly type = "WHATSAPP";
@@ -94,8 +95,6 @@ export class WhatsAppChannel implements IChannel {
     private readonly downloadFile: DownloadMediaUseCase,
     @inject(GetMessageStatusUseCase)
     private readonly messageStatus: GetMessageStatusUseCase,
-    @inject(DI_TOKENS.OutboxRepository)
-    private readonly outbox: IOutboxRepository,
     @inject(DI_TOKENS.WhatsAppGateway)
     private readonly gateway: IWhatsAppGateway,
     @inject(StartWhatsAppChatUseCase)
@@ -119,6 +118,10 @@ export class WhatsAppChannel implements IChannel {
       lastMessageId: input.lastMessageId,
       userId: input.userId,
     });
+  }
+
+  resend(input: ChannelResendInput): Promise<ChannelSendResult> {
+    return this.sendMessage.resend(input);
   }
 
   /** A revoke, queued and paced like any send. The use case checks that it is
@@ -155,21 +158,21 @@ export class WhatsAppChannel implements IChannel {
     deviceId: string,
     messageId: string,
   ): Promise<SentMessageDTO> {
-    const sent = await this.messageStatus.execute(accountId, messageId, [
+    const sent = await this.messageStatus.find(accountId, messageId, [
       deviceId,
     ]);
-    // The connector writes the message, with an id of its own, once WhatsApp
-    // took it.
-    const stored = await this.outbox.findStored(accountId, messageId);
+    const status = sent.toJSON();
     return {
-      messageId: sent.messageId,
-      storedMessageId: stored?.messageId ?? null,
-      chatId: stored?.chatId ?? null,
+      messageId: sent.id,
+      // The message is in the chat from the send on, with the same id. A
+      // reaction or a delete for everyone is none.
+      storedMessageId: isCarrier(sent.type) ? null : sent.id,
+      chatId: sent.chatId,
       status: sent.status,
-      failureReason: sent.failureReason,
+      failureReason: status.failureReason,
       error: null,
-      createdAt: sent.createdAt,
-      updatedAt: sent.updatedAt,
+      createdAt: status.createdAt,
+      updatedAt: status.updatedAt,
     };
   }
 

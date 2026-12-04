@@ -18,6 +18,7 @@ import type { IOutboxRepository } from "@modules/messaging/domain/repository/out
 import {
   isClientMediaUrl,
   toContent,
+  toPreview,
   uploadIdOf,
   type OutgoingMessage,
 } from "@modules/messaging/domain/value-object/outgoing-content";
@@ -67,6 +68,17 @@ export interface SendMessageInput {
   lastMessageId?: string | undefined;
 }
 
+/** Who asks for a send to be queued again, and which one. */
+export interface ResendMessageInput {
+  accountId: string;
+  deviceId: string;
+  messageId: string;
+  idempotencyKey: string;
+  source: MessageSource;
+  userId?: string | undefined;
+  allowedRecipients?: string[] | undefined;
+}
+
 interface Recipient {
   jid: string;
   phone: string | null;
@@ -77,7 +89,8 @@ interface Recipient {
 
 /**
  * The only way to send, for the dashboard, the REST API and MCP alike. It
- * decides whether a message may go and queues it; the connector paces and sends.
+ * decides whether a message may go and saves it as PENDING in its chat, which
+ * is the queue; the connector paces and sends.
  * Every rule that protects the number is here, on the server: an agent cannot
  * talk its way around one.
  */
@@ -113,16 +126,7 @@ export class SendMessageUseCase {
 
     this.assertMedia(input);
 
-    if (
-      input.idempotencyKey.length === 0 ||
-      input.idempotencyKey.length > MAX_IDEMPOTENCY_KEY_LENGTH
-    ) {
-      throw new BadRequestError(
-        `The idempotency key must have 1 to ${MAX_IDEMPOTENCY_KEY_LENGTH} characters`,
-        undefined,
-        ErrorCodes.BAD_REQUEST,
-      );
-    }
+    assertKey(input.idempotencyKey);
 
     // Before any lookup on WhatsApp: a replay must succeed even if the device is
     // now offline or the number reached its limits.
@@ -167,6 +171,11 @@ export class SendMessageUseCase {
       phone: recipient.phone,
       type: input.message.type,
       content: toContent(input.message),
+      stored: toPreview(input.message),
+      replyToMessageId:
+        "quotedMessageId" in input.message
+          ? (input.message.quotedMessageId ?? null)
+          : null,
       mediaUploadId: uploadIdOf(input.message),
       expiresAt: new Date(now + this.config.OUTBOX_TTL_HOURS * HOUR_MS),
       firstContact: isFirstContact
@@ -189,6 +198,7 @@ export class SendMessageUseCase {
         return {
           messageId: result.message.id,
           status: result.message.status,
+          chatId: result.message.chatId,
           recipient: {
             jid: recipient.jid,
             phone: recipient.phone,
@@ -196,6 +206,117 @@ export class SendMessageUseCase {
           },
         };
     }
+  }
+
+  /**
+   * Queues a send of this device again, as a new one: what it carried, to the
+   * same chat, under a new key. Only one that failed (never one whose outcome
+   * is unknown: that could arrive twice), and that still has what it carried.
+   * The old one stays as it is. Every limit of a send applies again.
+   */
+  async resend(input: ResendMessageInput): Promise<SendMessageResponseDTO> {
+    const { accountId, messageId, idempotencyKey } = input;
+    const device = await this.devicesRepository.findById(
+      accountId,
+      input.deviceId,
+    );
+    if (!device) {
+      throw new NotFoundError(
+        "Device not found",
+        undefined,
+        ErrorCodes.DEVICE_NOT_FOUND,
+      );
+    }
+    assertKey(idempotencyKey);
+    const requestHash = this.cipher.fingerprint(
+      JSON.stringify({ resend: messageId }),
+    );
+    const previous = await this.outbox.findByIdempotencyKey(
+      device.id,
+      idempotencyKey,
+    );
+    const original = await this.outbox.findQueued(
+      accountId,
+      device.id,
+      messageId,
+    );
+    if (!original) {
+      throw new NotFoundError(
+        "Message not found",
+        undefined,
+        ErrorCodes.MESSAGE_NOT_FOUND,
+      );
+    }
+    const { message } = original;
+    const chat = await this.conversations.findChat(
+      accountId,
+      device.id,
+      message.toJid,
+    );
+    const recipient = describeRecipient(message.toJid, chat);
+    this.assertAllowed(
+      { ...recipient, typedPhone: null },
+      input.allowedRecipients,
+    );
+    if (previous) {
+      if (previous.requestHash !== requestHash) throw keyConflict();
+      return toResponse(previous, recipient);
+    }
+    const { content } = message;
+    if (message.status !== "FAILED" || content === null) {
+      throw new ConflictError(
+        "Only a message that failed can be sent again",
+        undefined,
+        ErrorCodes.MESSAGE_NOT_RESENDABLE,
+      );
+    }
+    const now = Date.now();
+    const isFirstContact =
+      message.type !== "revoke" &&
+      !isGroupJid(message.toJid) &&
+      !chat?.hasWritten;
+    if (isFirstContact && device.isOutreachPaused(new Date(now))) {
+      throw new TooManyRequestsError(
+        "WhatsApp restricted first contacts from this number",
+        undefined,
+        ErrorCodes.OUTREACH_PAUSED,
+      );
+    }
+    const result = await this.outbox.enqueue({
+      deviceId: device.id,
+      idempotencyKey,
+      requestHash,
+      source: input.source,
+      sentByUserId: input.userId ?? null,
+      toJid: message.toJid,
+      phone: recipient.phone,
+      type: message.type,
+      content,
+      stored: original.stored,
+      replyToMessageId: original.replyToMessageId,
+      mediaUploadId: original.mediaUploadId,
+      expiresAt: new Date(now + this.config.OUTBOX_TTL_HOURS * HOUR_MS),
+      firstContact: isFirstContact
+        ? {
+            limit: this.config.FIRST_CONTACTS_PER_DAY,
+            since: new Date(now - FIRST_CONTACT_WINDOW_MS),
+          }
+        : null,
+    });
+    if (result.kind === "first-contact-limit") {
+      throw new TooManyRequestsError(
+        "Daily limit of first contacts reached",
+        undefined,
+        ErrorCodes.FIRST_CONTACT_LIMIT,
+      );
+    }
+    if (
+      result.kind === "existing" &&
+      result.message.requestHash !== requestHash
+    ) {
+      throw keyConflict();
+    }
+    return toResponse(result.message, recipient);
   }
 
   /** Everything that makes two requests the same one. */
@@ -220,13 +341,7 @@ export class SendMessageUseCase {
     requestHash: string,
     input: SendMessageInput,
   ): Promise<SendMessageResponseDTO> {
-    if (message.requestHash !== requestHash) {
-      throw new ConflictError(
-        "This Idempotency-Key was already used with a different payload",
-        undefined,
-        ErrorCodes.IDEMPOTENCY_KEY_CONFLICT,
-      );
-    }
+    if (message.requestHash !== requestHash) throw keyConflict();
     const chat = await this.conversations.findChat(
       input.accountId,
       message.deviceId,
@@ -238,7 +353,7 @@ export class SendMessageUseCase {
       { ...recipient, typedPhone: typedPhone(input.recipient) },
       input.allowedRecipients,
     );
-    return { messageId: message.id, status: message.status, recipient };
+    return toResponse(message, recipient);
   }
 
   private async resolve(
@@ -395,6 +510,37 @@ export class SendMessageUseCase {
     );
   }
 }
+
+const keyConflict = (): ConflictError =>
+  new ConflictError(
+    "This Idempotency-Key was already used with a different payload",
+    undefined,
+    ErrorCodes.IDEMPOTENCY_KEY_CONFLICT,
+  );
+
+function assertKey(idempotencyKey: string): void {
+  if (
+    idempotencyKey.length > 0 &&
+    idempotencyKey.length <= MAX_IDEMPOTENCY_KEY_LENGTH
+  ) {
+    return;
+  }
+  throw new BadRequestError(
+    `The idempotency key must have 1 to ${MAX_IDEMPOTENCY_KEY_LENGTH} characters`,
+    undefined,
+    ErrorCodes.BAD_REQUEST,
+  );
+}
+
+const toResponse = (
+  message: OutboxMessage,
+  recipient: MessageRecipientDTO,
+): SendMessageResponseDTO => ({
+  messageId: message.id,
+  status: message.status,
+  chatId: message.chatId,
+  recipient,
+});
 
 const typedPhone = ({ phone }: SendRecipient): string | null =>
   phone === undefined ? null : toDigits(phone);

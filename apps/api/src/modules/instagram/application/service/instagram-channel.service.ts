@@ -7,6 +7,7 @@ import type {
   AvatarTarget,
   ChannelMedia,
   ChannelMessage,
+  ChannelResendInput,
   ChannelSendInput,
   ChannelSendResult,
   IChannel,
@@ -166,6 +167,10 @@ export class InstagramChannel implements IChannel {
       mediaUploadId: upload?.id,
       userId: input.userId,
     });
+  }
+
+  resend(input: ChannelResendInput): Promise<ChannelSendResult> {
+    return this.sendMessage.resend(input);
   }
 
   markRead(

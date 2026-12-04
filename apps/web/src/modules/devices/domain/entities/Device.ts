@@ -13,12 +13,9 @@ import type {
   HistorySyncProgressDTO,
   InstagramDeviceDTO,
   InstagramSetupDTO,
-  InstagramLoginDTO,
-  InstagramLoginSignupRequestDTO,
   InstagramSignupRequestDTO,
   MetaLoginDTO,
   OfficialSignupRequestDTO,
-  UpdateOfficialCredentialsRequestDTO,
   SignupInstagramAccountDTO,
   SignupNumberDTO,
   OfficialDeviceDTO,
@@ -40,7 +37,6 @@ export type {
   DeviceType,
   DeviceWebhookHook,
   DeviceWebhooks,
-  InstagramApi,
   OfficialDeviceStatus,
 } from "@pingo/shared-types";
 
@@ -65,14 +61,9 @@ export type MetaLogin = MetaLoginDTO;
 /** A number that a login with Facebook reaches. */
 export type SignupNumber = SignupNumberDTO;
 export type OfficialSignupInput = OfficialSignupRequestDTO;
-/** A new token for a number: typed by hand, or of a new login with Facebook. */
-export type OfficialTokenInput = UpdateOfficialCredentialsRequestDTO;
 /** A professional account that a login with Facebook reaches. */
 export type SignupInstagramAccount = SignupInstagramAccountDTO;
 export type InstagramSignupInput = InstagramSignupRequestDTO;
-/** What the web needs to open Instagram's own login. */
-export type InstagramLogin = InstagramLoginDTO;
-export type InstagramLoginSignupInput = InstagramLoginSignupRequestDTO;
 export type CreateDeviceInput = RegisterDeviceRequestDTO;
 /** Returned once at registration — carries the one-time webhookSecret. */
 export type CreatedDevice = RegisterDeviceResponseDTO;

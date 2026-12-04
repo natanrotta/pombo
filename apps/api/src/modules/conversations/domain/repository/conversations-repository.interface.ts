@@ -120,8 +120,8 @@ export interface IConversationsRepository {
   countUnreadChats(accountId: string): Promise<number>;
   /**
    * "Apagar conversa": the chat leaves every list, search and count of the
-   * account; its messages and its contact stay, and a new message, in or out,
-   * brings it back (`message_revive_chat`). Its inbound messages are read (in
+   * account; its messages stay, and a new message, in or out,
+   * brings it back (`recordChatActivity`). Its inbound messages are read (in
    * Pingo only, no receipt) and nobody waits in it any more, so it comes back
    * with no old badge. A message newer than `now` that landed meanwhile wins:
    * the chat stays (true). False when the account has no such chat; one
@@ -176,8 +176,17 @@ export interface IConversationsRepository {
   /** Empties `raw` of the messages of every account created before `before`
    *  whose file is already settled (stored, gone, or never kept), or that have
    *  none (P15). The connector can no longer quote them nor answer a retry.
-   *  Returns how many. */
+   *  Empties what a send sent too (`outgoing`), once it is settled: it cannot
+   *  be sent again from then on. Returns how many. */
   clearRawInternal(before: Date): Promise<number>;
+  /**
+   * The sends to Meta that a request left PENDING before `before`: the API
+   * stopped between saving them and saving what Meta said, so nobody knows
+   * whether they left. They become FAILED (`interrupted`) and are never sent
+   * again by themselves. The unofficial devices' sends are the connector's.
+   * Returns how many.
+   */
+  failInterruptedSendsInternal(before: Date, now: Date): Promise<number>;
   /** The chat and its inbound messages that one mark read: `read_at` is
    *  exactly `readAt` (at most `limit`, the newest first, only those with a
    *  provider id). Null when the chat is gone or none is left. */

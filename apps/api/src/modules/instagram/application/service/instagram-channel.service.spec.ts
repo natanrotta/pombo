@@ -26,18 +26,19 @@ const UPLOAD = {
 
 function setup() {
   const send = vi.fn().mockResolvedValue({ messageId: "m1" });
+  const resend = vi.fn().mockResolvedValue({ messageId: "m2" });
   const fetchPhoto = vi.fn();
   const getMessage = vi.fn();
   const readReceipt = vi.fn().mockResolvedValue(undefined);
   const sut = new InstagramChannel(
-    { execute: send } as unknown as SendInstagramMessageUseCase,
+    { execute: send, resend } as unknown as SendInstagramMessageUseCase,
     {} as MarkInstagramChatReadUseCase,
     {} as DownloadInstagramMediaUseCase,
     { execute: getMessage } as unknown as GetInstagramMessageUseCase,
     { execute: fetchPhoto } as unknown as FetchInstagramAvatarUseCase,
     { execute: readReceipt } as unknown as SendInstagramReadReceiptUseCase,
   );
-  return { sut, send, fetchPhoto, getMessage, readReceipt };
+  return { sut, send, resend, fetchPhoto, getMessage, readReceipt };
 }
 
 const input = (message: ChannelMessage): ChannelSendInput => ({
@@ -267,5 +268,20 @@ describe("InstagramChannel", () => {
     };
     await sut.sendReadReceipt(target);
     expect(readReceipt).toHaveBeenCalledWith(target);
+  });
+
+  it("sends a failed message again through the same use case", async () => {
+    const { sut, resend, send } = setup();
+    const request = {
+      accountId: "account-1",
+      deviceId: DEVICE,
+      messageId: "failed-1",
+      idempotencyKey: "again-1",
+      source: "api" as const,
+      allowedRecipients: [CHAT],
+    };
+    await expect(sut.resend(request)).resolves.toEqual({ messageId: "m2" });
+    expect(resend).toHaveBeenCalledExactlyOnceWith(request);
+    expect(send).not.toHaveBeenCalled();
   });
 });

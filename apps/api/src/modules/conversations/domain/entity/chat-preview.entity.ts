@@ -37,7 +37,8 @@ function cut({
   };
 }
 
-/** What the tabs of the inbox read, kept by the trigger `message_track_chat`. */
+/** What the tabs of the inbox read, kept by whoever stores a message
+ *  (`core/database/chat-activity.ts`, and the connector). */
 export interface InboxState {
   waitingSince: Date | null;
   hasPostMessages: boolean;

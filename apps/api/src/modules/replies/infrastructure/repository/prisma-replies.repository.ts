@@ -1,7 +1,6 @@
 import { injectable } from "tsyringe";
 import type { DeviceType } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
-import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { notACarrier } from "@core/database/reaction-carrier";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
@@ -38,39 +37,66 @@ type WaitingRow = Pick<
   ready: number;
 };
 
+/** A comment or a mention of Instagram that came from a post (`comment:…`,
+ *  `mention:…`, as `instagram` saves them): it is public, so nobody waits
+ *  for a direct message about it, and our public answer is no answer to the
+ *  person's direct messages either. */
+const isPostMessage = (alias: string) => Prisma.sql`(
+  COALESCE(${Prisma.raw(alias)}.wa_message_id, '') LIKE 'comment:%'
+  OR COALESCE(${Prisma.raw(alias)}.wa_message_id, '') LIKE 'mention:%')`;
+
+interface ChannelRules {
+  /** Only the chats whose 24 h window is open. */
+  onlyOpen: boolean;
+  /** A notice (`system`) that came is nothing a person waits for. */
+  skipNotices: boolean;
+}
+
 /**
- * One row per message that waits for an answer. The rules are in
- * `IRepliesRepository`.
+ * One row per message that waits for an answer, on any channel. The rules are
+ * in `IRepliesRepository`. What was already done about them is on the chat,
+ * and each is compared with when the message was stored: `announced` is one
+ * stored up to `chat.announced_at`, and one stored up to `chat.dismissed_at`
+ * is left out. `reserved` is of the whole chat.
  *
- * A message and its place in the queue have the same `wa_message_id`: that is
- * how what was typed on the phone is told apart from what Pingo sent. Something
- * Pingo sent before its recipient's LID was known keeps the phone JID.
+ * Every message of ours is a row of `message`. One that Pingo sent is there
+ * from the moment it is accepted (`sent.at`, by when it was stored): it
+ * answers unless it failed, or expired before it left, even if nothing has
+ * failed it yet. An `UNCERTAIN` one may have arrived, so it answers. One that
+ * was typed on the phone, or on the Instagram app (`source = 'phone'`),
+ * answers what came before it, by the channel's clock. The row that carries a
+ * reaction or a delete of ours is no answer.
  *
  * MATERIALIZED and OFFSET 0 are not decoration: without them, Postgres can find
- * a chat's answers again for every message, or read all the notices for each
- * one (it does when its statistics still say the table is empty). Either takes
- * minutes with a busy group. `from_at` keeps each read short: an older message
+ * a chat's answers again for every message, which takes minutes with a busy
+ * group. `from_at` keeps each read short: an older message
  * only matters if it arrived more than a day late, after a Pingo answer, and
  * then it counts as answered.
  */
-const waitingMessages = (
-  deviceId: string,
-  { since, now }: WaitingWindow,
-): Prisma.Sql => Prisma.sql`
+const waitingMessages =
+  ({ onlyOpen, skipNotices }: ChannelRules) =>
+  (deviceId: string, { since, now }: WaitingWindow): Prisma.Sql => Prisma.sql`
   WITH accepted AS MATERIALIZED (
-    SELECT c.id AS chat_id, c.jid, sent.at,
+    SELECT c.id AS chat_id, sent.at,
+           c.announced_at, c.reserved_until, c.dismissed_at,
            GREATEST(${since}::timestamp, sent.at - interval '1 day') AS from_at
     FROM chat c
     CROSS JOIN LATERAL (
       SELECT max(o.created_at) AS at
-      FROM outbox_message o
-      WHERE o.device_id = c.device_id
-        AND o.to_jid IN (c.jid, c.phone || '@s.whatsapp.net')
-        AND o.status <> 'FAILED'
-        AND NOT (o.status = 'PENDING' AND o.expires_at <= ${now}::timestamp)
+      FROM message o
+      WHERE o.chat_id = c.id
+        AND o.occurred_at >= ${since}::timestamp
+        AND o.type = 'OUTBOUND'
+        AND o.source IS DISTINCT FROM 'phone'
+        AND ${notACarrier("o")}
+        AND o.status IS DISTINCT FROM 'FAILED'
+        AND NOT ${isPostMessage("o")}
+        AND (o.status IS DISTINCT FROM 'PENDING' OR o.expires_at IS NULL
+             OR o.expires_at > ${now}::timestamp)
     ) sent
     WHERE c.device_id = ${deviceId}
       AND c.last_inbound_at >= ${since}::timestamp
+      ${onlyOpen ? Prisma.sql`AND c.close_window_at > ${now}::timestamp` : Prisma.empty}
   ),
   answered AS MATERIALIZED (
     SELECT accepted.*, typed.occurred_at AS typed_at
@@ -81,114 +107,40 @@ const waitingMessages = (
       WHERE p.chat_id = accepted.chat_id
         AND p.occurred_at >= accepted.from_at
         AND p.type = 'OUTBOUND'
-        AND NOT EXISTS (
-          SELECT 1 FROM outbox_message o
-          WHERE o.wa_message_id = p.wa_message_id
-            AND o.device_id = p.device_id
-            AND o.status <> 'FAILED')
+        AND p.source = 'phone'
+        AND ${notACarrier("p")}
+        AND NOT ${isPostMessage("p")}
       ORDER BY p.occurred_at DESC
       LIMIT 1
     ) typed ON true
   )
-  SELECT m.id, m.chat_id, m.occurred_at, n.announced_at,
-         COALESCE(n.reserved_until > ${now}::timestamp, false) AS reserved
+  SELECT m.id, m.chat_id, m.occurred_at, m.created_at,
+         COALESCE(m.created_at <= answered.announced_at, false) AS announced,
+         COALESCE(answered.reserved_until > ${now}::timestamp, false) AS reserved
   FROM answered
   CROSS JOIN LATERAL (
-    SELECT id, chat_id, occurred_at
-    FROM message
+    SELECT id, chat_id, occurred_at, created_at
+    FROM message w
     WHERE chat_id = answered.chat_id
       AND occurred_at >= GREATEST(answered.from_at, answered.typed_at)
       AND type = 'INBOUND'
-      AND (answered.at IS NULL OR created_at > answered.at)
-      AND (answered.typed_at IS NULL OR occurred_at > answered.typed_at)
-    OFFSET 0
-  ) m
-  LEFT JOIN LATERAL (
-    SELECT announced_at, reserved_until, dismissed_at
-    FROM reply_notice
-    WHERE message_id = m.id
-    OFFSET 0
-  ) n ON true
-  WHERE n.dismissed_at IS NULL`;
-
-/**
- * The same rows, for an official or an Instagram device, each with its own send
- * queue. Here every message of ours is a row of `message` from the moment it is
- * accepted, with its status, and nobody types on a phone (what is typed on the
- * Instagram app counts as ours: it arrives as an echo). An `UNCERTAIN` one may have arrived, so it counts as an answer. One
- * that expired before it left does not, even if no worker has failed it yet. The
- * notes above about MATERIALIZED, OFFSET 0 and `from_at` also apply.
- */
-/** A comment or a mention of Instagram that came from a post (`comment:…`,
- *  `mention:…`, as `instagram` saves them): it is public, so nobody waits
- *  for a direct message about it, and our public answer is no answer to the
- *  person's direct messages either. */
-const isPostMessage = (alias: string) => Prisma.sql`(
-  COALESCE(${Prisma.raw(alias)}.wa_message_id, '') LIKE 'comment:%'
-  OR COALESCE(${Prisma.raw(alias)}.wa_message_id, '') LIKE 'mention:%')`;
-
-const queuedWaitingMessages =
-  (queue: Prisma.Sql, { onlyOpen }: { onlyOpen: boolean }) =>
-  (deviceId: string, { since, now }: WaitingWindow): Prisma.Sql => Prisma.sql`
-  WITH answered AS MATERIALIZED (
-    SELECT c.id AS chat_id, sent.at,
-           GREATEST(${since}::timestamp, sent.at - interval '1 day') AS from_at
-    FROM chat c
-    LEFT JOIN LATERAL (
-      SELECT o.created_at AS at
-      FROM message o
-      WHERE o.chat_id = c.id
-        AND o.occurred_at >= ${since}::timestamp
-        AND o.type = 'OUTBOUND'
-        -- The reaction we sent is no answer.
-        AND ${notACarrier("o")}
-        AND o.status IS DISTINCT FROM 'FAILED'
-        AND NOT ${isPostMessage("o")}
-        AND NOT EXISTS (
-          SELECT 1 FROM ${queue} q
-          WHERE q.id = o.id
-            AND q.status = 'PENDING'
-            AND q.expires_at <= ${now}::timestamp)
-      ORDER BY o.occurred_at DESC
-      LIMIT 1
-    ) sent ON true
-    WHERE c.device_id = ${deviceId}
-      AND c.last_inbound_at >= ${since}::timestamp
-      ${onlyOpen ? Prisma.sql`AND c.close_window_at > ${now}::timestamp` : Prisma.empty}
-  )
-  SELECT m.id, m.chat_id, m.occurred_at, n.announced_at,
-         COALESCE(n.reserved_until > ${now}::timestamp, false) AS reserved
-  FROM answered
-  CROSS JOIN LATERAL (
-    SELECT id, chat_id, occurred_at
-    FROM message w
-    WHERE chat_id = answered.chat_id
-      AND occurred_at >= answered.from_at
-      AND type = 'INBOUND'
-      AND content_type <> 'system'
+      ${skipNotices ? Prisma.sql`AND content_type <> 'system'` : Prisma.empty}
       AND NOT ${isPostMessage("w")}
       AND (answered.at IS NULL OR created_at > answered.at)
+      AND (answered.typed_at IS NULL OR occurred_at > answered.typed_at)
+      AND (answered.dismissed_at IS NULL OR created_at > answered.dismissed_at)
     OFFSET 0
-  ) m
-  LEFT JOIN LATERAL (
-    SELECT announced_at, reserved_until, dismissed_at
-    FROM reply_notice
-    WHERE message_id = m.id
-    OFFSET 0
-  ) n ON true
-  WHERE n.dismissed_at IS NULL`;
+  ) m`;
 
-const WAITING_MESSAGES: Record<DeviceType, typeof waitingMessages> = {
-  WHATSAPP: waitingMessages,
+const WAITING_MESSAGES: Record<
+  DeviceType,
+  ReturnType<typeof waitingMessages>
+> = {
+  WHATSAPP: waitingMessages({ onlyOpen: false, skipNotices: false }),
   // A closed chat still takes a template.
-  WHATSAPP_OFFICIAL: queuedWaitingMessages(
-    Prisma.raw("whatsapp_official_outbox"),
-    { onlyOpen: false },
-  ),
+  WHATSAPP_OFFICIAL: waitingMessages({ onlyOpen: false, skipNotices: true }),
   // Nothing at all reaches a person on Instagram once the window closes.
-  INSTAGRAM: queuedWaitingMessages(Prisma.raw("instagram_outbox"), {
-    onlyOpen: true,
-  }),
+  INSTAGRAM: waitingMessages({ onlyOpen: true, skipNotices: true }),
 };
 
 /** Room for the lock and two statements. */
@@ -210,15 +162,42 @@ function run<T>(
   );
 }
 
-/** Serializes what changes the notices of a device. Each change must then read
- *  in its own statement, to see what was committed while it waited. The
- *  connector never takes this lock. */
+/** Serializes what announces, reserves or dismisses in a device. Each change
+ *  must then read in its own statement, to see what was committed while it
+ *  waited. The connector never takes this lock. */
 async function lock(
   tx: Prisma.TransactionClient,
   deviceId: string,
 ): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`replies:${deviceId}`}, 0))`;
 }
+
+/**
+ * The chats named by `ids` (a query of chat ids), locked in the order of their
+ * ids before any of them is written. Whoever stores a message holds its chat
+ * (the connector locks two when it merges them, in that same order), so
+ * writing several in any other order could deadlock with it.
+ */
+const lockedChats = (ids: Prisma.Sql): Prisma.Sql => Prisma.sql`
+  locked AS MATERIALIZED (
+    SELECT id FROM chat WHERE id IN (${ids}) ORDER BY id FOR UPDATE
+  )`;
+
+/** Marks as announced, in each locked chat, the messages of `rows` (a CTE with
+ *  `chat_id` and `created_at`): the ones stored up to the newest of them. */
+const announcedUpTo = (
+  rows: string,
+  also: Prisma.Sql,
+): Prisma.Sql => Prisma.sql`
+  UPDATE chat SET
+    announced_at = GREATEST(chat.announced_at, seen.at)
+    ${also}
+  FROM (
+    SELECT r.chat_id, max(r.created_at) AS at
+    FROM ${Prisma.raw(rows)} r JOIN locked ON locked.id = r.chat_id
+    GROUP BY r.chat_id
+  ) seen
+  WHERE chat.id = seen.chat_id`;
 
 @injectable()
 export class PrismaRepliesRepository implements IRepliesRepository {
@@ -253,14 +232,9 @@ export class PrismaRepliesRepository implements IRepliesRepository {
       filter;
     const reserve = reserveUntil
       ? Prisma.sql`
+        , ${lockedChats(Prisma.sql`SELECT id FROM chosen`)}
         , reserved AS (
-          INSERT INTO reply_notice
-            (message_id, device_id, announced_at, reserved_until, created_at)
-          SELECT w.id, ${deviceId}, ${now}::timestamp, ${reserveUntil}::timestamp, ${now}::timestamp
-          FROM waiting w JOIN chosen ON chosen.id = w.chat_id
-          ON CONFLICT (message_id) DO UPDATE SET
-            announced_at = COALESCE(reply_notice.announced_at, EXCLUDED.announced_at),
-            reserved_until = EXCLUDED.reserved_until
+          ${announcedUpTo("waiting", Prisma.sql`, reserved_until = ${reserveUntil}::timestamp`)}
         )`
       : Prisma.empty;
     try {
@@ -322,23 +296,30 @@ export class PrismaRepliesRepository implements IRepliesRepository {
     lastMessageId: string,
     window: WaitingWindow,
   ): Promise<number> {
-    const { now } = window;
     try {
       return await run(async (tx) => {
         await lock(tx, deviceId);
-        return tx.$executeRaw`
-          WITH waiting AS (${WAITING_MESSAGES[window.type](deviceId, window)})
-          INSERT INTO reply_notice
-            (message_id, device_id, dismissed_at, created_at)
-          SELECT w.id, ${deviceId}, ${now}::timestamp, ${now}::timestamp
-          FROM waiting w
-          JOIN message seen
-            ON seen.id = ${lastMessageId}
-            AND seen.chat_id = w.chat_id
-          WHERE w.chat_id = ${chatId}
-            AND (w.occurred_at, w.id) <= (seen.occurred_at, seen.id)
-          ON CONFLICT (message_id) DO UPDATE SET
-            dismissed_at = EXCLUDED.dismissed_at`;
+        // The chat forgets what it had stored up to that message. The count
+        // is of the ones that waited: the statement reads before it writes.
+        const [dismissed] = await tx.$queryRaw<{ messages: number }[]>`
+          WITH waiting AS MATERIALIZED (${WAITING_MESSAGES[window.type](deviceId, window)}),
+          seen AS MATERIALIZED (
+            SELECT created_at FROM message
+            WHERE id = ${lastMessageId} AND chat_id = ${chatId}
+              AND device_id = ${deviceId}
+          ),
+          dismissed AS (
+            UPDATE chat SET
+              dismissed_at = GREATEST(chat.dismissed_at, seen.created_at),
+              -- Whoever had it is done with it: a later message is for anyone.
+              reserved_until = NULL
+            FROM seen
+            WHERE chat.id = ${chatId} AND chat.device_id = ${deviceId}
+          )
+          SELECT count(*)::int AS messages
+          FROM waiting w JOIN seen ON w.created_at <= seen.created_at
+          WHERE w.chat_id = ${chatId}`;
+        return dismissed?.messages ?? 0;
       });
     } catch (error) {
       throw mapPrismaError(error);
@@ -350,13 +331,11 @@ export class PrismaRepliesRepository implements IRepliesRepository {
     window: WaitingWindow,
     decide: Parameters<IRepliesRepository["announce"]>[2],
   ): Promise<boolean> {
-    const { now } = window;
     const unannounced = Prisma.sql`
       WITH waiting AS MATERIALIZED (${WAITING_MESSAGES[window.type](deviceId, window)}),
-      unannounced AS (
-        SELECT id, chat_id, occurred_at FROM waiting
-        WHERE announced_at IS NULL
-          AND chat_id NOT IN (SELECT chat_id FROM waiting WHERE reserved)
+      unannounced AS MATERIALIZED (
+        SELECT id, chat_id, occurred_at, created_at FROM waiting
+        WHERE NOT announced AND NOT reserved
       )`;
     try {
       return await run(async (tx) => {
@@ -379,29 +358,12 @@ export class PrismaRepliesRepository implements IRepliesRepository {
         // It can also mark a message stored since the summary. That is fine:
         // the agent lists the chats after this, so it gets that message too.
         await tx.$executeRaw`
-          ${unannounced}
-          INSERT INTO reply_notice
-            (message_id, device_id, announced_at, created_at)
-          SELECT id, ${deviceId}, ${now}::timestamp, ${now}::timestamp
-          FROM unannounced
-          ON CONFLICT (message_id) DO UPDATE SET
-            announced_at = EXCLUDED.announced_at`;
+          ${unannounced},
+          ${lockedChats(Prisma.sql`SELECT chat_id FROM unannounced`)}
+          ${announcedUpTo("unannounced", Prisma.empty)}`;
         await appendDeviceEvent(tx, deviceId, "chats.waiting", event);
         return true;
       });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async purge(before: Date): Promise<number> {
-    try {
-      return await deleteInBatches((limit) =>
-        prisma.reply_notice.deleteMany({
-          where: { created_at: { lt: before } },
-          limit,
-        }),
-      );
     } catch (error) {
       throw mapPrismaError(error);
     }

@@ -9,7 +9,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { AppError } from "@/core/errors/AppError";
 import { newIdempotencyKey } from "@/shared/utils/idempotencyKey";
-import { provesNotSent } from "@/modules/official";
+import { failedSendOf, provesNotSent } from "@/modules/official";
 import {
   useChannelSend,
   type ChannelSendArgs,
@@ -22,6 +22,7 @@ import {
 } from "@/modules/conversations/presentation/context/chatSendsContextValue";
 import {
   holdChatHead,
+  readChatChanges,
   releaseChatHead,
 } from "@/modules/conversations/presentation/hooks/chatHeadReads";
 import type {
@@ -90,7 +91,10 @@ type Sends = readonly PendingSend[];
  * that ends the hold. A request with no answer in `SEND_CEILING_MS` is
  * `unknown` and the queue goes on; a late answer still settles it.
  *
- * The row says why a send failed: there is no toast.
+ * The row says why a send failed: there is no toast. A send that Meta refused
+ * or did not answer is a message of the chat already, failed (the API stores
+ * every send it takes): its row becomes that message, which says why and
+ * offers to send it again.
  */
 export function ChatSendsProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient();
@@ -177,7 +181,21 @@ export function ChatSendsProvider({ children }: PropsWithChildren) {
                   { phase: "accepted", messageId },
                   (one) => isThisTry(one) && one.phase === "unknown",
                 ),
-              () => undefined,
+              (error: unknown) => {
+                const failed = failedSendOf(error);
+                if (!failed) return;
+                update(
+                  chat.id,
+                  send.key,
+                  { phase: "accepted", messageId: failed.messageId },
+                  (one) => isThisTry(one) && one.phase === "unknown",
+                );
+                // The hold of this try has ended: read the failed message now.
+                void readChatChanges(queryClient, chat.deviceId, chat.id, {
+                  head: true,
+                  older: new Set(),
+                });
+              },
             );
           } else {
             update(
@@ -188,6 +206,18 @@ export function ChatSendsProvider({ children }: PropsWithChildren) {
             );
           }
         } catch (error) {
+          const failed = failedSendOf(error);
+          if (failed) {
+            // The chat has it, failed: the release below reads it, and the
+            // row lives on as that message.
+            update(
+              chat.id,
+              send.key,
+              { phase: "accepted", messageId: failed.messageId },
+              isThisTry,
+            );
+            return;
+          }
           const isRefused = provesNotSent(error, send.hadUnansweredTry);
           update(
             chat.id,

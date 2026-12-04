@@ -9,7 +9,9 @@ import {
 import { ErrorCodes } from "@shared/error/error-codes";
 import { UpdateOfficialCredentialsUseCase } from "./update-official-credentials.use-case";
 
-const TOKEN = "EAAG-new-secret-token";
+const LOGIN = "short-lived-login-token";
+/** What the login's token becomes (`FakeMetaCloudApi`). */
+const TOKEN = "long-lived-token-0123456789";
 
 function setup() {
   const context = makeOfficialContext();
@@ -24,12 +26,12 @@ function setup() {
     logger,
   );
   const execute = () =>
-    sut.execute("account-1", "user-1", "device-1", { token: TOKEN });
+    sut.execute("account-1", "user-1", "device-1", { accessToken: LOGIN });
   return { ...context, devices, sut, execute };
 }
 
 describe("UpdateOfficialCredentialsUseCase", () => {
-  it("checks the new token and subscribes again before it changes it", async () => {
+  it("exchanges the login, checks the token and subscribes again before it changes it", async () => {
     const { execute, accounts, meta, devices } = setup();
     // The old one may be unreadable: this is how it is fixed.
     accounts.findCredentials.mockResolvedValue(
@@ -43,7 +45,12 @@ describe("UpdateOfficialCredentialsUseCase", () => {
 
     const device = await execute();
 
-    expect(callsBeforeSaving).toEqual(["inspectToken", "subscribe"]);
+    expect(callsBeforeSaving).toEqual([
+      "exchangeLogin",
+      "inspectToken",
+      "subscribe",
+    ]);
+    expect(meta.callsTo("exchangeLogin")).toEqual([[LOGIN]]);
     expect(meta.callsTo("subscribe")).toEqual([[TOKEN, "100"]]);
     expect(accounts.updateToken).toHaveBeenCalledExactlyOnceWith(
       "account-1",
@@ -54,8 +61,8 @@ describe("UpdateOfficialCredentialsUseCase", () => {
     expect(device).toMatchObject({ id: "device-1", type: "WHATSAPP_OFFICIAL" });
   });
 
-  it("a new login becomes the token of 60 days, checked the same way", async () => {
-    const { sut, accounts, meta, devices } = setup();
+  it("saves the token of 60 days with the date it ends", async () => {
+    const { execute, accounts, meta, devices } = setup();
     devices.seedOfficial({ id: "device-1", accountId: "account-1" });
     const expiresAt = new Date("2026-05-01");
     meta.answer("inspectToken", {
@@ -66,34 +73,23 @@ describe("UpdateOfficialCredentialsUseCase", () => {
       targets: {},
     });
 
-    await sut.execute("account-1", "user-1", "device-1", {
-      accessToken: "short-lived-login-token",
-    });
+    await execute();
 
-    expect(meta.calls.map(({ method }) => method)).toEqual([
-      "exchangeLogin",
-      "inspectToken",
-      "subscribe",
-    ]);
-    expect(meta.callsTo("exchangeLogin")).toEqual([
-      ["short-lived-login-token"],
-    ]);
     expect(accounts.updateToken).toHaveBeenCalledExactlyOnceWith(
       "account-1",
       "official-account-1",
-      "long-lived-token-0123456789",
+      TOKEN,
       expiresAt,
     );
   });
 
   it("keeps the old one when Meta refuses the login", async () => {
-    const { sut, accounts, meta } = setup();
+    const { execute, accounts, meta } = setup();
     meta.answer("exchangeLogin", new MetaApiError(190, null));
-    await expect(
-      sut.execute("account-1", "user-1", "device-1", {
-        accessToken: "short-lived-login-token",
-      }),
-    ).rejects.toMatchObject({ code: ErrorCodes.OFFICIAL_TOKEN_INVALID });
+    await expect(execute()).rejects.toMatchObject({
+      code: ErrorCodes.OFFICIAL_TOKEN_INVALID,
+    });
+    expect(meta.callsTo("inspectToken")).toEqual([]);
     expect(accounts.updateToken).not.toHaveBeenCalled();
     expect(accounts.setStatusInternal).not.toHaveBeenCalled();
   });
@@ -108,6 +104,7 @@ describe("UpdateOfficialCredentialsUseCase", () => {
       expect.any(String),
     );
     expect(loggedText(logger)).not.toContain(TOKEN);
+    expect(loggedText(logger)).not.toContain(LOGIN);
   });
 
   it("does not change another account's device", async () => {

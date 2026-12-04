@@ -42,7 +42,7 @@ type Store interface {
 	CompleteSend(ctx context.Context, deviceID, outboxID string, m db.Message) error
 	CompleteReaction(ctx context.Context, deviceID, outboxID string, r db.Reaction) error
 	CompleteRevoke(ctx context.Context, deviceID, outboxID string, change db.MessageChange) error
-	Reschedule(ctx context.Context, outboxID string, at time.Time, reason string) error
+	Reschedule(ctx context.Context, outboxID string, at time.Time) error
 	EndSend(ctx context.Context, deviceID, outboxID, status, reason string) error
 	PauseOutreach(ctx context.Context, deviceID string, until time.Time, reason string, code int) error
 	FindMessage(ctx context.Context, deviceID, id string) (db.StoredMessage, error)
@@ -143,7 +143,7 @@ func (w *Worker) send(
 	ctx context.Context, client *whatsmeow.Client, item *db.OutboxItem,
 ) (*sent, *Failure) {
 	var out Outgoing
-	if err := json.Unmarshal([]byte(item.Content), &out); err != nil {
+	if err := json.Unmarshal([]byte(item.Outgoing), &out); err != nil {
 		return nil, &Failure{Outcome: Permanent, Reason: "invalid_content"}
 	}
 	to, err := types.ParseJID(item.ToJID)
@@ -151,12 +151,12 @@ func (w *Worker) send(
 		return nil, &Failure{Outcome: Permanent, Reason: "invalid_recipient"}
 	}
 
-	message, err := w.build(ctx, client, to, item.Type, out)
+	message, err := w.build(ctx, client, to, out.Type, out)
 	if err != nil {
 		failure := ClassifyPrepare(err)
 		return nil, &failure
 	}
-	if w.pace.Typing && item.Type == "text" {
+	if w.pace.Typing && out.Type == "text" {
 		w.showTyping(ctx, client, to, out.Text)
 	}
 	response, err := client.SendMessage(ctx, to, message, whatsmeow.SendRequestExtra{ID: item.WaID})
@@ -169,7 +169,7 @@ func (w *Worker) send(
 		failure := ClassifySend(err)
 		return nil, &failure
 	}
-	if item.Type == "revoke" {
+	if out.Type == "revoke" {
 		change := revoked(to, message, response.Timestamp)
 		return &sent{change: &change}, nil
 	}
@@ -284,7 +284,7 @@ func (w *Worker) settle(ctx context.Context, item *db.OutboxItem, failure Failur
 		}
 		at := time.Now().Add(retryDelay(item.Attempts))
 		w.persist(ctx, func(ctx context.Context) error {
-			return w.store.Reschedule(ctx, item.ID, at, failure.Reason)
+			return w.store.Reschedule(ctx, item.ID, at)
 		})
 	case Restricted:
 		// The pause goes first: the next claim must already see it.

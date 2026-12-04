@@ -13,19 +13,19 @@ import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** A token of graph.instagram.com lasts 60 days. From this many days before
- *  its end, each night asks Meta to refresh it: that many attempts before it
- *  is over. */
+/** A user's token lasts 60 days. From this many days before its end, each
+ *  night asks Meta for a new one: that many attempts before it is over. */
 export const RENEW_WITHIN_DAYS = 10;
 /** Far more devices than one night has to renew. */
 const MAX_TOKENS = 500;
 
 /**
- * The nightly renewal of the tokens of Instagram's own login that are about to
- * expire. Only the devices that need it are read. A token of the login with
- * Facebook is a Page's, which Meta does not renew this way and usually does
- * not expire. One that Meta does not renew stays as it is: the device then
- * shows that it is about to expire. Returns how many were renewed.
+ * The nightly renewal of the tokens that are about to expire: a user's token
+ * of the login with Facebook that is still valid is exchanged for a new one.
+ * Only the devices that need it are read. One that Meta does not renew, or
+ * whose access to data ends (only a new login extends that), stays as it is:
+ * the device then shows that it is about to expire, for somebody to log in
+ * again. Returns how many were renewed.
  */
 @injectable()
 export class RenewInstagramTokensUseCase {
@@ -84,6 +84,12 @@ export class RenewInstagramTokensUseCase {
     if (credentials.token === null) return false;
     try {
       const next = await this.graph.refreshToken(credentials.token);
+      // Meta may give the same token back, or one that ends no later.
+      const isLater =
+        next.expiresAt === null ||
+        credentials.tokenExpiresAt === null ||
+        next.expiresAt > credentials.tokenExpiresAt;
+      if (!isLater) return false;
       return await this.accounts.refreshTokenInternal(
         credentials.deviceId,
         next,

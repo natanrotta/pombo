@@ -1,9 +1,4 @@
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
 import type { InstagramMessage } from "../value-object/instagram-webhook";
-import type { InstagramEventWork } from "../value-object/instagram-queues";
 import type { InstagramTarget } from "./instagram-accounts-repository.interface";
 
 /** `unknown`: it depends on something that is not here yet (a message, or the
@@ -11,36 +6,19 @@ import type { InstagramTarget } from "./instagram-accounts-repository.interface"
 export type InboxOutcome = "done" | "unknown";
 
 /**
- * What Meta POSTed about Instagram, and what it means for the chats. No method
+ * What Meta's webhook about Instagram means for the chats. No method
  * has a tenant: they are only for the webhook and the workers, and the caller
  * found the device by what Meta calls it.
  */
 export interface IInstagramInboxRepository {
-  // ── The webhook ─────────────────────────────────────────────────────────
-  /** Null when this exact body is already here. */
-  saveEvent(bodyHash: string, payload: string): Promise<string | null>;
-  /** Null when it is gone or over. */
-  findPendingEvent(
-    eventId: string,
-  ): Promise<{ payload: string; receivedAt: Date } | null>;
-  completeEvent(eventId: string, now: Date): Promise<void>;
-  claimPendingEvents(
-    before: Date,
-    now: Date,
-    limit: number,
-  ): Promise<{ eventId: string; receivedAt: Date }[]>;
-  failEvent(failure: QueueFailure<InstagramEventWork>): Promise<void>;
-  reopenEvent(eventId: string, now: Date): Promise<boolean>;
-  eventState(eventId: string): Promise<WorkState>;
-  /** A failed one stays until `failedBefore`: it can still be redriven. */
-  purgeEvents(before: Date, failedBefore: Date): Promise<number>;
-
   // ── The chats ───────────────────────────────────────────────────────────
   /**
    * In one transaction: finds or creates the chat of the person and saves the
    * message, once. A message of the person opens the 24 h window and raises
    * `message.received`. An echo is ours: one that Pingo sent is already here,
-   * and one typed elsewhere raises `message.sent`. A deleted one loses its
+   * by Meta's id, and one typed elsewhere raises `message.sent`. An echo that
+   * comes while a send of the chat waits for Meta's answer is `unknown`,
+   * unless nothing tries it again (`isLastAttempt`). A deleted one loses its
    * content. `needsProfile`: the chat has no
    * username yet, new or not (a name alone does not join it to the person's
    * comments and mentions).
@@ -48,6 +26,7 @@ export interface IInstagramInboxRepository {
   saveMessage(
     target: InstagramTarget,
     message: InstagramMessage,
+    options?: { isLastAttempt?: boolean },
   ): Promise<{ outcome: InboxOutcome; chatId: string; needsProfile: boolean }>;
   /** Only an edit newer than the last one. Without its text, the message is
    *  only marked as edited. */

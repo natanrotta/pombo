@@ -9,6 +9,7 @@ import type {
 import {
   InstagramApiError,
   InstagramPageAccessError,
+  InstagramPageNotFoundError,
   InstagramUnreachableError,
 } from "@modules/instagram/domain/value-object/instagram-error";
 import { INSTAGRAM_WEBHOOK_FIELDS } from "@modules/instagram/domain/value-object/instagram-webhook";
@@ -41,11 +42,12 @@ export class CheckInstagramHealthUseCase {
         { username: account.username },
         now,
       );
-      if (!(await this.resubscribe(credentials))) {
+      const refusal = await this.resubscribe(credentials);
+      if (refusal !== null) {
         await this.accounts.setStatusInternal(
           deviceId,
           "CREDENTIALS_INVALID",
-          "permission_missing",
+          refusal,
         );
       } else if (credentials.status === "CREDENTIALS_INVALID") {
         await this.accounts.recoverInternal(deviceId);
@@ -67,27 +69,31 @@ export class CheckInstagramHealthUseCase {
   /** The fields Pingo reads grow (`messaging_seen`): a device set up before
    *  gets them here. Meta takes the same list again as a no-op; a refusal
    *  says nothing of the token, so it only waits for the next check. Only a
-   *  Page that the login may not subscribe is false: Meta will never call
-   *  about that account until somebody logs in again. */
+   *  Page that the login does not reach, or may not subscribe, is a reason:
+   *  Meta will never call about that account until somebody logs in again.
+   *  Null when there is none. */
   private async resubscribe({
     instagramId,
-    api,
     token,
-  }: InstagramCredentials): Promise<boolean> {
-    if (!token) return true;
+  }: InstagramCredentials): Promise<
+    "permission_missing" | "page_not_found" | null
+  > {
+    if (!token) return null;
     try {
       await this.graph.subscribe(
-        { instagramId, api, token },
+        { instagramId, token },
         INSTAGRAM_WEBHOOK_FIELDS,
       );
-      return true;
+      return null;
     } catch (error) {
-      if (error instanceof InstagramPageAccessError) return false;
+      if (error instanceof InstagramPageAccessError)
+        return "permission_missing";
+      if (error instanceof InstagramPageNotFoundError) return "page_not_found";
       if (
         error instanceof InstagramApiError ||
         error instanceof InstagramUnreachableError
       ) {
-        return true;
+        return null;
       }
       throw error;
     }

@@ -8,5 +8,4 @@ export const mockRepliesRepository = () => ({
     .mockResolvedValue({ chats: [], hasMore: false }),
   dismiss: vi.fn<IRepliesRepository["dismiss"]>().mockResolvedValue(0),
   announce: vi.fn<IRepliesRepository["announce"]>().mockResolvedValue(false),
-  purge: vi.fn<IRepliesRepository["purge"]>().mockResolvedValue(0),
 });

@@ -42,9 +42,7 @@ var sealedColumns = []struct{ table, column, context, isProtobuf string }{
 		"message", "raw", "t.device_id",
 		"EXISTS (SELECT 1 FROM chat c WHERE c.id = t.chat_id AND c.type = 'WHATSAPP')",
 	},
-	{"outbox_message", "content", "t.device_id", "false"},
 	{"webhook_delivery", "payload", "t.device_id", "false"},
-	{"whatsapp_official_webhook_event", "payload", "'official-webhook:' || t.id", "false"},
 }
 
 // ConvertContent replaces each sealed value with what `open` returns for it, and

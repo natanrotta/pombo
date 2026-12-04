@@ -46,13 +46,13 @@ export const DI_TOKENS = {
   // WhatsApp Official
   OfficialAccountsRepository: "OfficialAccountsRepository",
   OfficialInboxRepository: "OfficialInboxRepository",
-  OfficialOutboxRepository: "OfficialOutboxRepository",
+  OfficialSendsRepository: "OfficialSendsRepository",
   MessageTemplatesRepository: "MessageTemplatesRepository",
 
   // Instagram
   InstagramAccountsRepository: "InstagramAccountsRepository",
   InstagramInboxRepository: "InstagramInboxRepository",
-  InstagramOutboxRepository: "InstagramOutboxRepository",
+  InstagramSendsRepository: "InstagramSendsRepository",
   InstagramInteractionsRepository: "InstagramInteractionsRepository",
 
   // Queues
@@ -73,6 +73,9 @@ export const DI_TOKENS = {
   QueueProvider: "QueueProvider",
   EventBus: "EventBus",
   LoggerProvider: "LoggerProvider",
+  /** Tries again in memory what a webhook of Meta's was early for
+   *  (`shared/util/retry-later`). One per process. */
+  RetryLater: "RetryLater",
   MailProvider: "MailProvider",
 
   /** Seals the receivers' webhook secrets, and fingerprints the sends. */

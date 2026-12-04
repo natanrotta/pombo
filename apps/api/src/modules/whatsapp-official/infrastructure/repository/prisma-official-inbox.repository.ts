@@ -1,13 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { injectable } from "tsyringe";
-import { metaErrorRule } from "@pingo/shared-types";
-import type { MessageErrorDTO } from "@pingo/shared-types";
+import { toMessageError } from "@modules/conversations/domain/value-object/message-error";
 import { appendDeviceEvent } from "@core/database/append-device-event";
-import { deleteInBatches } from "@core/database/delete-in-batches";
+import { recordChatActivity } from "@core/database/chat-activity";
 import { carrierStatus } from "@core/database/reaction-carrier";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { recordDeadLetter } from "@core/database/record-dead-letter";
 import {
   saveMessageReaction,
   settlePersonReactor,
@@ -24,14 +22,8 @@ import type {
   InboundReaction,
   IOfficialInboxRepository,
   StatusUpdate,
-  StoredMetaError,
 } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
-import type { WebhookEventWork } from "@modules/whatsapp-official/domain/value-object/official-queues";
 import { parseJson } from "@shared/util/parse-json";
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
 import {
   closeWindow,
   lockChatOf,
@@ -62,153 +54,10 @@ async function touchChat(
 }
 
 /** The error for who is told about it. */
-export const toErrorDTO = (error: StoredMetaError): MessageErrorDTO => ({
-  ...error,
-  action:
-    error.reason === "expired" || error.reason === "unreadable"
-      ? null
-      : (metaErrorRule(error.reason).action ?? null),
-});
+export const toErrorDTO = toMessageError;
 
 @injectable()
 export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
-  async saveEvent(bodyHash: string, payload: string): Promise<string | null> {
-    const id = randomUUID();
-    try {
-      const { count } = await prisma.whatsapp_official_webhook_event.createMany(
-        {
-          data: [
-            {
-              id,
-              body_sha256: bodyHash,
-              payload,
-            },
-          ],
-          skipDuplicates: true,
-        },
-      );
-      return count > 0 ? id : null;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async findPendingEvent(
-    eventId: string,
-  ): Promise<{ payload: string; receivedAt: Date } | null> {
-    try {
-      const row = await prisma.whatsapp_official_webhook_event.findFirst({
-        where: { id: eventId, status: "PENDING" },
-      });
-      return (
-        row && {
-          payload: row.payload,
-          receivedAt: row.received_at,
-        }
-      );
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async completeEvent(eventId: string, now: Date): Promise<void> {
-    try {
-      await prisma.whatsapp_official_webhook_event.updateMany({
-        where: { id: eventId, status: "PENDING" },
-        data: { status: "DONE", processed_at: now },
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async claimPendingEvents(
-    before: Date,
-    now: Date,
-    limit: number,
-  ): Promise<{ eventId: string; receivedAt: Date }[]> {
-    try {
-      const rows = await prisma.$queryRaw<{ id: string; received_at: Date }[]>`
-        UPDATE whatsapp_official_webhook_event SET announced_at = ${now}
-        WHERE id IN (
-          SELECT id FROM whatsapp_official_webhook_event
-          WHERE status = 'PENDING' AND announced_at < ${before}
-          ORDER BY announced_at
-          LIMIT ${limit}
-          FOR UPDATE SKIP LOCKED)
-        RETURNING id, received_at`;
-      return rows.map((row) => ({
-        eventId: row.id,
-        receivedAt: row.received_at,
-      }));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async failEvent(failure: QueueFailure<WebhookEventWork>): Promise<void> {
-    try {
-      await prisma.$transaction(async (tx) => {
-        const isNew = await recordDeadLetter(tx, failure);
-        if (!isNew || !failure.work) return;
-        await tx.whatsapp_official_webhook_event.updateMany({
-          where: { id: failure.work.eventId, status: "PENDING" },
-          data: { status: "FAILED" },
-        });
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async reopenEvent(eventId: string, now: Date): Promise<boolean> {
-    try {
-      const { count } = await prisma.whatsapp_official_webhook_event.updateMany(
-        {
-          where: { id: eventId, status: { in: ["PENDING", "FAILED"] } },
-          // Counted again from now, or it could be stuck at once.
-          data: { status: "PENDING", announced_at: now, received_at: now },
-        },
-      );
-      return count > 0;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async eventState(eventId: string): Promise<WorkState> {
-    try {
-      const row = await prisma.whatsapp_official_webhook_event.findUnique({
-        where: { id: eventId },
-        select: { status: true },
-      });
-      if (!row) return "gone";
-      return ({ PENDING: "pending", DONE: "done", FAILED: "failed" } as const)[
-        row.status
-      ];
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async purgeEvents(before: Date, failedBefore: Date): Promise<number> {
-    try {
-      return await deleteInBatches((limit) =>
-        prisma.whatsapp_official_webhook_event.deleteMany({
-          where: {
-            OR: [
-              { status: "DONE", received_at: { lt: before } },
-              { status: "FAILED", received_at: { lt: failedBefore } },
-            ],
-          },
-          limit,
-        }),
-      );
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
   async saveInbound(
     target: OfficialTarget,
     message: InboundMessage,
@@ -245,6 +94,13 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
         if (!saved) return;
 
         await touchChat(tx, saved.chat_id, occurredAt, message.opensWindow);
+        await recordChatActivity(tx, {
+          chatId: saved.chat_id,
+          direction: "INBOUND",
+          contentType: message.type,
+          waMessageId: message.waMessageId,
+          occurredAt,
+        });
         await appendDeviceEvent(tx, deviceId, "message.received", {
           messageId: saved.id,
           chatId: saved.chat_id,
@@ -315,12 +171,6 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
         const from = row.status ?? "PENDING";
         const isNew = canMoveStatus(from, to);
         const rank = STATUS_RANK[to];
-        if (isNew) {
-          await tx.whatsapp_official_outbox.updateMany({
-            where: { id: row.id },
-            data: { status: to, lease_until: null },
-          });
-        }
         await tx.message.update({
           where: { id: row.id },
           data: {
@@ -455,9 +305,11 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
           device_id: deviceId,
           chat: { type: "WHATSAPP_OFFICIAL" },
         },
-        select: { raw: true },
+        select: { raw: true, outgoing: true },
       });
-      return row?.raw ? parseJson(row.raw) : null;
+      // One we sent has no payload of Meta's: what it sent says the same.
+      const stored = row?.raw ?? row?.outgoing;
+      return stored ? parseJson(stored) : null;
     } catch (error) {
       throw mapPrismaError(error);
     }

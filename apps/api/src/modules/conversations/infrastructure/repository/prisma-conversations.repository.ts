@@ -1,18 +1,20 @@
 import { injectable } from "tsyringe";
 import {
   type DeviceType,
-  MESSAGE_ERROR_REASONS,
   type MediaStatus,
   type MessageDeletedScope,
-  type MessageErrorDTO,
   type MessageStatus,
-  metaErrorReason,
-  metaErrorRule,
   type StoredContent,
   type StoredMessageType,
 } from "@pingo/shared-types";
+import { appendDeviceEvent } from "@core/database/append-device-event";
 import { prisma } from "@core/database/prisma/prisma-client";
-import { NOT_A_CARRIER, notACarrier } from "@core/database/reaction-carrier";
+import {
+  carrierStatus,
+  NOT_A_CARRIER,
+  notACarrier,
+  shownType,
+} from "@core/database/reaction-carrier";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { Prisma } from "@generated/prisma/client";
 import type {
@@ -38,11 +40,13 @@ import type {
   SearchMessagesFilter,
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { ReadReceiptTarget } from "@modules/conversations/domain/provider/channel.interface";
+import { readMessageError } from "@modules/conversations/domain/value-object/message-error";
 import { containsPattern } from "@modules/conversations/domain/value-object/search-terms";
 import { parseJson } from "@shared/util/parse-json";
 
-/** The original message, which only who received it reads. It can be large. */
-const WITHOUT_RAW = { raw: true } as const;
+/** The original message, which only who received it reads, and what a send
+ *  sends. They can be large. */
+const WITHOUT_RAW = { raw: true, outgoing: true } as const;
 /** Only the list with previews shows it. */
 const WITHOUT_LAST = { last_message: true } as const;
 const WITH_JID = {
@@ -51,7 +55,7 @@ const WITH_JID = {
 } as const;
 
 type ChatRow = Omit<PrismaChat, keyof typeof WITHOUT_LAST>;
-type MessageRow = Omit<PrismaMessage, "raw"> & {
+type MessageRow = Omit<PrismaMessage, keyof typeof WITHOUT_RAW> & {
   chat: { jid: string | null };
   media: { id: string; status: PrismaMediaStatus } | null;
 };
@@ -181,23 +185,6 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     );
   }
 
-  private toError(row: MessageRow): MessageErrorDTO | null {
-    const { error_code: code, error_reason } = row;
-    if (code === null && error_reason === null) return null;
-    const reason = MESSAGE_ERROR_REASONS.find(
-      (known) => known === error_reason,
-    );
-    return {
-      reason: reason ?? metaErrorReason(code),
-      code,
-      details: row.error_details,
-      action:
-        reason === "expired" || reason === "unreadable"
-          ? null
-          : (metaErrorRule(reason ?? metaErrorReason(code)).action ?? null),
-    };
-  }
-
   private toMessage(
     row: MessageRow,
     reactions: Map<string, MessageReaction[]>,
@@ -212,7 +199,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       fromMe: row.type === "OUTBOUND",
       // The CHECK of the table refuses the one that is missing here.
       status: row.status as MessageStatus | null,
-      type: row.content_type,
+      type: shownType(row.content_type),
       hasMedia: row.has_media,
       content: parseJson<StoredContent>(row.content),
       source: row.source,
@@ -221,7 +208,7 @@ export class PrismaConversationsRepository implements IConversationsRepository {
       readAt: row.read_at,
       playedAt: row.played_at,
       failedAt: row.failed_at,
-      error: this.toError(row),
+      error: readMessageError(row),
       editedAt: row.edited_at,
       deletedAt: row.deleted_at,
       deletedScope: deletedScopeOf(row.deleted_scope),
@@ -436,14 +423,13 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     try {
       const rows = await prisma.chat.findMany({
         where: { account_id: accountId, id: { in: chatIds }, deleted_at: null },
-        include: { contact: { select: { avatar_key: true } } },
       });
       return inOrderOf(chatIds, rows).map(
         (row) =>
           new ChatPreview(
             this.toChat(row),
             this.toLastMessage(row),
-            row.contact?.avatar_key ?? row.avatar_key,
+            row.avatar_key,
             {
               waitingSince: row.waiting_since,
               hasPostMessages: row.has_post_messages,
@@ -704,8 +690,71 @@ export class PrismaConversationsRepository implements IConversationsRepository {
             LIMIT ${RAW_BATCH}
             FOR UPDATE OF m SKIP LOCKED)`;
         total += cleared;
+        if (cleared < RAW_BATCH) break;
+      }
+      for (;;) {
+        // What a send sent, once nothing can send it any more. From then on
+        // it cannot be sent again either.
+        const cleared = await prisma.$executeRaw`
+          UPDATE message SET outgoing = NULL
+          WHERE id IN (
+            SELECT m.id FROM message m
+            WHERE m.outgoing IS NOT NULL
+              AND m.created_at < ${before}
+              AND m.status NOT IN ('PENDING', 'SENDING', 'UNCERTAIN')
+            LIMIT ${RAW_BATCH}
+            FOR UPDATE OF m SKIP LOCKED)`;
+        total += cleared;
         if (cleared < RAW_BATCH) return total;
       }
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async failInterruptedSendsInternal(before: Date, now: Date): Promise<number> {
+    try {
+      // The unofficial devices' sends belong to the connector, which settles
+      // its own.
+      const stuck = await prisma.$queryRaw<{ id: string; chat_id: string }[]>`
+        SELECT m.id, m.chat_id FROM message m
+        WHERE m.status = 'PENDING'
+          AND m.type = 'OUTBOUND'
+          AND m.created_at < ${before}
+          AND m.device_id NOT IN (SELECT device_id FROM device_whatsapp)
+        ORDER BY m.created_at
+        LIMIT ${RAW_BATCH}`;
+      let failed = 0;
+      for (const { id, chat_id: chatId } of stuck) {
+        failed += await prisma.$transaction(async (tx) => {
+          // The chat first, as every writer of its messages does.
+          await tx.$executeRaw`SELECT 1 FROM chat WHERE id = ${chatId} FOR UPDATE`;
+          const [row] = await tx.message.updateManyAndReturn({
+            where: { id, status: "PENDING" },
+            data: {
+              status: "FAILED",
+              failed_at: now,
+              error_reason: "interrupted",
+            },
+            select: { device_id: true, content_type: true },
+          });
+          if (!row) return 0;
+          await appendDeviceEvent(tx, row.device_id, "message.status", {
+            outboxId: id,
+            status: "FAILED",
+            reason: "interrupted",
+            error: {
+              reason: "interrupted",
+              code: null,
+              details: null,
+              action: null,
+            },
+            ...carrierStatus(row.content_type),
+          });
+          return 1;
+        });
+      }
+      return failed;
     } catch (error) {
       throw mapPrismaError(error);
     }

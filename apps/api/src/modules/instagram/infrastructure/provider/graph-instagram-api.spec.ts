@@ -11,6 +11,7 @@ import type { InstagramSendable } from "@modules/instagram/domain/provider/insta
 import {
   InstagramApiError,
   InstagramPageAccessError,
+  InstagramPageNotFoundError,
   InstagramUnreachableError,
 } from "@modules/instagram/domain/value-object/instagram-error";
 import { mockLoggerProvider } from "@test/mocks";
@@ -22,16 +23,12 @@ const { env } = vi.hoisted(() => ({
     META_APP_SECRET: "the-app-secret",
     META_GRAPH_API_VERSION: "v27.0",
     META_GRAPH_BASE_URL: "",
-    INSTAGRAM_GRAPH_BASE_URL: "",
-    INSTAGRAM_OAUTH_BASE_URL: "",
-    INSTAGRAM_APP_ID: "555",
-    INSTAGRAM_APP_SECRET: "the-instagram-secret",
   },
 }));
 vi.mock("@core/config", () => ({ env }));
 
 const IG = "17841473733036743";
-const ACCESS = { instagramId: IG, api: "FACEBOOK" as const, token: "fb-token" };
+const ACCESS = { instagramId: IG, token: "fb-token" };
 
 interface Received {
   method: string;
@@ -41,7 +38,7 @@ interface Received {
   body: unknown;
 }
 
-/** A server of this machine, in place of one of Meta's APIs. */
+/** A server of this machine, in place of Meta's API. */
 class FakeGraph {
   readonly received: Received[] = [];
   private readonly answers: [number, unknown][] = [];
@@ -90,79 +87,19 @@ class FakeGraph {
 
 describe("GraphInstagramApi", () => {
   let facebook: FakeGraph;
-  let instagram: FakeGraph;
-  let oauth: FakeGraph;
   let logger: ReturnType<typeof mockLoggerProvider>;
   let sut: GraphInstagramApi;
 
   beforeEach(async () => {
     facebook = new FakeGraph();
-    instagram = new FakeGraph();
-    oauth = new FakeGraph();
-    await Promise.all([facebook.start(), instagram.start(), oauth.start()]);
+    await facebook.start();
     env.META_GRAPH_BASE_URL = facebook.origin;
-    env.INSTAGRAM_GRAPH_BASE_URL = instagram.origin;
-    env.INSTAGRAM_OAUTH_BASE_URL = oauth.origin;
     logger = mockLoggerProvider();
     sut = new GraphInstagramApi(logger);
   });
-  afterEach(() =>
-    Promise.all([facebook.stop(), instagram.stop(), oauth.stop()]),
-  );
+  afterEach(() => facebook.stop());
 
-  describe("the logins", () => {
-    it("Instagram's code becomes a token of 60 days, of the webhooks' id", async () => {
-      oauth.answer(200, {
-        data: [
-          { access_token: "short", user_id: "app-scoped", permissions: "" },
-        ],
-      });
-      instagram.answer(200, { access_token: "long", expires_in: 5183944 });
-      instagram.answer(200, { user_id: IG, username: "sem.pagina" });
-
-      await expect(
-        sut.exchangeInstagramLogin("the-code", "https://app/oauth/instagram"),
-      ).resolves.toEqual({
-        token: "long",
-        instagramId: IG,
-        username: "sem.pagina",
-      });
-      expect(oauth.received[0]).toMatchObject({
-        method: "POST",
-        path: "/oauth/access_token",
-        body: {
-          client_id: "555",
-          client_secret: "the-instagram-secret",
-          grant_type: "authorization_code",
-          redirect_uri: "https://app/oauth/instagram",
-          code: "the-code",
-        },
-      });
-      expect(instagram.received[0]).toMatchObject({
-        path: "/access_token",
-        authorization: "Bearer short",
-      });
-      expect(instagram.received[0]!.query.get("grant_type")).toBe(
-        "ig_exchange_token",
-      );
-      expect(instagram.received[1]).toMatchObject({
-        path: "/v27.0/me",
-        authorization: "Bearer long",
-      });
-    });
-
-    it("a code Instagram refuses is Meta's refusal", async () => {
-      oauth.answer(400, {
-        error_type: "OAuthException",
-        code: 400,
-        error_message: "Invalid authorization code",
-      });
-      await expect(
-        sut.exchangeInstagramLogin("used", "https://app/oauth/instagram"),
-      ).rejects.toBeInstanceOf(InstagramApiError);
-      expect(instagram.received).toEqual([]);
-    });
-
+  describe("the login", () => {
     it("Facebook's token lasts 60 days, and its Pages name the accounts", async () => {
       facebook.answer(200, { access_token: "long-fb" });
       expect(await sut.exchangeLogin("short-fb")).toBe("long-fb");
@@ -183,6 +120,39 @@ describe("GraphInstagramApi", () => {
         { instagramId: IG, username: "loja", pageName: "Loja" },
       ]);
     });
+
+    it("a token that still works becomes a new one, with its end", async () => {
+      facebook.answer(200, { access_token: "next-fb" });
+      facebook.answer(200, {
+        data: { is_valid: true, app_id: "1234567890", expires_at: 1900000000 },
+      });
+      expect(await sut.refreshToken("old-fb")).toEqual({
+        token: "next-fb",
+        expiresAt: new Date(1900000000 * 1000),
+      });
+      expect(facebook.received[0]!.path).toBe("/v27.0/oauth/access_token");
+      expect(facebook.received[0]!.query.get("grant_type")).toBe(
+        "fb_exchange_token",
+      );
+      expect(facebook.received[0]!.query.get("fb_exchange_token")).toBe(
+        "old-fb",
+      );
+      expect(facebook.received[1]!.query.get("input_token")).toBe("next-fb");
+    });
+
+    it.each([
+      ["cannot be inspected", 400, { error: { code: 100, message: "no" } }],
+      ["is of another app", 200, { data: { is_valid: true, app_id: "9" } }],
+    ])(
+      "a new token that %s is refused, not saved as one that never ends",
+      async (_name, status, body) => {
+        facebook.answer(200, { access_token: "next-fb" });
+        facebook.answer(status, body);
+        await expect(sut.refreshToken("old-fb")).rejects.toBeInstanceOf(
+          InstagramApiError,
+        );
+      },
+    );
   });
 
   describe("inspect", () => {
@@ -192,7 +162,6 @@ describe("GraphInstagramApi", () => {
         data: { is_valid: true, app_id: "1234567890", expires_at: 0 },
       });
       expect(await sut.inspect("fb-token", IG)).toEqual({
-        api: "FACEBOOK",
         username: "cuidda.demo",
         expiresAt: null,
       });
@@ -209,27 +178,63 @@ describe("GraphInstagramApi", () => {
     it("a token of another app is refused", async () => {
       facebook.answer(200, { data: [{ id: IG, username: "cuidda.demo" }] });
       facebook.answer(200, { data: { is_valid: true, app_id: "999" } });
-      instagram.answer(400, { error: { code: 190, message: "bad" } });
       await expect(sut.inspect("fb-token", IG)).rejects.toMatchObject({
         reason: "auth_invalid",
       });
     });
 
-    it("a token of graph.instagram.com is tried next, without our app's proof", async () => {
-      facebook.answer(400, { error: { code: 190 } });
-      facebook.answer(400, { error: { code: 190 } });
-      instagram.answer(200, { user_id: IG, username: "cuidda.demo" });
-      expect(await sut.inspect("ig-token", IG)).toMatchObject({
-        api: "INSTAGRAM",
+    it.each([
+      ["its own end", { expires_at: 1900000000 }, 1900000000],
+      [
+        "the end of its access to data, when the token itself never ends",
+        { expires_at: 0, data_access_expires_at: 1800000000 },
+        1800000000,
+      ],
+      [
+        "the end of its access to data, when that comes first",
+        { expires_at: 1900000000, data_access_expires_at: 1800000000 },
+        1800000000,
+      ],
+      [
+        "its own end, when it comes before the one of the data",
+        { expires_at: 1700000000, data_access_expires_at: 1800000000 },
+        1700000000,
+      ],
+    ])("the token expires at %s", async (_name, ends, seconds) => {
+      facebook.answer(200, { data: [{ id: IG, username: "cuidda.demo" }] });
+      facebook.answer(200, {
+        data: { is_valid: true, app_id: "1234567890", ...ends },
       });
-      expect(instagram.received[0]!.path).toBe("/v27.0/me");
-      expect(instagram.received[0]!.query.has("appsecret_proof")).toBe(false);
+      expect((await sut.inspect("fb-token", IG)).expiresAt).toEqual(
+        new Date(seconds * 1000),
+      );
+    });
+
+    it("a token with neither end never expires", async () => {
+      facebook.answer(200, { data: [{ id: IG, username: "cuidda.demo" }] });
+      facebook.answer(200, {
+        data: {
+          is_valid: true,
+          app_id: "1234567890",
+          expires_at: 0,
+          data_access_expires_at: 0,
+        },
+      });
+      expect((await sut.inspect("fb-token", IG)).expiresAt).toBeNull();
+    });
+
+    it("a token that Meta refuses is refused, with no other API to try", async () => {
+      facebook.answer(400, { error: { code: 190 } });
+      facebook.answer(400, { error: { code: 190 } });
+      await expect(sut.inspect("bad-token", IG)).rejects.toMatchObject({
+        reason: "auth_invalid",
+      });
+      expect(facebook.received).toHaveLength(2);
     });
 
     it("a token that reaches another account is refused", async () => {
       facebook.answer(200, { data: [] });
       facebook.answer(200, { id: "1", username: "outra" });
-      instagram.answer(200, { user_id: "2", username: "outra" });
       await expect(sut.inspect("t", IG)).rejects.toBeInstanceOf(
         InstagramApiError,
       );
@@ -367,29 +372,34 @@ describe("GraphInstagramApi", () => {
   });
 
   it("reads the person's name, username and photo", async () => {
-    instagram.answer(200, {
+    facebook.answer(200, {
+      data: [
+        { access_token: "page-token", instagram_business_account: { id: IG } },
+      ],
+    });
+    facebook.answer(200, {
       name: "Ana",
       username: "ana",
       profile_pic: "https://scontent.cdninstagram.com/p.jpg",
     });
-    expect(
-      await sut.profile({ ...ACCESS, api: "INSTAGRAM" }, "998877"),
-    ).toEqual({
+    expect(await sut.profile(ACCESS, "998877")).toEqual({
       name: "Ana",
       username: "ana",
       pictureUrl: "https://scontent.cdninstagram.com/p.jpg",
     });
-    expect(instagram.received[0]!.path).toBe("/v27.0/998877");
-    expect(instagram.received[0]!.query.get("fields")).toBe(
+    expect(facebook.received[1]!.path).toBe("/v27.0/998877");
+    expect(facebook.received[1]!.query.get("fields")).toBe(
       "name,username,profile_pic",
     );
-    instagram.answer(200, {});
-    expect(
-      await sut.profile({ ...ACCESS, api: "INSTAGRAM" }, "998877"),
-    ).toEqual({ name: null, username: null, pictureUrl: null });
+    facebook.answer(200, {});
+    expect(await sut.profile(ACCESS, "998877")).toEqual({
+      name: null,
+      username: null,
+      pictureUrl: null,
+    });
   });
 
-  it("on graph.facebook.com, reads the person with the token of the account's Page", async () => {
+  it("reads the person with the token of the account's Page", async () => {
     facebook.answer(200, {
       data: [
         { access_token: "other-page", instagram_business_account: { id: "1" } },
@@ -427,7 +437,7 @@ describe("GraphInstagramApi", () => {
     expect(facebook.received[1]!.authorization).toBe("Bearer fb-token");
   });
 
-  it("with Facebook Login, subscribes the account and its Page, with the Page's token", async () => {
+  it("subscribes the account and its Page, with the Page's token", async () => {
     facebook.answer(200, { success: true });
     facebook.answer(200, {
       data: [
@@ -470,16 +480,64 @@ describe("GraphInstagramApi", () => {
     await expect(sut.subscribe(ACCESS, ["messages"])).rejects.toBeInstanceOf(
       InstagramPageAccessError,
     );
+    // Meta's own words reach the log, and no token does.
+    expect(logger.warn).toHaveBeenCalledWith(
+      {
+        status: 403,
+        method: "POST",
+        path: "777/subscribed_apps",
+        code: 200,
+        subcode: null,
+        reason: "permission_missing",
+        meta: "Requires pages_manage_metadata",
+      },
+      expect.any(String),
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain("page-token");
   });
 
-  it("subscribes only the account when the token has no Page of it, or is Instagram's", async () => {
+  it.each([
+    ["reaches no Page of the account", { data: [] }],
+    [
+      "reaches only the Page of another account",
+      {
+        data: [
+          {
+            id: "888",
+            access_token: "other-page",
+            instagram_business_account: { id: "1" },
+          },
+        ],
+      },
+    ],
+    [
+      "reaches a Page with no id",
+      {
+        data: [
+          {
+            access_token: "page-token",
+            instagram_business_account: { id: IG },
+          },
+        ],
+      },
+    ],
+  ])("refuses a login that %s: Meta would never call", async (_name, pages) => {
+    facebook.answer(200, { success: true });
+    facebook.answer(200, pages);
+    const refusal = await sut.subscribe(ACCESS, ["messages"]).catch((e) => e);
+    expect(refusal).toBeInstanceOf(InstagramPageNotFoundError);
+    expect(refusal).toMatchObject({
+      statusCode: 400,
+      code: "INSTAGRAM_PAGE_NOT_FOUND",
+    });
+    // No Page's edge is called.
+    expect(facebook.received).toHaveLength(2);
+  });
+
+  it("ending the subscription of an account with no Page is silent", async () => {
     facebook.answer(200, { success: true });
     facebook.answer(200, { data: [] });
-    await sut.subscribe(ACCESS, ["messages"]);
-    expect(facebook.received).toHaveLength(2);
-
-    await sut.subscribe({ ...ACCESS, api: "INSTAGRAM" }, ["messages"]);
-    expect(instagram.received).toHaveLength(1);
+    await expect(sut.unsubscribe(ACCESS)).resolves.toBeUndefined();
     expect(facebook.received).toHaveLength(2);
   });
 
@@ -522,7 +580,7 @@ describe("GraphInstagramApi", () => {
     expect(facebook.received[2]!.authorization).toBe("Bearer page-token");
   });
 
-  it("reads the account's own profile, on the API of its token", async () => {
+  it("reads the account's own profile", async () => {
     facebook.answer(200, {
       name: "Loja da Ana",
       username: "lojadaana",
@@ -539,8 +597,8 @@ describe("GraphInstagramApi", () => {
     expect(facebook.received[0]!.query.get("fields")).toBe(
       "name,username,biography,profile_picture_url",
     );
-    instagram.answer(200, { biography: "" });
-    expect(await sut.ownProfile({ ...ACCESS, api: "INSTAGRAM" })).toEqual({
+    facebook.answer(200, { biography: "" });
+    expect(await sut.ownProfile(ACCESS)).toEqual({
       name: null,
       username: null,
       biography: null,

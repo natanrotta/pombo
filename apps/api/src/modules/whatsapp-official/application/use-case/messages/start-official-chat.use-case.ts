@@ -1,7 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
-import type { IOfficialOutboxRepository } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
+import type { IOfficialSendsRepository } from "@modules/whatsapp-official/domain/repository/official-sends-repository.interface";
 import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -23,8 +23,8 @@ export class StartOfficialChatUseCase {
   constructor(
     @inject(DI_TOKENS.DevicesRepository)
     private readonly devices: IDevicesRepository,
-    @inject(DI_TOKENS.OfficialOutboxRepository)
-    private readonly outbox: IOfficialOutboxRepository,
+    @inject(DI_TOKENS.OfficialSendsRepository)
+    private readonly sends: IOfficialSendsRepository,
   ) {}
 
   async execute({
@@ -40,7 +40,7 @@ export class StartOfficialChatUseCase {
         ErrorCodes.DEVICE_NOT_FOUND,
       );
     }
-    const chatId = await this.outbox.openChat({
+    const chatId = await this.sends.openChat({
       accountId,
       deviceId: device.id,
       phone,

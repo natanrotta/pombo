@@ -244,8 +244,8 @@ func (f *fakeStore) record(c call) error {
 	return nil
 }
 
-func (f *fakeStore) Reschedule(_ context.Context, _ string, _ time.Time, reason string) error {
-	return f.record(call{"reschedule", "", reason})
+func (f *fakeStore) Reschedule(_ context.Context, _ string, _ time.Time) error {
+	return f.record(call{"reschedule", "", ""})
 }
 
 func (f *fakeStore) EndSend(_ context.Context, _, _, status, reason string) error {
@@ -263,7 +263,7 @@ func TestSettle(t *testing.T) {
 		attempts int
 		want     []call
 	}{
-		{"transient is rescheduled", Transient, 1, []call{{"reschedule", "", "r"}}},
+		{"transient is rescheduled", Transient, 1, []call{{"reschedule", "", ""}}},
 		{"transient gives up in the end", Transient, maxAttempts, []call{{"end", db.OutboxFailed, "r"}}},
 		{"permanent fails", Permanent, 1, []call{{"end", db.OutboxFailed, "r"}}},
 		{"ambiguous is never retried", Ambiguous, 1, []call{{"end", db.OutboxUncertain, "r"}}},

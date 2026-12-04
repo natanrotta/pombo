@@ -1,29 +1,24 @@
 import { randomUUID } from "node:crypto";
+import { recordChatActivity } from "@core/database/chat-activity";
 import { injectable } from "tsyringe";
-import type { InstagramPostRef, StoredContent } from "@pingo/shared-types";
+import type { InstagramPostRef } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
-import { deleteInBatches } from "@core/database/delete-in-batches";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { recordDeadLetter } from "@core/database/record-dead-letter";
 import { saveMessageReaction } from "@core/database/save-message-reaction";
 import { Prisma } from "@generated/prisma/client";
+import { NOT_A_CARRIER } from "@core/database/reaction-carrier";
 import { statusesBefore } from "@modules/conversations/domain/value-object/status-order";
 import type { InstagramTarget } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type {
   IInstagramInboxRepository,
   InboxOutcome,
 } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
-import type { InstagramEventWork } from "@modules/instagram/domain/value-object/instagram-queues";
 import type {
   InstagramMessage,
   InstagramMessagePart,
 } from "@modules/instagram/domain/value-object/instagram-webhook";
 import { parseJson } from "@shared/util/parse-json";
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
 import {
   adoptUsernameChat,
   lockFoundChat,
@@ -45,139 +40,12 @@ const rowsOf = (mid: string) => Prisma.sql`
 
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, "\\$&");
 
-/** The id that Meta's send answers with is "new_ig_dm_item:…" in base64; its
- *  echo has another one. */
-const SEND_ID_PREFIX = "bmV3X";
-/** How far from the send its echo may be: seconds, in practice. */
-const ECHO_WINDOW_MS = 2 * 60 * 1000;
-
 @injectable()
 export class PrismaInstagramInboxRepository implements IInstagramInboxRepository {
-  async saveEvent(bodyHash: string, payload: string): Promise<string | null> {
-    const id = randomUUID();
-    try {
-      const { count } = await prisma.instagram_webhook_event.createMany({
-        data: [{ id, body_sha256: bodyHash, payload }],
-        skipDuplicates: true,
-      });
-      return count > 0 ? id : null;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async findPendingEvent(
-    eventId: string,
-  ): Promise<{ payload: string; receivedAt: Date } | null> {
-    try {
-      const row = await prisma.instagram_webhook_event.findFirst({
-        where: { id: eventId, status: "PENDING" },
-      });
-      return row && { payload: row.payload, receivedAt: row.received_at };
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async completeEvent(eventId: string, now: Date): Promise<void> {
-    try {
-      await prisma.instagram_webhook_event.updateMany({
-        where: { id: eventId, status: "PENDING" },
-        data: { status: "DONE", processed_at: now },
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async claimPendingEvents(
-    before: Date,
-    now: Date,
-    limit: number,
-  ): Promise<{ eventId: string; receivedAt: Date }[]> {
-    try {
-      const rows = await prisma.$queryRaw<{ id: string; received_at: Date }[]>`
-        UPDATE instagram_webhook_event SET announced_at = ${now}
-        WHERE id IN (
-          SELECT id FROM instagram_webhook_event
-          WHERE status = 'PENDING' AND announced_at < ${before}
-          ORDER BY announced_at
-          LIMIT ${limit}
-          FOR UPDATE SKIP LOCKED)
-        RETURNING id, received_at`;
-      return rows.map((row) => ({
-        eventId: row.id,
-        receivedAt: row.received_at,
-      }));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async failEvent(failure: QueueFailure<InstagramEventWork>): Promise<void> {
-    try {
-      await prisma.$transaction(async (tx) => {
-        const isNew = await recordDeadLetter(tx, failure);
-        if (!isNew || !failure.work) return;
-        await tx.instagram_webhook_event.updateMany({
-          where: { id: failure.work.eventId, status: "PENDING" },
-          data: { status: "FAILED" },
-        });
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async reopenEvent(eventId: string, now: Date): Promise<boolean> {
-    try {
-      const { count } = await prisma.instagram_webhook_event.updateMany({
-        where: { id: eventId, status: { in: ["PENDING", "FAILED"] } },
-        // Counted again from now, or it could be stuck at once.
-        data: { status: "PENDING", announced_at: now, received_at: now },
-      });
-      return count > 0;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async eventState(eventId: string): Promise<WorkState> {
-    try {
-      const row = await prisma.instagram_webhook_event.findUnique({
-        where: { id: eventId },
-        select: { status: true },
-      });
-      if (!row) return "gone";
-      return ({ PENDING: "pending", DONE: "done", FAILED: "failed" } as const)[
-        row.status
-      ];
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async purgeEvents(before: Date, failedBefore: Date): Promise<number> {
-    try {
-      return await deleteInBatches((limit) =>
-        prisma.instagram_webhook_event.deleteMany({
-          where: {
-            OR: [
-              { status: "DONE", received_at: { lt: before } },
-              { status: "FAILED", received_at: { lt: failedBefore } },
-            ],
-          },
-          limit,
-        }),
-      );
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
   async saveMessage(
     target: InstagramTarget,
     message: InstagramMessage,
+    { isLastAttempt = false }: { isLastAttempt?: boolean } = {},
   ): Promise<{ outcome: InboxOutcome; chatId: string; needsProfile: boolean }> {
     try {
       return await prisma.$transaction(async (tx) => {
@@ -185,7 +53,7 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
         const outcome = message.isDeleted
           ? await this.delete(tx, target.deviceId, chat.id, message)
           : message.isEcho
-            ? await this.saveEcho(tx, target, chat.id, message)
+            ? await this.saveEcho(tx, target, chat.id, message, isLastAttempt)
             : await this.saveReceived(tx, target, chat.id, message);
         return { outcome, chatId: chat.id, needsProfile: chat.needsProfile };
       });
@@ -350,6 +218,13 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
             last_message_at = GREATEST(last_message_at, ${message.occurredAt}::timestamp)
           WHERE id = ${chatId}`;
         if (!saved?.is_new) return;
+        await recordChatActivity(tx, {
+          chatId,
+          direction: "OUTBOUND",
+          contentType: "text",
+          waMessageId: message.mid,
+          occurredAt: message.occurredAt,
+        });
         await appendDeviceEvent(tx, deviceId, "message.sent", {
           messageId: saved.id,
           chatId,
@@ -593,86 +468,36 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
   }
 
   /**
-   * What the account sent. One that Pingo sent already has its row: by Meta's
-   * id once the send returned, and before that the echo waits for it. One whose
-   * send was interrupted is settled by its echo. Anything else was typed on the
-   * Instagram app, or by another tool.
+   * What the account sent. One that Pingo sent already has its row, with the
+   * id that Meta's send answered: nothing but that id says that an echo is
+   * that message. While a send of this chat still waits for Meta's answer, the
+   * echo waits for it too (`unknown`). One whose id no row has, once nothing
+   * waits (or nothing tries again: `isLastAttempt`), was typed on the
+   * Instagram app, or sent by another tool.
    */
   private async saveEcho(
     tx: Tx,
     target: InstagramTarget,
     chatId: string,
     message: InstagramMessage,
+    isLastAttempt: boolean,
   ): Promise<InboxOutcome> {
     const known = await tx.message.count({
       where: { chat_id: chatId, wa_message_id: message.mid },
     });
     if (known > 0) return "done";
-
-    const [ours] = await tx.$queryRaw<
-      { id: string; status: string; content: string }[]
-    >`
-      SELECT m.id, o.status::text AS status, m.content
-      FROM instagram_outbox o JOIN message m ON m.id = o.message_id
-      WHERE o.chat_id = ${chatId}
-        AND o.status IN ('SENDING', 'UNCERTAIN')
-        AND m.wa_message_id IS NULL
-      ORDER BY o.created_at, o.id
-      LIMIT 1
-      FOR UPDATE OF o, m`;
-    if (ours?.status === "SENDING") return "unknown";
-    const first = message.parts[0];
-    if (ours && first && sameContent(ours.content, first.content)) {
-      await tx.instagram_outbox.update({
-        where: { id: ours.id },
-        data: { status: "SERVER_ACK", lease_until: null },
-      });
-      await tx.message.update({
-        where: { id: ours.id },
-        data: { wa_message_id: message.mid },
-      });
-      // Instagram never says "delivered": its echo is as far as it goes
-      // before the person sees it. Never back from a "seen" that came first.
-      await tx.message.updateMany({
+    if (!isLastAttempt) {
+      const sending = await tx.message.count({
         where: {
-          id: ours.id,
-          OR: [
-            { status: null },
-            { status: { in: statusesBefore("DELIVERY_ACK") } },
-          ],
+          chat_id: chatId,
+          type: "OUTBOUND",
+          status: "PENDING",
+          idempotency_key: { not: null },
+          wa_message_id: null,
+          ...NOT_A_CARRIER,
         },
-        data: { status: "DELIVERY_ACK", delivered_at: message.occurredAt },
       });
-      await appendDeviceEvent(tx, target.deviceId, "message.status", {
-        outboxId: ours.id,
-        status: "SERVER_ACK",
-      });
-      return "done";
-    }
-
-    // Meta's send answers with an id of its own ("new_ig_dm_item:…") and the
-    // echo comes with another ("ig_dm_item:…"): the echo takes over the id of
-    // what Pingo sent with the same content, the nearest in time (the same
-    // text may have been sent minutes before).
-    const candidates = await tx.$queryRaw<{ id: string; content: string }[]>`
-      SELECT m.id, m.content FROM message m
-      WHERE m.chat_id = ${chatId}
-        AND m.type = 'OUTBOUND'
-        AND m.source IN ('dashboard', 'api', 'mcp')
-        AND m.wa_message_id LIKE ${`${SEND_ID_PREFIX}%`}
-        AND m.occurred_at BETWEEN ${new Date(message.occurredAt.getTime() - ECHO_WINDOW_MS)}
-          AND ${new Date(message.occurredAt.getTime() + ECHO_WINDOW_MS)}
-      ORDER BY abs(extract(epoch FROM m.occurred_at - ${message.occurredAt}::timestamp)), m.id
-      FOR UPDATE OF m`;
-    const sent = candidates.find(
-      (row) => first !== undefined && sameContent(row.content, first.content),
-    );
-    if (sent && message.parts.length === 1) {
-      await tx.message.update({
-        where: { id: sent.id },
-        data: { wa_message_id: message.mid },
-      });
-      return "done";
+      if (sending > 0) return "unknown";
     }
 
     const saved = await this.insertParts(tx, target, chatId, message, "phone");
@@ -722,18 +547,16 @@ export class PrismaInstagramInboxRepository implements IInstagramInboxRepository
            ${part.occurredAt})
         ON CONFLICT (chat_id, wa_message_id) DO NOTHING
         RETURNING id`;
-      if (row) saved.push({ id: row.id, type: part.type });
+      if (!row) continue;
+      saved.push({ id: row.id, type: part.type });
+      await recordChatActivity(tx, {
+        chatId,
+        direction: source === null ? "INBOUND" : "OUTBOUND",
+        contentType: part.type,
+        waMessageId: part.mid,
+        occurredAt: part.occurredAt,
+      });
     }
     return saved;
   }
-}
-
-/** An echo is the message that Pingo was sending when it says the same. */
-function sameContent(stored: string, echoed: StoredContent): boolean {
-  const ours = parseJson<StoredContent>(stored);
-  if (!ours) return false;
-  if (ours.text !== undefined || echoed.text !== undefined) {
-    return ours.text === echoed.text;
-  }
-  return ours.media !== undefined && echoed.media !== undefined;
 }

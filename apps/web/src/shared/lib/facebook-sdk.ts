@@ -150,20 +150,26 @@ export function loginWithFacebook(
     };
     if (whatsapp) window.addEventListener("message", listen);
 
-    sdk.login(
-      (response) => {
-        // The message comes before the login answers, in the same window.
-        window.removeEventListener("message", listen);
-        const accessToken = asString(response.authResponse?.accessToken);
-        resolve(accessToken ? { accessToken, whatsapp: session } : null);
-      },
-      {
-        config_id: configId,
-        ...(whatsapp && {
-          extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
-        }),
-      },
-    );
+    try {
+      sdk.login(
+        (response) => {
+          // The message comes before the login answers, in the same window.
+          window.removeEventListener("message", listen);
+          const accessToken = asString(response.authResponse?.accessToken);
+          resolve(accessToken ? { accessToken, whatsapp: session } : null);
+        },
+        {
+          config_id: configId,
+          ...(whatsapp && {
+            extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+          }),
+        },
+      );
+    } catch {
+      // The SDK refused to open the window: nothing will answer.
+      window.removeEventListener("message", listen);
+      resolve(null);
+    }
   });
 }
 

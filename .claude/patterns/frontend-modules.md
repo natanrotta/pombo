@@ -189,7 +189,8 @@ Instagram professional account, through Meta's Graph API):
   the route (`HttpDeviceRepository`, `HttpConversationRepository`). A behaviour
   that is not a field of the type (can it send, does it upload, which webhooks) goes in the map.
 - **`devices`** owns every type: registration, credentials, webhooks and deletion. The setup
-  checklist and the token section are shared (`SetupChecklist`, `TokenSection`); each type wraps them.
+  checklist and the credentials panel are shared (`SetupChecklist`, `DeviceCredentialsPanel`): a
+  token is only ever renewed by a new login with Facebook, with the login of the device's channel.
 - **`official`** is a leaf. It owns the template send of the inbox (`POST /official/devices/:id/messages`),
   the upload of files to Meta, what a send's outcome means (`withOneRetry`, `hadNoAnswer`, `provesNotSent`,
   `isMessageGone`) and the texts of Meta's errors (`messageErrorText`, `accountErrorText`; namespace

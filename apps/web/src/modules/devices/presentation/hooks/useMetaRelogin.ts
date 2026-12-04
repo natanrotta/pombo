@@ -6,13 +6,20 @@ import {
 import type { MetaLogin } from "@/modules/devices/domain/entities/Device";
 import { useFacebookSdk } from "@/modules/devices/presentation/hooks/useFacebookSdk";
 
+interface UseMetaReloginOptions {
+  /** The login of the device's channel. Null: the server has none. */
+  login: MetaLogin | null;
+  /** Only a number of the official API opens WhatsApp's embedded signup. */
+  whatsapp: boolean;
+}
+
 /**
- * A new login with Meta for a number that is already connected: its token
- * lasts 60 days, and this is how a person gives a new one. Only the user's
- * token of the login comes out, for the caller to send and forget.
+ * A new login with Facebook for a device that is already connected: its token
+ * lasts 60 days, and this is the only way a person gives a new one. Only the
+ * user's token of the login comes out, for the caller to send and forget.
  */
-export function useMetaRelogin(login: MetaLogin | null) {
-  const sdkState = useFacebookSdk(login);
+export function useMetaRelogin({ login, whatsapp }: UseMetaReloginOptions) {
+  const { state: sdkState } = useFacebookSdk(login);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isUnavailable, setIsUnavailable] = useState(false);
 
@@ -29,16 +36,15 @@ export function useMetaRelogin(login: MetaLogin | null) {
     try {
       const result = await loginWithFacebook(sdk, {
         configId: login.configId,
-        whatsapp: true,
+        whatsapp,
       });
       return result?.accessToken ?? null;
     } finally {
       setIsLoggingIn(false);
     }
-  }, [login]);
+  }, [login, whatsapp]);
 
   return {
-    isAvailable: login !== null,
     isReady: sdkState === "ready",
     isLoggingIn,
     /** The SDK could not be loaded (blocked, offline). */

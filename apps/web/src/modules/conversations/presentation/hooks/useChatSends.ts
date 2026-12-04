@@ -22,14 +22,15 @@ const NO_SENDS: readonly PendingSend[] = [];
  *
  * Its row becomes the stored message as soon as the chat has it, in the same
  * render, and keeps its key (`keyOf`), so it is never missing, never twice,
- * and never mounts again. The chat has it under the id the send answered with
- * (official channels) or under the one the API tells for it
- * (`storedMessageId`: the QR code stores it with an id of its own).
+ * and never mounts again. On every channel the chat has it from the moment
+ * the API takes the send, under the id the send answered with.
  *
  * A send that was refused, or had no answer, is tried again with the same key,
- * so it never goes out twice. One the API took and the channel did not deliver
- * before the chat had it (the QR code stores a message only once WhatsApp takes
- * it) is followed until it fails, and is tried again as a new message.
+ * so it never goes out twice. One that Meta refused or did not answer is in
+ * the chat too, failed: its row becomes that message, which is sent again by
+ * a resend (`useMessageResend`), never by the same request. One the API took
+ * that the chat does not show yet is followed; if it fails before the chat
+ * shows it, it is tried again as a new message.
  */
 export function useChatSends(
   chat: Pick<Chat, "id" | "deviceId">,
@@ -47,9 +48,8 @@ export function useChatSends(
     [messages],
   );
 
-  // What the API took and the chat does not have under that id: on the QR
-  // code the chat stores it under an id of its own (`storedMessageId`), and
-  // the channel may also fail it.
+  // What the API took and the conversation here does not show yet (its read
+  // is on its way): followed by id, so one that fails meanwhile is said.
   const followed = useMemo(
     () =>
       sends.flatMap((one) =>
@@ -62,16 +62,13 @@ export function useChatSends(
     [sends, storedIds],
   );
   const sent = useSentMessages(chat.deviceId, followed);
-  /** The id the chat has the send under, once it has it: the send's own (the
-   *  official channels), or the stored one the API told (the QR code). */
+  /** The id the chat has the send under, once it shows it: the send's own. */
   const storedIdOf = useCallback(
-    (one: PendingSend): string | null => {
-      if (one.messageId === null) return null;
-      if (storedIds.has(one.messageId)) return one.messageId;
-      const stored = sent.get(one.messageId)?.storedMessageId ?? null;
-      return stored !== null && storedIds.has(stored) ? stored : null;
-    },
-    [storedIds, sent],
+    (one: PendingSend): string | null =>
+      one.messageId !== null && storedIds.has(one.messageId)
+        ? one.messageId
+        : null,
+    [storedIds],
   );
   const isStored = useCallback(
     (one: PendingSend) => storedIdOf(one) !== null,

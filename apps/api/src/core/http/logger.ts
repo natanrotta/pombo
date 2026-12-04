@@ -112,6 +112,14 @@ export function pathOnly(url: string | undefined): string | undefined {
   return url === undefined ? undefined : safePath(url);
 }
 
+/**
+ * A raw body (the signed Meta webhooks) is bytes that no redact path reads: it
+ * carries phones and message text, so only its size is logged.
+ */
+export function loggableBody(body: unknown): unknown {
+  return Buffer.isBuffer(body) ? { bytes: body.length } : body;
+}
+
 export const httpLogger = pinoHttp({
   logger,
   genReqId: (req) =>
@@ -135,7 +143,7 @@ export const httpLogger = pinoHttp({
           params: expressReq["params"],
           // headers/body are redacted via the `request.*` paths above.
           headers: req.headers,
-          body: expressReq["body"],
+          body: loggableBody(expressReq["body"]),
           remoteAddress: req.socket?.remoteAddress,
         },
       };

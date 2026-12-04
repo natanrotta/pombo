@@ -65,6 +65,7 @@ const tokenSchema = z.object({
     is_valid: z.boolean().default(false),
     app_id: id.nullish(),
     expires_at: z.number().nullish(),
+    data_access_expires_at: z.number().nullish(),
     scopes: z.array(z.string()).default([]),
     granular_scopes: z
       .array(z.object({ scope: z.string(), target_ids: z.array(id).nullish() }))
@@ -171,10 +172,15 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
       path: "debug_token",
       query: { input_token: token },
     });
+    // Meta says 0 for what never ends. A user's token that never ends still
+    // loses its access to data, which only a new login extends.
+    const ends = [data.expires_at, data.data_access_expires_at].filter(
+      (seconds): seconds is number => Boolean(seconds),
+    );
     return {
       isValid: data.is_valid,
       appId: data.app_id ?? null,
-      expiresAt: data.expires_at ? new Date(data.expires_at * 1000) : null,
+      expiresAt: ends.length > 0 ? new Date(Math.min(...ends) * 1000) : null,
       scopes: data.scopes,
       targets: Object.fromEntries(
         data.granular_scopes.flatMap(({ scope, target_ids }) =>

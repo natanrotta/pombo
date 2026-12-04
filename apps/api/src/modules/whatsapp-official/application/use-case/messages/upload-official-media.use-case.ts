@@ -7,7 +7,7 @@ import {
 import { DI_TOKENS } from "@core/container/tokens";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
 import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
-import type { IOfficialOutboxRepository } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
+import type { IOfficialSendsRepository } from "@modules/whatsapp-official/domain/repository/official-sends-repository.interface";
 import { mediaTypeOf } from "@modules/whatsapp-official/domain/value-object/official-outgoing";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
@@ -34,8 +34,8 @@ export class UploadOfficialMediaUseCase {
     private readonly official: OfficialMetaService,
     @inject(DI_TOKENS.MetaCloudApi)
     private readonly meta: IMetaCloudApi,
-    @inject(DI_TOKENS.OfficialOutboxRepository)
-    private readonly outbox: IOfficialOutboxRepository,
+    @inject(DI_TOKENS.OfficialSendsRepository)
+    private readonly sends: IOfficialSendsRepository,
   ) {}
 
   async execute(
@@ -77,7 +77,7 @@ export class UploadOfficialMediaUseCase {
         }),
       ),
     );
-    await this.outbox.saveMedia(deviceId, mediaId, new Date());
+    await this.sends.saveMedia(deviceId, mediaId, new Date());
     return { mediaId, type, mimeType, fileName, sizeBytes };
   }
 }

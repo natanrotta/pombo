@@ -1,11 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
-import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
-import { INSTAGRAM_EVENT_QUEUE } from "@modules/instagram/domain/value-object/instagram-queues";
+import { readInstagramWebhook } from "@modules/instagram/domain/value-object/instagram-webhook";
 import { UnauthorizedError } from "@shared/error";
 import type { AppConfig } from "@shared/provider/app-config.interface";
-import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
+import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+import { parseJson } from "@shared/util/parse-json";
+import { ApplyInstagramWebhookUseCase } from "./apply-instagram-webhook.use-case";
 
 /** In constant time. Both sides become a hash first, so not even their length
  *  can be measured. */
@@ -16,19 +17,19 @@ function isSame(a: string, b: string): boolean {
 }
 
 /**
- * The door for Meta, about Instagram. It only checks who is calling and saves
- * the body: Meta wants a quick answer, and without a 200 it sends everything
+ * The door for Meta, about Instagram. It checks who is calling and applies
+ * what the body says before it answers: without a 200, Meta sends everything
  * again for 36 hours.
  */
 @injectable()
 export class ReceiveInstagramWebhookUseCase {
   constructor(
-    @inject(DI_TOKENS.InstagramInboxRepository)
-    private readonly inbox: IInstagramInboxRepository,
-    @inject(DI_TOKENS.QueueProvider)
-    private readonly queues: IQueueProvider,
+    @inject(ApplyInstagramWebhookUseCase)
+    private readonly apply: ApplyInstagramWebhookUseCase,
     @inject(DI_TOKENS.AppConfig)
     private readonly config: AppConfig,
+    @inject(DI_TOKENS.LoggerProvider)
+    private readonly logger: ILoggerProvider,
   ) {}
 
   /** Meta does this once, when the URL is set. */
@@ -44,33 +45,25 @@ export class ReceiveInstagramWebhookUseCase {
 
   /** `body` is exactly what arrived: that is what Meta signed. */
   async execute(body: Buffer, signature: string | undefined): Promise<void> {
-    // The Meta app's secret, or the Instagram app's one for the accounts of
-    // Instagram's own login.
-    const secrets = [
-      this.config.META_APP_SECRET,
-      this.config.INSTAGRAM_APP_SECRET,
-    ].filter((secret): secret is string => Boolean(secret));
+    const secret = this.config.META_APP_SECRET;
     const isSigned =
       signature !== undefined &&
-      secrets
-        .map(
-          (secret) =>
-            `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
-        )
-        // Every secret is compared, so the time says nothing of which one.
-        .reduce(
-          (found, expected) => isSame(signature, expected) || found,
-          false,
-        );
+      Boolean(secret) &&
+      isSame(
+        signature,
+        `sha256=${createHmac("sha256", secret ?? "")
+          .update(body)
+          .digest("hex")}`,
+      );
     if (!isSigned) {
       throw new UnauthorizedError("Invalid signature");
     }
-    const eventId = await this.inbox.saveEvent(
-      createHash("sha256").update(body).digest("hex"),
-      body.toString("utf8"),
-    );
-    if (eventId === null) return; // the same delivery again
-    // It is safe now. Redis may be down or slow, and Meta must not wait for it.
-    void this.queues.announce(INSTAGRAM_EVENT_QUEUE, { eventId });
+    const items = readInstagramWebhook(parseJson(body.toString("utf8")));
+    if (!items) {
+      // Meta sending it again would not fix it, so it gets its 200.
+      this.logger.error({}, "an Instagram webhook of Meta's cannot be read");
+      return;
+    }
+    await this.apply.execute(items);
   }
 }

@@ -1,23 +1,28 @@
-import { createHash, createHmac } from "node:crypto";
-import { mockQueueProvider } from "@test/mocks";
+import { createHmac } from "node:crypto";
 import { UnauthorizedError } from "@shared/error";
 import type { AppConfig } from "@shared/provider/app-config.interface";
-import { INSTAGRAM_EVENT_QUEUE } from "@modules/instagram/domain/value-object/instagram-queues";
-import { mockInstagramInboxRepository } from "@modules/instagram/test/mock-instagram.repositories";
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
+import type { ApplyInstagramWebhookUseCase } from "./apply-instagram-webhook.use-case";
 import { ReceiveInstagramWebhookUseCase } from "./receive-instagram-webhook.use-case";
 
 const sign = (body: Buffer, secret = "app-secret"): string =>
   `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 
 function setup(overrides: Partial<AppConfig> = {}) {
-  const inbox = mockInstagramInboxRepository();
-  const queues = mockQueueProvider();
-  const { config } = makeInstagramContext(overrides);
+  const apply = {
+    execute: vi
+      .fn<ApplyInstagramWebhookUseCase["execute"]>()
+      .mockResolvedValue(),
+  };
+  const { config, logger } = makeInstagramContext(overrides);
   return {
-    inbox,
-    queues,
-    sut: new ReceiveInstagramWebhookUseCase(inbox, queues, config),
+    apply,
+    logger,
+    sut: new ReceiveInstagramWebhookUseCase(
+      apply as unknown as ApplyInstagramWebhookUseCase,
+      config,
+      logger,
+    ),
   };
 }
 
@@ -37,50 +42,75 @@ describe("ReceiveInstagramWebhookUseCase", () => {
   });
 
   // Not how JSON.stringify writes it: only these bytes have this signature.
-  const body = Buffer.from('{ "object":"instagram",  "entry":[] }\n');
+  const body = Buffer.from(
+    '{ "object":"instagram",  "entry":[{"id":"1","time":1,"changes":[{"field":"comments","value":{"text":"segredo"}}]}] }\n',
+  );
 
-  it("saves exactly what arrived, then announces it", async () => {
-    const { sut, inbox, queues } = setup();
-    await sut.execute(body, sign(body));
-    expect(inbox.saveEvent).toHaveBeenCalledWith(
-      createHash("sha256").update(body).digest("hex"),
-      body.toString("utf8"),
-    );
-    expect(queues.announce).toHaveBeenCalledWith(INSTAGRAM_EVENT_QUEUE, {
-      eventId: "event-1",
+  it("applies what the body says before it answers", async () => {
+    const { sut, apply } = setup();
+    let isApplied = false;
+    apply.execute.mockImplementation(async () => {
+      await Promise.resolve();
+      isApplied = true;
     });
+    await sut.execute(body, sign(body));
+    expect(isApplied).toBe(true);
+    expect(apply.execute).toHaveBeenCalledExactlyOnceWith([
+      { kind: "invalid", field: "comments" },
+    ]);
   });
 
-  it("an identical delivery is not announced again", async () => {
-    const { sut, inbox, queues } = setup();
-    inbox.saveEvent.mockResolvedValue(null);
+  it("applies an identical delivery again: every item is safe to repeat", async () => {
+    const { sut, apply } = setup();
     await sut.execute(body, sign(body));
-    expect(queues.announce).not.toHaveBeenCalled();
+    await sut.execute(body, sign(body));
+    expect(apply.execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("makes Meta send it again when something could not be applied", async () => {
+    const { sut, apply } = setup();
+    apply.execute.mockRejectedValue(new Error("no database"));
+    await expect(sut.execute(body, sign(body))).rejects.toThrow("no database");
   });
 
   it.each([
     ["another secret", (b: Buffer) => sign(b, "other")],
     ["a changed body", () => sign(Buffer.from("{}"))],
     ["no signature", () => undefined],
-  ])("refuses %s and saves nothing", async (_name, signature) => {
-    const { sut, inbox } = setup();
+  ])("refuses %s and applies nothing", async (_name, signature) => {
+    const { sut, apply } = setup();
     await expect(sut.execute(body, signature(body))).rejects.toBeInstanceOf(
       UnauthorizedError,
     );
-    expect(inbox.saveEvent).not.toHaveBeenCalled();
-  });
-
-  it("also takes the signature of the Instagram app's secret", async () => {
-    const { sut, inbox } = setup({ INSTAGRAM_APP_SECRET: "instagram-secret" });
-    inbox.saveEvent.mockResolvedValue("event-1");
-    await sut.execute(body, sign(body, "instagram-secret"));
-    expect(inbox.saveEvent).toHaveBeenCalled();
+    expect(apply.execute).not.toHaveBeenCalled();
   });
 
   it("refuses everything without the app's secret", async () => {
-    const { sut } = setup({ META_APP_SECRET: undefined });
+    const { sut, apply } = setup({ META_APP_SECRET: undefined });
     await expect(sut.execute(body, sign(body))).rejects.toBeInstanceOf(
       UnauthorizedError,
     );
+    expect(apply.execute).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["empty", ""],
+    ["not JSON", "segredo {"],
+    [
+      "not a webhook of ours",
+      JSON.stringify({ object: "whatsapp_business_account", entry: [] }),
+    ],
+  ])(
+    "answers a signed body that is %s, which no new delivery would fix",
+    async (_name, text) => {
+      const { sut, apply, logger } = setup();
+      const unreadable = Buffer.from(text);
+      await expect(
+        sut.execute(unreadable, sign(unreadable)),
+      ).resolves.toBeUndefined();
+      expect(apply.execute).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledOnce();
+      expect(JSON.stringify(logger.error.mock.calls)).not.toContain("segredo");
+    },
+  );
 });

@@ -73,8 +73,8 @@ export interface IRepliesRepository {
     deviceId: string,
     filter: ListWaitingFilter,
   ): Promise<WaitingChatsPage>;
-  /** Takes off the list what the chat had up to `lastMessageId`. Returns how
-   *  many messages. */
+  /** Takes off the list what the chat had stored up to `lastMessageId`.
+   *  Returns how many messages. */
   dismiss(
     deviceId: string,
     chatId: string,
@@ -95,5 +95,4 @@ export interface IRepliesRepository {
       summary: UnannouncedSummary,
     ) => DeviceEventPayloads["chats.waiting"] | null,
   ): Promise<boolean>;
-  purge(before: Date): Promise<number>;
 }

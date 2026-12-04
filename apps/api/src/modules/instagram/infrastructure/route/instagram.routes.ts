@@ -9,12 +9,10 @@ import { credentialsRateLimit } from "@core/http/middlewares/meta-credentials-ra
 import {
   InstagramInteractionParamSchema,
   InstagramInteractionsByIdsDTOSchema,
-  InstagramLoginSignupDTOSchema,
   InstagramPostParamSchema,
   InstagramSignupDTOSchema,
   ListSignupInstagramAccountsDTOSchema,
   MarkInstagramChatReadDTOSchema,
-  RegisterInstagramDeviceDTOSchema,
   ReplyInstagramInteractionDTOSchema,
   UpdateInstagramCredentialsDTOSchema,
 } from "@modules/instagram/application/dto/instagram.dto";
@@ -31,13 +29,6 @@ instagramRoutes.get(
   asyncHandler(controller.getSetup.bind(controller)),
 );
 
-instagramRoutes.post(
-  "/devices",
-  credentialsRateLimit,
-  validateRequest({ body: RegisterInstagramDeviceDTOSchema }),
-  asyncHandler(controller.register.bind(controller)),
-);
-
 // The login with Facebook: the accounts it reaches, then one of them as a
 // device.
 instagramRoutes.post(
@@ -52,14 +43,6 @@ instagramRoutes.post(
   credentialsRateLimit,
   validateRequest({ body: InstagramSignupDTOSchema }),
   asyncHandler(controller.signup.bind(controller)),
-);
-
-// Instagram's own login, for an account with no Facebook Page.
-instagramRoutes.post(
-  "/signup/instagram-login",
-  credentialsRateLimit,
-  validateRequest({ body: InstagramLoginSignupDTOSchema }),
-  asyncHandler(controller.instagramLoginSignup.bind(controller)),
 );
 
 instagramRoutes.patch(

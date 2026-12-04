@@ -1,57 +1,39 @@
-import { Button, chakra, Stack, Text } from "@chakra-ui/react";
+import { memo, useEffect, useId, useRef, type Ref } from "react";
+import {
+  Box,
+  Button,
+  chakra,
+  Flex,
+  Icon,
+  Spinner,
+  Stack,
+  Text,
+} from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import {
   FACEBOOK_BLUE,
   FACEBOOK_BLUE_ACTIVE,
   FacebookMark,
   FiChevronRight,
-  InstagramTile,
 } from "@/shared/components/icons";
+import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
 import { Notice } from "@/shared/components/ui/Notice";
+import { MetaSignupGuide } from "@/modules/devices/presentation/components/MetaSignupGuide";
 import type {
-  CreatedDevice,
-  InstagramLogin,
-  MetaLogin,
-} from "@/modules/devices/domain/entities/Device";
-import { useInstagramLoginSignup } from "@/modules/devices/presentation/hooks/useInstagramLoginSignup";
-import {
-  useMetaSignup,
-  type MetaSignupChoice,
-  type MetaSignupKind,
+  MetaSignupChoice,
+  MetaSignupKind,
+  MetaSignupState,
 } from "@/modules/devices/presentation/hooks/useMetaSignup";
 
-interface SignupCallbacks {
-  onCreated: (device: CreatedDevice) => void;
-  onOutcomeUnknown: () => void;
-}
-
-interface MetaSignupSectionProps extends SignupCallbacks {
+interface MetaSignupSectionProps {
   kind: MetaSignupKind;
-  /** The login with Facebook; null when the server has none. */
-  login: MetaLogin | null;
-  /** Instagram's own login (no Facebook Page); only for Instagram. */
-  instagramLogin: InstagramLogin | null;
-}
-
-/**
- * The only way to connect Meta's channels: Meta's blue button (with the numbers
- * or accounts it reaches when there is more than one) and, for Instagram, the
- * login of Instagram itself for an account with no Facebook Page.
- */
-export function MetaSignupSection({
-  kind,
-  login,
-  instagramLogin,
-  ...callbacks
-}: MetaSignupSectionProps) {
-  return (
-    <Stack gap={4}>
-      {login && <FacebookSignup kind={kind} login={login} {...callbacks} />}
-      {instagramLogin && (
-        <InstagramLoginSignup login={instagramLogin} {...callbacks} />
-      )}
-    </Stack>
-  );
+  /** Which step shows (`useMetaSignup`). */
+  state: MetaSignupState;
+  /** The SDK is loaded: Meta's button can open its window. */
+  isReady: boolean;
+  onStart: () => void;
+  onChoose: (choice: MetaSignupChoice) => void;
+  onRetry: () => void;
 }
 
 const loginButtonStyle = {
@@ -63,148 +45,194 @@ const loginButtonStyle = {
   width: "full",
 } as const;
 
-function InstagramLoginSignup({
-  login,
-  onCreated,
-  onOutcomeUnknown,
-}: SignupCallbacks & { login: InstagramLogin }) {
-  const { t } = useTranslation("devices");
-  const signup = useInstagramLoginSignup({
-    login,
-    onCreated,
-    onOutcomeUnknown,
-  });
-  return (
-    <Stack gap={2}>
-      <Button
-        data-cy="meta-signup-INSTAGRAM_LOGIN"
-        onClick={() => void signup.start()}
-        loading={signup.isBusy}
-        {...loginButtonStyle}
-      >
-        <InstagramTile />
-        {t("create.signup.button.INSTAGRAM_LOGIN")}
-      </Button>
-      <Text fontSize="xs" color="text.muted" textAlign="center">
-        {t(
-          signup.isWaiting
-            ? "create.signup.instagramWaiting"
-            : "create.signup.helper.INSTAGRAM_LOGIN",
-        )}
-      </Text>
-      {signup.wasRefused && (
-        <Notice tone="warning">
-          {t("create.signup.problem.instagramRefused")}
-        </Notice>
-      )}
-    </Stack>
-  );
-}
-
-function FacebookSignup({
+/**
+ * The only way to connect Meta's channels, one step on screen at a time: what
+ * the login asks for and Meta's blue button; the wait; the numbers or accounts
+ * to pick from, when the login reaches several; or what went wrong, with a way
+ * back to the button. Each step takes the focus when it shows.
+ */
+export function MetaSignupSection({
   kind,
-  login,
-  onCreated,
-  onOutcomeUnknown,
-}: SignupCallbacks & { kind: MetaSignupKind; login: MetaLogin }) {
+  state,
+  isReady,
+  onStart,
+  onChoose,
+  onRetry,
+}: MetaSignupSectionProps) {
   const { t } = useTranslation("devices");
-  const signup = useMetaSignup({
-    kind,
-    login,
-    onCreated,
-    onOutcomeUnknown,
-  });
+  const chooseTitleId = useId();
+  const problemId = useId();
+  const focusRef = useRef<HTMLElement>(null);
+  const { step } = state;
+
+  useEffect(() => {
+    focusRef.current?.focus();
+  }, [step]);
 
   return (
-    <Stack gap={4}>
-      <Stack gap={2}>
-        <Button
-          data-cy={`meta-signup-${kind}`}
-          onClick={() => void signup.start()}
-          loading={signup.isBusy}
-          disabled={!signup.isReady}
-          {...loginButtonStyle}
-        >
-          <FacebookMark />
-          {t(`create.signup.button.${kind}`)}
-        </Button>
-        <Text fontSize="xs" color="text.muted" textAlign="center">
-          {t(`create.signup.helper.${kind}`)}
-        </Text>
-      </Stack>
+    <Box>
+      {/* Always there, so a screen reader hears the wait when it starts. */}
+      <Box aria-live="polite">
+        {state.step === "waiting" && (
+          <Flex
+            ref={focusRef as Ref<HTMLDivElement>}
+            tabIndex={-1}
+            outline="none"
+            data-cy="meta-signup-waiting"
+            direction="column"
+            align="center"
+            gap={3}
+            py={8}
+            textAlign="center"
+          >
+            <Spinner size="sm" color="text.muted" aria-hidden />
+            <Text fontSize="sm" color="text.secondary">
+              {t(
+                state.phase === "login"
+                  ? "create.signup.waiting.login"
+                  : "create.signup.waiting.connecting",
+              )}
+            </Text>
+          </Flex>
+        )}
+      </Box>
 
-      {signup.problem && (
-        <Notice tone="warning">
-          {t(`create.signup.problem.${signup.problem}`)}
-        </Notice>
-      )}
-
-      {signup.choices && (
-        <Stack
-          gap={2}
-          role="group"
-          aria-label={t(`create.signup.choose.${kind}`)}
-        >
-          <Text textStyle="label" color="text.primary">
-            {t(`create.signup.choose.${kind}`)}
-          </Text>
-          {signup.choices.map((choice) => (
-            <ChoiceOption
-              key={choice.id}
-              choice={choice}
-              disabled={signup.isBusy}
-              onChoose={signup.choose}
-            />
-          ))}
+      {state.step === "intro" && (
+        <Stack gap={5}>
+          <MetaSignupGuide
+            kind={kind}
+            leadRef={focusRef as Ref<HTMLParagraphElement>}
+          />
+          <Stack gap={2}>
+            <Button
+              data-cy={`meta-signup-${kind}`}
+              onClick={onStart}
+              disabled={!isReady}
+              {...loginButtonStyle}
+            >
+              <FacebookMark />
+              {t(`create.signup.button.${kind}`)}
+            </Button>
+            <Text fontSize="xs" color="text.muted" textAlign="center">
+              {t("create.signup.helper")}
+            </Text>
+          </Stack>
         </Stack>
       )}
-    </Stack>
+
+      {state.step === "choose" && (
+        <Stack
+          gap={3}
+          role="group"
+          aria-labelledby={chooseTitleId}
+          data-cy="meta-signup-choose"
+        >
+          <Text
+            as="h3"
+            id={chooseTitleId}
+            textStyle="label"
+            color="text.primary"
+          >
+            {t(`create.signup.choose.${kind}`)}
+          </Text>
+          <Stack gap={2}>
+            {state.choices.map((choice, index) => (
+              <ChoiceOption
+                key={choice.id}
+                kind={kind}
+                choice={choice}
+                buttonRef={
+                  index === 0 ? (focusRef as Ref<HTMLButtonElement>) : undefined
+                }
+                onChoose={onChoose}
+              />
+            ))}
+          </Stack>
+        </Stack>
+      )}
+
+      {state.step === "problem" && (
+        <Stack gap={4} align="flex-start" data-cy="meta-signup-problem">
+          <Box id={problemId} w="full">
+            <Notice tone="error" title={t("create.signup.problem.title")}>
+              {state.problem.kind === "failed"
+                ? (state.problem.message ?? t("create.signup.problem.failed"))
+                : state.problem.kind === "nothingFound"
+                  ? t(`create.signup.problem.nothingFound.${kind}`)
+                  : t("create.signup.problem.sdkUnavailable")}
+            </Notice>
+          </Box>
+          <Button
+            ref={focusRef as Ref<HTMLButtonElement>}
+            size="sm"
+            variant="outline"
+            aria-describedby={problemId}
+            onClick={onRetry}
+          >
+            {t("create.signup.retry")}
+          </Button>
+        </Stack>
+      )}
+    </Box>
   );
 }
 
 interface ChoiceOptionProps {
+  kind: MetaSignupKind;
   choice: MetaSignupChoice;
-  disabled: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
   onChoose: (choice: MetaSignupChoice) => void;
 }
 
-function ChoiceOption({ choice, disabled, onChoose }: ChoiceOptionProps) {
+/** A number or an account of the login: the channel, what it is called there
+ *  (the number, the @username) and whose it is (the verified name, the Page). */
+const ChoiceOption = memo(function ChoiceOption({
+  kind,
+  choice,
+  buttonRef,
+  onChoose,
+}: ChoiceOptionProps) {
   return (
     <chakra.button
+      ref={buttonRef}
       type="button"
       data-cy="meta-signup-choice"
-      disabled={disabled}
       onClick={() => onChoose(choice)}
       display="flex"
       alignItems="center"
       gap="3"
       px="3.5"
-      py="2.5"
+      py="3"
       textAlign="start"
       bg="bg.surface"
       borderWidth="1px"
       borderColor="border.default"
-      borderRadius="lg"
+      borderRadius="xl"
       cursor="pointer"
+      transition="border-color 150ms ease, background-color 150ms ease"
       _hover={{ bg: "bg.muted", borderColor: "border.strong" }}
       _focusVisible={{
         outline: "2px solid",
         outlineColor: "border.focus",
         outlineOffset: "2px",
       }}
-      _disabled={{ cursor: "not-allowed", opacity: 0.7 }}
     >
+      <Flex aria-hidden align="center" justify="center" flexShrink={0}>
+        <DeviceTypeIcon type={kind} boxSize={9} />
+      </Flex>
       <Stack gap="0.5" flex="1" minW={0}>
-        <Text textStyle="label" color="text.primary">
+        <Text textStyle="label" color="text.primary" truncate>
           {choice.title}
         </Text>
         {choice.detail && (
-          <Text fontSize="xs" color="text.muted">
+          <Text fontSize="xs" color="text.muted" truncate>
             {choice.detail}
           </Text>
         )}
       </Stack>
-      <FiChevronRight aria-hidden />
+      <Icon boxSize="4" color="text.muted" aria-hidden>
+        <FiChevronRight />
+      </Icon>
     </chakra.button>
   );
-}
+});

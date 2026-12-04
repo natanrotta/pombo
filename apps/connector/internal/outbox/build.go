@@ -16,9 +16,13 @@ import (
 	"pingo/connector/internal/wa"
 )
 
-// Outgoing is the content the API put in the row (OutgoingContent in the
-// API's messaging module). Message references are Pingo ids.
+// Outgoing is what the API put in the row to send (`message.outgoing`: the
+// kind and the OutgoingContent of the API's messaging module). Message
+// references are Pingo ids.
 type Outgoing struct {
+	// Type is the kind of send: text, image, audio, video, document, sticker,
+	// gif, location, contacts, reaction or revoke.
+	Type string `json:"type"`
 	// Text is the message, or the caption of a media message.
 	Text            string `json:"text"`
 	Media           string `json:"media"`

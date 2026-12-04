@@ -2,6 +2,7 @@ import { inject, injectable } from "tsyringe";
 import type { InstagramDeviceDTO } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
+import type { UpdateInstagramCredentialsDTO } from "@modules/instagram/application/dto/instagram.dto";
 import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
 import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type { IInstagramAccountsRepository } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
@@ -10,7 +11,8 @@ import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
-/** Replaces the token. It has to reach the same account. */
+/** Replaces the token with the one that a new login with Facebook becomes. It
+ *  has to reach the same account. */
 @injectable()
 export class UpdateInstagramCredentialsUseCase {
   constructor(
@@ -30,22 +32,22 @@ export class UpdateInstagramCredentialsUseCase {
     accountId: string,
     userId: string,
     deviceId: string,
-    token: string,
+    { accessToken }: UpdateInstagramCredentialsDTO,
   ): Promise<InstagramDeviceDTO> {
     const { instagramId, status } = await this.instagram.credentials(
       accountId,
       deviceId,
     );
     try {
+      const token = await this.graph.exchangeLogin(accessToken);
       const account = await this.graph.inspect(token, instagramId);
       // Whoever removed the old token may have removed the app from the account.
       await this.graph.subscribe(
-        { instagramId, api: account.api, token },
+        { instagramId, token },
         INSTAGRAM_WEBHOOK_FIELDS,
       );
       await this.accounts.updateToken(accountId, deviceId, {
         token,
-        api: account.api,
         expiresAt: account.expiresAt,
       });
     } catch (error) {

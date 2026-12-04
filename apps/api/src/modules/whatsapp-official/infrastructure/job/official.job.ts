@@ -2,22 +2,14 @@ import { container } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
 import { CheckOfficialHealthUseCase } from "@modules/whatsapp-official/application/use-case/devices";
-import { SendOutboxUseCase } from "@modules/whatsapp-official/application/use-case/messages";
 import { FetchTemplatePageUseCase } from "@modules/whatsapp-official/application/use-case/templates";
-import { ProcessWebhookUseCase } from "@modules/whatsapp-official/application/use-case/webhooks";
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
-import type { IOfficialInboxRepository } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
-import type { IOfficialOutboxRepository } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
 import {
   HEALTH_QUEUE,
   type HealthWork,
-  OUTBOX_QUEUE,
-  type OutboxWork,
   TEMPLATE_FETCH_QUEUE,
   type TemplatePageWork,
-  WEBHOOK_EVENT_QUEUE,
-  type WebhookEventWork,
 } from "@modules/whatsapp-official/domain/value-object/official-queues";
 import type {
   IQueueProvider,
@@ -30,71 +22,8 @@ const OVERDUE_MS = 30_000;
 const before = (now: Date, ms: number): Date => new Date(now.getTime() - ms);
 
 export function registerOfficialQueues(queues: IQueueProvider): void {
-  registerInbox(queues);
-  registerOutbox(queues);
   registerTemplates(queues);
   registerHealth(queues);
-}
-
-function registerInbox(queues: IQueueProvider): void {
-  const inbox = container.resolve<IOfficialInboxRepository>(
-    DI_TOKENS.OfficialInboxRepository,
-  );
-  const source: WorkSource<WebhookEventWork> = {
-    claimPending: async (now, limit) =>
-      (await inbox.claimPendingEvents(before(now, OVERDUE_MS), now, limit)).map(
-        ({ eventId, receivedAt }) => ({
-          data: { eventId },
-          since: receivedAt,
-        }),
-      ),
-    fail: (failure) => inbox.failEvent(failure),
-    reopen: ({ eventId }) => inbox.reopenEvent(eventId, new Date()),
-    stateOf: ({ eventId }) => inbox.eventState(eventId),
-  };
-  queues.register(
-    WEBHOOK_EVENT_QUEUE,
-    ({ data }) =>
-      container.resolve(ProcessWebhookUseCase).execute(data.eventId),
-    source,
-  );
-}
-
-/** A message always ends, because it expires. So this work never becomes
- *  failed: the sweep keeps trying it, and its dead letter closes by itself. */
-function registerOutbox(queues: IQueueProvider): void {
-  const outbox = container.resolve<IOfficialOutboxRepository>(
-    DI_TOKENS.OfficialOutboxRepository,
-  );
-  const deadLetters = container.resolve<IDeadLettersRepository>(
-    DI_TOKENS.DeadLettersRepository,
-  );
-  const source: WorkSource<OutboxWork> = {
-    claimPending: async (now, limit) => {
-      await outbox.settleStale(now);
-      const chats = await outbox.listOverdue(before(now, OVERDUE_MS), limit);
-      return chats.map((chatId) => ({ data: { chatId }, since: null }));
-    },
-    fail: (failure) => deadLetters.record(failure),
-    reopen: async () => true,
-    stateOf: async ({ chatId }) => {
-      const next = await outbox.nextAttemptAt(chatId);
-      // One that waits for its next attempt is doing fine.
-      return next && next < before(new Date(), OVERDUE_MS) ? "pending" : "done";
-    },
-  };
-  queues.register(
-    OUTBOX_QUEUE,
-    async ({ data }) => {
-      const next = await container
-        .resolve(SendOutboxUseCase)
-        .execute(data.chatId);
-      if (!next) return;
-      const wait = Math.max(next.getTime() - Date.now(), 0);
-      await queues.announce(OUTBOX_QUEUE, data, wait);
-    },
-    source,
-  );
 }
 
 function registerTemplates(queues: IQueueProvider): void {

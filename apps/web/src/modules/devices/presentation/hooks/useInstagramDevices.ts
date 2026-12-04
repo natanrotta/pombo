@@ -3,11 +3,7 @@ import { repositories } from "@/core/di/repositories";
 import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
-import type {
-  InstagramLoginSignupInput,
-  InstagramSignupInput,
-} from "@/modules/devices/domain/entities/Device";
-import { isInstagramOutcomeUnknown } from "@/modules/devices/presentation/utils/instagramDeviceForm";
+import type { InstagramSignupInput } from "@/modules/devices/domain/entities/Device";
 
 /** What Meta's console needs for Instagram, and whether this server has it. */
 export function useInstagramSetup(enabled = true) {
@@ -19,22 +15,25 @@ export function useInstagramSetup(enabled = true) {
   });
 }
 
-/** The accounts that a login with Facebook reaches. */
+/**
+ * The accounts that a login with Facebook reaches.
+ *
+ * No hook-level `onError` on purpose, here and in `useSignupInstagramDevice`:
+ * the caller owns the failure, because the connect modal says it in its own
+ * step instead of a toast (`useMetaSignup` catches what `mutateAsync` throws).
+ */
 export function useListSignupInstagramAccounts() {
-  const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (accessToken: string) =>
       repositories.devices.listSignupInstagramAccounts(accessToken),
     // It carries the login's token.
     gcTime: 0,
-    onError: (error) => handleError(error),
   });
 }
 
 /** An account of a login with Facebook. */
 export function useSignupInstagramDevice() {
   const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (input: InstagramSignupInput) =>
       repositories.devices.signupInstagram(input),
@@ -42,36 +41,17 @@ export function useSignupInstagramDevice() {
     gcTime: 0,
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),
-    onError: (error) => {
-      if (!isInstagramOutcomeUnknown(error)) handleError(error);
-    },
   });
 }
 
-/** An account of Instagram's own login (no Facebook Page). */
-export function useSignupInstagramLoginDevice() {
-  const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
-  return useMutation({
-    mutationFn: (input: InstagramLoginSignupInput) =>
-      repositories.devices.signupInstagramLogin(input),
-    // It carries the login's code and the webhook secret.
-    gcTime: 0,
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),
-    onError: (error) => {
-      if (!isInstagramOutcomeUnknown(error)) handleError(error);
-    },
-  });
-}
-
+/** A new login with Facebook becomes the token of the account. */
 export function useUpdateInstagramToken(id: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   return useMutation({
-    mutationFn: (token: string) =>
-      repositories.devices.updateInstagramToken(id, token),
-    // It carries Meta's token: do not keep it.
+    mutationFn: (accessToken: string) =>
+      repositories.devices.updateInstagramToken(id, accessToken),
+    // It carries the login: do not keep it.
     gcTime: 0,
     onSuccess: (device) => {
       queryClient.setQueryData(queryKeys.devices.detail(id), device);

@@ -61,7 +61,8 @@ export interface DeviceEventPayloads {
   "official.status": { status: OfficialDeviceStatus; reason?: string };
   "message.received": StoredMessageRef;
   /** `origin: "phone"` is what the owner typed on another device. `outboxId` is
-   *  the `messageId` returned by the send. */
+   *  the `messageId` returned by the send, which on every channel is also the
+   *  id of the message in the chat (`messageId` here). */
   "message.sent": StoredMessageRef & {
     origin: "pingo" | "phone";
     outboxId?: string;

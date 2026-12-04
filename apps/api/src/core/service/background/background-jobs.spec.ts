@@ -1,4 +1,5 @@
 import { startBackgroundJobs } from "./background-jobs";
+import { runInterruptedSends } from "./interrupted-sends";
 import { startRepeating } from "./start-repeating";
 
 const stop = vi.hoisted(() => vi.fn(async () => undefined));
@@ -11,6 +12,10 @@ vi.mock("@modules/account/infrastructure/job/api-usage.job", () => ({
 }));
 vi.mock("@modules/alerts/infrastructure/job/alerts.job", () => ({
   runAlerts: vi.fn(),
+}));
+vi.mock("./interrupted-sends", () => ({
+  INTERRUPTED_SENDS_INTERVAL_MS: 60_000,
+  runInterruptedSends: vi.fn(),
 }));
 vi.mock("@modules/queues/infrastructure/job/queues.job", () => ({
   runQueueMaintenance: vi.fn(),
@@ -34,7 +39,7 @@ describe("startBackgroundJobs", () => {
 
   it("a web process looks for problems and writes its API request counts", () => {
     startBackgroundJobs("web");
-    expect(started()).toEqual(["alerts", "api-usage"]);
+    expect(started()).toEqual(["alerts", "interrupted-sends", "api-usage"]);
     expect(startRepeating).toHaveBeenCalledWith(
       "api-usage",
       10_000,
@@ -48,10 +53,24 @@ describe("startBackgroundJobs", () => {
     expect(started()).toEqual([
       // A worker serves no API: it has no requests to count.
       "alerts",
+      "interrupted-sends",
       "replies",
       "queues",
       "template-auto-sync",
     ]);
+  });
+
+  it("every role fails the sends that a process that died left open, every minute", () => {
+    for (const role of ["web", "worker", "all"] as const) {
+      vi.clearAllMocks();
+      startBackgroundJobs(role);
+      expect(startRepeating).toHaveBeenCalledWith(
+        "interrupted-sends",
+        60_000,
+        runInterruptedSends,
+        expect.anything(),
+      );
+    }
   });
 
   it("imports the templates again every 10 minutes", () => {
@@ -66,7 +85,7 @@ describe("startBackgroundJobs", () => {
 
   it("stops every job it started, then writes the last API counts", async () => {
     await startBackgroundJobs("all")();
-    expect(stop).toHaveBeenCalledTimes(5);
+    expect(stop).toHaveBeenCalledTimes(6);
     expect(flushApiUsage).toHaveBeenCalledTimes(1);
     expect(flushApiUsage.mock.invocationCallOrder[0]).toBeGreaterThan(
       Math.max(...stop.mock.invocationCallOrder),

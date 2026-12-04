@@ -41,6 +41,7 @@ import {
   useDeleteChat,
 } from "@/modules/conversations/presentation/hooks/useConversations";
 import { useMessageDelete } from "@/modules/conversations/presentation/hooks/useMessageDelete";
+import { useMessageResend } from "@/modules/conversations/presentation/hooks/useMessageResend";
 import { useMessageReactions } from "@/modules/conversations/presentation/hooks/useMessageReactions";
 import { useMessagingWindow } from "@/modules/conversations/presentation/hooks/useMessagingWindow";
 import { chatTitle } from "@/modules/conversations/presentation/utils/chatTitle";
@@ -267,6 +268,7 @@ export function ChatConversation({
     [actionContext, react, handleQuote, handleCopy, handleDelete, handleReply],
   );
   const { remove, isDeleting } = deletes;
+  const { resend, canResend } = useMessageResend(chat);
   const confirmDelete = () => {
     if (deleteAsk) {
       if (quotingId === deleteAsk.message.id) setQuotingId(null);
@@ -361,6 +363,11 @@ export function ChatConversation({
           now={today}
           onRetry={retry}
           onDiscard={discard}
+          onResend={
+            !entry.send && canWrite && canResend(entry.message.id)
+              ? resend
+              : undefined
+          }
           onOpenQuote={handleOpenQuote}
           highlight={entry.key === highlight?.key ? highlight : undefined}
           onReached={handleReached}
@@ -380,6 +387,9 @@ export function ChatConversation({
       today,
       retry,
       discard,
+      resend,
+      canResend,
+      canWrite,
       handleOpenQuote,
       handleReached,
       highlight,

@@ -2,7 +2,6 @@
 // Devices — `/api/devices/*` wire contract. Dates are ISO-8601 strings.
 // ------------------------------------------------------------------
 
-import type { InstagramApi } from "./instagram.js";
 import type { OfficialDeviceStatus } from "./official.js";
 
 /** `WHATSAPP` is the unofficial one, a session of the connector.
@@ -216,8 +215,6 @@ export interface InstagramDeviceDTO extends DeviceBaseDTO {
   /** What Meta calls the account, also in its webhooks. */
   instagramId: string;
   username: string;
-  /** Which of Meta's APIs accepts the token. */
-  api: InstagramApi;
   /** The same states as an official device: it has no session either. */
   status: OfficialDeviceStatus;
   /** A `MetaErrorReason`, or what the health check said. New values can

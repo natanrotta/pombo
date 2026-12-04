@@ -106,6 +106,9 @@ export const ErrorCodes = {
   /** The login may not subscribe the account's Page (`pages_manage_metadata`,
    *  `pages_messaging`), so Meta would never call about it. */
   INSTAGRAM_PAGE_PERMISSION_MISSING: "INSTAGRAM_PAGE_PERMISSION_MISSING",
+  /** The login reaches no Facebook Page linked to the account: without a
+   *  Page to subscribe, Meta would never call about it. */
+  INSTAGRAM_PAGE_NOT_FOUND: "INSTAGRAM_PAGE_NOT_FOUND",
   /** The account is already a device, of this or of another account. */
   INSTAGRAM_ALREADY_REGISTERED: "INSTAGRAM_ALREADY_REGISTERED",
   /** Only one private answer per comment, within 7 days, and not after a live. */
@@ -120,6 +123,9 @@ export const ErrorCodes = {
   /** Only one of our own messages, recent enough and still there, is deleted
    *  for everyone. */
   MESSAGE_NOT_DELETABLE: "MESSAGE_NOT_DELETABLE",
+  /** Only a message that failed, and that still has what it sent, is sent
+   *  again (`POST …/messages/:id/resend`). */
+  MESSAGE_NOT_RESENDABLE: "MESSAGE_NOT_RESENDABLE",
   /** An official number reacts only to a message the person sent in the last
    *  30 days, still there. */
   MESSAGE_NOT_REACTABLE: "MESSAGE_NOT_REACTABLE",

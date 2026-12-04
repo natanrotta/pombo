@@ -154,7 +154,15 @@ export function useAutoMarkRead(
     }, wait);
   }, [isOnScreen, unread, failures, mutate]);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // The ref is cleared too: in strict mode the effects run twice on the same
+  // refs, and a timer id left behind would say that one is still scheduled.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    },
+    [],
+  );
 }
 
 /**

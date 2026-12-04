@@ -44,6 +44,12 @@ const CARD_KINDS = new Set([
   "story_mention",
 ]);
 
+/** The failures that a resend of the same message only repeats. */
+const WINDOW_REASONS = new Set<string>([
+  "window_closed",
+  "reply_window_closed",
+]);
+
 /** The file of a stored message. The API serves it whatever its status but
  *  `unavailable`: one not copied yet (or whose copy gave up) is read live
  *  from the channel. */
@@ -223,6 +229,9 @@ interface MessageRowProps {
   onRetry: (key: string) => void;
   /** Must be stable. */
   onDiscard: (key: string) => void;
+  /** Sends a stored message of ours that failed again, as a new message.
+   *  None without it (or once it was asked). Must be stable. */
+  onResend?: (messageId: string) => void;
   /** Goes to the line a quote answers. Must be stable. */
   onOpenQuote?: (key: string) => void;
   /** It was just reached from a quote: it is tinted, and takes the focus once
@@ -250,7 +259,7 @@ interface MessageRowProps {
  * One line of the conversation: the day above the first of its day, then the
  * bubble, with the air of the prototype (10px between runs, 2px within one).
  * A message written here that failed offers to try again and to discard it;
- * a stored one of ours says why it failed. Its height comes from its content
+ * a stored one of ours says why it failed and offers to be sent again. Its height comes from its content
  * only (the picture's place is kept before it loads), so the list measures it
  * once. A quote of a loaded message goes to it.
  */
@@ -261,6 +270,7 @@ export const MessageRow = memo(function MessageRow({
   now,
   onRetry,
   onDiscard,
+  onResend,
   onOpenQuote,
   highlight,
   onReached,
@@ -331,6 +341,12 @@ export const MessageRow = memo(function MessageRow({
     retry = isWindowClosed ? undefined : () => onRetry(entry.key);
   } else if (!send && message.fromMe && message.error) {
     errorText = messageErrorText(message.error, to);
+    // Outside the 24 h window the same message fails again.
+    const canResend =
+      message.status === "FAILED" &&
+      message.deletedAt === null &&
+      !WINDOW_REASONS.has(message.error.reason);
+    retry = onResend && canResend ? () => onResend(message.id) : undefined;
   }
 
   const allowed =

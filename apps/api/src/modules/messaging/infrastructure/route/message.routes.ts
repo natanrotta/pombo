@@ -35,6 +35,15 @@ messageRoutes.get(
   asyncHandler(messageController.getSent.bind(messageController)),
 );
 
+// A new send of one that failed. The Idempotency-Key is of the new send.
+messageRoutes.post(
+  "/devices/:id/messages/:messageId/resend",
+  validateRequest({
+    params: UuidParamSchema.extend({ messageId: z.string().uuid() }),
+  }),
+  asyncHandler(messageController.resend.bind(messageController)),
+);
+
 // One upload for every device of the account: no device in the path.
 messageRoutes.post(
   "/media",

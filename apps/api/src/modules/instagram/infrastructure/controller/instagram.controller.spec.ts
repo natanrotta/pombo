@@ -3,10 +3,8 @@ import type { Request, Response } from "express";
 import { container } from "tsyringe";
 import {
   DeleteInstagramDeviceUseCase,
-  InstagramLoginSignupUseCase,
   InstagramSignupUseCase,
   ListSignupInstagramAccountsUseCase,
-  RegisterInstagramDeviceUseCase,
   RunInstagramHealthCheckUseCase,
   UpdateInstagramCredentialsUseCase,
 } from "@modules/instagram/application/use-case/devices";
@@ -61,18 +59,6 @@ describe("InstagramController", () => {
     execute.mockReset().mockResolvedValue(data);
   });
 
-  it("registers for the caller's account and user", async () => {
-    const body = { name: "IG", instagramId: "178", token: "t" };
-    const { req, res, response } = setup({ body });
-    await controller.register(req, response);
-    expect(container.resolve).toHaveBeenCalledWith(
-      RegisterInstagramDeviceUseCase,
-    );
-    expect(execute).toHaveBeenCalledWith("account-1", "user-1", body);
-    expect(res.status).toHaveBeenCalledWith(201);
-    expect(res.json).toHaveBeenCalledWith({ ok: true, data });
-  });
-
   it("lists the accounts of a login with Facebook", async () => {
     const { req, res, response } = setup({ body: { accessToken: "user" } });
     await controller.listSignupAccounts(req, response);
@@ -93,31 +79,15 @@ describe("InstagramController", () => {
     expect(res.status).toHaveBeenCalledWith(201);
   });
 
-  it("connects an account of Instagram's own login for the caller", async () => {
-    const body = {
-      name: "",
-      code: "c",
-      redirectUri: "https://x/oauth/instagram",
-    };
-    const { req, res, response } = setup({ body });
-    await controller.instagramLoginSignup(req, response);
-    expect(container.resolve).toHaveBeenCalledWith(InstagramLoginSignupUseCase);
-    expect(execute).toHaveBeenCalledWith("account-1", "user-1", body);
-    expect(res.status).toHaveBeenCalledWith(201);
-  });
-
   it("replaces the token and deletes the device", async () => {
-    const update = setup({ body: { token: "new" } });
+    const update = setup({ body: { accessToken: "new" } });
     await controller.updateCredentials(update.req, update.response);
     expect(container.resolve).toHaveBeenCalledWith(
       UpdateInstagramCredentialsUseCase,
     );
-    expect(execute).toHaveBeenCalledWith(
-      "account-1",
-      "user-1",
-      "device-1",
-      "new",
-    );
+    expect(execute).toHaveBeenCalledWith("account-1", "user-1", "device-1", {
+      accessToken: "new",
+    });
 
     const remove = setup();
     await controller.remove(remove.req, remove.response);

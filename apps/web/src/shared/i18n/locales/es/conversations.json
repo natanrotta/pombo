@@ -205,7 +205,9 @@
       "notReactable": "Este mensaje no acepta reacciones.",
       "windowClosed": "La ventana de 24 h se cerró.",
       "notSupported": "Este canal no hace eso.",
-      "notFound": "El mensaje ya no existe."
+      "notFound": "El mensaje ya no existe.",
+      "notResendable": "Este mensaje no se puede enviar de nuevo.",
+      "resendFailed": "No se pudo enviar de nuevo."
     }
   },
   "newChat": {

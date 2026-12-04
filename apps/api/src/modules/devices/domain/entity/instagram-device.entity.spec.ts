@@ -11,7 +11,6 @@ describe("InstagramDevice", () => {
       type: "INSTAGRAM",
       identifier: "@cuidda.demo",
       instagramId: "17841473733036743",
-      api: "FACEBOOK",
       tokenExpiresAt: "2027-01-30T00:00:00.000Z",
     });
     expect(JSON.stringify(json)).not.toMatch(/token_|secret-/i);

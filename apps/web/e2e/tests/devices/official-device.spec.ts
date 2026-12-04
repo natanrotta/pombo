@@ -23,7 +23,7 @@ const SETUP = {
 };
 /** Not real, but the API would accept how they look. */
 const LOGIN_TOKEN = "fake-e2e-login-token-0001";
-const NEW_TOKEN = "fake-e2e-meta-token-0002";
+const NEW_LOGIN_TOKEN = "fake-e2e-login-token-0002";
 
 async function mockSetup(page: Page, overrides: Partial<typeof SETUP> = {}) {
   await page.route("**/api/official/setup", (route) =>
@@ -195,10 +195,14 @@ test.describe("Official Device Detail", () => {
     });
   });
 
-  test("a new token is saved and leaves the page", async ({ page }) => {
+  test("a new login with Facebook renews the token", async ({ page }) => {
+    await mockSetup(page);
     await mockDevice(page, {
       status: "CREDENTIALS_INVALID",
       statusReason: "auth_invalid",
+    });
+    await new DevicesListPage(page).stubFacebookLogin({
+      accessToken: NEW_LOGIN_TOKEN,
     });
     let body: unknown;
     await page.route(
@@ -211,12 +215,12 @@ test.describe("Official Device Detail", () => {
     await detailPage.goto(DEVICE.id);
     await expect(detailPage.accessLostTitle).toBeVisible();
 
-    await detailPage.newTokenInput.fill(NEW_TOKEN);
-    await detailPage.replaceTokenButton.click();
+    // No token is typed: the login is the only way to renew it.
+    await expect(detailPage.reloginButton).toBeEnabled();
+    await detailPage.reloginButton.click();
 
-    await expect(detailPage.tokenReplacedToast).toBeVisible();
-    await expect(detailPage.newTokenInput).toHaveValue("");
-    expect(body).toEqual({ token: NEW_TOKEN });
+    await expect(detailPage.tokenRenewedToast).toBeVisible();
+    expect(body).toEqual({ accessToken: NEW_LOGIN_TOKEN });
   });
 
   // ── Negative path ──────────────────────────────────────────────────────

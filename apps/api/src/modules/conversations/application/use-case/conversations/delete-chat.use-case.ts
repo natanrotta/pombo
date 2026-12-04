@@ -6,7 +6,7 @@ import { ErrorCodes } from "@shared/error/error-codes";
 
 /**
  * "Apagar conversa", in Pingo only: the chat leaves the inbox, its search and
- * its counts; its messages and its contact stay, and the person is told
+ * its counts; its messages stay, and the person is told
  * nothing. A new message, in or out, brings it back with its history. Deleting
  * it again changes nothing.
  */

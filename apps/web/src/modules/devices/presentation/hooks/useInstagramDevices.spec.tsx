@@ -56,7 +56,6 @@ describe("useInstagramSetup", () => {
       verifyToken: "v",
       fields: ["messages"],
       login: null,
-      instagramLogin: null,
     });
     const { result, rerender } = renderHook(
       ({ enabled }) => useInstagramSetup(enabled),
@@ -69,46 +68,37 @@ describe("useInstagramSetup", () => {
 });
 
 describe("useSignupInstagramDevice", () => {
-  it("refreshes the list, also after an error", async () => {
+  it("refreshes the list also after an error, and leaves the failure to its caller", async () => {
     queryClient.setQueryData(queryKeys.devices.list(), []);
-    devicesRepository.signupInstagram.mockRejectedValue(
-      new AppError("no", ErrorCodes.INSTAGRAM_TOKEN_INVALID, 422),
-    );
+    const refusal = new AppError("no", ErrorCodes.INSTAGRAM_TOKEN_INVALID, 422);
+    devicesRepository.signupInstagram.mockRejectedValue(refusal);
     const { result } = renderHook(() => useSignupInstagramDevice(), {
       wrapper,
     });
-    await act(() => result.current.mutateAsync(INPUT).catch(() => undefined));
+    await act(() =>
+      expect(result.current.mutateAsync(INPUT)).rejects.toBe(refusal),
+    );
 
-    expect(handleErrorMock).toHaveBeenCalledTimes(1);
+    // The connect modal says it in its own step: no toast.
+    expect(handleErrorMock).not.toHaveBeenCalled();
     expect(
       queryClient.getQueryState(queryKeys.devices.list())?.isInvalidated,
     ).toBe(true);
   });
-
-  it("leaves an outcome nobody knows to whoever registers", async () => {
-    devicesRepository.signupInstagram.mockRejectedValue(
-      new AppError("timeout", "NETWORK_ERROR", 0),
-    );
-    const { result } = renderHook(() => useSignupInstagramDevice(), {
-      wrapper,
-    });
-    await act(() => result.current.mutateAsync(INPUT).catch(() => undefined));
-    expect(handleErrorMock).not.toHaveBeenCalled();
-  });
 });
 
 describe("useUpdateInstagramToken", () => {
-  it("writes the device it answers into its detail", async () => {
+  it("sends the new login and writes the device it answers into its detail", async () => {
     const device = makeInstagramDevice({ status: "ACTIVE" });
     devicesRepository.updateInstagramToken.mockResolvedValue(device);
     const { result } = renderHook(() => useUpdateInstagramToken("i1"), {
       wrapper,
     });
-    await act(() => result.current.mutateAsync("n".repeat(30)));
+    await act(() => result.current.mutateAsync("user-token"));
 
     expect(devicesRepository.updateInstagramToken).toHaveBeenCalledWith(
       "i1",
-      "n".repeat(30),
+      "user-token",
     );
     expect(queryClient.getQueryData(queryKeys.devices.detail("i1"))).toEqual(
       device,

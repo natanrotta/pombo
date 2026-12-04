@@ -89,7 +89,7 @@ export interface IMessageMediaRepository {
   avatarTargetInternal(
     chatId: string,
   ): Promise<(AvatarTarget & { deviceType: DeviceType }) | null>;
-  /** On the contact of a private chat, or on the group. Null: it has none.
+  /** On the chat, of a person or of a group. Null: it has none.
    *  False when there is nowhere to keep it. */
   setAvatarInternal(
     chatId: string,

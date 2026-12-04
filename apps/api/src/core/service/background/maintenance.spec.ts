@@ -79,25 +79,20 @@ describe("maintenanceTasks", () => {
     for (const token of [
       DI_TOKENS.DeviceEventsRepository,
       DI_TOKENS.WebhookDeliveriesRepository,
-      DI_TOKENS.OutboxRepository,
-      DI_TOKENS.InstagramOutboxRepository,
     ]) {
       expect(called(token, "purge")).toEqual([daysAgo(7)]);
     }
-    expect(called(DI_TOKENS.OfficialOutboxRepository, "purge")).toEqual([
-      daysAgo(7),
-    ]);
   });
 
-  it("keeps webhooks while Meta may send them again, and failures a month", () => {
-    expect(called(DI_TOKENS.OfficialInboxRepository, "purgeEvents")).toEqual([
-      daysAgo(8),
-      daysAgo(30),
-    ]);
-    expect(called(DI_TOKENS.InstagramInboxRepository, "purgeEvents")).toEqual([
-      daysAgo(2),
-      daysAgo(30),
-    ]);
+  it("deletes no send: each one is a message of its chat", () => {
+    for (const name of ["outbox", "officialOutbox", "instagramOutbox"]) {
+      expect(MAINTENANCE_TASK_NAMES).not.toContain(name);
+    }
+    expect(repositories.has(DI_TOKENS.OutboxRepository)).toBe(false);
+    expect(repositories.has(DI_TOKENS.InstagramSendsRepository)).toBe(false);
+  });
+
+  it("keeps failures a month, and the connection history three", () => {
     expect(called(DI_TOKENS.DeadLettersRepository, "purge")).toEqual([
       daysAgo(30),
     ]);

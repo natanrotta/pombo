@@ -17,10 +17,13 @@ const TARGET = "3f1c2f0e-0000-4000-8000-000000000009";
 
 describe("OfficialChannel", () => {
   const execute = vi.fn();
+  const resend = vi
+    .fn()
+    .mockResolvedValue({ messageId: "m2", status: "SERVER_ACK" });
   const readReceipt = vi.fn().mockResolvedValue(undefined);
   const startChat = vi.fn().mockResolvedValue({ chatId: "c1" });
   const sut = new OfficialChannel(
-    { execute } as unknown as SendOfficialMessageUseCase,
+    { execute, resend } as unknown as SendOfficialMessageUseCase,
     {} as MarkOfficialChatReadUseCase,
     {} as DownloadOfficialMediaUseCase,
     {} as GetOfficialMessageUseCase,
@@ -123,5 +126,22 @@ describe("OfficialChannel", () => {
       }),
     ).rejects.toMatchObject({ statusCode: 422 });
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("sends a failed message again through the same use case", async () => {
+    const request = {
+      accountId: "a",
+      deviceId: "d",
+      messageId: "failed-1",
+      idempotencyKey: "again-1",
+      source: "dashboard" as const,
+      allowedRecipients: [],
+      userId: "u1",
+    };
+    await expect(sut.resend(request)).resolves.toEqual({
+      messageId: "m2",
+      status: "SERVER_ACK",
+    });
+    expect(resend).toHaveBeenCalledExactlyOnceWith(request);
   });
 });

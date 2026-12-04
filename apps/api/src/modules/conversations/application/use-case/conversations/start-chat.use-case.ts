@@ -10,7 +10,7 @@ import { ErrorCodes } from "@shared/error/error-codes";
 
 /**
  * "Nova conversa": the chat of a number on a device of the account, as the
- * inbox lists it. The device's channel finds or creates it (with its contact)
+ * inbox lists it. The device's channel finds or creates it
  * and brings back one that was deleted; a channel where a number starts nothing
  * (Instagram) is refused (`CHANNEL_NOT_SUPPORTED`). Nothing is sent: an
  * official chat whose window is closed says so (`windowClosesAt`), and its

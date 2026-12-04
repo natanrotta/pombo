@@ -8,19 +8,21 @@
 | | Connector (Go, whatsmeow) | API (Node) |
 |---|---|---|
 | Owns | the sockets, the session keys, the sending and its pace | who may do what: REST, MCP, dashboard, webhooks |
-| Writes | device status and history, events, chats, messages, send results | accounts, tokens, device settings, new sends and reviews, webhook deliveries; the row of a private chat it sends to or starts (`openWhatsAppChat`), and its soft delete |
+| Writes | device status and history, events, chats (with who waits in them), messages, send results | accounts, tokens, device settings, new sends (a PENDING `message`), webhook deliveries; the row of a chat it sends to or starts (`openWhatsAppChat`), and its soft delete |
 | Deploy | rare, and only when asked | any time: it touches no socket |
 
-**Postgres is the contract.** The API asks for a send by inserting an `outbox_message`; the
-connector tells what happened by inserting rows. The internal HTTP API exists only for what needs
+**Postgres is the contract.** The API asks for a send by inserting a `message` that is `PENDING`,
+with what to send in `outgoing` (JSON: the `type` and the `OutgoingContent` fields, read by
+`outbox.Outgoing`); the connector claims it, sends it and writes on that same row what happened. The internal HTTP API exists only for what needs
 the live connection and an answer now (pair, pause, unlink, resolve a number, groups, read
 receipts, media). Something that must survive a restart goes in the database, not in a call.
 
 **Only unofficial devices exist for the connector.** The session is in `device_whatsapp`, which only
 a device of type `WHATSAPP` has, so every query about a device goes through it (`device` itself has
 only the `identifier`, the account and the name). An official device is the same as a missing one.
-Its sends are in a table of the API that the connector never uses. So the sweeps of `outbox_message`
-need no filter. The one exception is `convert-content`, which starts no session: it also converts
+Its sends are rows of the same `message` table, settled by the API in the request that made them:
+the claim joins `device_whatsapp`, and every sweep of the queue (`EndSend`, `RecoverInterrupted`,
+`ExpireStale`) is limited to the devices that are in it. The one exception is `convert-content`, which starts no session: it also converts
 what official devices had stored encrypted.
 
 - The tables belong to Prisma. The connector never creates or alters one: change `schema.prisma`,
@@ -74,15 +76,30 @@ what official devices had stored encrypted.
    both together. Right after the event, it calls `pg_notify('device_events', <device id>)`:
    Postgres delivers it on the commit, so the API wakes up only for an event it can read. It only
    saves time: the table says what happened.
-3. **Sent: the id before the socket.** The row gets its `wa_message_id` when it is claimed, so a
-   late receipt can still settle it. `message.status` mirrors how far each message of ours got,
+3. **Sent: the queued row is the message, and it gets its id before the socket.** A send exists
+   in its chat since the API accepted it (`PENDING`, with a preview as `content` and no `raw`), so
+   one that waits or fails is seen too: `FAILED` keeps why in `error_reason`. It is claimed in the
+   order of its chat (`ClaimNext`: `SENDING`, with its `wa_message_id`, so a late receipt can still
+   settle it). When WhatsApp takes it, `fillOwn` writes on that row what was really sent (`content`,
+   `raw`, the sender, the time, the chat WhatsApp answered for). The answer of the send
+   (`CompleteSend`, by the row's id) and its echo (`SaveMessage`, by the WhatsApp id) both call it,
+   in either order: the first one fills the row, tells the chat (`trackChat`) and appends the one
+   `message.sent`; the second finds `raw` filled and changes nothing. An echo with no row to fill is
+   inserted only when the device has no message of ours with that id (typed on the phone:
+   `source = 'phone'`); no unique index says so, so the writers look first. A row that was deleted
+   for everyone, or that only carries a reaction or a revoke, is never filled.
+   `message.status` mirrors how far each message of ours got,
    the ones typed on the phone included, and it only moves forward. A receipt that arrives before a message typed on the phone is saved
    has nothing to update, so that message can stay at "sent". `delivered_at` and `read_at` are when
-   the person got it and read it, and are set once; READ also fills `delivered_at`. (If the receipt
+   the person got it and read it, and are set once; READ also fills `delivered_at`. Only a send of
+   Pingo's (`source` is not `phone`) gets the event `message.status`, whose `outboxId` is the id
+   of the message. (If the receipt
    came before the message was saved, they are when the receipt was applied.) A "played" receipt
    counts as READ. In a received message, `read_at` is when we marked it as read.
 4. **When in doubt, do not send again.** An error after the message may have left is `UNCERTAIN`:
-   only a receipt moves it. Classify a new error in `internal/outbox/classify.go`, with
+   only a receipt moves it (or its echo, which fills it). Its reason is in its event only: the row
+   keeps an error just when it is `FAILED`. A row left `SENDING` by a process that died is
+   `UNCERTAIN` at the next boot (`RecoverInterrupted`), never sent again. Classify a new error in `internal/outbox/classify.go`, with
    a test. The fallback is always ambiguous.
 5. **An `UNCERTAIN` or `FAILED` message does not hold its chat**: the next ones go out.
 6. **The pace belongs here** (gap, per-minute ceiling, one send at a time per number). A delay set
@@ -96,7 +113,12 @@ what official devices had stored encrypted.
    counted in `chat.unread_count`**, for the list of chats. Only the trigger `message_sync_chat` (in
    the API's migrations) writes both, in the transaction that saves, updates, moves or deletes the
    message: never write them from Go or from the API. A new way to change `content_type`,
-   `occurred_at` or another column it reads goes in the trigger too.
+   `occurred_at` or another column it reads goes in the trigger too. That is the only trigger that
+   follows a message. Who waits (`chat.waiting_since`, `chat.answered_at`) and bringing back a
+   deleted chat are written by whoever inserts the message, right after it and only when the row is
+   new, or when a send of ours is filled (`fillOwn`): `db.trackChat` here (`SaveMessage`,
+   `CompleteSend`, `SaveHistory`), and
+   `core/database/chat-activity.ts` in the API, with the same statement: change both together.
 9. **A reaction is not a message.** It is a row of `message_reaction`, one per person and message
    it reacts to (by WhatsApp's id, so it may come before that message): the newest one wins, an
    older one that arrives late changes nothing. An empty emoji (a removal) keeps the row as a
@@ -116,16 +138,20 @@ what official devices had stored encrypted.
    device that is gone gives no row there (`db.ErrNotFound`), which is ignored and is not the same
    as a message that is already stored. A message is unique by `(chat_id, wa_message_id)`, and
    `reply_to_message_id` is looked up with that key when it is saved: null if that one is not stored.
-   The API also creates a private chat, by the same key, when it queues a send to it or a person
-   starts it ("Nova conversa", `core/database/open-whatsapp-chat.ts`): the inbox shows it before the
+   The API also creates a chat (a group too: a queued send needs its `chat_id`), by the same key,
+   when it queues a send to it or a person starts it ("Nova conversa", `core/database/open-whatsapp-chat.ts`): the inbox shows it before the
    connector sends; `upsertChat` completes the row. A chat deleted in the dashboard
    (`chat.deleted_at`) keeps its row: every lookup here still finds it, and a new message brings it
-   back (trigger `message_revive_chat`, not for a history import). Lists leave it out.
+   back (`trackChat`, not for a history import). Lists leave it out.
 11. **A person has one chat.** When WhatsApp reveals the LID of a chat saved under the phone, the
     chat changes its JID and **keeps its id**. If the LID already has a chat, the messages move to
     it with their ids (one that both have is kept once), and only then the other chat is deleted:
     deleting it first would delete its messages. Both chats are locked before that, in the order of
-    their ids. Unsent rows of the queue follow.
+    their ids. The sends that wait are messages of the chat, so they follow it, and the claim reads
+    the JID of the chat they are in. The chat that stays takes the last answer of the two
+    and waits since the first message after it (`mergeChats`, after the messages moved), and keeps
+    what the API's `replies` had announced, reserved or dismissed in either. The photo of the chat
+    that goes away is not carried over: the API fetches it again.
 12. **Bad timing must not become a reconnection.** A failed save makes the session reconnect. The
     trigger locks the chat after the message (when marking as read too), and the saves do the
     opposite. So `db.inTx` retries a deadlock, and also a chat whose new JID was taken meanwhile
@@ -155,7 +181,10 @@ what official devices had stored encrypted.
     everyone is only of our own messages, not deleted yet, in the chat the row is addressed to.
     It goes through the outbox, paced like any send, and is recorded as when our phone deletes
     one (rule 13), with `message.updated`, in the transaction that completes the send. When it is
-    uncertain nothing is deleted here, as with an uncertain reaction.
+    uncertain nothing is deleted here, as with an uncertain reaction. A reaction and a delete are
+    queued as a row of `message` too (`content_type` `reaction` or `revoke`), which only carries
+    the send: completing it moves that row to `SERVER_ACK`, with no `message.sent`, and nothing
+    lists it as a message.
 
 17. **The history is stored only when asked for.** A device created with `sync_history` pairs
     asking the phone for the full history of the last 90 days (`session.fullSyncPayload`, this

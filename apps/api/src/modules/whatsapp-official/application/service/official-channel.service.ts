@@ -6,6 +6,7 @@ import type {
 import type {
   ChannelMedia,
   ChannelMessage,
+  ChannelResendInput,
   ChannelSendInput,
   ChannelSendResult,
   IChannel,
@@ -159,6 +160,10 @@ export class OfficialChannel implements IChannel {
       mediaUploadId: uploadOf(input.message),
       userId: input.userId,
     });
+  }
+
+  resend(input: ChannelResendInput): Promise<ChannelSendResult> {
+    return this.sendMessage.resend(input);
   }
 
   markRead(

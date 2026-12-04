@@ -11,6 +11,7 @@ import {
   DeleteMessageUseCase,
   type DeleteScope,
   GetSentMessageUseCase,
+  ResendMessageUseCase,
   MarkChannelChatReadUseCase,
   ReactToMessageUseCase,
   SendChannelMessageUseCase,
@@ -132,6 +133,28 @@ export class PublicApiController {
       allowedRecipients: access.allowedRecipients,
       recipientRule: access.recipientRule,
       allowMediaUrls: access.allowMediaUrls,
+    });
+    const data: SentMessageResponseDTO = {
+      messageId: sent.messageId,
+      status: sent.status,
+      chatId: sent.chatId ?? null,
+      recipient: sent.recipient ?? null,
+    };
+    return res.status(202).json({ ok: true, data });
+  }
+
+  /** A message that failed, sent again as a new one. */
+  async resend(req: Request, res: Response): Promise<Response> {
+    const access = requireAccess(req);
+    const { messageId } = req.params as { messageId: string };
+    const sent = await container.resolve(ResendMessageUseCase).execute({
+      accountId: access.accountId,
+      deviceId: deviceOf(res).id,
+      messageId,
+      idempotencyKey: idempotencyKeyOf(req),
+      source: "api",
+      allowedRecipients: access.allowedRecipients,
+      recipientRule: access.recipientRule,
     });
     const data: SentMessageResponseDTO = {
       messageId: sent.messageId,

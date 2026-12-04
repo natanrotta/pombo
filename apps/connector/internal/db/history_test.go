@@ -52,7 +52,8 @@ func TestTheOldestStoredMessageAnchorsARequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldest, err := d.OldestMessage(ctx, deviceID, "77@lid")
-	if err != nil || oldest.WaID != "O" || !oldest.FromMe || !oldest.At.Equal(older.SentAt.UTC().Truncate(time.Millisecond)) {
+	// The column keeps milliseconds, and Postgres rounds to them.
+	if err != nil || oldest.WaID != "O" || !oldest.FromMe || oldest.At.Sub(older.SentAt).Abs() > time.Millisecond {
 		t.Errorf("%+v, %v", oldest, err)
 	}
 }

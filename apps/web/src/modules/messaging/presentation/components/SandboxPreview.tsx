@@ -196,7 +196,7 @@ const PreviewBubble = memo(function PreviewBubble({
 }: PreviewBubbleProps) {
   const { t } = useTranslation("sandbox");
   const { t: tOfficial } = useTranslation("official");
-  const error = sent?.error ?? null;
+  const error = sent?.error ?? item.error ?? null;
   const message: BubbleMessage = {
     type: item.preview.type,
     content: item.preview.content,

@@ -15,15 +15,10 @@ export const officialSchema = z.object({
   META_APP_ID: optionalEnv(z.string().regex(/^\d+$/)),
   META_APP_SECRET: optionalEnv(z.string().min(16)),
   // The configurations of "Facebook Login for Business" behind the buttons that
-  // connect a number or an account in the dashboard. Without one, only the
-  // manual form shows.
+  // connect a number or an account in the dashboard: the only way to connect
+  // one. Without it, that channel cannot be connected.
   META_WHATSAPP_SIGNUP_CONFIG_ID: optionalEnv(z.string().regex(/^\d+$/)),
   META_INSTAGRAM_SIGNUP_CONFIG_ID: optionalEnv(z.string().regex(/^\d+$/)),
-  // The login of Instagram itself (Instagram API with Instagram Login), for an
-  // account with no Facebook Page. Its id and secret are the Instagram app's,
-  // in the Instagram product of Meta's console: not META_APP_ID's.
-  INSTAGRAM_APP_ID: optionalEnv(z.string().regex(/^\d+$/)),
-  INSTAGRAM_APP_SECRET: optionalEnv(z.string().min(16)),
   // Any random text. Meta sends it back once, to prove who set the URL.
   META_WEBHOOK_VERIFY_TOKEN: optionalEnv(z.string().min(32)),
   // Seals the customers' tokens. It is not MESSAGE_ENCRYPTION_KEY on purpose:
@@ -40,18 +35,6 @@ export const officialSchema = z.object({
     .default("v27.0"),
   // Only tests point it somewhere else.
   META_GRAPH_BASE_URL: z.string().url().default("https://graph.facebook.com"),
-  // The other API of Instagram, for the tokens of its own login. Only tests
-  // point it somewhere else.
-  INSTAGRAM_GRAPH_BASE_URL: z
-    .string()
-    .url()
-    .default("https://graph.instagram.com"),
-  // Where the code of Instagram's login is exchanged. Only tests point it
-  // somewhere else.
-  INSTAGRAM_OAUTH_BASE_URL: z
-    .string()
-    .url()
-    .default("https://api.instagram.com"),
   // Where Meta reaches this API, for the URL to paste in its console.
   API_PUBLIC_URL: z.string().url().default("http://localhost:4444"),
 });
@@ -74,16 +57,11 @@ export const refineOfficial = (
 ): void => {
   if (!cfg.WHATSAPP_OFFICIAL_ENABLED && !cfg.INSTAGRAM_ENABLED) return;
   const isDeployed = !["local", "test"].includes(cfg.NODE_ENV);
-  for (const path of [
-    "META_GRAPH_BASE_URL",
-    "INSTAGRAM_GRAPH_BASE_URL",
-    "INSTAGRAM_OAUTH_BASE_URL",
-  ] as const) {
-    if (!isDeployed || cfg[path].startsWith("https://")) continue;
+  if (isDeployed && !cfg.META_GRAPH_BASE_URL.startsWith("https://")) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: [path],
-      message: `${path} must use https: it gets every token`,
+      path: ["META_GRAPH_BASE_URL"],
+      message: "META_GRAPH_BASE_URL must use https: it gets every token",
     });
   }
   for (const path of REQUIRED) {

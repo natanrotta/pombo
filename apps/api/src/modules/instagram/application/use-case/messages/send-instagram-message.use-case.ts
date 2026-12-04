@@ -11,19 +11,33 @@ import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
 import { hasReadLatest } from "@modules/conversations/domain/value-object/last-read";
+import {
+  replaySend,
+  type SendFailure,
+  sendNow,
+} from "@modules/conversations/application/service/send-now";
 import { hasWindow } from "@modules/conversations/domain/value-object/service-window";
 import type { SendInstagramMessageDTO } from "@modules/instagram/application/dto/instagram.dto";
 import { InstagramApiService } from "@modules/instagram/application/service/instagram-api.service";
 import type {
+  IInstagramGraphApi,
+  InstagramAccess,
   InstagramAttachmentType,
   InstagramOutgoing,
   InstagramReactionOutgoing,
+  InstagramSendable,
 } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
+import type { InstagramCredentials } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type {
-  IInstagramOutboxRepository,
-  InstagramOutboxMessage,
-} from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
-import { INSTAGRAM_OUTBOX_QUEUE } from "@modules/instagram/domain/value-object/instagram-queues";
+  BeginInstagramSend,
+  IInstagramSendsRepository,
+  InstagramSendContent,
+  InstagramSentMessage,
+} from "@modules/instagram/domain/repository/instagram-sends-repository.interface";
+import {
+  InstagramApiError,
+  InstagramUnreachableError,
+} from "@modules/instagram/domain/value-object/instagram-error";
 import {
   BadRequestError,
   ConflictError,
@@ -31,11 +45,8 @@ import {
   NotFoundError,
 } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
-import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
-import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
-const HOUR_MS = 60 * 60 * 1000;
 /** The key is part of a database index, which limits its size. */
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 
@@ -66,10 +77,31 @@ type Message = Exclude<RequestMessage, Reaction>;
 /** How Instagram shows the heart in a chat: as its emoji. */
 const HEART_TEXT = "❤️";
 
+/** Who asks for a message to be sent again, and which one. */
+export interface ResendInstagramMessageInput {
+  accountId: string;
+  deviceId: string;
+  messageId: string;
+  idempotencyKey: string;
+  source: MessageSource;
+  userId?: string | undefined;
+  allowedRecipients?: string[] | undefined;
+}
+
+/** What leaves: a message as Meta takes it, or a reaction. */
+type Ready =
+  | { kind: "message"; message: InstagramSendable; replyToMid: string | null }
+  | InstagramReactionOutgoing;
+
+/** Meta has nobody to send it to. */
+class NoRecipientError extends Error {}
+
 /**
  * The only way to send from an Instagram device. It decides whether a message
- * may go, and saves it: from then on it is in the chat, and a worker sends it.
- * Only to somebody who wrote: Instagram has no first contact and no template.
+ * may go, saves it (from then on it is in the chat) and asks Meta in the same
+ * request: the answer says whether Meta took it. Nothing is tried twice: one
+ * that failed is sent again by a person (`resend`). Only to somebody who
+ * wrote: Instagram has no first contact and no template.
  */
 @injectable()
 export class SendInstagramMessageUseCase {
@@ -78,36 +110,27 @@ export class SendInstagramMessageUseCase {
     private readonly instagram: InstagramApiService,
     @inject(DI_TOKENS.ConversationsRepository)
     private readonly conversations: IConversationsRepository,
-    @inject(DI_TOKENS.InstagramOutboxRepository)
-    private readonly outbox: IInstagramOutboxRepository,
-    @inject(DI_TOKENS.QueueProvider)
-    private readonly queues: IQueueProvider,
+    @inject(DI_TOKENS.InstagramSendsRepository)
+    private readonly sends: IInstagramSendsRepository,
+    @inject(DI_TOKENS.InstagramGraphApi)
+    private readonly graph: IInstagramGraphApi,
     @inject(DI_TOKENS.SecretCipher)
     private readonly cipher: IContentCipher,
-    @inject(DI_TOKENS.AppConfig)
-    private readonly config: AppConfig,
   ) {}
 
   async execute(
     input: SendInstagramMessageInput,
   ): Promise<SendInstagramMessageResponseDTO> {
     const { accountId, deviceId, idempotencyKey, message } = input;
-    await this.instagram.credentials(accountId, deviceId);
+    const credentials = await this.instagram.credentials(accountId, deviceId);
     this.assertMediaUrls(input);
     if (message.type === "reaction") assertReaction(input, message);
-    if (
-      idempotencyKey.length === 0 ||
-      idempotencyKey.length > MAX_IDEMPOTENCY_KEY_LENGTH
-    ) {
-      throw new BadRequestError(
-        `The idempotency key must have 1 to ${MAX_IDEMPOTENCY_KEY_LENGTH} characters`,
-      );
-    }
+    assertKey(idempotencyKey);
 
     // Before everything that can change: a replay must succeed even if the
     // window is closed by now.
     const requestHash = this.hash(input);
-    const previous = await this.outbox.findByIdempotencyKey(
+    const previous = await this.sends.findByIdempotencyKey(
       deviceId,
       idempotencyKey,
     );
@@ -130,7 +153,7 @@ export class SendInstagramMessageUseCase {
         ErrorCodes.RECIPIENT_NOT_ALLOWED,
       );
     }
-    if (previous) return this.replay(previous, requestHash);
+    if (previous) return toResponse(replaySend(previous, requestHash));
     // Known only by the username of its comments: Meta has no one to send to.
     if (chat.igsid === null) {
       throw new ConflictError(
@@ -142,59 +165,151 @@ export class SendInstagramMessageUseCase {
     await this.assertUnchanged(input, chat);
 
     const now = new Date();
-    const windowClosesAt = chat.windowClosesAt;
-    if (!hasWindow(windowClosesAt, now)) {
+    if (!hasWindow(chat.windowClosesAt, now)) {
       throw new ConflictError(
         "The 24-hour window is closed",
         undefined,
         ErrorCodes.WINDOW_CLOSED,
       );
     }
-    const deadline = new Date(
-      now.getTime() + this.config.OUTBOX_TTL_HOURS * HOUR_MS,
-    );
-    // Never after the window: Meta would refuse it.
-    const expiresAt =
-      windowClosesAt && windowClosesAt < deadline ? windowClosesAt : deadline;
-    const { message: saved, isNew } =
+    const content =
       message.type === "reaction"
-        ? await this.outbox.enqueueReaction({
-            deviceId,
-            chatId: chat.id,
-            idempotencyKey,
-            requestHash,
-            reaction: await this.toReaction(input, message, chat),
-            expiresAt,
-            now,
-          })
-        : await this.enqueue(input, message, chat, {
-            requestHash,
-            expiresAt,
-            now,
-          });
-    if (!isNew) return this.replay(saved, requestHash);
-    await this.queues.announce(INSTAGRAM_OUTBOX_QUEUE, {
-      chatId: saved.chatId,
+        ? await this.toReaction(input, message, chat)
+        : await this.toContent(input, message, chat);
+    return this.deliver(credentials, {
+      ...content,
+      accountId,
+      deviceId,
+      chatId: chat.id,
+      idempotencyKey,
+      requestHash,
+      source: input.source,
+      sentByUserId: input.userId ?? null,
+      now,
     });
-    return toResponse(saved);
   }
 
-  private async enqueue(
+  /**
+   * Sends a message of this device again, as a new one: what it said, to the
+   * same chat, under a new key. Only one that failed, and that still has what
+   * it sent. The old one stays as it is.
+   */
+  async resend(
+    input: ResendInstagramMessageInput,
+  ): Promise<SendInstagramMessageResponseDTO> {
+    const { accountId, deviceId, idempotencyKey, messageId } = input;
+    const credentials = await this.instagram.credentials(accountId, deviceId);
+    assertKey(idempotencyKey);
+    const requestHash = this.cipher.fingerprint(
+      JSON.stringify({ resend: messageId }),
+    );
+    const previous = await this.sends.findByIdempotencyKey(
+      deviceId,
+      idempotencyKey,
+    );
+    const original = await this.sends.findSent(accountId, deviceId, messageId);
+    const chat =
+      original &&
+      (await this.conversations.findChatById(
+        accountId,
+        deviceId,
+        original.chatId,
+      ));
+    if (!original || !chat) {
+      throw new NotFoundError(
+        "Message not found",
+        undefined,
+        ErrorCodes.MESSAGE_NOT_FOUND,
+      );
+    }
+    if (!isAllowedRecipient(input.allowedRecipients ?? [], [chat.id])) {
+      throw new ForbiddenError(
+        "This token may not send to this recipient",
+        undefined,
+        ErrorCodes.RECIPIENT_NOT_ALLOWED,
+      );
+    }
+    if (previous) return toResponse(replaySend(previous, requestHash));
+    const { id: _id, chatId, status, ...sent } = original;
+    const { outgoing } = sent;
+    if (status !== "FAILED" || outgoing === null) {
+      throw new ConflictError(
+        "Only a message that failed can be sent again",
+        undefined,
+        ErrorCodes.MESSAGE_NOT_RESENDABLE,
+      );
+    }
+    const now = new Date();
+    if (!hasWindow(chat.windowClosesAt, now)) {
+      throw new ConflictError(
+        "The 24-hour window is closed",
+        undefined,
+        ErrorCodes.WINDOW_CLOSED,
+      );
+    }
+    return this.deliver(credentials, {
+      ...sent,
+      outgoing,
+      accountId,
+      deviceId,
+      chatId,
+      idempotencyKey,
+      requestHash,
+      source: input.source,
+      sentByUserId: input.userId ?? null,
+      now,
+    });
+  }
+
+  /** Saves it, asks Meta, and saves what Meta said. */
+  private async deliver(
+    credentials: InstagramCredentials,
+    data: BeginInstagramSend,
+  ): Promise<SendInstagramMessageResponseDTO> {
+    const { message, isNew, to } = await this.sends.begin(data);
+    if (!isNew) return toResponse(replaySend(message, data.requestHash));
+    const send = {
+      id: message.id,
+      deviceId: data.deviceId,
+      outgoing: data.outgoing,
+    };
+    await sendNow(message, {
+      call: () => {
+        if (to === null) throw new NoRecipientError();
+        const content = readyOf(data.outgoing);
+        return this.instagram.call(credentials, (access) =>
+          this.send(access, to, content),
+        );
+      },
+      complete: (mid) => this.sends.complete(send, mid),
+      fail: (failure) => this.sends.fail(send, failure, data.now),
+      failureOf,
+    });
+    const sent = await this.sends.findById(data.accountId, message.id);
+    return toResponse(sent ?? message);
+  }
+
+  /** Meta's id of the message; null for a reaction, which has none. */
+  private async send(
+    access: InstagramAccess,
+    to: string,
+    content: Ready,
+  ): Promise<string | null> {
+    if (content.kind === "reaction") {
+      await this.graph.react(access, to, content.mid, content.react);
+      return null;
+    }
+    return this.graph.send(access, to, content.message, content.replyToMid);
+  }
+
+  private async toContent(
     input: SendInstagramMessageInput,
     message: Message,
     chat: Chat,
-    queue: { requestHash: string; expiresAt: Date; now: Date },
-  ) {
+  ): Promise<InstagramSendContent> {
     const replyTo = await this.findReply(input, chat);
     const { type, content } = toStored(message);
-    return this.outbox.enqueue({
-      accountId: input.accountId,
-      deviceId: input.deviceId,
-      chatId: chat.id,
-      idempotencyKey: input.idempotencyKey,
-      requestHash: queue.requestHash,
-      source: input.source,
-      sentByUserId: input.userId ?? null,
+    return {
       outgoing: {
         ...toOutgoing(message),
         ...(replyTo && { replyToMid: replyTo.mid }),
@@ -206,9 +321,7 @@ export class SendInstagramMessageUseCase {
         : content,
       mediaUploadId: "media" in message ? (input.mediaUploadId ?? null) : null,
       replyToMessageId: replyTo?.id ?? null,
-      expiresAt: queue.expiresAt,
-      now: queue.now,
-    });
+    };
   }
 
   /**
@@ -220,7 +333,7 @@ export class SendInstagramMessageUseCase {
     { accountId, deviceId }: SendInstagramMessageInput,
     { messageId, emoji }: Reaction,
     chat: Chat,
-  ): Promise<InstagramReactionOutgoing> {
+  ): Promise<InstagramSendContent> {
     const target = await this.conversations.findMessage(
       accountId,
       deviceId,
@@ -249,10 +362,18 @@ export class SendInstagramMessageUseCase {
       );
     }
     return {
-      kind: "reaction",
-      // A file of a message is reacted to as the message.
-      mid: waMessageId.split("#")[0]!,
-      react: emoji !== "",
+      outgoing: {
+        kind: "reaction",
+        // A file of a message is reacted to as the message.
+        mid: waMessageId.split("#")[0]!,
+        react: emoji !== "",
+      },
+      // Its row is never shown: the reaction is on the target, once Meta
+      // takes it.
+      contentType: "reaction",
+      content: {},
+      mediaUploadId: null,
+      replyToMessageId: null,
     };
   }
 
@@ -273,18 +394,6 @@ export class SendInstagramMessageUseCase {
             ]
           : [chatId, message, replyToMessageId ?? null],
       ),
-    );
-  }
-
-  private replay(
-    message: InstagramOutboxMessage,
-    requestHash: string,
-  ): SendInstagramMessageResponseDTO {
-    if (message.requestHash === requestHash) return toResponse(message);
-    throw new ConflictError(
-      "This Idempotency-Key was already used with a different payload",
-      undefined,
-      ErrorCodes.IDEMPOTENCY_KEY_CONFLICT,
     );
   }
 
@@ -461,11 +570,65 @@ const toStored = (
   }
 };
 
+function assertKey(idempotencyKey: string): void {
+  if (
+    idempotencyKey.length > 0 &&
+    idempotencyKey.length <= MAX_IDEMPOTENCY_KEY_LENGTH
+  ) {
+    return;
+  }
+  throw new BadRequestError(
+    `The idempotency key must have 1 to ${MAX_IDEMPOTENCY_KEY_LENGTH} characters`,
+  );
+}
+
+/** What was saved, as Meta takes it. */
+function readyOf(outgoing: InstagramOutgoing): Ready {
+  if (outgoing.kind === "reaction") return outgoing;
+  const { replyToMid = null, ...rest } = outgoing;
+  if (rest.kind !== "file") {
+    return { kind: "message", message: rest, replyToMid };
+  }
+  return {
+    kind: "message",
+    message: { kind: "file", type: rest.type, url: rest.source.url },
+    replyToMid,
+  };
+}
+
+/** What Meta's answer, or its silence, says. Meta has no idempotency key: a
+ *  request that may have arrived is not sent again either. */
+function failureOf(error: unknown): SendFailure | null {
+  if (error instanceof InstagramApiError) {
+    return {
+      code: error.metaCode,
+      reason: error.reason,
+      details: error.metaDetails,
+      refused: true,
+    };
+  }
+  if (error instanceof InstagramUnreachableError) {
+    return {
+      code: null,
+      reason: "meta_unavailable",
+      details: null,
+      refused: false,
+    };
+  }
+  if (error instanceof NoRecipientError) {
+    return { code: null, reason: "unreadable", details: null, refused: true };
+  }
+  return null;
+}
+
 const toResponse = ({
   id,
   chatId,
   status,
-}: InstagramOutboxMessage): SendInstagramMessageResponseDTO => ({
+}: Pick<
+  InstagramSentMessage,
+  "id" | "chatId" | "status"
+>): SendInstagramMessageResponseDTO => ({
   messageId: id,
   chatId,
   status,

@@ -10,7 +10,7 @@ const MAX_FAILURES_IN_A_ROW = 3;
 
 /**
  * Deletes from the storage the files whose rows went away (a message, a
- * contact or a chat, with its device or account), and records when. A file
+ * chat or a device, with its account), and records when. A file
  * that cannot be deleted is tried again the next night, and the others of the
  * run go on.
  */

@@ -23,6 +23,18 @@ export class HttpMessagingRepository implements MessagingRepository {
     );
   }
 
+  resend(
+    deviceId: string,
+    messageId: string,
+    idempotencyKey: string,
+  ): Promise<SentMessageAck> {
+    return httpClient.post<undefined, SentMessageAck>(
+      `/devices/${deviceId}/messages/${messageId}/resend`,
+      undefined,
+      { headers: { "Idempotency-Key": idempotencyKey } },
+    );
+  }
+
   getSent(
     deviceId: string,
     messageId: string,

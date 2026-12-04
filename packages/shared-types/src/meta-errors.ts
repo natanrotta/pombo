@@ -150,17 +150,41 @@ export const metaErrorRule = (reason: MetaErrorReason): MetaErrorRule =>
   META_ERROR_CATALOG[reason];
 
 /**
- * Why a message failed, or arrived broken. Besides Meta's reasons:
+ * What the WhatsApp connector (QR code) says about a send that failed, when a
+ * person can do something about it. Any other reason of its own is read as
+ * `unknown_error`, with the connector's word in `details`.
+ */
+export const CONNECTOR_ERROR_REASONS = [
+  "not_on_whatsapp",
+  "rejected_by_whatsapp",
+  /** WhatsApp restricted the first contacts of the number. */
+  "reachout_timelock",
+  "new_contact_limit",
+  "media_unavailable",
+  "media_too_large",
+  "unsupported_media",
+] as const;
+
+export type ConnectorErrorReason = (typeof CONNECTOR_ERROR_REASONS)[number];
+
+/**
+ * Why a message failed, or arrived broken. Besides Meta's reasons and the
+ * connector's:
  * - `expired`: it was not sent in time.
  * - `unreadable`: what was stored cannot be read.
+ * - `interrupted`: the API stopped while Meta was being asked, so nobody
+ *   knows whether it left. It is never sent again by itself.
  */
 export const MESSAGE_ERROR_REASONS = [
   ...META_ERROR_REASONS,
+  ...CONNECTOR_ERROR_REASONS,
   "expired",
   "unreadable",
+  "interrupted",
 ] as const;
 
-export type MessageErrorReason = MetaErrorReason | "expired" | "unreadable";
+export type MessageErrorReason =
+  MetaErrorReason | ConnectorErrorReason | "expired" | "unreadable" | "interrupted";
 
 /** The error of a message. The text for a person comes from `reason`. */
 export interface MessageErrorDTO {

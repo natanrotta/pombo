@@ -1,5 +1,4 @@
 import type {
-  InstagramApi,
   InstagramDeviceDTO,
   OfficialDeviceStatus,
 } from "@pingo/shared-types";
@@ -8,7 +7,6 @@ import { BaseDevice, type BaseDeviceProps } from "./device.entity";
 export interface InstagramDeviceProps extends BaseDeviceProps {
   instagramId: string;
   username: string;
-  api: InstagramApi;
   status: OfficialDeviceStatus;
   statusReason: string | null;
   statusChangedAt: Date;
@@ -42,7 +40,6 @@ export class InstagramDevice extends BaseDevice<InstagramDeviceProps> {
       identifier: `@${this.username}`,
       instagramId: this.instagramId,
       username: this.username,
-      api: this.props.api,
       status: this.status,
       statusReason: this.props.statusReason,
       statusChangedAt: this.props.statusChangedAt.toISOString(),

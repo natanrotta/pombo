@@ -1,4 +1,4 @@
-import type { InstagramApi, OfficialDeviceStatus } from "@pingo/shared-types";
+import type { OfficialDeviceStatus } from "@pingo/shared-types";
 
 export interface RegisterInstagramDeviceData {
   accountId: string;
@@ -6,7 +6,6 @@ export interface RegisterInstagramDeviceData {
   webhookSecret: string;
   instagramId: string;
   username: string;
-  api: InstagramApi;
   token: string;
   tokenExpiresAt: Date | null;
 }
@@ -17,7 +16,6 @@ export interface InstagramCredentials {
   deviceId: string;
   instagramId: string;
   username: string;
-  api: InstagramApi;
   status: OfficialDeviceStatus;
   /** Null when it was sealed with another key. */
   token: string | null;
@@ -51,7 +49,7 @@ export interface IInstagramAccountsRepository {
   updateToken(
     accountId: string,
     deviceId: string,
-    token: { token: string; api: InstagramApi; expiresAt: Date | null },
+    token: { token: string; expiresAt: Date | null },
   ): Promise<void>;
   delete(accountId: string, deviceId: string): Promise<void>;
 
@@ -79,16 +77,15 @@ export interface IInstagramAccountsRepository {
     now: Date,
   ): Promise<void>;
   /** Saves the renewed token, unless the token was replaced since it was read
-   *  (`readAt` is its `tokenChangedAt`): a token a person pasted meanwhile wins.
+   *  (`readAt` is its `tokenChangedAt`): a token of a new login meanwhile wins.
    *  True when saved. */
   refreshTokenInternal(
     deviceId: string,
     token: { token: string; expiresAt: Date | null },
     readAt: Date,
   ): Promise<boolean>;
-  /** The devices of Instagram's own login (the only token here that Meta
-   *  renews) whose token expires between `after` and `before`, the closest to
-   *  its end first. */
+  /** The devices whose token expires between `after` and `before`, the
+   *  closest to its end first. */
   listExpiringTokensInternal(
     after: Date,
     before: Date,

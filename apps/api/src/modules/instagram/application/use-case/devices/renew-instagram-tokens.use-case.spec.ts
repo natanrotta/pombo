@@ -14,7 +14,6 @@ const CHANGED = days(-52);
 const expiring = (deviceId = "device-1") =>
   makeCredentials({
     deviceId,
-    api: "INSTAGRAM",
     tokenChangedAt: CHANGED,
     tokenExpiresAt: days(8),
   });
@@ -90,6 +89,28 @@ describe("RenewInstagramTokensUseCase", () => {
       expect(accounts.setStatusInternal).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ["the same end", days(8)],
+    ["an earlier end", days(3)],
+  ])(
+    "keeps the token when the new one has %s: only a new login extends it",
+    async (_, expiresAt) => {
+      const { execute, accounts, graph } = setup();
+      accounts.listExpiringTokensInternal.mockResolvedValue([expiring()]);
+      graph.refreshToken.mockResolvedValue({ token: "same", expiresAt });
+      await expect(execute()).resolves.toBe(0);
+      expect(accounts.refreshTokenInternal).not.toHaveBeenCalled();
+    },
+  );
+
+  it("saves a new token that never ends", async () => {
+    const { execute, accounts, graph } = setup();
+    accounts.listExpiringTokensInternal.mockResolvedValue([expiring()]);
+    graph.refreshToken.mockResolvedValue({ token: "forever", expiresAt: null });
+    accounts.refreshTokenInternal.mockResolvedValue(true);
+    await expect(execute()).resolves.toBe(1);
+  });
 
   it("does not count one that somebody replaced meanwhile", async () => {
     const { execute, accounts, graph } = setup();

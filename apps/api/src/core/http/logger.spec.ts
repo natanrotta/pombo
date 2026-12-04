@@ -6,7 +6,7 @@ vi.mock("../config", () => ({
   env: { LOG_LEVEL: "info", NODE_ENV: "test" },
 }));
 
-import { redactPaths, pathOnly } from "./logger";
+import { loggableBody, redactPaths, pathOnly } from "./logger";
 
 describe("logger redact paths", () => {
   it("mirrors every sensitive path under both req.* and request.*", () => {
@@ -104,5 +104,20 @@ describe("pathOnly", () => {
 
   it("handles undefined", () => {
     expect(pathOnly(undefined)).toBeUndefined();
+  });
+});
+
+describe("loggableBody", () => {
+  it("logs only the size of a raw body, never its bytes", () => {
+    const raw = Buffer.from('{"from":"5511999990000","text":"segredo"}');
+    const logged = loggableBody(raw);
+    expect(logged).toEqual({ bytes: raw.length });
+    expect(JSON.stringify(logged)).not.toContain("segredo");
+  });
+
+  it("leaves a parsed body to the redact paths", () => {
+    const body = { name: "Loja" };
+    expect(loggableBody(body)).toBe(body);
+    expect(loggableBody(undefined)).toBeUndefined();
   });
 });

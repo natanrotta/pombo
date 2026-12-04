@@ -1,4 +1,4 @@
-import { mockOfficialOutboxRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
+import { mockOfficialSendsRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
 import { makeOfficialMessage } from "@modules/whatsapp-official/test/official.factory";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { GetOfficialMessageUseCase } from "./get-official-message.use-case";
@@ -13,7 +13,7 @@ describe("GetOfficialMessageUseCase", () => {
   const message = makeOfficialMessage({ status: "FAILED", error });
 
   function setup() {
-    const outbox = mockOfficialOutboxRepository();
+    const outbox = mockOfficialSendsRepository();
     outbox.findById.mockResolvedValue(message);
     return { outbox, sut: new GetOfficialMessageUseCase(outbox) };
   }

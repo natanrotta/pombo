@@ -142,7 +142,7 @@ func TestAReactionDoesNotWaitForItsMessage(t *testing.T) {
 func TestOurReactionCompletesItsSend(t *testing.T) {
 	d, deviceID := testDB(t)
 	id := enqueue(t, d, deviceID, "a@lid", false, 0)
-	exec(t, d, `UPDATE outbox_message SET type = 'reaction' WHERE id = $1`, id)
+	exec(t, d, `UPDATE message SET content_type = 'reaction', content = '{}' WHERE id = $1`, id)
 	if _, err := d.ClaimNext(t.Context(), deviceID, "WA1"); err != nil {
 		t.Fatal(err)
 	}
@@ -153,8 +153,14 @@ func TestOurReactionCompletesItsSend(t *testing.T) {
 	if status(t, d, id) != "SERVER_ACK" {
 		t.Errorf("the send is %s", status(t, d, id))
 	}
-	if n := one[int](t, d, `SELECT count(*) FROM message WHERE device_id = $1`, deviceID); n != 0 {
+	// Its row only carries the send: nothing that the chat shows.
+	if n := one[int](t, d, `
+		SELECT count(*) FROM message WHERE device_id = $1 AND content_type <> 'reaction'`, deviceID); n != 0 {
 		t.Errorf("%d messages for a reaction", n)
+	}
+	if n := one[int](t, d, `
+		SELECT count(*) FROM device_event WHERE device_id = $1 AND type = 'message.sent'`, deviceID); n != 0 {
+		t.Errorf("%d message.sent for a reaction", n)
 	}
 	if got := one[string](t, d, `
 		SELECT concat_ws(' ', payload->>'outboxId', payload->>'fromMe', payload->'sender')

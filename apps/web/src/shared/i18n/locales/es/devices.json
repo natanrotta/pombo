@@ -85,8 +85,6 @@
     "errors": {
       "required": "Ingresa un nombre.",
       "nameTooLong": "Usa hasta 100 caracteres.",
-      "notAToken": "Pega el token completo: de 20 a 1000 caracteres, sin espacios.",
-      "fieldRequired": "Completa este campo.",
       "nameTaken": "Ya existe un dispositivo con este nombre."
     },
     "mayExist": {
@@ -119,81 +117,69 @@
     },
     "syncHistory": {
       "label": "Sincronizar historial (últimos {{days}} días)",
-      "description": "Al vincular, importa los chats y mensajes de los últimos {{days}} días que están en el celular. Puede tardar unos minutos."
+      "description": "Importa los chats de los últimos {{days}} días del celular; puede tardar unos minutos."
     },
     "signup": {
       "button": {
         "WHATSAPP_OFFICIAL": "Iniciar sesión con Facebook",
-        "INSTAGRAM": "Iniciar sesión con Facebook",
-        "INSTAGRAM_LOGIN": "Iniciar sesión con Instagram"
+        "INSTAGRAM": "Iniciar sesión con Facebook"
       },
-      "helper": {
-        "WHATSAPP_OFFICIAL": "Abre una ventana de Meta. Permite las ventanas emergentes de este sitio si no aparece.",
-        "INSTAGRAM": "Para cuentas vinculadas a una Página de Facebook.",
-        "INSTAGRAM_LOGIN": "Para cuentas sin Página de Facebook: entra directamente con Instagram."
+      "helper": "Abre una ventana de Meta: permite las ventanas emergentes si no aparece.",
+      "waiting": {
+        "login": "Termina el inicio de sesión en la ventana de Meta.",
+        "connecting": "Conectando…"
       },
       "choose": {
-        "WHATSAPP_OFFICIAL": "¿Qué número conectar?",
-        "INSTAGRAM": "¿Qué cuenta conectar?"
+        "WHATSAPP_OFFICIAL": "Elige el número",
+        "INSTAGRAM": "Elige la cuenta"
       },
+      "retry": "Intentar de nuevo",
       "problem": {
-        "sdkUnavailable": "No se pudo cargar el inicio de sesión de Meta. Desactiva los bloqueadores de anuncios o de rastreo para facebook.com y abre esta ventana de nuevo.",
-        "nothingFound": "El inicio de sesión no dio acceso a nada para conectar. Entra de nuevo y, en la ventana de Meta, marca la cuenta a la que Pingo puede acceder.",
-        "instagramRefused": "Instagram no completó el inicio de sesión. Permite las ventanas emergentes de este sitio e inténtalo de nuevo.",
+        "title": "No se pudo conectar",
+        "sdkUnavailable": "El inicio de sesión de Meta no cargó. Desactiva los bloqueadores de anuncios o de rastreo para facebook.com y recarga la página.",
+        "nothingFound": {
+          "WHATSAPP_OFFICIAL": "El inicio de sesión no dio acceso a ningún número. Entra de nuevo y, en la ventana de Meta, marca la cuenta de WhatsApp Business.",
+          "INSTAGRAM": "La cuenta de Instagram debe estar vinculada a una Página de Facebook que administras, y esa Página debe estar marcada en la ventana de Meta."
+        },
+        "failed": "Algo salió mal al conectar. Inténtalo de nuevo.",
         "setupFailed": "No se pudo cargar el inicio de sesión de Meta."
-      },
-      "instagramWaiting": "Termina el inicio de sesión en la ventana de Instagram.",
-      "instagramCallback": {
-        "done": "Inicio de sesión completado. Puedes cerrar esta ventana.",
-        "nothing": "Nada que completar aquí. Puedes cerrar esta ventana."
       }
     },
     "guide": {
-      "howTitle": "Cómo conectar",
-      "needsTitle": "Antes de empezar, revisa",
       "WHATSAPP_OFFICIAL": {
-        "steps": {
-          "login": "Haz clic en Iniciar sesión con Facebook y entra con la cuenta que administra la empresa en Meta.",
-          "pick": "En la ventana de Meta, elige el portfolio comercial, la cuenta de WhatsApp Business y el número. Si aún no los tienes, puedes crearlos allí mismo.",
-          "done": "Confirma los permisos. Pingo registra el número solo y muestra el secreto del webhook."
-        },
+        "lead": "Conecta el número con el inicio de sesión de Meta. Antes, revisa:",
         "needs": {
-          "admin": "Debes ser administrador del portfolio comercial (Business Manager) en Meta.",
-          "number": "El número debe recibir un SMS o una llamada para el código de verificación.",
-          "inUse": "Un número en uso en la app de WhatsApp o de WhatsApp Business debe eliminarse de la app antes."
+          "admin": "Administras el portfolio comercial en Meta.",
+          "number": "El número recibe un SMS o una llamada para el código de verificación.",
+          "inUse": "El número no está en uso en la app de WhatsApp ni de WhatsApp Business."
         }
       },
       "INSTAGRAM": {
-        "steps": {
-          "login": "Haz clic en Iniciar sesión con Facebook si la cuenta de Instagram está vinculada a una Página de Facebook, o en Iniciar sesión con Instagram si no lo está.",
-          "pick": "En la ventana que se abre, marca la cuenta (y la Página) a la que Pingo puede acceder.",
-          "done": "Si el inicio de sesión da acceso a más de una cuenta, elige aquí cuál conectar."
-        },
+        "lead": "Conecta la cuenta con el inicio de sesión de Meta. Antes, revisa:",
         "needs": {
-          "professional": "La cuenta de Instagram debe ser profesional (Empresa o Creador de contenido).",
-          "page": "Para iniciar sesión con Facebook, la cuenta debe estar vinculada a una Página de Facebook que administras.",
-          "access": "En la app de Instagram, activa Configuración > Mensajes y respuestas a historias > Herramientas conectadas > Permitir acceso a los mensajes."
+          "professional": "La cuenta es profesional (Empresa o Creador de contenido).",
+          "page": "Está vinculada a una Página de Facebook que administras.",
+          "access": "En la app de Instagram, Permitir acceso a los mensajes está activado."
         }
       }
     },
     "next": {
       "title": "Próximos pasos",
-      "description": "El dispositivo ya está registrado y puede enviar. Falta confirmar que los mensajes llegan.",
       "WHATSAPP_OFFICIAL": {
-        "test": "Envía un mensaje desde tu celular al número. El dispositivo se activa cuando llega.",
-        "webhooks": "En la página del dispositivo, registra las URLs de los webhooks para recibir los eventos en tu sistema."
+        "test": "Envía un mensaje al número para activar el dispositivo.",
+        "webhooks": "Registra las URLs de los webhooks en la página del dispositivo."
       },
       "INSTAGRAM": {
-        "access": "Revisa que Permitir acceso a los mensajes esté activado en la app de Instagram.",
-        "test": "Envía un mensaje directo a esta cuenta desde otra. El dispositivo se activa cuando llega.",
-        "webhooks": "En la página del dispositivo, registra las URLs de los webhooks para recibir los eventos en tu sistema."
+        "access": "Revisa Permitir acceso a los mensajes en la app de Instagram.",
+        "test": "Envía un mensaje directo desde otra cuenta para activar el dispositivo.",
+        "webhooks": "Registra las URLs de los webhooks en la página del dispositivo."
       }
     }
   },
   "secret": {
     "title": "Guarda el secreto del webhook",
     "goToDevice": "Abrir dispositivo",
-    "warning": "Este secreto firma tus webhooks y se muestra solo una vez. Guárdalo ahora — no se mostrará de nuevo.",
+    "warning": "Este secreto firma tus webhooks y solo se muestra ahora: guárdalo.",
     "label": "Secreto del webhook",
     "copy": "Copiar secreto"
   },
@@ -204,14 +190,14 @@
     "scan": "Abre WhatsApp > Dispositivos vinculados > Vincular un dispositivo y escanea el código.",
     "waiting": "Generando el código QR...",
     "connected": "Dispositivo conectado.",
-    "error": "No se pudo iniciar la conexión. Inténtalo de nuevo.",
+    "error": "No se pudo iniciar la conexión.",
     "retry": "Intentar de nuevo",
     "gatewayDisabled": {
       "title": "Conexión no disponible en este entorno",
       "description": "El gateway de WhatsApp está desactivado en este servidor, así que no se puede vincular ningún dispositivo aquí."
     },
     "reconnecting": "Reconectando con el emparejamiento guardado...",
-    "stopped": "La conexión se detuvo antes de terminar. Cierra para ver el motivo en el historial o inténtalo de nuevo.",
+    "stopped": "La conexión se detuvo antes de terminar: mira el motivo en el historial o inténtalo de nuevo.",
     "useCode": "Conectar con un código",
     "useQr": "Usar el código QR",
     "pair": {
@@ -340,7 +326,7 @@
         "since": "Activa desde {{date}}.",
         "pending": "Sigue los pasos de configuración de abajo, en la consola de Meta.",
         "offline": {
-          "CREDENTIALS_INVALID": "Cambia el token en Credenciales para volver a enviar.",
+          "CREDENTIALS_INVALID": "Entra de nuevo con Facebook en Credenciales para volver a enviar.",
           "BLOCKED": "Resuélvelo en Meta. Después, pulsa \"Verificar ahora\" en Credenciales."
         }
       }
@@ -474,11 +460,11 @@
     },
     "CREDENTIALS_INVALID": {
       "title": "Pingo perdió el acceso a Meta",
-      "description": "En Credenciales, en esta página, entra de nuevo con Meta o pega un token nuevo. Hasta entonces, no se envía nada."
+      "description": "En Credenciales, en esta página, haz clic en Entrar de nuevo con Facebook. Hasta entonces, no se envía nada."
     },
     "tokenExpiring": {
       "title": "El token de Meta vence el {{date}}",
-      "description": "Pingo no pudo renovar este token con Meta. Cámbialo en Credenciales, en esta página, antes de esa fecha (un número de la API oficial puede entrar de nuevo con Meta): después, no se envía ni se recibe nada."
+      "description": "Pingo no pudo renovar este token. En Credenciales, en esta página, haz clic en Entrar de nuevo con Facebook antes de esa fecha: después, no se envía ni se recibe nada."
     },
     "BLOCKED": {
       "title": "Meta bloqueó los envíos de este número",
@@ -486,7 +472,7 @@
     },
     "instagramCredentials": {
       "title": "Pingo perdió el acceso a Instagram",
-      "description": "Pega un token nuevo en Credenciales, en esta página. Hasta entonces, no se envía nada."
+      "description": "En Credenciales, en esta página, haz clic en Entrar de nuevo con Facebook. Hasta entonces, no se envía nada."
     },
     "instagramBlocked": {
       "title": "Meta bloqueó los mensajes de esta cuenta",
@@ -608,15 +594,11 @@
   },
   "credentials": {
     "title": "Credenciales",
-    "newToken": "Nuevo token de acceso",
-    "save": "Cambiar token",
-    "saved": "Token cambiado.",
-    "relogin": "Entrar de nuevo con Meta",
+    "relogin": "Entrar de nuevo con Facebook",
     "renewed": "Token renovado.",
     "check": "Verificar ahora",
     "checkOk": "Todo bien: Meta acepta el token y la cuenta.",
     "checkProblem": "Meta señaló un problema. Mira el estado del dispositivo.",
-    "placeholder": "Pega un nuevo token para cambiarlo",
     "scope": {
       "WHATSAPP_OFFICIAL": "Vale para todos los números de la misma cuenta de WhatsApp Business.",
       "INSTAGRAM": "Solo vale para esta cuenta de Instagram."
@@ -660,17 +642,8 @@
   },
   "instagram": {
     "username": "Usuario",
-    "api": "API de Meta",
-    "apis": {
-      "FACEBOOK": "Inicio de sesión de Facebook (graph.facebook.com)",
-      "INSTAGRAM": "Inicio de sesión de Instagram (graph.instagram.com)"
-    },
     "instagramId": "ID de la cuenta",
-    "copyInstagramId": "Copiar el ID de la cuenta",
-    "apiNames": {
-      "FACEBOOK": "Inicio de sesión con Facebook",
-      "INSTAGRAM": "Inicio de sesión con Instagram"
-    }
+    "copyInstagramId": "Copiar el ID de la cuenta"
   },
   "historySync": {
     "region": "Sincronización del historial",

@@ -18,6 +18,7 @@ import { registerWhatsAppOfficialModule } from "@modules/whatsapp-official/whats
 import { registerInstagramModule } from "@modules/instagram/instagram.module";
 import { registerWebhooksModule } from "@modules/webhooks/webhooks.module";
 import { IMailProvider } from "@shared/provider/mail-provider.interface";
+import { RetryLater } from "@shared/util/retry-later";
 import { ConsoleMailProvider } from "@core/provider/mail/console-mail-provider";
 import { ResendMailProvider } from "@core/provider/mail/resend-mail-provider";
 
@@ -106,6 +107,7 @@ container.registerSingleton<ILoggerProvider>(
   DI_TOKENS.LoggerProvider,
   PinoLoggerProvider,
 );
+container.register(DI_TOKENS.RetryLater, { useValue: new RetryLater() });
 
 // ── WhatsApp ──
 container.register<IContentCipher>(DI_TOKENS.SecretCipher, {

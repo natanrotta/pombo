@@ -26,30 +26,25 @@ it("deletes each type of device through its own route", async () => {
   ]);
 });
 
-it("replaces an Instagram token and reads its setup on its own routes", async () => {
+it("reads the Instagram setup on its own route", async () => {
   const repository = new HttpDeviceRepository();
-  await repository.updateInstagramToken("i1", "n".repeat(30));
   await repository.getInstagramSetup();
-
-  expect(http.patch).toHaveBeenCalledWith("/instagram/devices/i1/credentials", {
-    token: "n".repeat(30),
-  });
   expect(http.get.mock.calls[0][0]).toBe("/instagram/setup");
 });
 
-it("replaces the token of a number with one typed or with a new login", async () => {
+it("replaces a token only with a new login, each type on its own route", async () => {
   const repository = new HttpDeviceRepository();
-  await repository.updateOfficialToken("o1", { token: "n".repeat(30) });
-  await repository.updateOfficialToken("o1", { accessToken: "user-token" });
+  await repository.updateOfficialToken("o1", "user-token");
+  await repository.updateInstagramToken("i1", "user-token");
 
   expect(http.patch.mock.calls).toEqual([
     [
       "/official/devices/o1/credentials",
-      { token: "n".repeat(30) },
+      { accessToken: "user-token" },
       { timeout: 60_000 },
     ],
     [
-      "/official/devices/o1/credentials",
+      "/instagram/devices/i1/credentials",
       { accessToken: "user-token" },
       { timeout: 60_000 },
     ],
@@ -100,18 +95,6 @@ it("calls the routes of the login with Facebook", async () => {
   expect(http.post).toHaveBeenCalledWith("/instagram/signup", instagram, {
     timeout: 120_000,
   });
-
-  const instagramLogin = {
-    name: "",
-    code: "the-code",
-    redirectUri: "https://app/oauth/instagram",
-  };
-  await repository.signupInstagramLogin(instagramLogin);
-  expect(http.post).toHaveBeenCalledWith(
-    "/instagram/signup/instagram-login",
-    instagramLogin,
-    { timeout: 120_000 },
-  );
 });
 
 it("renames a device of any type on the one route", async () => {

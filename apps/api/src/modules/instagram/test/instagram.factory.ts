@@ -18,7 +18,6 @@ export const makeCredentials = (
   deviceId: DEVICE,
   instagramId: INSTAGRAM_ID,
   username: "cuidda.demo",
-  api: "FACEBOOK",
   status: "ACTIVE",
   token: "ig-token",
   tokenChangedAt: new Date("2026-12-01T00:00:00.000Z"),

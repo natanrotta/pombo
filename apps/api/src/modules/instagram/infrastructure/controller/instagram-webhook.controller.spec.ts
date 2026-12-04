@@ -64,7 +64,7 @@ describe("InstagramWebhookController", () => {
     expect(list.res.sendStatus).toHaveBeenCalledWith(403);
   });
 
-  it("saves the exact bytes and answers 200", async () => {
+  it("hands over the exact bytes and answers 200", async () => {
     execute.mockResolvedValue(undefined);
     const body = Buffer.from("{}");
     const { res, response: r } = response();

@@ -1,44 +1,6 @@
 import { z } from "zod";
 import type { QueueDefinition } from "@shared/provider/queue-provider.interface";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export interface WebhookEventWork {
-  eventId: string;
-}
-
-/** A POST of Meta's that was saved. */
-export const WEBHOOK_EVENT_QUEUE: QueueDefinition<WebhookEventWork> = {
-  name: "official-webhook-process",
-  schema: z.object({ eventId: z.string() }),
-  key: ({ eventId }) => eventId,
-  mode: "once",
-  concurrency: 8,
-  // About an hour of attempts: longer than most outages.
-  attempts: 12,
-  backoffMs: 2000,
-  stuckAfterMs: DAY_MS,
-};
-
-export interface OutboxWork {
-  chatId: string;
-}
-
-/** "This chat has something to send". One chat at a time keeps its order. */
-export const OUTBOX_QUEUE: QueueDefinition<OutboxWork> = {
-  name: "official-message-send",
-  schema: z.object({ chatId: z.string() }),
-  key: ({ chatId }) => chatId,
-  mode: "wake",
-  concurrency: 8,
-  attempts: 5,
-  backoffMs: 1000,
-  // Chats per second, not messages: a job sends what its chat has. It only keeps
-  // a burst close to Meta's limit for one number (80 messages per second). Going
-  // over it is not an error: Meta says so, and it waits.
-  limiter: { max: 80, durationMs: 1000 },
-};
-
 export interface TemplatePageWork {
   syncId: string;
   page: number;

@@ -1,6 +1,5 @@
 import { inject, injectable } from "tsyringe";
 import type { InstagramSetupDTO } from "@pingo/shared-types";
-import { INSTAGRAM_LOGIN_SCOPES } from "@modules/instagram/domain/value-object/instagram-webhook";
 import { DI_TOKENS } from "@core/container/tokens";
 import { INSTAGRAM_WEBHOOK_FIELDS } from "@modules/instagram/domain/value-object/instagram-webhook";
 import type { AppConfig } from "@shared/provider/app-config.interface";
@@ -20,8 +19,6 @@ export class GetInstagramSetupUseCase {
       META_APP_ID,
       META_INSTAGRAM_SIGNUP_CONFIG_ID: configId,
       META_GRAPH_API_VERSION: graphVersion,
-      INSTAGRAM_APP_ID,
-      INSTAGRAM_APP_SECRET,
     } = this.config;
     return {
       enabled,
@@ -31,10 +28,6 @@ export class GetInstagramSetupUseCase {
       login:
         enabled && META_APP_ID && configId
           ? { appId: META_APP_ID, configId, graphVersion }
-          : null,
-      instagramLogin:
-        enabled && INSTAGRAM_APP_ID && INSTAGRAM_APP_SECRET
-          ? { appId: INSTAGRAM_APP_ID, scopes: INSTAGRAM_LOGIN_SCOPES }
           : null,
     };
   }

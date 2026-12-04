@@ -89,32 +89,12 @@ describe("deviceInfo", () => {
     expect(items.map((item) => [item.key, item.group])).toEqual([
       ["username", "identity"],
       ["instagramId", "account"],
-      ["api", "account"],
     ]);
     const info = byKey(items);
     expect(info.username.value).toBe("@loja.da.ana");
     expect(info.instagramId).toMatchObject({
       value: "17841400000000001",
       copyLabel: "Copiar o ID da conta",
-    });
-    expect(info.api.copyLabel).toBeUndefined();
-  });
-
-  it("names the Instagram API, with its host as a hint", () => {
-    const facebook = byKey(
-      deviceInfo(makeInstagramDevice({ api: "FACEBOOK" }), t),
-    );
-    expect(facebook.api).toMatchObject({
-      label: "API da Meta",
-      value: "Login do Facebook",
-      hint: "graph.facebook.com",
-    });
-    const instagram = byKey(
-      deviceInfo(makeInstagramDevice({ api: "INSTAGRAM" }), t),
-    );
-    expect(instagram.api).toMatchObject({
-      value: "Login do Instagram",
-      hint: "graph.instagram.com",
     });
   });
 

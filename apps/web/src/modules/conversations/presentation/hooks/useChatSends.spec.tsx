@@ -10,7 +10,11 @@ import type { ChatMessage } from "@/modules/conversations/domain/entities/Conver
 const { messaging, official, heads } = vi.hoisted(() => ({
   messaging: { send: vi.fn(), getSent: vi.fn() },
   official: { send: vi.fn() },
-  heads: { holdChatHead: vi.fn(), releaseChatHead: vi.fn() },
+  heads: {
+    holdChatHead: vi.fn(),
+    releaseChatHead: vi.fn(),
+    readChatChanges: vi.fn(),
+  },
 }));
 vi.mock("@/core/di/repositories", () => ({
   repositories: { messaging, official },
@@ -66,6 +70,7 @@ function deferred<T>() {
 beforeEach(() => {
   vi.resetAllMocks();
   heads.releaseChatHead.mockResolvedValue(undefined);
+  heads.readChatChanges.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -118,13 +123,13 @@ describe("useChatSends", () => {
     expect(result.current.keyOf({ id: "other" })).toBe("other");
   });
 
-  it("on the QR code, becomes the message the chat stored under its own id, in groups too", async () => {
+  it("on the QR code too, becomes the message the chat stored under the send's id, while it is still queued", async () => {
     messaging.send.mockResolvedValue({ messageId: "out1", status: "PENDING" });
     messaging.getSent.mockResolvedValue({
       messageId: "out1",
-      storedMessageId: "stored1",
+      storedMessageId: "out1",
       chatId: "c1",
-      status: "SERVER_ACK",
+      status: "PENDING",
       failureReason: null,
       error: null,
       createdAt: "2026-01-01T00:00:00.000Z",
@@ -137,26 +142,21 @@ describe("useChatSends", () => {
       expect(result.current.pending[0].messageId).toBe("out1"),
     );
 
-    // The live event brings the stored message, with an id of the connector.
+    // The chat has it from the moment the API took it, not sent yet.
     rerender({
       chatId: "c1",
-      messages: [makeMessage({ id: "stored1", fromMe: true })],
+      messages: [makeMessage({ id: "out1", fromMe: true, status: "PENDING" })],
     });
     await waitFor(() => expect(result.current.pending).toHaveLength(0));
-    expect(result.current.keyOf({ id: "stored1" })).toBe(key);
-    expect(messaging.getSent).toHaveBeenCalledWith(
-      "d1",
-      "out1",
-      expect.anything(),
-    );
+    expect(result.current.keyOf({ id: "out1" })).toBe(key);
   });
 
-  it("stays one row while the stored id is not known yet", async () => {
+  it("stays one row while the chat does not show it yet", async () => {
     messaging.send.mockResolvedValue({ messageId: "out1", status: "PENDING" });
     messaging.getSent.mockResolvedValue({
       messageId: "out1",
-      storedMessageId: null,
-      chatId: null,
+      storedMessageId: "out1",
+      chatId: "c1",
       status: "SENDING",
       failureReason: null,
       error: null,
@@ -199,13 +199,13 @@ describe("useChatSends", () => {
     expect(new Set(keysSent()).size).toBe(1);
   });
 
-  it("sends again as a new message what the channel did not deliver", async () => {
+  it("sends again as a new message what failed before the chat showed it", async () => {
     messaging.send
       .mockResolvedValueOnce({ messageId: "srv1", status: "PENDING" })
       .mockResolvedValue({ messageId: "srv2", status: "PENDING" });
     messaging.getSent.mockResolvedValue({
       messageId: "srv1",
-      storedMessageId: null,
+      storedMessageId: "srv1",
       chatId: "c1",
       status: "FAILED",
       failureReason: "not_on_whatsapp",
@@ -228,6 +228,49 @@ describe("useChatSends", () => {
     expect(first).toBe(key);
     expect(second).not.toBe(key);
   });
+
+  it.each([
+    ["refused", ErrorCodes.META_REQUEST_FAILED, 422],
+    ["did not answer", ErrorCodes.META_UNAVAILABLE, 503],
+  ])(
+    "a send that Meta %s is the failed message of the chat, never a second failed row",
+    async (_what, code, status) => {
+      messaging.send.mockRejectedValue(
+        new AppError("x", code, status, {
+          messageId: "srv1",
+          chatId: "c1",
+          error: {
+            reason: "unknown_error",
+            code: 1,
+            details: null,
+            action: null,
+          },
+        }),
+      );
+      messaging.getSent.mockReturnValue(new Promise(() => undefined));
+      const { result, rerender } = setup();
+      act(() => result.current.send(TEXT, PREVIEW, null));
+      const { key } = result.current.pending[0];
+
+      // Not refused, not unknown: the API took it, and the chat has it.
+      await waitFor(() =>
+        expect(result.current.pending[0]).toMatchObject({
+          phase: "accepted",
+          messageId: "srv1",
+        }),
+      );
+      // The answer is final for that key: it is not asked again.
+      expect(messaging.send).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(heads.releaseChatHead).toHaveBeenCalled());
+
+      rerender({
+        chatId: "c1",
+        messages: [makeMessage({ id: "srv1", fromMe: true, status: "FAILED" })],
+      });
+      await waitFor(() => expect(result.current.pending).toHaveLength(0));
+      expect(result.current.keyOf({ id: "srv1" })).toBe(key);
+    },
+  );
 
   it("drops a discarded send", async () => {
     messaging.send.mockRejectedValue(
@@ -336,6 +379,49 @@ describe("useChatSends", () => {
         phase: "accepted",
         messageId: "srv1",
       }),
+    );
+  });
+
+  it("takes the late answer of a stuck send that Meta refused, and reads the chat for it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let fail!: (error: unknown) => void;
+    messaging.send.mockReturnValueOnce(
+      new Promise((_done, reject) => {
+        fail = reject;
+      }),
+    );
+    messaging.getSent.mockReturnValue(new Promise(() => undefined));
+    const { result } = setup();
+    act(() => result.current.send(TEXT, PREVIEW, null));
+    await waitFor(() => expect(messaging.send).toHaveBeenCalledTimes(1));
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    await waitFor(() =>
+      expect(result.current.pending[0].phase).toBe("unknown"),
+    );
+
+    fail(
+      new AppError("x", ErrorCodes.META_REQUEST_FAILED, 422, {
+        messageId: "srv1",
+        chatId: "c1",
+        error: {
+          reason: "unknown_error",
+          code: 1,
+          details: null,
+          action: null,
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.pending[0]).toMatchObject({
+        phase: "accepted",
+        messageId: "srv1",
+      }),
+    );
+    expect(heads.readChatChanges).toHaveBeenCalledWith(
+      expect.anything(),
+      "d1",
+      "c1",
+      { head: true, older: new Set() },
     );
   });
 

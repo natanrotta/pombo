@@ -143,4 +143,51 @@ describe("MessageController", () => {
       expect.objectContaining({ fileName: null }),
     );
   });
+
+  describe("resend", () => {
+    const params = { id: "d1", messageId: "failed-1" };
+
+    it("sends it again as the session's user, under the new key, as 202", async () => {
+      mockExecute.mockResolvedValue({
+        messageId: "m2",
+        status: "SERVER_ACK",
+        chatId: "c-1",
+      });
+      const { req, res, status, json } = mockReqRes({
+        ...withKey({}),
+        params,
+      });
+
+      await controller.resend(req, res);
+
+      expect(mockExecute).toHaveBeenCalledExactlyOnceWith({
+        accountId: "acc-1",
+        deviceId: "d1",
+        messageId: "failed-1",
+        idempotencyKey: "key-1",
+        source: "dashboard",
+        allowedRecipients: [],
+        recipientRule: "anyone",
+        userId: "u-1",
+      });
+      expect(status).toHaveBeenCalledWith(202);
+      expect(json).toHaveBeenCalledWith({
+        ok: true,
+        data: {
+          messageId: "m2",
+          status: "SERVER_ACK",
+          chatId: "c-1",
+          recipient: null,
+        },
+      });
+    });
+
+    it("refuses one without an Idempotency-Key", async () => {
+      const { req, res } = mockReqRes({ params });
+      await expect(controller.resend(req, res)).rejects.toMatchObject({
+        code: ErrorCodes.BAD_REQUEST,
+      });
+      expect(mockExecute).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -83,16 +83,11 @@ export class PrismaMessageMediaRepository implements IMessageMediaRepository {
     return run(async () => {
       const chat = await prisma.chat.findFirst({
         where: { id: chatId, account_id: accountId },
-        select: {
-          avatar_key: true,
-          avatar_checked_at: true,
-          contact: { select: { avatar_key: true, avatar_checked_at: true } },
-        },
+        select: { avatar_key: true, avatar_checked_at: true },
       });
-      const key = chat?.contact?.avatar_key ?? chat?.avatar_key ?? null;
-      const checkedAt =
-        chat?.contact?.avatar_checked_at ?? chat?.avatar_checked_at ?? null;
-      return key && checkedAt ? { storageKey: key, checkedAt } : null;
+      return chat?.avatar_key && chat.avatar_checked_at
+        ? { storageKey: chat.avatar_key, checkedAt: chat.avatar_checked_at }
+        : null;
     });
   }
 
@@ -263,26 +258,11 @@ export class PrismaMessageMediaRepository implements IMessageMediaRepository {
     now: Date,
   ): Promise<boolean> {
     return run(async () => {
-      const chat = await prisma.chat.findUnique({
+      const { count } = await prisma.chat.updateMany({
         where: { id: chatId },
-        select: { contact_id: true, is_group: true },
+        data: { avatar_key: storageKey, avatar_checked_at: now },
       });
-      const data = { avatar_key: storageKey, avatar_checked_at: now };
-      if (chat?.contact_id) {
-        const { count } = await prisma.contact.updateMany({
-          where: { id: chat.contact_id },
-          data,
-        });
-        return count > 0;
-      }
-      if (chat?.is_group) {
-        const { count } = await prisma.chat.updateMany({
-          where: { id: chatId },
-          data,
-        });
-        return count > 0;
-      }
-      return false;
+      return count > 0;
     });
   }
 

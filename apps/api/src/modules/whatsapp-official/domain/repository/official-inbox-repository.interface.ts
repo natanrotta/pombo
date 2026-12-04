@@ -1,13 +1,5 @@
-import type {
-  MetaErrorReason,
-  StoredContent,
-  StoredMessageType,
-} from "@pingo/shared-types";
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
-import type { WebhookEventWork } from "../value-object/official-queues";
+import type { StoredContent, StoredMessageType } from "@pingo/shared-types";
+import type { StoredMessageError } from "@modules/conversations/domain/value-object/message-error";
 import type { OfficialTarget } from "./official-accounts-repository.interface";
 
 /** Who is on the other side, with whatever Meta told. At least one of the first
@@ -19,11 +11,8 @@ export interface OfficialIdentity {
   name?: string | null;
 }
 
-export interface StoredMetaError {
-  code: number | null;
-  reason: MetaErrorReason | "expired" | "unreadable";
-  details: string | null;
-}
+/** Why a message failed, or arrived broken. */
+export type StoredMetaError = StoredMessageError;
 
 export interface InboundMessage {
   from: OfficialIdentity;
@@ -81,28 +70,9 @@ export interface IdentityChange {
   current: OfficialIdentity;
 }
 
-/** What Meta POSTed, and what it means for the chats. No method has a tenant:
- *  they are only for the webhook and the workers. */
+/** What Meta's webhook means for the chats. No method has a tenant: they are
+ *  only for the webhook and the workers. */
 export interface IOfficialInboxRepository {
-  // ── The webhook ─────────────────────────────────────────────────────────
-  /** Null when this exact body is already here. */
-  saveEvent(bodyHash: string, payload: string): Promise<string | null>;
-  /** Null when it is gone or over. */
-  findPendingEvent(
-    eventId: string,
-  ): Promise<{ payload: string; receivedAt: Date } | null>;
-  completeEvent(eventId: string, now: Date): Promise<void>;
-  claimPendingEvents(
-    before: Date,
-    now: Date,
-    limit: number,
-  ): Promise<{ eventId: string; receivedAt: Date }[]>;
-  failEvent(failure: QueueFailure<WebhookEventWork>): Promise<void>;
-  reopenEvent(eventId: string, now: Date): Promise<boolean>;
-  eventState(eventId: string): Promise<WorkState>;
-  /** A failed one stays until `failedBefore`: it can still be redriven. */
-  purgeEvents(before: Date, failedBefore: Date): Promise<number>;
-
   // ── The chats ───────────────────────────────────────────────────────────
   /**
    * In one transaction: finds, creates or merges the chat of the person, saves

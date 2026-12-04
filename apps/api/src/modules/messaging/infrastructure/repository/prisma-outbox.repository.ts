@@ -1,47 +1,61 @@
+import { randomUUID } from "node:crypto";
 import { injectable } from "tsyringe";
-import { deleteInBatches } from "@core/database/delete-in-batches";
 import { openWhatsAppChat } from "@core/database/open-whatsapp-chat";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import type { outbox_message as PrismaOutbox } from "@generated/prisma/client";
+import { isCarrier } from "@core/database/reaction-carrier";
+import type { Prisma } from "@generated/prisma/client";
 import { OutboxMessage } from "@modules/messaging/domain/entity/outbox-message.entity";
 import type {
   EnqueueData,
   EnqueueResult,
   IOutboxRepository,
+  QueuedSend,
 } from "@modules/messaging/domain/repository/outbox-repository.interface";
-import type { MessageStatus } from "@modules/messaging/domain/value-object/message-status";
-import type { OutgoingContent } from "@modules/messaging/domain/value-object/outgoing-content";
+import {
+  MESSAGE_TYPES,
+  type MessageType,
+} from "@modules/messaging/domain/value-object/message-type";
+import type { QueuedOutgoing } from "@modules/messaging/domain/value-object/outgoing-content";
 import { isGroupJid } from "@modules/messaging/domain/value-object/wa-jid";
+import { NotFoundError } from "@shared/error";
+import { ErrorCodes } from "@shared/error/error-codes";
 import { parseJson } from "@shared/util/parse-json";
 
-/** They change a message; they are none. */
-const NOT_A_MESSAGE = new Set(["reaction", "revoke"]);
+type Tx = Prisma.TransactionClient;
 
-const SETTLED: MessageStatus[] = [
-  "UNCERTAIN",
-  "SERVER_ACK",
-  "DELIVERY_ACK",
-  "READ",
-  "FAILED",
-];
+/** What the API queued for a device of a QR code, and nothing else. */
+const QUEUED = {
+  type: "OUTBOUND",
+  idempotency_key: { not: null },
+  chat: { type: "WHATSAPP" },
+} satisfies Prisma.messageWhereInput;
+
+const withChat = { chat: { select: { jid: true } } } as const;
+
+type Row = Prisma.messageGetPayload<{ include: typeof withChat }>;
 
 @injectable()
 export class PrismaOutboxRepository implements IOutboxRepository {
-  private toEntity(row: PrismaOutbox): OutboxMessage {
+  private toEntity(row: Row): OutboxMessage {
+    const outgoing =
+      row.outgoing === null ? null : parseJson<QueuedOutgoing>(row.outgoing);
+    const { type = null, ...content } = outgoing ?? {};
     return new OutboxMessage({
       id: row.id,
       deviceId: row.device_id,
-      idempotencyKey: row.idempotency_key,
-      requestHash: row.request_hash,
-      source: row.source,
-      toJid: row.to_jid,
-      type: row.type,
-      content: parseJson<OutgoingContent>(row.content),
+      chatId: row.chat_id,
+      idempotencyKey: row.idempotency_key ?? "",
+      requestHash: row.request_hash ?? "",
+      // `phone` is never queued (`QUEUED` asks for a key).
+      source: row.source === "phone" || !row.source ? "api" : row.source,
+      toJid: row.chat.jid ?? "",
+      type: MESSAGE_TYPES.find((known) => known === type) ?? typeOf(row),
+      content: outgoing ? content : null,
       isFirstContact: row.is_first_contact,
-      status: row.status,
-      failureReason: row.failure_reason,
-      expiresAt: row.expires_at,
+      status: row.status ?? "PENDING",
+      failureReason: row.error_reason,
+      expiresAt: row.expires_at ?? row.created_at,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     });
@@ -49,8 +63,9 @@ export class PrismaOutboxRepository implements IOutboxRepository {
 
   async findById(accountId: string, id: string): Promise<OutboxMessage | null> {
     try {
-      const row = await prisma.outbox_message.findFirst({
-        where: { id, device: { account_id: accountId } },
+      const row = await prisma.message.findFirst({
+        where: { ...QUEUED, id, account_id: accountId },
+        include: withChat,
       });
       return row ? this.toEntity(row) : null;
     } catch (error) {
@@ -58,21 +73,26 @@ export class PrismaOutboxRepository implements IOutboxRepository {
     }
   }
 
-  async findStored(
+  async findQueued(
     accountId: string,
+    deviceId: string,
     id: string,
-  ): Promise<{ messageId: string; chatId: string } | null> {
+  ): Promise<QueuedSend | null> {
     try {
-      const rows = await prisma.$queryRaw<{ id: string; chat_id: string }[]>`
-        SELECT m.id, m.chat_id
-        FROM outbox_message o
-        JOIN device d ON d.id = o.device_id AND d.account_id = ${accountId}
-        JOIN message m
-          ON m.device_id = o.device_id AND m.wa_message_id = o.wa_message_id
-        WHERE o.id = ${id} AND o.wa_message_id IS NOT NULL
-        LIMIT 1`;
-      const row = rows[0];
-      return row ? { messageId: row.id, chatId: row.chat_id } : null;
+      const row = await prisma.message.findFirst({
+        where: { ...QUEUED, id, account_id: accountId, device_id: deviceId },
+        include: withChat,
+      });
+      if (!row) return null;
+      return {
+        message: this.toEntity(row),
+        stored: {
+          type: row.content_type as QueuedSend["stored"]["type"],
+          content: parseJson(row.content) ?? {},
+        },
+        replyToMessageId: row.reply_to_message_id,
+        mediaUploadId: row.media_upload_id,
+      };
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -83,14 +103,7 @@ export class PrismaOutboxRepository implements IOutboxRepository {
     idempotencyKey: string,
   ): Promise<OutboxMessage | null> {
     try {
-      const row = await prisma.outbox_message.findUnique({
-        where: {
-          device_id_idempotency_key: {
-            device_id: deviceId,
-            idempotency_key: idempotencyKey,
-          },
-        },
-      });
+      const row = await this.findByKey(prisma, deviceId, idempotencyKey);
       return row ? this.toEntity(row) : null;
     } catch (error) {
       throw mapPrismaError(error);
@@ -103,69 +116,67 @@ export class PrismaOutboxRepository implements IOutboxRepository {
         // Serializes this device until the commit; other devices are not held.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`outbox:${data.deviceId}`}, 0))`;
 
-        const existing = await tx.outbox_message.findUnique({
-          where: {
-            device_id_idempotency_key: {
-              device_id: data.deviceId,
-              idempotency_key: data.idempotencyKey,
-            },
-          },
-        });
+        const existing = await this.findByKey(
+          tx,
+          data.deviceId,
+          data.idempotencyKey,
+        );
         if (existing) {
           return { kind: "existing", message: this.toEntity(existing) };
         }
 
         if (data.firstContact) {
-          const people = await tx.outbox_message.findMany({
-            where: {
-              device_id: data.deviceId,
-              is_first_contact: true,
-              created_at: { gte: data.firstContact.since },
-              // Never even attempted: WhatsApp saw nothing.
-              NOT: { status: "FAILED", wa_message_id: null },
-            },
-            distinct: ["to_jid"],
-            select: { to_jid: true },
-          });
+          const people = await tx.$queryRaw<{ jid: string | null }[]>`
+            SELECT DISTINCT c.jid
+            FROM message m JOIN chat c ON c.id = m.chat_id
+            WHERE m.device_id = ${data.deviceId}
+              AND m.is_first_contact
+              AND m.created_at >= ${data.firstContact.since}
+              -- Never even attempted: WhatsApp saw nothing.
+              AND NOT (m.status = 'FAILED' AND m.wa_message_id IS NULL)`;
           const alreadyCounted = people.some(
-            (person) => person.to_jid === data.toJid,
+            (person) => person.jid === data.toJid,
           );
           if (!alreadyCounted && people.length >= data.firstContact.limit) {
             return { kind: "first-contact-limit" };
           }
         }
 
-        const created = await tx.outbox_message.create({
+        const now = new Date();
+        const chat = await this.chatFor(tx, data, now);
+        const outgoing: QueuedOutgoing = { type: data.type, ...data.content };
+        const created = await tx.message.create({
           data: {
+            id: randomUUID(),
+            account_id: chat.accountId,
             device_id: data.deviceId,
-            idempotency_key: data.idempotencyKey,
-            request_hash: data.requestHash,
+            chat_id: chat.id,
+            type: "OUTBOUND",
+            content_type: data.stored.type,
+            content: JSON.stringify(data.stored.content),
+            outgoing: JSON.stringify(outgoing),
+            // Only an upload's file is known before WhatsApp takes the send:
+            // it is copied from the upload. The connector says the rest.
+            has_media: Boolean(data.mediaUploadId),
+            media_upload_id: data.mediaUploadId ?? null,
             source: data.source,
             sent_by_user_id: data.sentByUserId,
-            to_jid: data.toJid,
-            type: data.type,
-            content: JSON.stringify(data.content),
-            media_upload_id: data.mediaUploadId ?? null,
+            reply_to_message_id: data.replyToMessageId ?? null,
+            idempotency_key: data.idempotencyKey,
+            request_hash: data.requestHash,
             is_first_contact: data.firstContact !== null,
+            status: "PENDING",
+            send_after: now,
             expires_at: data.expiresAt,
+            occurred_at: now,
+            created_at: now,
           },
+          include: withChat,
         });
-        // The chat is in the inbox now, and not only once the connector sent
-        // it: a send that waits for its turn, for the session or that fails
-        // still shows where it went. A group gets its row from the connector,
-        // with its name; its new message brings it back if it was deleted.
-        if (!NOT_A_MESSAGE.has(data.type) && !isGroupJid(data.toJid)) {
-          await openWhatsAppChat(tx, {
-            deviceId: data.deviceId,
-            jid: data.toJid,
-            phone: data.phone ?? null,
-            at: created.created_at,
-            place: "move-up",
-          });
-        }
         return { kind: "created", message: this.toEntity(created) };
       });
     } catch (error) {
+      if (error instanceof NotFoundError) throw error;
       throw mapPrismaError(error);
     }
   }
@@ -188,16 +199,64 @@ export class PrismaOutboxRepository implements IOutboxRepository {
     }
   }
 
-  async purge(before: Date): Promise<number> {
-    try {
-      return await deleteInBatches((limit) =>
-        prisma.outbox_message.deleteMany({
-          where: { created_at: { lt: before }, status: { in: SETTLED } },
-          limit,
-        }),
+  /**
+   * The chat is in the inbox now, and not only once the connector sent it: a
+   * send that waits for its turn, for the session or that fails still shows
+   * where it went, and a deleted chat comes back. What only changes a message
+   * (a reaction, a delete for everyone) is in the chat of that message, which
+   * neither moves nor comes back for it.
+   */
+  private async chatFor(
+    tx: Tx,
+    data: EnqueueData,
+    now: Date,
+  ): Promise<{ id: string; accountId: string }> {
+    const id = isCarrier(data.stored.type)
+      ? null
+      : await openWhatsAppChat(tx, {
+          deviceId: data.deviceId,
+          jid: data.toJid,
+          phone: data.phone ?? null,
+          isGroup: isGroupJid(data.toJid),
+          at: now,
+          place: "move-up",
+        });
+    const chat = await tx.chat.findFirst({
+      where: {
+        device_id: data.deviceId,
+        type: "WHATSAPP",
+        ...(id === null ? { jid: data.toJid } : { id }),
+      },
+      select: { id: true, account_id: true },
+    });
+    if (!chat) {
+      throw new NotFoundError(
+        "Chat not found",
+        undefined,
+        ErrorCodes.CHAT_NOT_FOUND,
       );
-    } catch (error) {
-      throw mapPrismaError(error);
     }
+    return { id: chat.id, accountId: chat.account_id };
+  }
+
+  private findByKey(
+    db: Tx | typeof prisma,
+    deviceId: string,
+    idempotencyKey: string,
+  ): Promise<Row | null> {
+    return db.message.findFirst({
+      where: {
+        ...QUEUED,
+        device_id: deviceId,
+        idempotency_key: idempotencyKey,
+      },
+      include: withChat,
+    });
   }
 }
+
+/** For a row whose `outgoing` the nightly cleanup already removed. */
+const typeOf = ({ content_type }: Row): MessageType => {
+  if (content_type === "contact") return "contacts";
+  return MESSAGE_TYPES.find((known) => known === content_type) ?? "text";
+};

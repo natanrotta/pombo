@@ -1,6 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import type { MessageStatusResponseDTO } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
+import type { OutboxMessage } from "@modules/messaging/domain/entity/outbox-message.entity";
 import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
@@ -22,6 +23,15 @@ export class GetMessageStatusUseCase {
     id: string,
     deviceIds: string[] = [],
   ): Promise<MessageStatusResponseDTO> {
+    return (await this.find(accountId, id, deviceIds)).toJSON();
+  }
+
+  /** The send itself, for who also needs its chat. */
+  async find(
+    accountId: string,
+    id: string,
+    deviceIds: string[] = [],
+  ): Promise<OutboxMessage> {
     const message = await this.outbox.findById(accountId, id);
     if (
       !message ||
@@ -33,6 +43,6 @@ export class GetMessageStatusUseCase {
         ErrorCodes.MESSAGE_NOT_FOUND,
       );
     }
-    return message.toJSON();
+    return message;
   }
 }

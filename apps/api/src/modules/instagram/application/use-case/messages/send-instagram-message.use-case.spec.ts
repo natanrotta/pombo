@@ -1,26 +1,35 @@
 import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
-import { INSTAGRAM_OUTBOX_QUEUE } from "@modules/instagram/domain/value-object/instagram-queues";
+import type {
+  InstagramSentMessage,
+  StoredInstagramSend,
+} from "@modules/instagram/domain/repository/instagram-sends-repository.interface";
+import {
+  InstagramApiError,
+  InstagramUnreachableError,
+} from "@modules/instagram/domain/value-object/instagram-error";
 import {
   CHAT,
   DEVICE,
   seedInstagramChat,
 } from "@modules/instagram/test/instagram.factory";
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
-import { mockInstagramOutboxRepository } from "@modules/instagram/test/mock-instagram.repositories";
+import { mockInstagramSendsRepository } from "@modules/instagram/test/mock-instagram.repositories";
 import { ErrorCodes } from "@shared/error/error-codes";
-import { fakeContentCipher, mockQueueProvider } from "@test/mocks";
+import { fakeContentCipher } from "@test/mocks";
 import {
   type SendInstagramMessageInput,
   SendInstagramMessageUseCase,
 } from "./send-instagram-message.use-case";
 
-const saved = {
+const IGSID = "igsid-1";
+
+const saved: InstagramSentMessage = {
   id: "message-1",
   deviceId: DEVICE,
   chatId: CHAT,
   isReaction: false,
   requestHash: "",
-  status: "PENDING" as const,
+  status: "PENDING",
   error: null,
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -30,30 +39,33 @@ function setup(chat: Record<string, unknown> = {}) {
   const context = makeInstagramContext();
   const conversations = new InMemoryConversationsRepository();
   seedInstagramChat(conversations, chat);
-  const outbox = mockInstagramOutboxRepository();
-  outbox.enqueue.mockImplementation(async (data) => ({
-    message: { ...saved, requestHash: data.requestHash },
-    isNew: true,
-  }));
-  outbox.enqueueReaction.mockImplementation(async (data) => ({
-    message: {
+  const outbox = mockInstagramSendsRepository();
+  // Like the database: what was saved, which each step changes.
+  let row: InstagramSentMessage | null = null;
+  outbox.begin.mockImplementation(async (data) => {
+    row = {
       ...saved,
-      id: "reaction-1",
-      isReaction: true,
+      id: data.contentType === "reaction" ? "reaction-1" : "message-1",
+      isReaction: data.contentType === "reaction",
       requestHash: data.requestHash,
-    },
-    isNew: true,
-  }));
-  const queues = mockQueueProvider();
+    };
+    return { message: row, isNew: true, to: IGSID };
+  });
+  outbox.findById.mockImplementation(async () => row);
+  outbox.complete.mockImplementation(async () => {
+    row = { ...row!, status: "DELIVERY_ACK" };
+  });
+  outbox.fail.mockImplementation(async (_send, error) => {
+    row = { ...row!, status: "FAILED", error: { ...error, action: null } };
+  });
   const sut = new SendInstagramMessageUseCase(
     context.instagram,
     conversations,
     outbox,
-    queues,
+    context.graph,
     fakeContentCipher(),
-    context.config,
   );
-  return { ...context, conversations, outbox, queues, sut };
+  return { ...context, conversations, outbox, sut };
 }
 
 const input = (
@@ -69,14 +81,14 @@ const input = (
 });
 
 describe("SendInstagramMessageUseCase", () => {
-  it("queues a text to the chat, and wakes its worker", async () => {
-    const { sut, outbox, queues } = setup();
+  it("saves a text to the chat, asks Meta, and says that Meta took it", async () => {
+    const { sut, outbox, graph } = setup();
     expect(await sut.execute(input())).toEqual({
       messageId: "message-1",
       chatId: CHAT,
-      status: "PENDING",
+      status: "DELIVERY_ACK",
     });
-    expect(outbox.enqueue).toHaveBeenCalledWith(
+    expect(outbox.begin).toHaveBeenCalledWith(
       expect.objectContaining({
         chatId: CHAT,
         outgoing: { kind: "text", text: "oi" },
@@ -85,8 +97,286 @@ describe("SendInstagramMessageUseCase", () => {
         source: "api",
       }),
     );
-    expect(queues.announce).toHaveBeenCalledWith(INSTAGRAM_OUTBOX_QUEUE, {
+    expect(graph.send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ token: expect.any(String) as string }),
+      IGSID,
+      { kind: "text", text: "oi" },
+      null,
+    );
+    expect(outbox.complete).toHaveBeenCalledExactlyOnceWith(
+      {
+        id: "message-1",
+        deviceId: DEVICE,
+        outgoing: { kind: "text", text: "oi" },
+      },
+      "mid-1",
+    );
+    // Saved before Meta is asked, and Meta's answer saved after.
+    const order = [outbox.begin, graph.send, outbox.complete].map(
+      (step) => step.mock.invocationCallOrder[0]!,
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(outbox.fail).not.toHaveBeenCalled();
+  });
+
+  describe("when Meta does not take it", () => {
+    it("a refusal fails the message, answers 422 and names it", async () => {
+      const { sut, outbox, graph } = setup();
+      graph.send.mockRejectedValue(new InstagramApiError(10, 2534022, "late"));
+      await expect(sut.execute(input())).rejects.toMatchObject({
+        statusCode: 422,
+        code: ErrorCodes.META_REQUEST_FAILED,
+        details: {
+          messageId: "message-1",
+          chatId: CHAT,
+          error: { code: 10, reason: expect.any(String) as string },
+        },
+      });
+      expect(outbox.fail).toHaveBeenCalledExactlyOnceWith(
+        { id: "message-1", deviceId: DEVICE, outgoing: expect.anything() },
+        expect.objectContaining({ code: 10, details: "late" }),
+        expect.any(Date),
+      );
+      expect(outbox.complete).not.toHaveBeenCalled();
+      expect(graph.send).toHaveBeenCalledOnce();
+    });
+
+    it.each([true, false])(
+      "no answer (it may have arrived: %s) fails it with 503, and is never sent again",
+      async (mayHaveArrived) => {
+        const { sut, outbox, graph } = setup();
+        graph.send.mockRejectedValue(
+          new InstagramUnreachableError(mayHaveArrived),
+        );
+        await expect(sut.execute(input())).rejects.toMatchObject({
+          statusCode: 503,
+          code: ErrorCodes.META_UNAVAILABLE,
+          details: {
+            messageId: "message-1",
+            error: { code: null, reason: "meta_unavailable" },
+          },
+        });
+        expect(outbox.fail.mock.calls[0]![1]).toMatchObject({
+          code: null,
+          reason: "meta_unavailable",
+          details: null,
+        });
+        expect(graph.send).toHaveBeenCalledOnce();
+      },
+    );
+
+    it("a fault of ours fails the message and is raised as it is", async () => {
+      const { sut, outbox, graph } = setup();
+      const fault = new TypeError("boom");
+      graph.send.mockRejectedValue(fault);
+      await expect(sut.execute(input())).rejects.toBe(fault);
+      expect(outbox.fail.mock.calls[0]![1]).toEqual({
+        code: null,
+        reason: "unknown_error",
+        details: null,
+      });
+    });
+
+    it("what Meta took is not failed when saving that fails", async () => {
+      const { sut, outbox } = setup();
+      outbox.complete.mockRejectedValue(new Error("no database"));
+      await expect(sut.execute(input())).rejects.toThrow("no database");
+      expect(outbox.fail).not.toHaveBeenCalled();
+    });
+
+    it("a chat that lost its person fails without asking Meta", async () => {
+      const { sut, outbox, graph } = setup();
+      outbox.begin.mockResolvedValueOnce({
+        message: saved,
+        isNew: true,
+        to: null,
+      });
+      await expect(sut.execute(input())).rejects.toMatchObject({
+        statusCode: 422,
+      });
+      expect(outbox.fail.mock.calls[0]![1]).toMatchObject({
+        reason: "unreadable",
+      });
+      expect(graph.send).not.toHaveBeenCalled();
+    });
+
+    it("the same key answers with the same failure, and asks Meta nothing", async () => {
+      const { sut, outbox, graph } = setup();
+      outbox.findByIdempotencyKey.mockResolvedValue({
+        ...saved,
+        status: "FAILED",
+        error: {
+          code: 10,
+          reason: "window_closed",
+          details: null,
+          action: null,
+        },
+        requestHash:
+          "hash:" + JSON.stringify([CHAT, { type: "text", text: "oi" }, null]),
+      });
+      await expect(sut.execute(input())).rejects.toMatchObject({
+        statusCode: 422,
+        details: { messageId: "message-1", error: { reason: "window_closed" } },
+      });
+      expect(outbox.begin).not.toHaveBeenCalled();
+      expect(graph.send).not.toHaveBeenCalled();
+    });
+
+    it("one that lost the key to another request sends nothing", async () => {
+      const { sut, outbox, graph } = setup();
+      outbox.begin.mockImplementationOnce(async (data) => ({
+        message: { ...saved, requestHash: data.requestHash },
+        isNew: false,
+        to: null,
+      }));
+      await expect(sut.execute(input())).resolves.toEqual({
+        messageId: "message-1",
+        chatId: CHAT,
+        status: "PENDING",
+      });
+      expect(graph.send).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("sending again one that failed", () => {
+    const failed = (
+      overrides: Partial<StoredInstagramSend> = {},
+    ): StoredInstagramSend => ({
+      id: "failed-1",
       chatId: CHAT,
+      status: "FAILED",
+      outgoing: { kind: "text", text: "oi", replyToMid: "mid-7" },
+      contentType: "text",
+      content: { text: "oi", quotedWaMessageId: "mid-7" },
+      mediaUploadId: null,
+      replyToMessageId: "quoted-1",
+      ...overrides,
+    });
+    const again = (overrides: Record<string, unknown> = {}) => ({
+      accountId: "account-1",
+      deviceId: DEVICE,
+      messageId: "failed-1",
+      idempotencyKey: "again-1",
+      source: "dashboard" as const,
+      userId: "user-1",
+      ...overrides,
+    });
+
+    it("saves a new message with what the old one sent, and asks Meta", async () => {
+      const { sut, outbox, graph } = setup();
+      outbox.findSent.mockResolvedValue(failed());
+      expect(await sut.resend(again())).toEqual({
+        messageId: "message-1",
+        chatId: CHAT,
+        status: "DELIVERY_ACK",
+      });
+      expect(outbox.findSent).toHaveBeenCalledWith(
+        "account-1",
+        DEVICE,
+        "failed-1",
+      );
+      expect(outbox.begin).toHaveBeenCalledExactlyOnceWith({
+        accountId: "account-1",
+        deviceId: DEVICE,
+        chatId: CHAT,
+        idempotencyKey: "again-1",
+        requestHash: expect.any(String) as string,
+        source: "dashboard",
+        sentByUserId: "user-1",
+        outgoing: { kind: "text", text: "oi", replyToMid: "mid-7" },
+        contentType: "text",
+        content: { text: "oi", quotedWaMessageId: "mid-7" },
+        mediaUploadId: null,
+        replyToMessageId: "quoted-1",
+        now: expect.any(Date) as Date,
+      });
+      expect(graph.send).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        IGSID,
+        { kind: "text", text: "oi" },
+        "mid-7",
+      );
+    });
+
+    it.each([
+      ["is not of this device", null],
+      ["did not fail", failed({ status: "DELIVERY_ACK" })],
+      ["is still being sent", failed({ status: "PENDING" })],
+      ["no longer has what it sent", failed({ outgoing: null })],
+    ])("refuses one that %s", async (_name, original) => {
+      const { sut, outbox, graph } = setup();
+      outbox.findSent.mockResolvedValue(original);
+      await expect(sut.resend(again())).rejects.toMatchObject(
+        original === null
+          ? { statusCode: 404, code: ErrorCodes.MESSAGE_NOT_FOUND }
+          : { statusCode: 409, code: ErrorCodes.MESSAGE_NOT_RESENDABLE },
+      );
+      expect(outbox.begin).not.toHaveBeenCalled();
+      expect(graph.send).not.toHaveBeenCalled();
+    });
+
+    it("refuses once the 24 h window closed", async () => {
+      const { sut, outbox } = setup({
+        windowClosesAt: new Date(Date.now() - 1000),
+      });
+      outbox.findSent.mockResolvedValue(failed());
+      await expect(sut.resend(again())).rejects.toMatchObject({
+        code: ErrorCodes.WINDOW_CLOSED,
+      });
+      expect(outbox.begin).not.toHaveBeenCalled();
+    });
+
+    it("a token limited to other chats may not send it again", async () => {
+      const { sut, outbox } = setup();
+      outbox.findSent.mockResolvedValue(failed());
+      await expect(
+        sut.resend(again({ source: "api", allowedRecipients: ["another"] })),
+      ).rejects.toMatchObject({ code: ErrorCodes.RECIPIENT_NOT_ALLOWED });
+      expect(outbox.begin).not.toHaveBeenCalled();
+    });
+
+    it("the same key sends it again only once, and is a conflict for another message", async () => {
+      const { sut, outbox, graph } = setup();
+      outbox.findSent.mockResolvedValue(failed());
+      const first = await sut.resend(again());
+      const [{ requestHash }] = outbox.begin.mock.calls[0]!;
+      outbox.findByIdempotencyKey.mockResolvedValue({
+        ...saved,
+        status: "DELIVERY_ACK",
+        requestHash,
+      });
+      await expect(sut.resend(again())).resolves.toEqual(first);
+      expect(graph.send).toHaveBeenCalledOnce();
+      await expect(
+        sut.resend(again({ messageId: "failed-2" })),
+      ).rejects.toMatchObject({ code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT });
+    });
+
+    it("a file goes as the link that was saved", async () => {
+      const { sut, outbox, graph } = setup();
+      outbox.findSent.mockResolvedValue(
+        failed({
+          outgoing: {
+            kind: "file",
+            type: "image",
+            source: { url: "https://s3.test/a?sig=1" },
+          },
+          contentType: "image",
+          content: { media: {} },
+          mediaUploadId: "upload-1",
+          replyToMessageId: null,
+        }),
+      );
+      await sut.resend(again());
+      expect(graph.send).toHaveBeenCalledWith(
+        expect.anything(),
+        IGSID,
+        { kind: "file", type: "image", url: "https://s3.test/a?sig=1" },
+        null,
+      );
+      expect(outbox.begin).toHaveBeenCalledWith(
+        expect.objectContaining({ mediaUploadId: "upload-1" }),
+      );
     });
   });
 
@@ -95,10 +385,10 @@ describe("SendInstagramMessageUseCase", () => {
     await expect(sut.execute(input())).rejects.toMatchObject({
       code: ErrorCodes.INSTAGRAM_PUBLIC_ONLY_CHAT,
     });
-    expect(outbox.enqueue).not.toHaveBeenCalled();
+    expect(outbox.begin).not.toHaveBeenCalled();
   });
 
-  it("never sends outside of the 24 h window, and expires with it", async () => {
+  it("never sends outside of the 24 h window", async () => {
     const closed = setup({ windowClosesAt: new Date(Date.now() - 1000) });
     await expect(closed.sut.execute(input())).rejects.toMatchObject({
       code: ErrorCodes.WINDOW_CLOSED,
@@ -107,12 +397,9 @@ describe("SendInstagramMessageUseCase", () => {
     await expect(never.sut.execute(input())).rejects.toMatchObject({
       code: ErrorCodes.WINDOW_CLOSED,
     });
-    const closesAt = new Date(Date.now() + 10 * 60_000);
-    const soon = setup({ windowClosesAt: closesAt });
+    const soon = setup({ windowClosesAt: new Date(Date.now() + 10 * 60_000) });
     await soon.sut.execute(input());
-    expect(soon.outbox.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({ expiresAt: closesAt }),
-    );
+    expect(soon.graph.send).toHaveBeenCalledOnce();
   });
 
   it("a token sends a file from a URL only with that permission", async () => {
@@ -141,7 +428,7 @@ describe("SendInstagramMessageUseCase", () => {
         mediaUploadId: "upload-1",
       }),
     );
-    expect(outbox.enqueue).toHaveBeenCalledWith(
+    expect(outbox.begin).toHaveBeenCalledWith(
       expect.objectContaining({ mediaUploadId: "upload-1" }),
     );
   });
@@ -158,7 +445,7 @@ describe("SendInstagramMessageUseCase", () => {
     await send("https://s3.test/a?sig=1", "upload-1");
     await send("https://s3.test/a?sig=2", "upload-1");
     await send("https://s3.test/a?sig=1", "upload-2");
-    const [first, again, other] = outbox.enqueue.mock.calls.map(
+    const [first, again, other] = outbox.begin.mock.calls.map(
       ([data]) => data.requestHash,
     );
     expect(again).toBe(first);
@@ -168,7 +455,7 @@ describe("SendInstagramMessageUseCase", () => {
   it("a text is never linked to an upload", async () => {
     const { sut, outbox } = setup();
     await sut.execute(input({ mediaUploadId: "upload-1" }));
-    expect(outbox.enqueue).toHaveBeenCalledWith(
+    expect(outbox.begin).toHaveBeenCalledWith(
       expect.objectContaining({ mediaUploadId: null }),
     );
   });
@@ -221,7 +508,7 @@ describe("SendInstagramMessageUseCase", () => {
       waMessageId: "mid-7#1",
     });
     await sut.execute(input({ replyToMessageId: quoted.id }));
-    expect(outbox.enqueue).toHaveBeenCalledWith(
+    expect(outbox.begin).toHaveBeenCalledWith(
       expect.objectContaining({
         outgoing: { kind: "text", text: "oi", replyToMid: "mid-7" },
         content: { text: "oi", quotedWaMessageId: "mid-7" },
@@ -260,7 +547,7 @@ describe("SendInstagramMessageUseCase", () => {
   });
 
   it("a replay returns the first answer, even after the window closed", async () => {
-    const { sut, outbox, queues } = setup({
+    const { sut, outbox, graph } = setup({
       windowClosesAt: new Date(Date.now() - 1000),
     });
     outbox.findByIdempotencyKey.mockResolvedValue({
@@ -271,8 +558,8 @@ describe("SendInstagramMessageUseCase", () => {
     await expect(sut.execute(input())).resolves.toMatchObject({
       messageId: "message-1",
     });
-    expect(outbox.enqueue).not.toHaveBeenCalled();
-    expect(queues.announce).not.toHaveBeenCalled();
+    expect(outbox.begin).not.toHaveBeenCalled();
+    expect(graph.send).not.toHaveBeenCalled();
     await expect(
       sut.execute(input({ message: { type: "text", text: "outro" } })),
     ).rejects.toMatchObject({ code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT });
@@ -377,7 +664,7 @@ describe("SendInstagramMessageUseCase", () => {
     ][])("%s", async (_name, message, outgoing, contentType, content) => {
       const { sut, outbox } = setup();
       await sut.execute(input({ message, source: "dashboard" }));
-      expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect(outbox.begin).toHaveBeenCalledWith(
         expect.objectContaining({ outgoing, contentType, content }),
       );
     });
@@ -406,41 +693,62 @@ describe("SendInstagramMessageUseCase", () => {
     const react = (messageId: string, emoji = "❤") =>
       input({ message: { type: "reaction", messageId, emoji } });
 
-    it("is queued with no message, to the person's message at Meta", async () => {
-      const { sut, outbox, queues, target } = setupWithTarget();
+    it("is saved as a row that is never shown, and goes to the person's message at Meta", async () => {
+      const { sut, outbox, graph, target } = setupWithTarget();
       expect(await sut.execute(react(target.id))).toEqual({
         messageId: "reaction-1",
         chatId: CHAT,
-        status: "PENDING",
+        status: "DELIVERY_ACK",
       });
-      expect(outbox.enqueueReaction).toHaveBeenCalledWith(
+      expect(outbox.begin).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           chatId: CHAT,
-          reaction: { kind: "reaction", mid: "mid-9", react: true },
+          outgoing: { kind: "reaction", mid: "mid-9", react: true },
+          contentType: "reaction",
+          content: {},
         }),
       );
-      expect(outbox.enqueue).not.toHaveBeenCalled();
-      expect(queues.announce).toHaveBeenCalledWith(INSTAGRAM_OUTBOX_QUEUE, {
-        chatId: CHAT,
+      expect(graph.react).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        IGSID,
+        "mid-9",
+        true,
+      );
+      expect(graph.send).not.toHaveBeenCalled();
+      // A reaction has no id at Meta.
+      expect(outbox.complete).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: "reaction-1" }),
+        null,
+      );
+    });
+
+    it("one that Meta refuses fails like a message", async () => {
+      const { sut, outbox, graph, target } = setupWithTarget();
+      graph.react.mockRejectedValue(new InstagramApiError(100, null, null));
+      await expect(sut.execute(react(target.id))).rejects.toMatchObject({
+        statusCode: 422,
+        details: { messageId: "reaction-1" },
       });
+      expect(outbox.fail).toHaveBeenCalledOnce();
     });
 
     it("takes ❤ in both forms, and an empty one takes it back", async () => {
-      const { sut, outbox, target } = setupWithTarget();
+      const { sut, graph, target } = setupWithTarget();
       await sut.execute(react(target.id, "❤️"));
       await sut.execute({ ...react(target.id, ""), idempotencyKey: "key-2" });
-      expect(
-        outbox.enqueueReaction.mock.calls.map(([data]) => data.reaction.react),
-      ).toEqual([true, false]);
+      expect(graph.react.mock.calls.map(([, , , isOn]) => isOn)).toEqual([
+        true,
+        false,
+      ]);
     });
 
-    it("refuses any other emoji before anything is queued", async () => {
-      const { sut, outbox, queues, target } = setupWithTarget();
+    it("refuses any other emoji before anything is saved", async () => {
+      const { sut, outbox, graph, target } = setupWithTarget();
       await expect(sut.execute(react(target.id, "👍"))).rejects.toMatchObject({
         code: ErrorCodes.CHANNEL_NOT_SUPPORTED,
       });
-      expect(outbox.enqueueReaction).not.toHaveBeenCalled();
-      expect(queues.announce).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
+      expect(graph.react).not.toHaveBeenCalled();
     });
 
     it("only to a direct message the person sent, still there", async () => {
@@ -454,7 +762,7 @@ describe("SendInstagramMessageUseCase", () => {
         await expect(sut.execute(react(target.id))).rejects.toMatchObject({
           code: ErrorCodes.MESSAGE_NOT_REACTABLE,
         });
-        expect(outbox.enqueueReaction).not.toHaveBeenCalled();
+        expect(outbox.begin).not.toHaveBeenCalled();
       }
       const { sut, conversations } = setup();
       const elsewhere = conversations.addMessage({
@@ -478,7 +786,7 @@ describe("SendInstagramMessageUseCase", () => {
       await expect(sut.execute(react(target.id))).rejects.toMatchObject({
         code: ErrorCodes.WINDOW_CLOSED,
       });
-      expect(outbox.enqueueReaction).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
   });
 });

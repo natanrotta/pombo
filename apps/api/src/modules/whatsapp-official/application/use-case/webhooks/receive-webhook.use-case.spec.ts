@@ -1,23 +1,29 @@
-import { createHash, createHmac } from "node:crypto";
-import { mockQueueProvider } from "@test/mocks";
+import { createHmac } from "node:crypto";
 import { UnauthorizedError } from "@shared/error";
 import type { AppConfig } from "@shared/provider/app-config.interface";
-import { WEBHOOK_EVENT_QUEUE } from "@modules/whatsapp-official/domain/value-object/official-queues";
-import { mockOfficialInboxRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
-import { makeOfficialContext } from "@modules/whatsapp-official/test/official.sut";
+import {
+  loggedText,
+  makeOfficialContext,
+} from "@modules/whatsapp-official/test/official.sut";
+import type { ApplyWebhookUseCase } from "./apply-webhook.use-case";
 import { ReceiveWebhookUseCase } from "./receive-webhook.use-case";
 
 const sign = (body: Buffer, secret = "app-secret"): string =>
   `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 
 function setup(overrides: Partial<AppConfig> = {}) {
-  const inbox = mockOfficialInboxRepository();
-  const queues = mockQueueProvider();
-  const { config } = makeOfficialContext(overrides);
+  const apply = {
+    execute: vi.fn<ApplyWebhookUseCase["execute"]>().mockResolvedValue(),
+  };
+  const { config, logger } = makeOfficialContext(overrides);
   return {
-    inbox,
-    queues,
-    sut: new ReceiveWebhookUseCase(inbox, queues, config),
+    apply,
+    logger,
+    sut: new ReceiveWebhookUseCase(
+      apply as unknown as ApplyWebhookUseCase,
+      config,
+      logger,
+    ),
   };
 }
 
@@ -48,25 +54,24 @@ describe("ReceiveWebhookUseCase", () => {
 
   describe("execute", () => {
     // Not how JSON.stringify writes it: only these bytes have this signature.
-    const body = Buffer.from('{ "object":"x",  "name":"Jo\\u00e3o ☕" }\n');
+    const body = Buffer.from(
+      '{ "object":"whatsapp_business_account",  "entry":[{"id":"100","changes":[{"field":"account_update","value":{"name":"Jo\\u00e3o ☕"}}]}] }\n',
+    );
 
-    it("saves exactly what arrived, and then announces it", async () => {
-      const { sut, inbox, queues } = setup();
-      inbox.saveEvent.mockImplementation(async () => {
-        expect(queues.announce).not.toHaveBeenCalled();
-        return "event-1";
+    it("applies what the body says before it answers", async () => {
+      const { sut, apply } = setup();
+      let isApplied = false;
+      apply.execute.mockImplementation(async () => {
+        await Promise.resolve();
+        isApplied = true;
       });
 
       await sut.execute(body, sign(body));
 
-      expect(inbox.saveEvent).toHaveBeenCalledExactlyOnceWith(
-        createHash("sha256").update(body).digest("hex"),
-        body.toString("utf8"),
-      );
-      expect(queues.announce).toHaveBeenCalledExactlyOnceWith(
-        WEBHOOK_EVENT_QUEUE,
-        { eventId: "event-1" },
-      );
+      expect(isApplied).toBe(true);
+      expect(apply.execute).toHaveBeenCalledExactlyOnceWith([
+        { kind: "account", wabaId: "100" },
+      ]);
     });
 
     it.each([
@@ -83,46 +88,57 @@ describe("ReceiveWebhookUseCase", () => {
         sign(Buffer.from(JSON.stringify(JSON.parse(body.toString())))),
       ],
       ["another algorithm", sign(body).replace("sha256", "sha1")],
-    ])("saves nothing with %s", async (_name, signature) => {
-      const { sut, inbox, queues } = setup();
+    ])("applies nothing with %s", async (_name, signature) => {
+      const { sut, apply } = setup();
       await expect(sut.execute(body, signature)).rejects.toBeInstanceOf(
         UnauthorizedError,
       );
-      expect(inbox.saveEvent).not.toHaveBeenCalled();
-      expect(queues.announce).not.toHaveBeenCalled();
+      expect(apply.execute).not.toHaveBeenCalled();
     });
 
     it.each(["", "undefined"])(
       "accepts nobody without our secret, not even who signs with %j",
       async (secret) => {
-        const { sut, inbox } = setup({ META_APP_SECRET: undefined });
+        const { sut, apply } = setup({ META_APP_SECRET: undefined });
         await expect(
           sut.execute(body, sign(body, secret)),
         ).rejects.toBeInstanceOf(UnauthorizedError);
-        expect(inbox.saveEvent).not.toHaveBeenCalled();
+        expect(apply.execute).not.toHaveBeenCalled();
       },
     );
 
-    it("does not announce the same delivery again", async () => {
-      const { sut, inbox, queues } = setup();
-      inbox.saveEvent.mockResolvedValue(null);
-      await expect(sut.execute(body, sign(body))).resolves.toBeUndefined();
-      expect(queues.announce).not.toHaveBeenCalled();
+    it("applies the same delivery again: every item is safe to repeat", async () => {
+      const { sut, apply } = setup();
+      await sut.execute(body, sign(body));
+      await sut.execute(body, sign(body));
+      expect(apply.execute).toHaveBeenCalledTimes(2);
     });
 
-    it("does not make Meta wait for Redis", async () => {
-      const { sut, queues } = setup();
-      queues.announce.mockReturnValue(new Promise(() => {})); // never ends
-      await expect(sut.execute(body, sign(body))).resolves.toBeUndefined();
-    });
-
-    it("makes Meta send it again when it could not be saved", async () => {
-      const { sut, inbox, queues } = setup();
-      inbox.saveEvent.mockRejectedValue(new Error("no database"));
+    it("makes Meta send it again when something could not be applied", async () => {
+      const { sut, apply } = setup();
+      apply.execute.mockRejectedValue(new Error("no database"));
       await expect(sut.execute(body, sign(body))).rejects.toThrow(
         "no database",
       );
-      expect(queues.announce).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ["empty", ""],
+      ["still sealed", "v1.segredo"],
+      ["not JSON", "segredo {"],
+      ["not a webhook of ours", JSON.stringify({ object: "instagram" })],
+    ])(
+      "answers a signed body that is %s, which no new delivery would fix",
+      async (_name, text) => {
+        const { sut, apply, logger } = setup();
+        const unreadable = Buffer.from(text);
+        await expect(
+          sut.execute(unreadable, sign(unreadable)),
+        ).resolves.toBeUndefined();
+        expect(apply.execute).not.toHaveBeenCalled();
+        expect(logger.error).toHaveBeenCalledOnce();
+        expect(loggedText(logger)).not.toContain("segredo");
+      },
+    );
   });
 });

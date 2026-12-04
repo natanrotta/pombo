@@ -32,9 +32,8 @@ export class DeviceDetailPage {
 
   // Official devices only
   readonly setupTitle: Locator;
-  readonly newTokenInput: Locator;
-  readonly replaceTokenButton: Locator;
-  readonly tokenReplacedToast: Locator;
+  readonly reloginButton: Locator;
+  readonly tokenRenewedToast: Locator;
   readonly accessLostTitle: Locator;
   // Instagram devices only
   readonly instagramAccessLostTitle: Locator;
@@ -76,13 +75,10 @@ export class DeviceDetailPage {
     this.setupTitle = page.getByText(
       /falta configurar o webhook na meta|the webhook still has to be set up at meta/i,
     );
-    this.newTokenInput = page.getByLabel(
-      /^novo token de acesso$|^new access token$/i,
-    );
-    this.replaceTokenButton = page.getByRole("button", {
-      name: /^trocar token$|^replace token$/i,
+    this.reloginButton = page.getByRole("button", {
+      name: /^entrar de novo com facebook$|^log in again with facebook$/i,
     });
-    this.tokenReplacedToast = page.getByText(/^token trocado|^token replaced/i);
+    this.tokenRenewedToast = page.getByText(/^token renovado|^token renewed/i);
     this.accessLostTitle = page.getByText(
       /o pingo perdeu o acesso à meta|pingo lost its access to meta/i,
     );

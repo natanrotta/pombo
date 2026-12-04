@@ -13,6 +13,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { SAMPLE_MESSAGES } from "@pingo/shared-types";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { recordChatActivity } from "../src/core/database/chat-activity";
 import { assertLocalDatabase } from "../src/core/database/local-database-guard";
 
 assertLocalDatabase(process.env);
@@ -22,6 +23,22 @@ const prisma = new PrismaClient({ adapter });
 
 const DEMO_EMAIL = "demo@example.com";
 const DEVICE_NAME = "Exemplos de mensagens";
+
+/** A message and what it changes in its chat, as every writer stores one. */
+async function addMessage(args: {
+  data: Parameters<typeof prisma.message.create>[0]["data"];
+}): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const message = await tx.message.create(args);
+    await recordChatActivity(tx, {
+      chatId: message.chat_id,
+      direction: message.type,
+      contentType: message.content_type,
+      waMessageId: message.wa_message_id,
+      occurredAt: message.occurred_at,
+    });
+  });
+}
 
 async function main(): Promise<void> {
   const user = await prisma.user.findUnique({ where: { email: DEMO_EMAIL } });
@@ -60,7 +77,7 @@ async function main(): Promise<void> {
   });
   for (const [index, sample] of SAMPLE_MESSAGES.entries()) {
     const at = new Date(start + index * 60_000);
-    await prisma.message.create({
+    await addMessage({
       data: {
         account_id: accountId,
         device_id: device.id,
@@ -98,7 +115,7 @@ async function main(): Promise<void> {
     ["Bia", "Quem leva o bolo no domingo?"],
     ["Caio", "Eu levo!"],
   ].entries()) {
-    await prisma.message.create({
+    await addMessage({
       data: {
         account_id: accountId,
         device_id: device.id,

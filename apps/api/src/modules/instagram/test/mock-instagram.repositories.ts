@@ -2,7 +2,7 @@ import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/inst
 import type { IInstagramAccountsRepository } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
 import type { IInstagramInteractionsRepository } from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
-import type { IInstagramOutboxRepository } from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
+import type { IInstagramSendsRepository } from "@modules/instagram/domain/repository/instagram-sends-repository.interface";
 import { makeCredentials, makeTarget } from "./instagram.factory";
 
 // What these keep depends on SQL, so specs only script their answers. By
@@ -48,18 +48,6 @@ export const mockInstagramAccountsRepository = () => ({
 });
 
 export const mockInstagramInboxRepository = () => ({
-  saveEvent: vi
-    .fn<IInstagramInboxRepository["saveEvent"]>()
-    .mockResolvedValue("event-1"),
-  findPendingEvent: vi.fn<IInstagramInboxRepository["findPendingEvent"]>(),
-  completeEvent: vi
-    .fn<IInstagramInboxRepository["completeEvent"]>()
-    .mockResolvedValue(undefined),
-  claimPendingEvents: vi.fn<IInstagramInboxRepository["claimPendingEvents"]>(),
-  failEvent: vi.fn<IInstagramInboxRepository["failEvent"]>(),
-  reopenEvent: vi.fn<IInstagramInboxRepository["reopenEvent"]>(),
-  eventState: vi.fn<IInstagramInboxRepository["eventState"]>(),
-  purgeEvents: vi.fn<IInstagramInboxRepository["purgeEvents"]>(),
   saveMessage: vi
     .fn<IInstagramInboxRepository["saveMessage"]>()
     .mockResolvedValue({
@@ -91,32 +79,19 @@ export const mockInstagramInboxRepository = () => ({
     .mockResolvedValue(null),
 });
 
-export const mockInstagramOutboxRepository = () => ({
-  findById: vi.fn<IInstagramOutboxRepository["findById"]>(),
+export const mockInstagramSendsRepository = () => ({
+  findById: vi.fn<IInstagramSendsRepository["findById"]>(),
+  findSent: vi
+    .fn<IInstagramSendsRepository["findSent"]>()
+    .mockResolvedValue(null),
   findByIdempotencyKey: vi
-    .fn<IInstagramOutboxRepository["findByIdempotencyKey"]>()
+    .fn<IInstagramSendsRepository["findByIdempotencyKey"]>()
     .mockResolvedValue(null),
-  enqueue: vi.fn<IInstagramOutboxRepository["enqueue"]>(),
-  enqueueReaction: vi.fn<IInstagramOutboxRepository["enqueueReaction"]>(),
-  claimNext: vi.fn<IInstagramOutboxRepository["claimNext"]>(),
-  nextAttemptAt: vi
-    .fn<IInstagramOutboxRepository["nextAttemptAt"]>()
-    .mockResolvedValue(null),
+  begin: vi.fn<IInstagramSendsRepository["begin"]>(),
   complete: vi
-    .fn<IInstagramOutboxRepository["complete"]>()
+    .fn<IInstagramSendsRepository["complete"]>()
     .mockResolvedValue(undefined),
-  reschedule: vi
-    .fn<IInstagramOutboxRepository["reschedule"]>()
-    .mockResolvedValue(undefined),
-  fail: vi
-    .fn<IInstagramOutboxRepository["fail"]>()
-    .mockResolvedValue(undefined),
-  markUncertain: vi
-    .fn<IInstagramOutboxRepository["markUncertain"]>()
-    .mockResolvedValue(undefined),
-  settleStale: vi.fn<IInstagramOutboxRepository["settleStale"]>(),
-  listOverdue: vi.fn<IInstagramOutboxRepository["listOverdue"]>(),
-  purge: vi.fn<IInstagramOutboxRepository["purge"]>(),
+  fail: vi.fn<IInstagramSendsRepository["fail"]>().mockResolvedValue(undefined),
 });
 
 export const mockInstagramInteractionsRepository = () => ({
@@ -154,20 +129,12 @@ export const mockInstagramInteractionsRepository = () => ({
 /** Meta, scripted. Each call answers what the spec says, or a sensible default. */
 export const mockInstagramGraphApi = () => ({
   inspect: vi.fn<IInstagramGraphApi["inspect"]>().mockResolvedValue({
-    api: "FACEBOOK",
     username: "cuidda.demo",
     expiresAt: null,
   }),
   exchangeLogin: vi
     .fn<IInstagramGraphApi["exchangeLogin"]>()
     .mockResolvedValue("long-lived-token-0123456789"),
-  exchangeInstagramLogin: vi
-    .fn<IInstagramGraphApi["exchangeInstagramLogin"]>()
-    .mockResolvedValue({
-      token: "ig-long-lived-token-0123456789",
-      instagramId: "17841400000000002",
-      username: "loja.semfacebook",
-    }),
   listLoginAccounts: vi
     .fn<IInstagramGraphApi["listLoginAccounts"]>()
     .mockResolvedValue([

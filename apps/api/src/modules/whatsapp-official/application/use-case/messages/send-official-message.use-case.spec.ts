@@ -1,18 +1,25 @@
 import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
-import type { OfficialMessage } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
-import { OUTBOX_QUEUE } from "@modules/whatsapp-official/domain/value-object/official-queues";
+import type {
+  OfficialMessage,
+  SentOfficialMessage,
+} from "@modules/whatsapp-official/domain/repository/official-sends-repository.interface";
+import {
+  MetaApiError,
+  MetaUnreachableError,
+} from "@modules/whatsapp-official/domain/value-object/meta-error";
 import {
   mockMessageTemplatesRepository,
-  mockOfficialOutboxRepository,
+  mockOfficialSendsRepository,
 } from "@modules/whatsapp-official/test/mock-official.repositories";
 import {
+  makeCredentials,
   makeOfficialMessage,
   makeTemplate,
 } from "@modules/whatsapp-official/test/official.factory";
 import { makeOfficialContext } from "@modules/whatsapp-official/test/official.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { AppConfig } from "@shared/provider/app-config.interface";
-import { fakeContentCipher, mockQueueProvider } from "@test/mocks";
+import { fakeContentCipher } from "@test/mocks";
 import {
   type SendOfficialMessageInput,
   SendOfficialMessageUseCase,
@@ -26,26 +33,45 @@ const inHours = (hours: number): Date =>
 
 function setup(config: Partial<AppConfig> = {}) {
   const context = makeOfficialContext(config);
+  const meta = { send: vi.spyOn(context.meta, "send") };
   const conversations = new InMemoryConversationsRepository();
-  const outbox = mockOfficialOutboxRepository();
+  const outbox = mockOfficialSendsRepository();
   const templates = mockMessageTemplatesRepository();
-  const queues = mockQueueProvider();
+  context.accounts.findCredentials.mockResolvedValue(makeCredentials());
 
-  // Like the database: one message per key.
+  // Like the database: one message per key, which each step changes.
   const saved = new Map<string, OfficialMessage>();
+  const change = (id: string, changes: Partial<OfficialMessage>): void => {
+    for (const [key, message] of saved) {
+      if (message.id === id) saved.set(key, { ...message, ...changes });
+    }
+  };
   outbox.findByIdempotencyKey.mockImplementation(
     async (_deviceId, key) => saved.get(key) ?? null,
   );
-  outbox.enqueue.mockImplementation(async (data) => {
+  outbox.findById.mockImplementation(
+    async (_accountId, id) =>
+      [...saved.values()].find((message) => message.id === id) ?? null,
+  );
+  outbox.begin.mockImplementation(async (data) => {
     const previous = saved.get(data.idempotencyKey);
-    if (previous) return { message: previous, isNew: false };
+    if (previous) return { message: previous, isNew: false, to: null };
     const message = makeOfficialMessage({
       chatId: "chatId" in data.to ? data.to.chatId : "chat-new",
       requestHash: data.requestHash,
     });
     saved.set(data.idempotencyKey, message);
-    return { message, isNew: true };
+    return { message, isNew: true, to: { phone: PHONE, bsuid: null } };
   });
+  outbox.complete.mockImplementation(async ({ id }) =>
+    change(id, { status: "SERVER_ACK" }),
+  );
+  outbox.fail.mockImplementation(async ({ id }, error) =>
+    change(id, {
+      status: "FAILED",
+      error: { ...error, action: null },
+    }),
+  );
 
   const addChat = (
     windowClosesAt: Date | null,
@@ -66,9 +92,8 @@ function setup(config: Partial<AppConfig> = {}) {
     conversations,
     outbox,
     templates,
-    queues,
+    context.meta,
     fakeContentCipher(),
-    context.config,
   );
   const execute = (input: Partial<SendOfficialMessageInput> = {}) =>
     sut.execute({
@@ -82,19 +107,32 @@ function setup(config: Partial<AppConfig> = {}) {
       ...input,
     });
   const enqueued = () => {
-    expect(outbox.enqueue).toHaveBeenCalledOnce();
-    return outbox.enqueue.mock.calls[0]![0];
+    expect(outbox.begin).toHaveBeenCalledOnce();
+    return outbox.begin.mock.calls[0]![0];
   };
+  const resend = (
+    input: Partial<Parameters<typeof sut.resend>[0]> = {},
+  ): ReturnType<typeof sut.resend> =>
+    sut.resend({
+      accountId: "account-1",
+      deviceId: "device-1",
+      messageId: "failed-1",
+      idempotencyKey: "again-1",
+      source: "dashboard",
+      userId: "user-1",
+      ...input,
+    });
   return {
     ...context,
     conversations,
     outbox,
     templates,
-    queues,
+    meta,
     saved,
     addChat,
     execute,
     enqueued,
+    resend,
   };
 }
 
@@ -122,7 +160,7 @@ describe("SendOfficialMessageUseCase", () => {
       add(0);
       const lastMessageId = add(1);
       await execute({ lastMessageId });
-      expect(outbox.enqueue).toHaveBeenCalledOnce();
+      expect(outbox.begin).toHaveBeenCalledOnce();
     });
 
     it("refuses the answer when there is a newer one, or it is not in the chat", async () => {
@@ -133,7 +171,7 @@ describe("SendOfficialMessageUseCase", () => {
       await expect(execute({ lastMessageId: "another" })).rejects.toMatchObject(
         changed,
       );
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
 
     it("does not refuse a repeated request, whose own message is newer", async () => {
@@ -145,20 +183,22 @@ describe("SendOfficialMessageUseCase", () => {
     });
   });
 
-  it("saves the message, and only then asks for it to be sent", async () => {
-    const { execute, addChat, outbox, queues, enqueued } = setup();
+  it("saves the message, asks Meta, and only then says that Meta took it", async () => {
+    const { execute, addChat, outbox, meta, enqueued } = setup();
     addChat(inHours(2));
-    queues.announce.mockImplementation(async () => {
-      expect(outbox.enqueue).toHaveBeenCalledOnce();
-    });
 
     const result = await execute();
 
     expect(result).toEqual({
       messageId: expect.any(String) as string,
       chatId: "chat-1",
-      status: "PENDING",
+      status: "SERVER_ACK",
     });
+    // Saved before Meta is asked, and Meta's answer saved after.
+    const order = [outbox.begin, meta.send, outbox.complete].map(
+      (step) => vi.mocked(step).mock.invocationCallOrder[0],
+    );
+    expect(order).toEqual([...order].sort((a, b) => a! - b!));
     expect(enqueued()).toEqual({
       accountId: "account-1",
       deviceId: "device-1",
@@ -173,11 +213,250 @@ describe("SendOfficialMessageUseCase", () => {
       hasMedia: false,
       replyToMessageId: null,
       mediaUploadId: null,
-      expiresAt: inHours(2),
       now: NOW,
     });
-    expect(queues.announce).toHaveBeenCalledExactlyOnceWith(OUTBOX_QUEUE, {
+    // To the chat's person, with the message's id as the reference that
+    // comes back in every status.
+    expect(meta.send).toHaveBeenCalledExactlyOnceWith(
+      "meta-token",
+      "200",
+      { phone: PHONE },
+      { type: "text", text: { body: "oi", preview_url: true } },
+      result.messageId,
+    );
+    expect(outbox.complete).toHaveBeenCalledExactlyOnceWith(
+      {
+        id: result.messageId,
+        accountId: "account-1",
+        deviceId: "device-1",
+        outgoing: { type: "text", text: { body: "oi", preview_url: true } },
+      },
+      { waMessageId: "wamid.sent", phone: PHONE, bsuid: "BR.1" },
+    );
+    expect(outbox.fail).not.toHaveBeenCalled();
+  });
+
+  describe("when Meta does not take it", () => {
+    it("a refusal fails the message, answers 422 and names it", async () => {
+      const { execute, addChat, outbox, meta } = setup();
+      addChat(inHours(2));
+      meta.send.mockRejectedValue(new MetaApiError(131026, "not reachable"));
+
+      const error = await execute().catch((raised: unknown) => raised);
+
+      const [send, failure, askedAt] = outbox.fail.mock.calls[0]!;
+      expect(failure).toMatchObject({
+        code: 131026,
+        reason: "recipient_unavailable",
+        details: "not reachable",
+      });
+      expect(askedAt).toEqual(NOW);
+      expect(error).toMatchObject({
+        statusCode: 422,
+        code: ErrorCodes.META_REQUEST_FAILED,
+        details: {
+          messageId: send.id,
+          chatId: "chat-1",
+          error: { reason: "recipient_unavailable", code: 131026 },
+        },
+      });
+      expect(outbox.complete).not.toHaveBeenCalled();
+      // Nothing tries again: Meta was asked once.
+      expect(meta.send).toHaveBeenCalledOnce();
+    });
+
+    it.each([true, false])(
+      "no answer (it may have arrived: %s) fails it too, with 503, and is never sent again",
+      async (mayHaveArrived) => {
+        const { execute, addChat, outbox, meta } = setup();
+        addChat(inHours(2));
+        meta.send.mockRejectedValue(new MetaUnreachableError(mayHaveArrived));
+
+        await expect(execute()).rejects.toMatchObject({
+          statusCode: 503,
+          code: ErrorCodes.META_UNAVAILABLE,
+          details: {
+            messageId: expect.any(String) as string,
+            error: { reason: "meta_unavailable", code: null },
+          },
+        });
+        expect(outbox.fail.mock.calls[0]![1]).toMatchObject({
+          code: null,
+          reason: "meta_unavailable",
+          details: null,
+        });
+        expect(meta.send).toHaveBeenCalledOnce();
+      },
+    );
+
+    it("an error that Meta says may be retried is not retried either", async () => {
+      const { execute, addChat, outbox, meta } = setup();
+      addChat(inHours(2));
+      meta.send.mockRejectedValue(new MetaApiError(130429, null));
+      await expect(execute()).rejects.toMatchObject({ statusCode: 422 });
+      expect(meta.send).toHaveBeenCalledOnce();
+      expect(outbox.fail).toHaveBeenCalledOnce();
+    });
+
+    it("the same key answers with the same failure, and asks Meta nothing", async () => {
+      const { execute, addChat, meta } = setup();
+      addChat(inHours(2));
+      meta.send.mockRejectedValueOnce(new MetaApiError(131026, null));
+      const first = await execute().catch((raised: unknown) => raised);
+      const second = await execute().catch((raised: unknown) => raised);
+      expect(second).toMatchObject({
+        statusCode: 422,
+        code: ErrorCodes.META_REQUEST_FAILED,
+        details: (first as { details: unknown }).details,
+      });
+      expect(meta.send).toHaveBeenCalledOnce();
+    });
+
+    it("a fault of ours fails the message and is raised as it is", async () => {
+      const { execute, addChat, outbox, meta } = setup();
+      addChat(inHours(2));
+      const fault = new TypeError("boom");
+      meta.send.mockRejectedValue(fault);
+      await expect(execute()).rejects.toBe(fault);
+      expect(outbox.fail.mock.calls[0]![1]).toMatchObject({
+        code: null,
+        reason: "unknown_error",
+        details: null,
+      });
+    });
+
+    it("what Meta took is not failed when saving that fails", async () => {
+      const { execute, addChat, outbox } = setup();
+      addChat(inHours(2));
+      outbox.complete.mockRejectedValue(new Error("no database"));
+      await expect(execute()).rejects.toThrow("no database");
+      expect(outbox.fail).not.toHaveBeenCalled();
+    });
+
+    it("a chat that has nobody to send to fails without asking Meta", async () => {
+      const { execute, addChat, outbox, meta } = setup();
+      addChat(inHours(2));
+      outbox.begin.mockImplementationOnce(async (data) => ({
+        message: makeOfficialMessage({ requestHash: data.requestHash }),
+        isNew: true,
+        to: { phone: null, bsuid: null },
+      }));
+      await expect(execute()).rejects.toMatchObject({ statusCode: 422 });
+      expect(outbox.fail.mock.calls[0]![1]).toMatchObject({
+        reason: "unreadable",
+      });
+      expect(meta.send).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("sending again one that failed", () => {
+    const failed = (
+      overrides: Partial<SentOfficialMessage> = {},
+    ): SentOfficialMessage => ({
+      id: "failed-1",
       chatId: "chat-1",
+      status: "FAILED",
+      contentType: "text",
+      outgoing: { type: "text", text: { body: "oi", preview_url: true } },
+      content: { text: "oi" },
+      hasMedia: false,
+      mediaUploadId: null,
+      templateId: null,
+      replyToMessageId: "quoted-1",
+      ...overrides,
+    });
+
+    it("saves a new message with what the old one sent, and asks Meta", async () => {
+      const { resend, addChat, outbox, meta, enqueued } = setup();
+      addChat(inHours(2));
+      outbox.findSent.mockResolvedValue(failed());
+
+      const result = await resend();
+
+      expect(outbox.findSent).toHaveBeenCalledWith(
+        "account-1",
+        "device-1",
+        "failed-1",
+      );
+      expect(result).toMatchObject({ chatId: "chat-1", status: "SERVER_ACK" });
+      expect(result.messageId).not.toBe("failed-1");
+      expect(enqueued()).toEqual({
+        accountId: "account-1",
+        deviceId: "device-1",
+        to: { chatId: "chat-1" },
+        idempotencyKey: "again-1",
+        requestHash: expect.any(String) as string,
+        source: "dashboard",
+        sentByUserId: "user-1",
+        outgoing: { type: "text", text: { body: "oi", preview_url: true } },
+        content: { text: "oi" },
+        hasMedia: false,
+        mediaUploadId: null,
+        templateId: null,
+        replyToMessageId: "quoted-1",
+        now: NOW,
+      });
+      expect(meta.send).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["is not of this device", null],
+      ["did not fail", failed({ status: "SERVER_ACK" })],
+      ["is still being sent", failed({ status: "PENDING" })],
+      ["no longer has what it sent", failed({ outgoing: null })],
+    ])("refuses one that %s", async (_name, original) => {
+      const { resend, addChat, outbox, meta } = setup();
+      addChat(inHours(2));
+      outbox.findSent.mockResolvedValue(original);
+      await expect(resend()).rejects.toMatchObject(
+        original === null
+          ? { statusCode: 404, code: ErrorCodes.MESSAGE_NOT_FOUND }
+          : { statusCode: 409, code: ErrorCodes.MESSAGE_NOT_RESENDABLE },
+      );
+      expect(outbox.begin).not.toHaveBeenCalled();
+      expect(meta.send).not.toHaveBeenCalled();
+    });
+
+    it("refuses anything but a template once the window closed", async () => {
+      const { resend, addChat, outbox, templates } = setup();
+      addChat(inHours(-1));
+      outbox.findSent.mockResolvedValue(failed());
+      await expect(resend()).rejects.toMatchObject({
+        code: ErrorCodes.WINDOW_CLOSED,
+      });
+
+      templates.find.mockResolvedValue(makeTemplate());
+      outbox.findSent.mockResolvedValue(
+        failed({
+          contentType: "template",
+          outgoing: { type: "template" },
+          templateId: "t-1",
+        }),
+      );
+      await expect(resend()).resolves.toMatchObject({ status: "SERVER_ACK" });
+    });
+
+    it("a token limited to other people may not send it again", async () => {
+      const { resend, addChat, outbox } = setup();
+      addChat(inHours(2));
+      outbox.findSent.mockResolvedValue(failed());
+      await expect(
+        resend({ source: "api", allowedRecipients: ["5521900000000"] }),
+      ).rejects.toMatchObject({ code: ErrorCodes.RECIPIENT_NOT_ALLOWED });
+      expect(outbox.begin).not.toHaveBeenCalled();
+    });
+
+    it("the same key sends it again only once", async () => {
+      const { resend, addChat, outbox, meta } = setup();
+      addChat(inHours(2));
+      outbox.findSent.mockResolvedValue(failed());
+      const first = await resend();
+      await expect(resend()).resolves.toEqual(first);
+      expect(meta.send).toHaveBeenCalledOnce();
+      // The key of another message's resend is a conflict.
+      await expect(resend({ messageId: "failed-2" })).rejects.toMatchObject({
+        code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT,
+      });
     });
   });
 
@@ -226,7 +505,7 @@ describe("SendOfficialMessageUseCase", () => {
       await expect(
         execute({ idempotencyKey: "k".repeat(length) }),
       ).rejects.toMatchObject({ statusCode: 400 });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
 
     it("but not the longest key", async () => {
@@ -247,13 +526,13 @@ describe("SendOfficialMessageUseCase", () => {
     });
 
     it("a phone without a chat can only get a template", async () => {
-      const { execute, templates, enqueued, outbox, queues } = setup();
+      const { execute, templates, enqueued, outbox, meta } = setup();
       const to = { phone: PHONE };
       await expect(execute({ to })).rejects.toMatchObject({
         statusCode: 409,
         code: ErrorCodes.WINDOW_CLOSED,
       });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
 
       templates.find.mockResolvedValue(makeTemplate());
       const { chatId } = await execute({
@@ -266,7 +545,7 @@ describe("SendOfficialMessageUseCase", () => {
       });
       expect(enqueued().to).toEqual({ phone: PHONE });
       expect(chatId).toBe("chat-new");
-      expect(queues.announce).toHaveBeenCalledWith(OUTBOX_QUEUE, { chatId });
+      expect(meta.send).toHaveBeenCalledOnce();
     });
 
     it("does not see the chat of another device", async () => {
@@ -281,7 +560,7 @@ describe("SendOfficialMessageUseCase", () => {
         statusCode: 404,
         code: ErrorCodes.CHAT_NOT_FOUND,
       });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
 
     it.each<[string, SendOfficialMessageInput["to"], string[], boolean]>([
@@ -306,7 +585,7 @@ describe("SendOfficialMessageUseCase", () => {
           statusCode: 403,
           code: ErrorCodes.RECIPIENT_NOT_ALLOWED,
         });
-        expect(outbox.enqueue).not.toHaveBeenCalled();
+        expect(outbox.begin).not.toHaveBeenCalled();
       },
     );
 
@@ -360,17 +639,17 @@ describe("SendOfficialMessageUseCase", () => {
           code: ErrorCodes.MEDIA_URL_NOT_ALLOWED,
         });
       }
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
 
       await execute({ source: "api", message, allowMediaUrls: true });
-      expect(outbox.enqueue).toHaveBeenCalledOnce();
+      expect(outbox.begin).toHaveBeenCalledOnce();
     });
 
     it("the dashboard does not", async () => {
       const { execute, addChat, outbox } = setup();
       addChat(inHours(2));
       await execute({ message: messages[0]! });
-      expect(outbox.enqueue).toHaveBeenCalledOnce();
+      expect(outbox.begin).toHaveBeenCalledOnce();
     });
 
     it("a file the account uploaded needs no permission, and is linked", async () => {
@@ -411,7 +690,7 @@ describe("SendOfficialMessageUseCase", () => {
         source: "api",
         message: { type: "image", media: { mediaId: "900" } },
       });
-      expect(outbox.enqueue).toHaveBeenCalledOnce();
+      expect(outbox.begin).toHaveBeenCalledOnce();
     });
   });
 
@@ -434,7 +713,7 @@ describe("SendOfficialMessageUseCase", () => {
         "900",
         inHours(-30 * 24),
       );
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
 
     it("can be gone when the same request is repeated", async () => {
@@ -468,35 +747,27 @@ describe("SendOfficialMessageUseCase", () => {
       ["closed", inHours(-1)],
       ["about to close", new Date(NOW.getTime() + 60_000)],
     ])("refuses a text when it is %s", async (_name, windowClosesAt) => {
-      const { execute, addChat, outbox, queues } = setup();
+      const { execute, addChat, outbox, meta } = setup();
       addChat(windowClosesAt);
       await expect(execute()).rejects.toMatchObject({
         statusCode: 409,
         code: ErrorCodes.WINDOW_CLOSED,
       });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
-      expect(queues.announce).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
+      expect(meta.send).not.toHaveBeenCalled();
     });
 
     it("accepts one just before that", async () => {
-      const { execute, addChat, enqueued } = setup();
-      const windowClosesAt = new Date(NOW.getTime() + 60_001);
-      addChat(windowClosesAt);
+      const { execute, addChat, meta } = setup();
+      addChat(new Date(NOW.getTime() + 60_001));
       await execute();
-      expect(enqueued().expiresAt).toEqual(windowClosesAt);
-    });
-
-    it("a message never waits longer than it may, even with it open", async () => {
-      const { execute, addChat, enqueued } = setup({ OUTBOX_TTL_HOURS: 1 });
-      addChat(inHours(20));
-      await execute();
-      expect(enqueued().expiresAt).toEqual(inHours(1));
+      expect(meta.send).toHaveBeenCalledOnce();
     });
 
     it.each([null, inHours(-1), inHours(1)])(
       "does not matter to a template: %s",
       async (windowClosesAt) => {
-        const { execute, addChat, templates, enqueued } = setup();
+        const { execute, addChat, templates, meta } = setup();
         addChat(windowClosesAt);
         templates.find.mockResolvedValue(makeTemplate());
         await execute({
@@ -506,7 +777,7 @@ describe("SendOfficialMessageUseCase", () => {
             variables: { "body.1": "Ana" },
           },
         });
-        expect(enqueued().expiresAt).toEqual(inHours(24));
+        expect(meta.send).toHaveBeenCalledOnce();
       },
     );
   });
@@ -538,7 +809,7 @@ describe("SendOfficialMessageUseCase", () => {
     it.each(kinds.map((message) => [message.type, message] as const))(
       "refuses a %s before it is saved, or leaves",
       async (_type, message) => {
-        const { execute, addChat, conversations, outbox, queues } = setup();
+        const { execute, addChat, conversations, outbox, meta } = setup();
         addChat(inHours(-1));
         conversations.addMessage({
           id: "message-1",
@@ -552,8 +823,8 @@ describe("SendOfficialMessageUseCase", () => {
           statusCode: 409,
           code: ErrorCodes.WINDOW_CLOSED,
         });
-        expect(outbox.enqueue).not.toHaveBeenCalled();
-        expect(queues.announce).not.toHaveBeenCalled();
+        expect(outbox.begin).not.toHaveBeenCalled();
+        expect(meta.send).not.toHaveBeenCalled();
       },
     );
 
@@ -568,7 +839,7 @@ describe("SendOfficialMessageUseCase", () => {
           },
         }),
       ).rejects.toMatchObject({ code: ErrorCodes.WINDOW_CLOSED });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
   });
 
@@ -710,7 +981,7 @@ describe("SendOfficialMessageUseCase", () => {
     it("to a message of exactly 30 days", async () => {
       const { execute, outbox } = prepare({ sentAt: inHours(-30 * 24) });
       await execute(react());
-      expect(outbox.enqueue).toHaveBeenCalledOnce();
+      expect(outbox.begin).toHaveBeenCalledOnce();
     });
 
     it.each([
@@ -726,7 +997,7 @@ describe("SendOfficialMessageUseCase", () => {
         statusCode: 400,
         code: ErrorCodes.MESSAGE_NOT_REACTABLE,
       });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -740,7 +1011,7 @@ describe("SendOfficialMessageUseCase", () => {
         statusCode: 404,
         code: ErrorCodes.MESSAGE_NOT_FOUND,
       });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
 
     it("quotes nothing", async () => {
@@ -748,7 +1019,7 @@ describe("SendOfficialMessageUseCase", () => {
       await expect(
         execute({ ...react(), replyToMessageId: "message-1" }),
       ).rejects.toMatchObject({ statusCode: 400 });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
   });
 
@@ -828,7 +1099,7 @@ describe("SendOfficialMessageUseCase", () => {
         statusCode,
         code,
       });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
   });
 
@@ -873,7 +1144,7 @@ describe("SendOfficialMessageUseCase", () => {
         statusCode: 404,
         code: ErrorCodes.MESSAGE_NOT_FOUND,
       });
-      expect(outbox.enqueue).not.toHaveBeenCalled();
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
 
     it("somebody without a chat has nothing to answer", async () => {
@@ -900,14 +1171,23 @@ describe("SendOfficialMessageUseCase", () => {
 
   describe("the same request again", () => {
     it("returns the first one, as it is now, and sends nothing", async () => {
-      const { execute, addChat, outbox, queues, saved } = setup();
+      const { execute, addChat, outbox, meta, saved } = setup();
       addChat(inHours(2));
       const first = await execute();
       saved.set("key-1", { ...saved.get("key-1")!, status: "READ" });
 
       await expect(execute()).resolves.toEqual({ ...first, status: "READ" });
-      expect(outbox.enqueue).toHaveBeenCalledOnce();
-      expect(queues.announce).toHaveBeenCalledOnce();
+      expect(outbox.begin).toHaveBeenCalledOnce();
+      expect(meta.send).toHaveBeenCalledOnce();
+    });
+
+    it("one that another request is still sending answers PENDING, and asks Meta nothing", async () => {
+      const { execute, addChat, meta, saved } = setup();
+      addChat(inHours(2));
+      const first = await execute();
+      saved.set("key-1", { ...saved.get("key-1")!, status: "PENDING" });
+      await expect(execute()).resolves.toEqual({ ...first, status: "PENDING" });
+      expect(meta.send).toHaveBeenCalledOnce();
     });
 
     it("works after the window has closed", async () => {
@@ -956,7 +1236,7 @@ describe("SendOfficialMessageUseCase", () => {
         },
         to,
       });
-      expect(outbox.enqueue).toHaveBeenCalledOnce();
+      expect(outbox.begin).toHaveBeenCalledOnce();
     });
 
     it.each<[string, Partial<SendOfficialMessageInput>]>([
@@ -971,7 +1251,7 @@ describe("SendOfficialMessageUseCase", () => {
         statusCode: 409,
         code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT,
       });
-      expect(outbox.enqueue).toHaveBeenCalledOnce();
+      expect(outbox.begin).toHaveBeenCalledOnce();
     });
 
     it("does not tell a limited token about somebody else's message", async () => {
@@ -984,18 +1264,19 @@ describe("SendOfficialMessageUseCase", () => {
     });
 
     describe("at the same time", () => {
-      it("returns the winner, which was already announced", async () => {
-        const { execute, addChat, outbox, queues } = setup();
+      it("returns the winner, and Meta is asked once", async () => {
+        const { execute, addChat, outbox, meta } = setup();
         addChat(inHours(2));
         outbox.findByIdempotencyKey.mockResolvedValue(null);
 
         const [first, second] = await Promise.all([execute(), execute()]);
-        expect(second).toEqual(first);
-        expect(queues.announce).toHaveBeenCalledOnce();
+        // The loser sees it as it was when it lost: still being sent.
+        expect(second).toEqual({ ...first, status: "PENDING" });
+        expect(meta.send).toHaveBeenCalledOnce();
       });
 
       it("is a conflict when it is different", async () => {
-        const { execute, addChat, outbox, queues } = setup();
+        const { execute, addChat, outbox, meta } = setup();
         addChat(inHours(2));
         outbox.findByIdempotencyKey.mockResolvedValue(null);
 
@@ -1003,7 +1284,7 @@ describe("SendOfficialMessageUseCase", () => {
         await expect(
           execute({ message: { type: "text", text: "tchau" } }),
         ).rejects.toMatchObject({ code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT });
-        expect(queues.announce).toHaveBeenCalledOnce();
+        expect(meta.send).toHaveBeenCalledOnce();
       });
     });
   });

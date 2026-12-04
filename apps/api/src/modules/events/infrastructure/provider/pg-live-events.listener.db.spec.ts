@@ -366,36 +366,24 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
     expect(tab.events).toEqual([updated, updated]);
   });
 
-  it("tells every chat of a contact whose photo changed", async () => {
+  it("tells the chat of a person whose photo changed", async () => {
     const tab = heard();
     replicas[0].subscribe(device.accountId, tab);
     await listening(1);
-    const contact = await prisma.contact.create({
-      data: {
-        account_id: device.accountId,
-        device_id: device.deviceId,
-        type: "WHATSAPP",
-        jid: `${randomUUID()}@lid`,
-      },
-    });
     const chat = await addChat();
-    await prisma.chat.update({
-      where: { id: chat.id },
-      data: { contact_id: contact.id },
-    });
     await settle(tab);
     tab.events = [];
 
     // Only checked, the same photo: nothing to show.
-    await prisma.contact.update({
-      where: { id: contact.id },
+    await prisma.chat.update({
+      where: { id: chat.id },
       data: { avatar_checked_at: new Date() },
     });
     await settle(tab);
     expect(tab.events).toEqual([]);
 
-    await prisma.contact.update({
-      where: { id: contact.id },
+    await prisma.chat.update({
+      where: { id: chat.id },
       data: { avatar_key: `avatars/${randomUUID()}` },
     });
     await settle(tab);

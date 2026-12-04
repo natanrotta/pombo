@@ -1,44 +1,24 @@
 import type {
   InstagramInteractionsByIdsRequestDTO,
-  InstagramLoginSignupRequestDTO,
   InstagramSignupRequestDTO,
   ListSignupInstagramAccountsRequestDTO,
+  UpdateInstagramCredentialsRequestDTO,
 } from "@pingo/shared-types";
 import type { z } from "zod";
 import {
   InstagramInteractionsByIdsDTOSchema,
-  InstagramLoginSignupDTOSchema,
   InstagramPostParamSchema,
   InstagramSignupDTOSchema,
   ListInstagramInteractionsDTOSchema,
   ListSignupInstagramAccountsDTOSchema,
-  RegisterInstagramDeviceDTOSchema,
   ReplyInstagramInteractionDTOSchema,
   SendInstagramMessageDTOSchema,
+  UpdateInstagramCredentialsDTOSchema,
 } from "./instagram.dto";
 
 const CHAT = "3f1c2f0e-0000-4000-8000-000000000001";
 
 describe("Instagram DTOs", () => {
-  it("registers with a name, the account's id and a token", () => {
-    const valid = {
-      name: "Cuidda",
-      instagramId: "17841473733036743",
-      token: "EAAB".padEnd(40, "x"),
-    };
-    expect(RegisterInstagramDeviceDTOSchema.parse(valid)).toEqual(valid);
-    for (const wrong of [
-      { ...valid, instagramId: "@cuidda.demo" },
-      { ...valid, token: "short" },
-      { ...valid, token: "has a space".padEnd(40, "x") },
-      { ...valid, extra: true },
-    ]) {
-      expect(RegisterInstagramDeviceDTOSchema.safeParse(wrong).success).toBe(
-        false,
-      );
-    }
-  });
-
   it("counts a text in bytes, as Meta does", () => {
     const send = (text: string) =>
       SendInstagramMessageDTOSchema.safeParse({
@@ -203,48 +183,34 @@ describe("Instagram signup DTOs", () => {
     ).toBe(true);
   });
 
+  it("a token is replaced only by what a new login gave", () => {
+    const accessToken = "x".repeat(40);
+    expect(UpdateInstagramCredentialsDTOSchema.parse({ accessToken })).toEqual({
+      accessToken,
+    });
+    for (const body of [
+      {},
+      // A token typed by hand is no longer taken.
+      { token: accessToken },
+      { accessToken: "short" },
+      { accessToken, token: accessToken },
+      { accessToken: "a b".repeat(10) },
+    ]) {
+      expect(UpdateInstagramCredentialsDTOSchema.safeParse(body).success).toBe(
+        false,
+      );
+    }
+  });
+
   it("match the shared contract", () => {
+    expectTypeOf<
+      z.input<typeof UpdateInstagramCredentialsDTOSchema>
+    >().toEqualTypeOf<UpdateInstagramCredentialsRequestDTO>();
     expectTypeOf<
       z.input<typeof InstagramSignupDTOSchema>
     >().toEqualTypeOf<InstagramSignupRequestDTO>();
     expectTypeOf<
       z.input<typeof ListSignupInstagramAccountsDTOSchema>
     >().toEqualTypeOf<ListSignupInstagramAccountsRequestDTO>();
-  });
-});
-
-describe("InstagramLoginSignupDTOSchema", () => {
-  const valid = {
-    name: "",
-    code: "AQBx_the-code.1",
-    redirectUri: "https://app.pingo.test/oauth/instagram",
-  };
-  const accepts = (overrides: object) =>
-    InstagramLoginSignupDTOSchema.safeParse({ ...valid, ...overrides }).success;
-
-  it("takes the code and the callback of the web", () => {
-    expect(accepts({})).toBe(true);
-    expect(
-      accepts({ redirectUri: "http://localhost:4000/oauth/instagram" }),
-    ).toBe(true);
-  });
-
-  it.each([
-    ["http outside this machine", "http://app.pingo.test/oauth/instagram"],
-    ["another path", "https://app.pingo.test/oauth/other"],
-    ["a query", "https://app.pingo.test/oauth/instagram?x=1"],
-    ["credentials", "https://u:p@app.pingo.test/oauth/instagram"],
-  ])("refuses a callback with %s", (_name, redirectUri) => {
-    expect(accepts({ redirectUri })).toBe(false);
-  });
-
-  it("refuses a code with the #_ of the URL", () => {
-    expect(accepts({ code: "AQBx-the-code#_" })).toBe(false);
-  });
-
-  it("matches the shared contract", () => {
-    expectTypeOf<
-      z.input<typeof InstagramLoginSignupDTOSchema>
-    >().toEqualTypeOf<InstagramLoginSignupRequestDTO>();
   });
 });

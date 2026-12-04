@@ -413,18 +413,31 @@ export interface MediaUploadDTO {
 export interface SentMessageResponseDTO {
   messageId: string;
   status: MessageStatus;
-  /** The chat it went to; null on the QR code until WhatsApp takes it. */
+  /** The chat it went to, where the message is from now on. */
   chatId: string | null;
   /** Who WhatsApp delivers it to (QR code only). */
   recipient: { jid: string; phone: string | null; name: string | null } | null;
+}
+
+/**
+ * The `details` of the error of a send that Meta refused (422,
+ * `META_REQUEST_FAILED`) or did not answer (503, `META_UNAVAILABLE`): the
+ * message is in the chat, FAILED, and `POST …/messages/:messageId/resend`
+ * sends it again. The same key answers with the same error.
+ */
+export interface FailedSendDetailsDTO {
+  messageId: string;
+  chatId: string;
+  error: MessageErrorDTO;
 }
 
 /** `GET /devices/:id/messages/:messageId`: where a send is. */
 export interface SentMessageDTO {
   /** The id the send answered with. */
   messageId: string;
-  /** The message as the chat has it, for reactions and deletes. The same id,
-   *  but on the QR code, where it exists once WhatsApp took the send. */
+  /** The message as the chat has it, for reactions and deletes: the same id.
+   *  `null` when what was sent is no message of the chat (a reaction, a
+   *  delete for everyone). */
   storedMessageId: string | null;
   chatId: string | null;
   status: MessageStatus;

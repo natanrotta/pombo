@@ -1,18 +1,18 @@
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
-import { mockOfficialOutboxRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
+import { mockOfficialSendsRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { StartOfficialChatUseCase } from "./start-official-chat.use-case";
 
 describe("StartOfficialChatUseCase", () => {
   let devices: InMemoryDevicesRepository;
-  let outbox: ReturnType<typeof mockOfficialOutboxRepository>;
+  let outbox: ReturnType<typeof mockOfficialSendsRepository>;
   let sut: StartOfficialChatUseCase;
 
   beforeEach(() => {
     devices = new InMemoryDevicesRepository();
     devices.seedOfficial({ id: "off-1", accountId: "a" });
     devices.seed({ id: "qr-1", accountId: "a" });
-    outbox = mockOfficialOutboxRepository();
+    outbox = mockOfficialSendsRepository();
     outbox.openChat.mockResolvedValue("chat-1");
     sut = new StartOfficialChatUseCase(devices, outbox);
   });

@@ -7,15 +7,14 @@ import type { GetMessageStatusUseCase } from "@modules/messaging/application/use
 import type { SendMessageUseCase } from "@modules/messaging/application/use-case/messages/send-message.use-case";
 import type { StartWhatsAppChatUseCase } from "@modules/messaging/application/use-case/messages/start-whatsapp-chat.use-case";
 import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway";
-import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
+import { makeOutboxMessage } from "@modules/messaging/test/outbox-message.factory";
 import { ServiceUnavailableError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { WhatsAppChannel } from "./whatsapp-channel.service";
 
 describe("WhatsAppChannel", () => {
-  const sendMessage = { execute: vi.fn() };
-  const messageStatus = { execute: vi.fn() };
-  const outbox = { findStored: vi.fn() };
+  const sendMessage = { execute: vi.fn(), resend: vi.fn() };
+  const messageStatus = { find: vi.fn() };
   const gateway = new FakeWhatsAppGateway();
   const startChat = { execute: vi.fn() };
   const channel = new WhatsAppChannel(
@@ -23,7 +22,6 @@ describe("WhatsAppChannel", () => {
     { execute: vi.fn() } as unknown as MarkChatReadUseCase,
     { execute: vi.fn() } as unknown as DownloadMediaUseCase,
     messageStatus as unknown as GetMessageStatusUseCase,
-    outbox as unknown as IOutboxRepository,
     gateway,
     startChat as unknown as StartWhatsAppChatUseCase,
   );
@@ -144,43 +142,54 @@ describe("WhatsAppChannel", () => {
     });
   });
 
-  it("says where a send is, and which message it became", async () => {
-    const at = "2026-12-02T12:00:00.000Z";
-    messageStatus.execute.mockResolvedValue({
-      messageId: "out-1",
-      status: "SENT",
-      failureReason: null,
-      createdAt: at,
-      updatedAt: at,
-    });
-    outbox.findStored.mockResolvedValue({ messageId: "msg-9", chatId: "c-1" });
+  it("says where a send is: its message is in the chat from the send on", async () => {
+    const sent = makeOutboxMessage({ id: "out-1", chatId: "c-1" });
+    messageStatus.find.mockResolvedValue(sent);
     await expect(channel.findSent("a", "d", "out-1")).resolves.toEqual({
       messageId: "out-1",
-      storedMessageId: "msg-9",
+      storedMessageId: "out-1",
       chatId: "c-1",
-      status: "SENT",
-      failureReason: null,
-      error: null,
-      createdAt: at,
-      updatedAt: at,
-    });
-    expect(messageStatus.execute).toHaveBeenCalledWith("a", "out-1", ["d"]);
-    expect(outbox.findStored).toHaveBeenCalledWith("a", "out-1");
-  });
-
-  it("has no stored message before WhatsApp takes it", async () => {
-    messageStatus.execute.mockResolvedValue({
-      messageId: "out-1",
       status: "PENDING",
       failureReason: null,
-      createdAt: "x",
-      updatedAt: "x",
+      error: null,
+      createdAt: sent.toJSON().createdAt,
+      updatedAt: sent.toJSON().updatedAt,
     });
-    outbox.findStored.mockResolvedValue(null);
-    await expect(channel.findSent("a", "d", "out-1")).resolves.toMatchObject({
-      storedMessageId: null,
-      chatId: null,
+    expect(messageStatus.find).toHaveBeenCalledWith("a", "out-1", ["d"]);
+  });
+
+  it.each(["reaction", "revoke"] as const)(
+    "has no stored message for a %s, whose row only carries the send",
+    async (type) => {
+      messageStatus.find.mockResolvedValue(
+        makeOutboxMessage({ id: "out-1", chatId: "c-1", type }),
+      );
+      await expect(channel.findSent("a", "d", "out-1")).resolves.toMatchObject({
+        messageId: "out-1",
+        storedMessageId: null,
+        chatId: "c-1",
+      });
+    },
+  );
+
+  it("sends a message that failed again through the send use case", async () => {
+    sendMessage.resend.mockResolvedValue({
+      messageId: "s-2",
+      status: "PENDING",
     });
+    const request = {
+      accountId: "a",
+      deviceId: "d",
+      messageId: "m-1",
+      idempotencyKey: "again-1",
+      source: "dashboard" as const,
+      allowedRecipients: [],
+    };
+    await expect(channel.resend(request)).resolves.toEqual({
+      messageId: "s-2",
+      status: "PENDING",
+    });
+    expect(sendMessage.resend).toHaveBeenCalledWith(request);
   });
 
   describe("the photo of a chat", () => {

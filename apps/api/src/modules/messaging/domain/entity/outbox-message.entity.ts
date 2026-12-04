@@ -6,13 +6,18 @@ import { type MessageStatus } from "../value-object/message-status";
 import { type MessageType } from "../value-object/message-type";
 import type { OutgoingContent } from "../value-object/outgoing-content";
 
+/** A send of the QR code: a row of `message` that the API queued (PENDING)
+ *  and the connector claims, sends and settles. */
 export interface OutboxMessageProps {
   id: string;
   deviceId: string;
+  /** The chat it is in, from the moment it was accepted. */
+  chatId: string;
   idempotencyKey: string;
   /** Tells an idempotent replay from a key reused for something else. */
   requestHash: string;
   source: MessageSource;
+  /** The JID of its chat: who the connector sends it to. */
   toJid: string;
   type: MessageType;
   /** null when it cannot be read. */
@@ -40,8 +45,21 @@ export class OutboxMessage {
     return this.props.deviceId;
   }
 
+  get chatId(): string {
+    return this.props.chatId;
+  }
+
+  get type(): MessageType {
+    return this.props.type;
+  }
+
   get requestHash(): string {
     return this.props.requestHash;
+  }
+
+  /** What it carries; null when what was stored cannot be read, or is gone. */
+  get content(): OutgoingContent | null {
+    return this.props.content;
   }
 
   get toJid(): string {

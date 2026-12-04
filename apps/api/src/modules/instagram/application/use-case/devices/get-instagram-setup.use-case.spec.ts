@@ -21,7 +21,6 @@ describe("GetInstagramSetupUseCase", () => {
         "mentions",
       ]),
       login: null,
-      instagramLogin: null,
     });
   });
 
@@ -38,22 +37,6 @@ describe("GetInstagramSetupUseCase", () => {
       configId: "1949862066422674",
       graphVersion: "v27.0",
     });
-  });
-
-  it("offers Instagram's own login once its app is set, never its secret", () => {
-    const sut = new GetInstagramSetupUseCase(
-      mockAppConfig({
-        INSTAGRAM_ENABLED: true,
-        INSTAGRAM_APP_ID: "999",
-        INSTAGRAM_APP_SECRET: "instagram-secret",
-      }),
-    );
-    const setup = sut.execute();
-    expect(setup.instagramLogin).toEqual({
-      appId: "999",
-      scopes: expect.arrayContaining(["instagram_business_basic"]),
-    });
-    expect(JSON.stringify(setup)).not.toContain("instagram-secret");
   });
 
   it("never shows the verify token while Instagram is off", () => {

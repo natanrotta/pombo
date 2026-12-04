@@ -95,7 +95,6 @@ export function makeInstagramDevice(
     name: `device-${seq}`,
     instagramId: `1784${seq}`.padEnd(17, "0"),
     username: `perfil_${seq}`,
-    api: "FACEBOOK",
     status: "ACTIVE",
     statusReason: null,
     statusChangedAt: new Date("2025-01-01"),

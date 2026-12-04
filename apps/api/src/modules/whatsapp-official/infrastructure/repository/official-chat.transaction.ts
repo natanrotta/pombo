@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { mergeChatActivity } from "@core/database/chat-activity";
 import {
   moveMessageReactions,
   settlePersonReactor,
@@ -28,8 +29,8 @@ interface Hints {
 
 /*
  * Every transaction that changes an official chat, its messages or its place in
- * the queue locks, in this order: the identities, the chats (by id), the rows of
- * the queue, the messages, and the event stream. Any other order can deadlock
+ * the queue locks, in this order: the identities, the chats (by id), the
+ * messages, and the event stream. Any other order can deadlock
  * with these.
  */
 
@@ -190,8 +191,6 @@ async function lockIdentities(
 
 /** Both are locked. */
 async function mergeChat(tx: Tx, from: string, into: string): Promise<void> {
-  await tx.$executeRaw`
-    UPDATE whatsapp_official_outbox SET chat_id = ${into} WHERE chat_id = ${from}`;
   // One that is in both stays in the old chat, and goes away with it.
   await tx.$executeRaw`
     UPDATE message m SET chat_id = ${into}
@@ -207,11 +206,11 @@ async function mergeChat(tx: Tx, from: string, into: string): Promise<void> {
       last_message_at = GREATEST(c.last_message_at, old.last_message_at),
       last_inbound_at = GREATEST(c.last_inbound_at, old.last_inbound_at),
       close_window_at = GREATEST(c.close_window_at, old.close_window_at),
-      -- The moved messages do not fire message_revive_chat (an UPDATE): a
-      -- live chat that merges in keeps the one that stays live.
+      -- A live chat that merges in keeps the one that stays live.
       deleted_at = CASE WHEN old.deleted_at IS NULL THEN NULL ELSE c.deleted_at END
     FROM chat old
     WHERE c.id = ${into} AND old.id = ${from}`;
+  await mergeChatActivity(tx, from, into);
   await moveMessageReactions(tx, from, into);
   const [old] = await tx.$queryRaw<{ phone: string | null }[]>`
     DELETE FROM chat WHERE id = ${from} RETURNING phone`;

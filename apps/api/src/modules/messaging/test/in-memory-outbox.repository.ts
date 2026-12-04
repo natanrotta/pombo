@@ -6,6 +6,7 @@ import type {
   EnqueueData,
   EnqueueResult,
   IOutboxRepository,
+  QueuedSend,
 } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import { makeOutboxMessage } from "./outbox-message.factory";
 
@@ -45,15 +46,26 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
     return row?.accountId === accountId ? new OutboxMessage(row) : null;
   }
 
-  /** outbox id → the message the connector wrote for it */
-  readonly stored = new Map<string, { messageId: string; chatId: string }>();
+  /** What each send carried besides its row, by its id. */
+  readonly extras = new Map<
+    string,
+    Pick<QueuedSend, "stored" | "replyToMessageId" | "mediaUploadId">
+  >();
 
-  async findStored(
+  async findQueued(
     accountId: string,
+    deviceId: string,
     id: string,
-  ): Promise<{ messageId: string; chatId: string } | null> {
-    if (this.rows.get(id)?.accountId !== accountId) return null;
-    return this.stored.get(id) ?? null;
+  ): Promise<QueuedSend | null> {
+    const row = this.rows.get(id);
+    if (row?.accountId !== accountId || row.deviceId !== deviceId) return null;
+    return {
+      message: new OutboxMessage(row),
+      stored: { type: "text", content: {} },
+      replyToMessageId: null,
+      mediaUploadId: null,
+      ...this.extras.get(id),
+    };
   }
 
   async findByIdempotencyKey(
@@ -85,14 +97,23 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
         return { kind: "first-contact-limit" };
       }
     }
-    const { firstContact, ...props } = data;
-    // The phone only opens the chat (Prisma's repository); a row has none.
-    delete props.phone;
+    const {
+      firstContact,
+      stored,
+      replyToMessageId = null,
+      mediaUploadId = null,
+      // The phone only opens the chat (Prisma's repository); a row has none.
+      phone: _phone,
+      ...props
+    } = data;
     const message = this.seed({
       ...props,
+      // One chat for each recipient, as in the database.
+      chatId: `chat-${data.toJid}`,
       isFirstContact: firstContact !== null,
       createdAt: new Date(),
     });
+    this.extras.set(message.id, { stored, replyToMessageId, mediaUploadId });
     return { kind: "created", message };
   }
 
@@ -112,9 +133,5 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
     if (!this.accountOf.has(deviceId)) return null;
     this.opened.push({ deviceId, jid, phone });
     return `chat-${jid}`;
-  }
-
-  async purge(): Promise<number> {
-    return 0;
   }
 }

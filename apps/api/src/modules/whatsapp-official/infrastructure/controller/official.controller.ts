@@ -6,7 +6,6 @@ import {
   GetOfficialSetupUseCase,
   ListSignupNumbersUseCase,
   OfficialSignupUseCase,
-  RegisterOfficialDeviceUseCase,
   RunOfficialHealthCheckUseCase,
   UpdateOfficialCredentialsUseCase,
 } from "@modules/whatsapp-official/application/use-case/devices";
@@ -28,14 +27,6 @@ export class OfficialController {
   async getSetup(_req: Request, res: Response): Promise<Response> {
     const data = container.resolve(GetOfficialSetupUseCase).execute();
     return res.status(200).json({ ok: true, data });
-  }
-
-  async register(req: Request, res: Response): Promise<Response> {
-    const { accountId, userId } = req.auth;
-    const data = await container
-      .resolve(RegisterOfficialDeviceUseCase)
-      .execute(accountId, userId, req.body);
-    return res.status(201).json({ ok: true, data });
   }
 
   async listSignupNumbers(req: Request, res: Response): Promise<Response> {

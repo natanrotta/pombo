@@ -29,8 +29,8 @@ function wrapper({ children }: { children: ReactNode }) {
 
 const sentAs = (status: MessageStatus, messageId = "m1"): SentMessage => ({
   messageId,
-  storedMessageId: null,
-  chatId: null,
+  storedMessageId: messageId,
+  chatId: "c1",
   status,
   failureReason: status === "FAILED" ? "not_on_whatsapp" : null,
   error: null,

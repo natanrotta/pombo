@@ -19,31 +19,47 @@ function setup() {
   return { ...context, sut };
 }
 
+const LOGIN = "short-lived-login-token";
+/** What the login's token becomes (`mockInstagramGraphApi`). */
+const TOKEN = "long-lived-token-0123456789";
+
 describe("UpdateInstagramCredentialsUseCase", () => {
-  it("checks the new token against the same account, and subscribes again", async () => {
+  it("exchanges the login, checks the token against the same account, and subscribes again", async () => {
     const { sut, accounts, graph } = setup();
     graph.inspect.mockResolvedValue({
-      api: "INSTAGRAM",
       username: "x",
       expiresAt: null,
     });
-    const out = await sut.execute(
-      "account-1",
-      "user-1",
-      "device-1",
-      "new-token",
+    const out = await sut.execute("account-1", "user-1", "device-1", {
+      accessToken: LOGIN,
+    });
+    expect(graph.exchangeLogin).toHaveBeenCalledExactlyOnceWith(LOGIN);
+    expect(graph.inspect).toHaveBeenCalledWith(TOKEN, "17841473733036743");
+    expect(graph.subscribe).toHaveBeenCalledWith(
+      { instagramId: "17841473733036743", token: TOKEN },
+      expect.any(Array),
     );
-    expect(graph.inspect).toHaveBeenCalledWith(
-      "new-token",
-      "17841473733036743",
-    );
-    expect(graph.subscribe).toHaveBeenCalled();
     expect(accounts.updateToken).toHaveBeenCalledWith("account-1", "device-1", {
-      token: "new-token",
-      api: "INSTAGRAM",
+      token: TOKEN,
       expiresAt: null,
     });
+    expect(graph.exchangeLogin.mock.invocationCallOrder[0]).toBeLessThan(
+      graph.inspect.mock.invocationCallOrder[0]!,
+    );
     expect(out.type).toBe("INSTAGRAM");
+  });
+
+  it("saves the date the long-lived token ends", async () => {
+    const { sut, accounts, graph } = setup();
+    const expiresAt = new Date("2026-05-01");
+    graph.inspect.mockResolvedValue({ username: "x", expiresAt });
+    await sut.execute("account-1", "user-1", "device-1", {
+      accessToken: LOGIN,
+    });
+    expect(accounts.updateToken).toHaveBeenCalledWith("account-1", "device-1", {
+      token: TOKEN,
+      expiresAt,
+    });
   });
 
   it("brings back a device whose token had stopped working", async () => {
@@ -51,15 +67,30 @@ describe("UpdateInstagramCredentialsUseCase", () => {
     accounts.findCredentials.mockResolvedValue(
       makeCredentials({ status: "CREDENTIALS_INVALID" }),
     );
-    await sut.execute("account-1", "user-1", "device-1", "new-token");
+    await sut.execute("account-1", "user-1", "device-1", {
+      accessToken: LOGIN,
+    });
     expect(accounts.recoverInternal).toHaveBeenCalledWith("device-1");
+  });
+
+  it("keeps the old token when Meta refuses the login", async () => {
+    const { sut, accounts, graph } = setup();
+    graph.exchangeLogin.mockRejectedValue(
+      new InstagramApiError(190, null, null),
+    );
+    await expect(
+      sut.execute("account-1", "user-1", "device-1", { accessToken: LOGIN }),
+    ).rejects.toMatchObject({ code: ErrorCodes.INSTAGRAM_TOKEN_INVALID });
+    expect(graph.inspect).not.toHaveBeenCalled();
+    expect(accounts.updateToken).not.toHaveBeenCalled();
+    expect(accounts.recoverInternal).not.toHaveBeenCalled();
   });
 
   it("keeps the old token when the new one is refused", async () => {
     const { sut, accounts, graph } = setup();
     graph.inspect.mockRejectedValue(new InstagramApiError(190, null, null));
     await expect(
-      sut.execute("account-1", "user-1", "device-1", "bad"),
+      sut.execute("account-1", "user-1", "device-1", { accessToken: LOGIN }),
     ).rejects.toMatchObject({ code: ErrorCodes.INSTAGRAM_TOKEN_INVALID });
     expect(accounts.updateToken).not.toHaveBeenCalled();
   });

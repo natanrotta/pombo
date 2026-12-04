@@ -8,8 +8,8 @@ import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/inst
 
 /**
  * An account connected with the login with Facebook. The login's token, which
- * lasts an hour or two, becomes one of 60 days, and from there it is the same
- * as the form: every check of the registration still runs.
+ * lasts an hour or two, becomes one of 60 days, and then every check of the
+ * registration runs.
  */
 @injectable()
 export class InstagramSignupUseCase {

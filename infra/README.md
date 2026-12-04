@@ -110,8 +110,8 @@ second replica is safe: what must happen once is claimed there.
 | `template-auto-sync` (imports again the templates older than 6 h, 20 WABAs per run) | 10 min | `worker`, `all` | yes: an import already running is not started again |
 | nightly cleanup (`maintenance` queue) | once a day, from 03:00 America/Sao_Paulo | the worker's queue sweep | yes: one task per day, claimed in `maintenance_task` |
 
-The nightly cleanup keeps: finished queue items 7 days, official webhooks 8, Instagram webhooks 2, failed items and
-dead letters 30, official media and reply notices 30, the connection log 90, expired PINs and reset tokens 1, the
+The nightly cleanup keeps: finished queue items 7 days, failed items and
+dead letters 30, official media 30, the connection log 90, expired PINs and reset tokens 1, the
 `raw` of messages 30, **API usage rows 2 days**, uploads 72 h, and deletes the files of what was deleted.
 
 ## Live stream (SSE) through the proxy

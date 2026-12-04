@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { OFFICIAL_MEDIA } from "@pingo/shared-types";
 import { MetaApiError } from "@modules/whatsapp-official/domain/value-object/meta-error";
-import { mockOfficialOutboxRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
+import { mockOfficialSendsRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
 import { makeOfficialContext } from "@modules/whatsapp-official/test/official.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
 import {
@@ -12,7 +12,7 @@ import {
 function setup() {
   const context = makeOfficialContext();
   const body = Readable.from([Buffer.from("x")]);
-  const outbox = mockOfficialOutboxRepository();
+  const outbox = mockOfficialSendsRepository();
   const sut = new UploadOfficialMediaUseCase(
     context.official,
     context.meta,

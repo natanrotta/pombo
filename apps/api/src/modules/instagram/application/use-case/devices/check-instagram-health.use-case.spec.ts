@@ -1,6 +1,7 @@
 import {
   InstagramApiError,
   InstagramPageAccessError,
+  InstagramPageNotFoundError,
 } from "@modules/instagram/domain/value-object/instagram-error";
 import { INSTAGRAM_WEBHOOK_FIELDS } from "@modules/instagram/domain/value-object/instagram-webhook";
 import { makeCredentials } from "@modules/instagram/test/instagram.factory";
@@ -41,7 +42,6 @@ describe("CheckInstagramHealthUseCase", () => {
     expect(graph.subscribe).toHaveBeenCalledWith(
       {
         instagramId: credentials.instagramId,
-        api: credentials.api,
         token: credentials.token,
       },
       INSTAGRAM_WEBHOOK_FIELDS,
@@ -63,6 +63,21 @@ describe("CheckInstagramHealthUseCase", () => {
       "device-1",
       "CREDENTIALS_INVALID",
       "permission_missing",
+    );
+    expect(accounts.recoverInternal).not.toHaveBeenCalled();
+  });
+
+  it("a login that reaches no Page of the account stops the device, with its own reason", async () => {
+    const { sut, accounts, graph } = setup();
+    accounts.findCredentialsInternal.mockResolvedValue(
+      makeCredentials({ status: "CREDENTIALS_INVALID" }),
+    );
+    graph.subscribe.mockRejectedValue(new InstagramPageNotFoundError());
+    await expect(sut.execute("device-1", NOW)).resolves.toBe(true);
+    expect(accounts.setStatusInternal).toHaveBeenCalledWith(
+      "device-1",
+      "CREDENTIALS_INVALID",
+      "page_not_found",
     );
     expect(accounts.recoverInternal).not.toHaveBeenCalled();
   });

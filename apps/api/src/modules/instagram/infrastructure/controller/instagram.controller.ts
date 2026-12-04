@@ -4,10 +4,8 @@ import { streamDownload } from "@core/http/helpers/file-transfer";
 import {
   DeleteInstagramDeviceUseCase,
   GetInstagramSetupUseCase,
-  InstagramLoginSignupUseCase,
   InstagramSignupUseCase,
   ListSignupInstagramAccountsUseCase,
-  RegisterInstagramDeviceUseCase,
   RunInstagramHealthCheckUseCase,
   UpdateInstagramCredentialsUseCase,
 } from "@modules/instagram/application/use-case/devices";
@@ -46,14 +44,6 @@ export class InstagramController {
     return res.status(200).json({ ok: true, data });
   }
 
-  async register(req: Request, res: Response): Promise<Response> {
-    const { accountId, userId } = req.auth;
-    const data = await container
-      .resolve(RegisterInstagramDeviceUseCase)
-      .execute(accountId, userId, req.body);
-    return res.status(201).json({ ok: true, data });
-  }
-
   async listSignupAccounts(req: Request, res: Response): Promise<Response> {
     const data = await container
       .resolve(ListSignupInstagramAccountsUseCase)
@@ -69,20 +59,12 @@ export class InstagramController {
     return res.status(201).json({ ok: true, data });
   }
 
-  async instagramLoginSignup(req: Request, res: Response): Promise<Response> {
-    const { accountId, userId } = req.auth;
-    const data = await container
-      .resolve(InstagramLoginSignupUseCase)
-      .execute(accountId, userId, req.body);
-    return res.status(201).json({ ok: true, data });
-  }
-
   async updateCredentials(req: Request, res: Response): Promise<Response> {
     const { accountId, userId } = req.auth;
     const { id } = req.params as Params;
     const data = await container
       .resolve(UpdateInstagramCredentialsUseCase)
-      .execute(accountId, userId, id, req.body.token);
+      .execute(accountId, userId, id, req.body);
     return res.status(200).json({ ok: true, data });
   }
 

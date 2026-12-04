@@ -16,6 +16,18 @@ describe("GetMessageStatusUseCase", () => {
     expect(await sut.execute("a", message.id, ["d1"])).toBeDefined();
   });
 
+  it("finds the send itself, with its chat, under the same rules", async () => {
+    const found = await sut.find("a", message.id, ["d1"]);
+    expect(found.id).toBe(message.id);
+    expect(found.chatId).toBe(message.chatId);
+    await expect(sut.find("b", message.id)).rejects.toMatchObject({
+      code: ErrorCodes.MESSAGE_NOT_FOUND,
+    });
+    await expect(sut.find("a", message.id, ["d2"])).rejects.toMatchObject({
+      code: ErrorCodes.MESSAGE_NOT_FOUND,
+    });
+  });
+
   it.each<[string, string, string, string[]]>([
     ["of another account", "b", message.id, []],
     ["that does not exist", "a", "nope", []],

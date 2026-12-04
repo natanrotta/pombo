@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import {
+  mergeChatActivity,
+  recordChatActivity,
+} from "@core/database/chat-activity";
 import { moveMessageReactions } from "@core/database/save-message-reaction";
 import type { StoredContent, StoredMessageSource } from "@pingo/shared-types";
 import type { Prisma } from "@generated/prisma/client";
@@ -241,8 +245,6 @@ export async function adoptUsernameChat(
 /** Both are locked. The unread count and the preview follow the messages
  *  (the trigger `message_sync_chat`). */
 async function mergeChat(tx: Tx, from: string, into: string): Promise<void> {
-  await tx.$executeRaw`
-    UPDATE instagram_outbox SET chat_id = ${into} WHERE chat_id = ${from}`;
   // One that is in both stays in the old chat, and goes away with it.
   await tx.$executeRaw`
     UPDATE message m SET chat_id = ${into}
@@ -258,11 +260,11 @@ async function mergeChat(tx: Tx, from: string, into: string): Promise<void> {
       last_message_at = GREATEST(c.last_message_at, old.last_message_at),
       last_inbound_at = GREATEST(c.last_inbound_at, old.last_inbound_at),
       close_window_at = GREATEST(c.close_window_at, old.close_window_at),
-      -- The moved messages do not fire message_revive_chat (an UPDATE): a
-      -- live chat that merges in keeps the one that stays live.
+      -- A live chat that merges in keeps the one that stays live.
       deleted_at = CASE WHEN old.deleted_at IS NULL THEN NULL ELSE c.deleted_at END
     FROM chat old
     WHERE c.id = ${into} AND old.id = ${from}`;
+  await mergeChatActivity(tx, from, into);
   // A comment that both have keeps its link, to the copy that stays.
   await tx.$executeRaw`
     UPDATE instagram_interaction i SET message_id = kept.id
@@ -325,5 +327,14 @@ export async function savePostMessage(
     UPDATE chat SET
       last_message_at = GREATEST(last_message_at, ${message.occurredAt}::timestamp)
     WHERE id = ${chatId}`;
+  if (saved!.is_new) {
+    await recordChatActivity(tx, {
+      chatId,
+      direction: isOurs ? "OUTBOUND" : "INBOUND",
+      contentType: message.type,
+      waMessageId: message.waMessageId,
+      occurredAt: message.occurredAt,
+    });
+  }
   return { id: saved!.id, isNew: saved!.is_new };
 }

@@ -56,7 +56,16 @@ func (d *DB) SaveHistory(ctx context.Context, deviceID string, chat Chat, messag
 		}
 		for i := range messages {
 			messages[i].Historic = true
-			if _, err := insertMessage(ctx, tx, deviceID, stored, &messages[i]); err != nil {
+			inserted, err := insertMessage(ctx, tx, deviceID, stored, &messages[i])
+			if err != nil {
+				return err
+			}
+			if !inserted {
+				continue
+			}
+			// It counts for who waits and who answered, but it is old: it
+			// brings no deleted chat back.
+			if err := trackChat(ctx, tx, stored.ID, messages[i], false); err != nil {
 				return err
 			}
 		}

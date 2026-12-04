@@ -11,6 +11,10 @@ import {
   runTemplateAutoSync,
   TEMPLATE_AUTO_SYNC_INTERVAL_MS,
 } from "@modules/whatsapp-official/infrastructure/job/template-auto-sync.job";
+import {
+  INTERRUPTED_SENDS_INTERVAL_MS,
+  runInterruptedSends,
+} from "./interrupted-sends";
 import { startRepeating } from "./start-repeating";
 
 const ALERTS_INTERVAL_MS = 30_000;
@@ -30,6 +34,14 @@ export function startBackgroundJobs(
   // tell that there is none.
   const jobs = [
     startRepeating("alerts", ALERTS_INTERVAL_MS, runAlerts, logger),
+    // Every role: whichever process starts first settles what one that died
+    // left open.
+    startRepeating(
+      "interrupted-sends",
+      INTERRUPTED_SENDS_INTERVAL_MS,
+      runInterruptedSends,
+      logger,
+    ),
   ];
   // Where the API is served, its requests are counted in memory.
   const servesApi = role !== "worker";

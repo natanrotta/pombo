@@ -47,13 +47,12 @@ export class RegisterInstagramDeviceUseCase {
       webhookSecret,
       instagramId,
       username: account.username,
-      api: account.api,
       token,
       tokenExpiresAt: account.expiresAt,
     });
     try {
       await this.graph.subscribe(
-        { instagramId, api: account.api, token },
+        { instagramId, token },
         INSTAGRAM_WEBHOOK_FIELDS,
       );
     } catch (error) {

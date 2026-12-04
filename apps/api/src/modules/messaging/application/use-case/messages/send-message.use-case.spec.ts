@@ -559,4 +559,144 @@ describe("SendMessageUseCase", () => {
       });
     });
   });
+
+  describe("sending again one that failed", () => {
+    const failOne = async (overrides: Partial<SendMessageInput> = {}) => {
+      const { messageId } = await send(overrides);
+      outbox.patch(messageId, { status: "FAILED" });
+      return messageId;
+    };
+    const resend = (
+      messageId: string,
+      overrides: Partial<Parameters<typeof sut.resend>[0]> = {},
+    ) =>
+      sut.resend({
+        accountId: "a",
+        deviceId,
+        messageId,
+        idempotencyKey: "again-1",
+        source: "dashboard",
+        userId: "user-1",
+        ...overrides,
+      });
+
+    it("queues a new message with what the old one carried, to the same chat", async () => {
+      const failedId = await failOne({ message: text("de novo") });
+      outbox.extras.set(failedId, {
+        stored: { type: "text", content: { text: "de novo" } },
+        replyToMessageId: "quoted-1",
+        mediaUploadId: "upload-1",
+      });
+      const before = Date.now();
+
+      const result = await resend(failedId);
+
+      expect(result).toMatchObject({
+        status: "PENDING",
+        recipient: { jid: "ana@lid", phone: "5511999990000", name: "Ana" },
+      });
+      expect(result.messageId).not.toBe(failedId);
+      const [old, again] = outbox.all();
+      // The one that failed stays as it is.
+      expect(old).toMatchObject({ id: failedId, status: "FAILED" });
+      expect(again).toMatchObject({
+        id: result.messageId,
+        toJid: "ana@lid",
+        type: "text",
+        content: { text: "de novo" },
+        idempotencyKey: "again-1",
+        source: "dashboard",
+        sentByUserId: "user-1",
+        status: "PENDING",
+        isFirstContact: false,
+      });
+      expect(again!.expiresAt.getTime()).toBeGreaterThanOrEqual(
+        before + 3_600_000,
+      );
+      expect(outbox.extras.get(result.messageId)).toEqual({
+        stored: { type: "text", content: { text: "de novo" } },
+        replyToMessageId: "quoted-1",
+        mediaUploadId: "upload-1",
+      });
+    });
+
+    it.each(["PENDING", "SENDING", "SERVER_ACK", "UNCERTAIN"] as const)(
+      "never one that is %s: only a failure is known not to have left",
+      async (status) => {
+        const { messageId } = await send();
+        outbox.patch(messageId, { status });
+        await expect(resend(messageId)).rejects.toMatchObject({
+          statusCode: 409,
+          code: ErrorCodes.MESSAGE_NOT_RESENDABLE,
+        });
+        expect(outbox.all()).toHaveLength(1);
+      },
+    );
+
+    it("a message of another device, or account, does not exist", async () => {
+      const failedId = await failOne();
+      const other = devices.seed({ accountId: "a", status: "CONNECTED" });
+      outbox.accountOf.set(other.id, "a");
+      await expect(
+        resend(failedId, { deviceId: other.id }),
+      ).rejects.toMatchObject({ code: ErrorCodes.MESSAGE_NOT_FOUND });
+      await expect(resend(failedId, { accountId: "b" })).rejects.toMatchObject({
+        code: ErrorCodes.DEVICE_NOT_FOUND,
+      });
+      await expect(resend("nothing")).rejects.toMatchObject({
+        code: ErrorCodes.MESSAGE_NOT_FOUND,
+      });
+      expect(outbox.all()).toHaveLength(1);
+    });
+
+    it("the same key sends it again only once, and is a conflict for another message", async () => {
+      const failedId = await failOne();
+      const otherId = await failOne();
+      const first = await resend(failedId);
+      await expect(resend(failedId)).resolves.toEqual(first);
+      expect(outbox.all()).toHaveLength(3);
+      await expect(resend(otherId)).rejects.toMatchObject({
+        code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT,
+      });
+    });
+
+    it("a token limited to other people may not send it again", async () => {
+      const failedId = await failOne();
+      await expect(
+        resend(failedId, { source: "api", allowedRecipients: ["551188"] }),
+      ).rejects.toMatchObject({ code: ErrorCodes.RECIPIENT_NOT_ALLOWED });
+      await expect(
+        resend(failedId, {
+          source: "api",
+          allowedRecipients: ["5511999990000"],
+        }),
+      ).resolves.toBeDefined();
+    });
+
+    it("a first contact is still one: limited, and refused while WhatsApp restricts them", async () => {
+      conversations.addChat({ deviceId, jid: "cold@lid", lastInboundAt: null });
+      const failedId = await failOne({ recipient: { chatJid: "cold@lid" } });
+      devices.patch(deviceId, {
+        outreachPausedUntil: new Date(Date.now() + 60_000),
+      });
+      await expect(resend(failedId)).rejects.toMatchObject({
+        statusCode: 429,
+        code: ErrorCodes.OUTREACH_PAUSED,
+      });
+      devices.patch(deviceId, { outreachPausedUntil: null });
+      const again = await resend(failedId);
+      expect(
+        outbox.all().find((row) => row.id === again.messageId),
+      ).toMatchObject({ isFirstContact: true });
+    });
+
+    it("refuses a key that is empty or too long", async () => {
+      const failedId = await failOne();
+      for (const idempotencyKey of ["", "k".repeat(201)]) {
+        await expect(
+          resend(failedId, { idempotencyKey }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+      }
+    });
+  });
 });

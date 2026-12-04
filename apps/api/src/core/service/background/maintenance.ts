@@ -10,19 +10,14 @@ import type { IConversationsRepository } from "@modules/conversations/domain/rep
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import type { IDeviceEventsRepository } from "@modules/events/domain/repository/device-events-repository.interface";
 import { RenewInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
-import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
-import type { IInstagramOutboxRepository } from "@modules/instagram/domain/repository/instagram-outbox-repository.interface";
-import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
 import type { IMediaUploadsRepository } from "@modules/conversations/domain/repository/media-uploads-repository.interface";
 import { uploadsExpiredBefore } from "@modules/conversations/domain/value-object/media-upload";
 import type { IMaintenanceTasksRepository } from "@modules/queues/domain/repository/maintenance-tasks-repository.interface";
-import type { IRepliesRepository } from "@modules/replies/domain/repository/replies-repository.interface";
 import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
 import { RenewOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
-import type { IOfficialInboxRepository } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
-import type { IOfficialOutboxRepository } from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
+import type { IOfficialSendsRepository } from "@modules/whatsapp-official/domain/repository/official-sends-repository.interface";
 import type {
   IQueueProvider,
   QueueDefinition,
@@ -47,28 +42,22 @@ export const maintenanceDay = (now: Date): string =>
   DAY_FORMAT.format(new Date(now.getTime() - MAINTENANCE_HOUR * HOUR_MS));
 
 /**
- * How long each kind of row is kept. Messages, their reactions, chats,
- * contacts and Instagram comments are kept for good: nothing here deletes them.
+ * How long each kind of row is kept. Messages, their reactions, chats and
+ * Instagram comments are kept for good: nothing here deletes them.
  */
 export const RETENTION_DAYS = {
-  /** Work that is over: events, deliveries, sends. */
+  /** Work that is over: events, deliveries. */
   done: 7,
-  /** Meta sends a webhook again for up to 7 days, and only its row tells that
-   *  it was already processed. */
-  officialWebhooks: 8,
-  /** Meta sends an Instagram webhook again for 36 hours. */
-  instagramWebhooks: 2,
   /** Long enough to redrive a failure, and to look back on a month. */
   failed: 30,
   /** As long as Meta keeps an uploaded file. */
   officialMedia: 30,
-  /** A chat still waiting after this stops being announced. */
-  replyNotices: 30,
   /** A month of connection history, looked back on. */
   connectionLog: 90,
   /** A code or a link past its expiry is useless; a day keeps the trail. */
   expiredCredentials: 1,
-  /** The provider's payload of a message whose file is settled (P15). */
+  /** The provider's payload of a message whose file is settled (P15), and
+   *  what a settled send sent. */
   rawPayloads: 30,
   /** The API screen shows the last 24 hours; a day more covers the edge. */
   apiRequests: 2,
@@ -96,36 +85,13 @@ export function maintenanceTasks(
       resolve<IWebhookDeliveriesRepository>(
         DI_TOKENS.WebhookDeliveriesRepository,
       ).purge(done),
-    outbox: () =>
-      resolve<IOutboxRepository>(DI_TOKENS.OutboxRepository).purge(done),
-    officialOutbox: () =>
-      resolve<IOfficialOutboxRepository>(
-        DI_TOKENS.OfficialOutboxRepository,
-      ).purge(done),
-    instagramOutbox: () =>
-      resolve<IInstagramOutboxRepository>(
-        DI_TOKENS.InstagramOutboxRepository,
-      ).purge(done),
-    replyNotices: () =>
-      resolve<IRepliesRepository>(DI_TOKENS.RepliesRepository).purge(
-        daysAgo(RETENTION_DAYS.replyNotices),
-      ),
     connectionLog: () =>
       resolve<IDevicesRepository>(
         DI_TOKENS.DevicesRepository,
       ).purgeConnectionLog(daysAgo(RETENTION_DAYS.connectionLog)),
-    // A failed one can be redriven for as long as its dead letter is kept.
-    officialWebhooks: () =>
-      resolve<IOfficialInboxRepository>(
-        DI_TOKENS.OfficialInboxRepository,
-      ).purgeEvents(daysAgo(RETENTION_DAYS.officialWebhooks), failed),
-    instagramWebhooks: () =>
-      resolve<IInstagramInboxRepository>(
-        DI_TOKENS.InstagramInboxRepository,
-      ).purgeEvents(daysAgo(RETENTION_DAYS.instagramWebhooks), failed),
     officialMedia: () =>
-      resolve<IOfficialOutboxRepository>(
-        DI_TOKENS.OfficialOutboxRepository,
+      resolve<IOfficialSendsRepository>(
+        DI_TOKENS.OfficialSendsRepository,
       ).purgeMedia(daysAgo(RETENTION_DAYS.officialMedia)),
     templateSyncs: () =>
       resolve<IMessageTemplatesRepository>(

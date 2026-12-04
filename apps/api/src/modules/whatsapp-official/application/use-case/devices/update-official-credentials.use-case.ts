@@ -11,8 +11,8 @@ import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 
-/** Replaces the token, for every device of its WABA: one typed by hand, or the
- *  one that a new login with Facebook becomes. */
+/** Replaces the token, for every device of its WABA, with the one that a new
+ *  login with Facebook becomes. */
 @injectable()
 export class UpdateOfficialCredentialsUseCase {
   constructor(
@@ -34,20 +34,17 @@ export class UpdateOfficialCredentialsUseCase {
     accountId: string,
     userId: string,
     deviceId: string,
-    dto: UpdateOfficialCredentialsDTO,
+    { accessToken }: UpdateOfficialCredentialsDTO,
   ): Promise<OfficialDeviceDTO> {
     const { officialAccountId, wabaId } = await this.official.credentials(
       accountId,
       deviceId,
     );
-    const token =
-      "token" in dto
-        ? dto.token
-        : await this.meta
-            .exchangeLogin(dto.accessToken)
-            .catch((error: unknown): never => {
-              throw this.tokens.translate(error, "inspect");
-            });
+    const token = await this.meta
+      .exchangeLogin(accessToken)
+      .catch((error: unknown): never => {
+        throw this.tokens.translate(error, "inspect");
+      });
     const expiresAt = await this.tokens.verify(token, wabaId);
     // Whoever removed the old token may have removed the app from the account.
     try {

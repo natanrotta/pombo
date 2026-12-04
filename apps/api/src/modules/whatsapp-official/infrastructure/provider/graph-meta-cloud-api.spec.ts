@@ -466,6 +466,36 @@ describe("GraphMetaCloudApi", () => {
     });
 
     it.each([
+      [
+        "the end of its access to data, when the token itself never ends",
+        { expires_at: 0, data_access_expires_at: 1_800_000_000 },
+        1_800_000_000,
+      ],
+      [
+        "the end of its access to data, when that comes first",
+        { expires_at: 1_900_000_000, data_access_expires_at: 1_800_000_000 },
+        1_800_000_000,
+      ],
+      [
+        "its own end, when it comes before the one of the data",
+        { expires_at: 1_700_000_000, data_access_expires_at: 1_800_000_000 },
+        1_700_000_000,
+      ],
+    ])("the token expires at %s", async (_name, ends, seconds) => {
+      meta.answer(200, { data: { is_valid: true, ...ends } });
+      expect((await sut.inspectToken(TOKEN)).expiresAt).toEqual(
+        new Date(seconds * 1000),
+      );
+    });
+
+    it("a token with neither end never expires", async () => {
+      meta.answer(200, {
+        data: { is_valid: true, expires_at: 0, data_access_expires_at: 0 },
+      });
+      expect((await sut.inspectToken(TOKEN)).expiresAt).toBeNull();
+    });
+
+    it.each([
       ["of a token that does not work", { error: { code: 190 } }],
       ["that says little", { expires_at: 0 }],
     ])("reads an answer %s", async (_name, data) => {

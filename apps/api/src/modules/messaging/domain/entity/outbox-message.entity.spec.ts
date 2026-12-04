@@ -17,4 +17,17 @@ describe("OutboxMessage", () => {
       updatedAt: "2025-01-01T00:00:00.000Z",
     });
   });
+
+  it("says where it is and what it carries, for who sends it again", () => {
+    const message = makeOutboxMessage({
+      chatId: "chat-1",
+      type: "image",
+      content: { media: "https://e.com/a.png" },
+    });
+    expect(message.chatId).toBe("chat-1");
+    expect(message.type).toBe("image");
+    expect(message.content).toEqual({ media: "https://e.com/a.png" });
+    // Gone, or unreadable.
+    expect(makeOutboxMessage({ content: null }).content).toBeNull();
+  });
 });

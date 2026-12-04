@@ -217,9 +217,14 @@ fight each other.
    themselves as soon as the number connects, and some of them may have left after the backup:
 
    ```sql
-   UPDATE outbox_message
-      SET status = 'UNCERTAIN', failure_reason = 'restored_backup', updated_at = now()
-    WHERE status IN ('PENDING', 'SENDING');
+   UPDATE message m
+      SET status = 'UNCERTAIN', updated_at = now()
+     FROM device d
+    WHERE d.id = m.device_id
+      AND d.type = 'WHATSAPP'
+      AND m.type = 'OUTBOUND'
+      AND m.idempotency_key IS NOT NULL
+      AND m.status IN ('PENDING', 'SENDING');
    ```
 
 4. Start it: `docker start pingo-connector`.
@@ -297,16 +302,16 @@ On your computer, `yarn docker:reset` empties the local database.
    ever fill that route (Meta gets `503` and its messages arrive late), block their addresses in Cloudflare.
 4. In the console, under **WhatsApp > Configuration**, paste the URL and the verify token, and subscribe to the fields.
    The dashboard shows all of them when you add an official device.
-5. Create a **System User** token in that app, with `whatsapp_business_management` and `whatsapp_business_messaging`,
-   and give the user access to the WhatsApp account. The number must already be registered in the Cloud API.
-6. Add the device in the dashboard. It stays in "waiting for the first webhook" until somebody writes to the number.
+5. Create the Facebook Login for Business configuration of `DEPLOY.md` › "Meta app configuration" and set
+   `META_WHATSAPP_SIGNUP_CONFIG_ID`. The number must already be registered in the Cloud API.
+6. Add the device in the dashboard, with **Log in with Facebook**: it is the only way to connect one. It stays in "waiting for the first webhook" until somebody writes to the number.
    If that does not change, check steps 1, 3 and 4.
 
 ### Day to day
 
 | What you see | What to do |
 |---|---|
-| "The token does not work any more" | Create another one in the same app, and replace it on the device page. It applies to every number of that account. What failed is not sent again. |
+| "The token does not work any more" | Log in with Facebook again on the device page. It applies to every number of that account. What failed is not sent again. |
 | "Meta blocked the sends" | See the account, the number and the payment method in the WhatsApp Manager. Then press "Verificar agora" on the device page: nothing checks it by the clock. |
 | A message "not confirmed" | Meta did not answer, so nobody knows whether it left. Pingo never sends it again: a later status settles it. Check with the person before you write it again. |
 | A failed message | Its bubble says why, with Meta's code when Pingo does not know the reason. |
@@ -331,9 +336,8 @@ It uses the same Meta app, secret and verify token as the official WhatsApp, and
 
 ### Turn it on
 
-1. In the same app, add the use case **Manage messaging & content on Instagram** and, under **API setup with Unified
-   login**, create the configuration with only `instagram_basic`, `instagram_manage_messages` and
-   `instagram_manage_comments`.
+1. In the same app, add the use cases and create the Facebook Login for Business configuration of `DEPLOY.md` ›
+   "Meta app configuration", and set `META_INSTAGRAM_SIGNUP_CONFIG_ID`.
 2. Set `INSTAGRAM_ENABLED=true` in `.env.prod` (the four Meta values of section E are required too). Deploy.
 3. In Cloudflare, the same rule as the official webhook, for `/api/webhooks/instagram`.
 4. Under **Configure webhooks**, paste `https://<api>/api/webhooks/instagram` and the verify token, and subscribe to
@@ -344,7 +348,8 @@ It uses the same Meta app, secret and verify token as the official WhatsApp, and
    people with a role on the app (admin, developer, tester, Instagram Tester), and a reply to anybody else is refused
    (`app_review_required`). Customers who are strangers to the app need **Advanced Access** to the three permissions,
    which needs **Business Verification** and App Review (a video of the flow, a privacy policy and a data deletion URL).
-6. Add the device in the dashboard with the account's id and a token of that app. It stays in "waiting for the first
+6. Add the device in the dashboard, with **Log in with Facebook**: it is the only way to connect one, and the account
+   must be linked to a Facebook Page that the person administers and ticks in Meta's window. It stays in "waiting for the first
    webhook" until somebody writes to the account. On the account, **Allow access to messages** must be on (Instagram app >
    Settings > Messages > Connected tools).
 7. An image sent from the dashboard is an upload (`POST /media`, under `uploads/` in the bucket), and Meta fetches it by
@@ -355,11 +360,12 @@ It uses the same Meta app, secret and verify token as the official WhatsApp, and
 
 | What you see | What to do |
 |---|---|
-| "The Instagram token does not work any more" | Create another one, and replace it on the device page. A token of graph.instagram.com is renewed by Pingo every night from 10 days before its end; one of graph.facebook.com does not expire. |
+| "The Instagram token does not work any more" | Log in with Facebook again on the device page. Pingo renews the token every night from 10 days before its end; its access to data ends about 90 days after the login, and only a new login extends that. |
+| "The login does not reach the Facebook Page" | The account has no Page, or the Page was not ticked in Meta's window. Link one (or tick it) and log in again: without the Page, Meta never calls about the account. |
 | "Instagram blocked the messages of this account" | Usually "Allow access to messages" was turned off on the account. Turn it on; the next send that works brings the device back. |
 | Comments and DMs from the team arrive, the customers' do not | The app is not live, or it has no Advanced Access yet (step 5). |
 | DMs never arrive, even from the team, and comments do | Meta's known limitation: an account linked to a Facebook Page may need that Page in the login, with `pages_show_list`. |
-| Dead letters of `instagram-webhook-process` | An item that Pingo cannot read: `make dlq-list` shows the field. Fix the reader, then redrive. |
+| The log says "an item of an Instagram webhook cannot be read" | Meta sent a shape that Pingo does not know: the line names the field. Meta got its 200 and will not send it again: fix the reader. |
 | A comment answer "not confirmed" | Meta did not answer. Pingo never posts it again: look at the post before you answer again. |
 | Where are the comments and mentions? | In the inbox, in the chat of who wrote them (there is no comments page): it is found by @username. Somebody who never wrote in a direct message has a chat with only the @username, which cannot be sent to; it joins their direct-message chat as soon as Pingo learns the username there (their first message, or our private answer). |
 | A comment or a share shows "Meta no longer shows this picture" | Normal for a story that expired, or a post Meta does not show to the account. The text and the link to the post stay. |
@@ -387,8 +393,8 @@ make logs-worker
 ```
 
 Redriving is safe to repeat, and never sends a message twice: the sends that nobody can confirm are not here. An item
-closes by itself when it works. The ones that are over are purged after 30 days. One whose data was already purged (30
-days for a webhook of Meta's) becomes discarded.
+closes by itself when it works. The ones that are over are purged after 30 days. One whose data was already purged becomes
+discarded.
 
 Discarding a customer's webhook, or a chat with messages to send, only closes the item. The work stays, and is tried
 again until it works or expires: turn the URL off, or delete the device, to stop it.
@@ -397,7 +403,7 @@ again until it works or expires: turn the URL off, or delete the device, to stop
 nothing is wrong with it: redrive it (`make dlq-redrive KIND=stuck QUEUE=…`).
 
 **Late queue?** Check `make logs-worker` first. If it is just slow, raise its concurrency
-(`QUEUE_CONCURRENCY=official-webhook-process=16`) or run another worker. Every process uses up to `DATABASE_POOL_MAX`
+(`QUEUE_CONCURRENCY=official-message-send=16`) or run another worker. Every process uses up to `DATABASE_POOL_MAX`
 connections (20), and Postgres accepts 100 for all of them, the connector included.
 
 **Load test**, only on your computer: `scripts/load-official-webhooks.mjs` explains how to run it.

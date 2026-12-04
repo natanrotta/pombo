@@ -47,7 +47,7 @@ export type ConnectorHealth = "up" | "down" | "unauthorized";
 
 /**
  * What the API asks the connector to do right away. Sending is not here: it goes
- * through the outbox table, so it survives both services being down.
+ * through the send queue (`message`), so it survives both services being down.
  *
  * Every method but `isEnabled` and `checkHealth` throws `WA_GATEWAY_DISABLED` when WhatsApp is
  * off, and `CONNECTOR_UNAVAILABLE` when the connector does not answer. Reads

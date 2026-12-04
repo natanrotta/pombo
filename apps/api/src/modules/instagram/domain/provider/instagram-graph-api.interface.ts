@@ -1,18 +1,16 @@
 import type { Readable } from "node:stream";
-import type { InstagramApi } from "@pingo/shared-types";
 
 /** What it takes to call Meta about one account. */
 export interface InstagramAccess {
   instagramId: string;
-  api: InstagramApi;
   token: string;
 }
 
-/** An account that a token reaches, and how. */
+/** An account that a token reaches. */
 export interface InstagramAccount {
-  api: InstagramApi;
   username: string;
-  /** Null when it does not expire, or Meta does not say. */
+  /** The earliest of the token's end and of the end of its access to data.
+   *  Null when it does not expire, or Meta does not say. */
   expiresAt: Date | null;
 }
 
@@ -125,30 +123,26 @@ export interface InstagramDownload {
 }
 
 /**
- * Meta's APIs for Instagram: graph.facebook.com or graph.instagram.com, as the
- * token decides. Every method raises `InstagramApiError` when Meta refuses, and
+ * Meta's API for Instagram (graph.facebook.com), with the token of a login
+ * with Facebook. Every method raises `InstagramApiError` when Meta refuses, and
  * `InstagramUnreachableError` when nobody knows what happened.
  */
 export interface IInstagramGraphApi {
-  /** Which API accepts the token for this account. Refuses one that does not
-   *  reach it. */
+  /** The account as the token sees it. Refuses one that does not reach it. */
   inspect(token: string, instagramId: string): Promise<InstagramAccount>;
   /** A user's token of the login with Facebook, which lasts an hour or two,
-   *  for one of 60 days (graph.facebook.com). */
+   *  for one of 60 days. */
   exchangeLogin(accessToken: string): Promise<string>;
-  /** The code of Instagram's own login (graph.instagram.com) for a token of 60
-   *  days, and the account it is of. `redirectUri` is the one the login was
-   *  opened with. */
-  exchangeInstagramLogin(
-    code: string,
-    redirectUri: string,
-  ): Promise<{ token: string; instagramId: string; username: string }>;
   /** The professional accounts linked to the Pages that the token reaches. */
   listLoginAccounts(token: string): Promise<InstagramLoginAccount[]>;
-  /** From then on, Meta calls our webhook about this account. */
+  /** From then on, Meta calls our webhook about this account: the account and
+   *  its Facebook Page are both subscribed. Raises `InstagramPageNotFoundError`
+   *  when the token reaches no Page linked to the account, and
+   *  `InstagramPageAccessError` when it may not subscribe it. */
   subscribe(access: InstagramAccess, fields: string[]): Promise<void>;
   unsubscribe(access: InstagramAccess): Promise<void>;
-  /** Only for graph.instagram.com, whose tokens last 60 days. */
+  /** A token of 60 days that still works, for a new one, and when that one
+   *  expires. */
   refreshToken(
     token: string,
   ): Promise<{ token: string; expiresAt: Date | null }>;

@@ -7,14 +7,6 @@ import type {
 } from "@pingo/shared-types";
 
 /** The webhook fields that Pingo reads, for who sets them up. */
-/** What Instagram's own login asks for: the account, its Direct and its
- *  comments (which carry the mentions too). */
-export const INSTAGRAM_LOGIN_SCOPES = [
-  "instagram_business_basic",
-  "instagram_business_manage_messages",
-  "instagram_business_manage_comments",
-];
-
 export const INSTAGRAM_WEBHOOK_FIELDS = [
   "messages",
   // A button of a button template was tapped.

@@ -50,10 +50,9 @@ func TestConvertContent(t *testing.T) {
 	conn, err := pgx.Connect(ctx, dsn)
 	must(err)
 	account, device, official := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	chat, officialChat, event := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	chat, officialChat := uuid.NewString(), uuid.NewString()
 	t.Cleanup(func() {
 		_, _ = conn.Exec(context.Background(), `DELETE FROM account WHERE id = $1`, account)
-		_, _ = conn.Exec(context.Background(), `DELETE FROM whatsapp_official_webhook_event WHERE id = $1`, event)
 		_ = conn.Close(context.Background())
 	})
 	exec := func(sql string, args ...any) {
@@ -93,13 +92,8 @@ func TestConvertContent(t *testing.T) {
 	message(device, chat, `{"text":"segredo"}`, string(protobuf))
 	message(official, officialChat, `{"text":"oficial"}`, `{"type":"text"}`)
 	exec(`
-		INSERT INTO outbox_message (id, device_id, idempotency_key, request_hash, to_jid, type, content, expires_at, updated_at)
-		VALUES ($1, $1, 'k', 'h', 'a@lid', 'text', $2, now(), '2026-01-01')`, device, seal(device, `{"text":"fila"}`))
-	exec(`
 		INSERT INTO webhook_delivery (id, device_id, event_seq, event_type, hook, payload, updated_at)
 		VALUES ($1, $1, 1, 'message.received', 'onReceive', $2, '2026-01-01')`, device, seal(device, `{"seq":1}`))
-	exec(`INSERT INTO whatsapp_official_webhook_event (id, body_sha256, payload) VALUES ($1, $1, $2)`,
-		event, seal("official-webhook:"+event, `{"object":"x"}`))
 
 	// Every value, in the same order, and how many rows have another updated_at.
 	read := func() (values []string) {
@@ -108,17 +102,14 @@ func TestConvertContent(t *testing.T) {
 			SELECT ARRAY[
 				(SELECT content FROM message WHERE chat_id = $1), (SELECT raw FROM message WHERE chat_id = $1),
 				(SELECT content FROM message WHERE chat_id = $2), (SELECT raw FROM message WHERE chat_id = $2),
-				(SELECT content FROM outbox_message WHERE id = $3),
 				(SELECT payload FROM webhook_delivery WHERE id = $3),
-				(SELECT payload FROM whatsapp_official_webhook_event WHERE id = $4),
 				(SELECT last_message->>'content' FROM chat WHERE id = $1),
 				(SELECT secret_encrypted FROM device_webhook WHERE device_id = $3),
 				(SELECT count(*)::text FROM (
-					SELECT updated_at FROM message WHERE account_id = $5
-					UNION ALL SELECT updated_at FROM outbox_message WHERE id = $3
+					SELECT updated_at FROM message WHERE account_id = $4
 					UNION ALL SELECT updated_at FROM webhook_delivery WHERE id = $3
 				) t WHERE updated_at <> '2026-01-01')]`,
-			chat, officialChat, device, event, account).Scan(&values))
+			chat, officialChat, device, account).Scan(&values))
 		return values
 	}
 	run := func(key string, args ...string) (string, error) {
@@ -131,7 +122,7 @@ func TestConvertContent(t *testing.T) {
 		if err != nil {
 			text += err.Error()
 		}
-		for _, private := range []string{"segredo", "oficial", "fila", key, device, chat, "v1."} {
+		for _, private := range []string{"segredo", "oficial", key, device, chat, "v1."} {
 			if private != "" && strings.Contains(text, private) {
 				t.Errorf("the output has %q: %s", private, text)
 			}
@@ -174,8 +165,8 @@ func TestConvertContent(t *testing.T) {
 		t.Errorf("raw: %q, %v", raw, err)
 	}
 	want := []string{
-		`{"text":"segredo"}`, raw, `{"text":"oficial"}`, `{"type":"text"}`, `{"text":"fila"}`,
-		`{"seq":1}`, `{"object":"x"}`, `{"text":"segredo"}`, secret, "0",
+		`{"text":"segredo"}`, raw, `{"text":"oficial"}`, `{"type":"text"}`,
+		`{"seq":1}`, `{"text":"segredo"}`, secret, "0",
 	}
 	same(want)
 	if out, err := run(key(1), "--apply"); err != nil || !strings.Contains(out, "message.raw: 0 converted, 0 unreadable") {

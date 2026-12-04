@@ -135,7 +135,6 @@ export class PrismaDevicesRepository implements IDevicesRepository {
       ...this.toBase(data),
       instagramId: instagram.instagram_id,
       username: instagram.username,
-      api: instagram.api,
       status: instagram.status,
       statusReason: instagram.status_reason,
       statusChangedAt: instagram.status_changed_at,

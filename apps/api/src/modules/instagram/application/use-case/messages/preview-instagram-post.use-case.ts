@@ -44,7 +44,6 @@ export class PreviewInstagramPostUseCase {
     if (credentials.token === null) throw unavailable();
     const access: InstagramAccess = {
       instagramId: credentials.instagramId,
-      api: credentials.api,
       token: credentials.token,
     };
     // The device was checked above: it is the account's. Its id keys the

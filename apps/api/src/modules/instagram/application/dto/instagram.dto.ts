@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   INSTAGRAM_COMMENT_MAX,
-  INSTAGRAM_LOGIN_CALLBACK_PATH,
   INSTAGRAM_INTERACTION_KINDS,
   INSTAGRAM_INTERACTIVE_LIMITS as LIMITS,
   INSTAGRAM_TEXT_MAX_BYTES,
@@ -14,18 +13,7 @@ const metaId = z
   .trim()
   .regex(/^\d{5,25}$/);
 
-const tokenField = z.string().trim().min(20).max(1000).regex(/^\S+$/);
-
-export const RegisterInstagramDeviceDTOSchema = z
-  .object({
-    name: z.string().trim().min(1).max(100),
-    instagramId: metaId,
-    token: tokenField,
-  })
-  .strict();
-
-/** What the login with Facebook gives: it can be bigger than a token typed by
- *  hand, never with a space. */
+/** What the login with Facebook gives: never with a space. */
 const loginToken = z.string().trim().min(20).max(2000).regex(/^\S+$/);
 
 export const ListSignupInstagramAccountsDTOSchema = z
@@ -40,41 +28,9 @@ export const InstagramSignupDTOSchema = z
   })
   .strict();
 
-/** Where the login came back to: the web's callback, over https (or on this
- *  machine). Meta only accepts the ones registered in its console anyway. */
-const redirectUri = z
-  .string()
-  .max(500)
-  .url()
-  .refine((value) => {
-    const url = new URL(value);
-    const isLocal = ["localhost", "127.0.0.1"].includes(url.hostname);
-    return (
-      (url.protocol === "https:" || (isLocal && url.protocol === "http:")) &&
-      url.pathname === INSTAGRAM_LOGIN_CALLBACK_PATH &&
-      url.search === "" &&
-      url.hash === "" &&
-      url.username === "" &&
-      url.password === ""
-    );
-  });
-
-export const InstagramLoginSignupDTOSchema = z
-  .object({
-    name: z.string().trim().max(100),
-    // Meta adds `#_` to it in the URL; the web takes it out.
-    code: z
-      .string()
-      .trim()
-      .min(10)
-      .max(2000)
-      .regex(/^[\w.-]+$/),
-    redirectUri,
-  })
-  .strict();
-
+/** What a new login with Facebook gave: the only way to replace a token. */
 export const UpdateInstagramCredentialsDTOSchema = z
-  .object({ token: tokenField })
+  .object({ accessToken: loginToken })
   .strict();
 
 /** Meta counts bytes. Half of an emoji is not valid text either. */
@@ -187,13 +143,17 @@ export const InstagramInteractionParamSchema = z.object({
   interactionId: z.string().uuid(),
 });
 
-export type RegisterInstagramDeviceDTO = z.infer<
-  typeof RegisterInstagramDeviceDTOSchema
->;
-export type InstagramLoginSignupDTO = z.infer<
-  typeof InstagramLoginSignupDTOSchema
->;
+/** What `RegisterInstagramDeviceUseCase` takes: the login's token, already
+ *  exchanged. No request carries it. */
+export interface RegisterInstagramDeviceDTO {
+  name: string;
+  instagramId: string;
+  token: string;
+}
 export type InstagramSignupDTO = z.infer<typeof InstagramSignupDTOSchema>;
+export type UpdateInstagramCredentialsDTO = z.infer<
+  typeof UpdateInstagramCredentialsDTOSchema
+>;
 export type SendInstagramMessageDTO = z.infer<
   typeof SendInstagramMessageDTOSchema
 >;

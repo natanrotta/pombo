@@ -3,11 +3,7 @@ import { repositories } from "@/core/di/repositories";
 import { queryKeys } from "@/core/query/queryKeys";
 import { STALE_TIMES } from "@/core/query/staleTimes";
 import { useErrorHandler } from "@/core/query/useErrorHandler";
-import type {
-  OfficialSignupInput,
-  OfficialTokenInput,
-} from "@/modules/devices/domain/entities/Device";
-import { isOutcomeUnknown } from "@/modules/devices/presentation/utils/officialDeviceForm";
+import type { OfficialSignupInput } from "@/modules/devices/domain/entities/Device";
 
 /** What Meta's console needs from this server, and whether it has a Meta app. */
 export function useOfficialSetup(enabled = true) {
@@ -19,22 +15,25 @@ export function useOfficialSetup(enabled = true) {
   });
 }
 
-/** The numbers that a login with Facebook reaches. */
+/**
+ * The numbers that a login with Facebook reaches.
+ *
+ * No hook-level `onError` on purpose, here and in `useSignupOfficialDevice`:
+ * the caller owns the failure, because the connect modal says it in its own
+ * step instead of a toast (`useMetaSignup` catches what `mutateAsync` throws).
+ */
 export function useListSignupNumbers() {
-  const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (accessToken: string) =>
       repositories.devices.listSignupNumbers(accessToken),
     // It carries the login's token.
     gcTime: 0,
-    onError: (error) => handleError(error),
   });
 }
 
 /** A number of a login with Facebook (embedded signup). */
 export function useSignupOfficialDevice() {
   const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
   return useMutation({
     mutationFn: (input: OfficialSignupInput) =>
       repositories.devices.signupOfficial(input),
@@ -42,19 +41,17 @@ export function useSignupOfficialDevice() {
     gcTime: 0,
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.devices.list() }),
-    onError: (error) => {
-      if (!isOutcomeUnknown(error)) handleError(error);
-    },
   });
 }
 
+/** A new login with Facebook becomes the token of the number's account. */
 export function useUpdateOfficialToken(id: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   return useMutation({
-    mutationFn: (input: OfficialTokenInput) =>
-      repositories.devices.updateOfficialToken(id, input),
-    // It carries Meta's token, or a login: do not keep it.
+    mutationFn: (accessToken: string) =>
+      repositories.devices.updateOfficialToken(id, accessToken),
+    // It carries the login: do not keep it.
     gcTime: 0,
     onSuccess: (device) => {
       queryClient.setQueryData(queryKeys.devices.detail(id), device);

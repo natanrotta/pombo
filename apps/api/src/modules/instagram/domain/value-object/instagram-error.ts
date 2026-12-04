@@ -99,13 +99,25 @@ export class InstagramUnreachableError extends AppError {
 }
 
 /** The login reaches the account, but may not subscribe its Page: without
- *  that, Meta never calls about an account of Facebook Login. */
+ *  that, Meta never calls about the account. */
 export class InstagramPageAccessError extends AppError {
   constructor() {
     super(
       "The token may not manage the Page of this account",
       400,
       ErrorCodes.INSTAGRAM_PAGE_PERMISSION_MISSING,
+    );
+  }
+}
+
+/** The login reaches the account, but no Facebook Page linked to it: there
+ *  is nothing to subscribe, so Meta would never call about the account. */
+export class InstagramPageNotFoundError extends AppError {
+  constructor() {
+    super(
+      "The login reaches no Facebook Page linked to this account",
+      400,
+      ErrorCodes.INSTAGRAM_PAGE_NOT_FOUND,
     );
   }
 }

@@ -39,7 +39,6 @@ import {
   SendMessageUseCase,
   StartWhatsAppChatUseCase,
 } from "@modules/messaging/application/use-case/messages";
-import type { IOutboxRepository } from "@modules/messaging/domain/repository/outbox-repository.interface";
 import {
   DownloadOfficialMediaUseCase,
   GetOfficialMessageUseCase,
@@ -80,7 +79,6 @@ instances.set(
       fake(MarkChatReadUseCase),
       fake(DownloadMediaUseCase),
       fake(GetMessageStatusUseCase),
-      {} as IOutboxRepository,
       new FakeWhatsAppGateway(),
       fake(StartWhatsAppChatUseCase),
     ),

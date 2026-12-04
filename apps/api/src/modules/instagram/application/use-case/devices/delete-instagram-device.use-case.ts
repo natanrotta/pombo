@@ -30,7 +30,7 @@ export class DeleteInstagramDeviceUseCase {
     userId: string,
     deviceId: string,
   ): Promise<void> {
-    const { instagramId, api, token } = await this.instagram.find(
+    const { instagramId, token } = await this.instagram.find(
       accountId,
       deviceId,
     );
@@ -44,7 +44,7 @@ export class DeleteInstagramDeviceUseCase {
     try {
       // Somebody may have registered it again by now.
       if (await this.accounts.findByInstagramIdInternal(instagramId)) return;
-      await this.graph.unsubscribe({ instagramId, api, token });
+      await this.graph.unsubscribe({ instagramId, token });
     } catch (error) {
       // The token may not work any more, which must not keep the device here.
       // What Meta still sends about it is ignored.

@@ -11,22 +11,19 @@ import { FormField } from "@/shared/components/forms/FormField";
 import { useNotify } from "@/shared/hooks/useNotify";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 import { DeviceTypeOptions } from "@/modules/devices/presentation/components/DeviceTypeOptions";
-import {
-  MetaNextSteps,
-  MetaSignupGuide,
-} from "@/modules/devices/presentation/components/MetaSignupGuide";
+import { MetaNextSteps } from "@/modules/devices/presentation/components/MetaSignupGuide";
 import { MetaSignupSection } from "@/modules/devices/presentation/components/MetaSignupSection";
 import { QrPairingStep } from "@/modules/devices/presentation/components/QrPairingStep";
 import { WebhookSecretReveal } from "@/modules/devices/presentation/components/WebhookSecretReveal";
 import { useCreateDeviceFlow } from "@/modules/devices/presentation/hooks/useCreateDeviceFlow";
 import { useInstagramSetup } from "@/modules/devices/presentation/hooks/useInstagramDevices";
+import { useMetaSignup } from "@/modules/devices/presentation/hooks/useMetaSignup";
 import { useOfficialSetup } from "@/modules/devices/presentation/hooks/useOfficialDevices";
 import { useQrPairing } from "@/modules/devices/presentation/hooks/useQrPairing";
 
 interface ChannelSetup {
   enabled: boolean;
   login: unknown;
-  instagramLogin?: unknown;
 }
 
 /** Whether this server can connect it: the channel is on and it has a login
@@ -38,9 +35,7 @@ const isEnabled = ({
   data?: ChannelSetup;
   isError: boolean;
 }): boolean | undefined =>
-  data
-    ? data.enabled && Boolean(data.login || data.instagramLogin)
-    : isError || undefined;
+  data ? data.enabled && Boolean(data.login) : isError || undefined;
 
 interface CreateDeviceModalProps {
   isOpen: boolean;
@@ -49,10 +44,12 @@ interface CreateDeviceModalProps {
 
 /**
  * Novo dispositivo, in steps: (1) the channel → (2) a QR number's name, or the
- * login of Meta's channels with what it asks for → (3) for a QR number, the
- * code to read, which turns into "connected" by itself (polled every 3 s,
- * `useQrPairing`); for Meta's channels, what is left to do. The one-time
- * webhook secret shows in that last step: the modal never fetches it again.
+ * login of Meta's channels, itself in steps that show one at a time (what it
+ * asks for and Meta's button, the wait, the numbers or accounts to pick from,
+ * what went wrong: `useMetaSignup`) → (3) for a QR number, the code to read,
+ * which turns into "connected" by itself (polled every 3 s, `useQrPairing`);
+ * for Meta's channels, what is left to do. The one-time webhook secret shows
+ * in that last step: the modal never fetches it again.
  */
 export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
   const { t } = useTranslation("devices");
@@ -62,7 +59,17 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
   const setupQuery = useOfficialSetup(isOpen);
   const instagramSetupQuery = useInstagramSetup(isOpen);
   const flow = useCreateDeviceFlow();
-  const { type, created, close, nameForm } = flow;
+  const { type, created, close, goBack, nameForm } = flow;
+
+  const metaKind = type && type !== "WHATSAPP" ? type : null;
+  const metaSetup = metaKind === "INSTAGRAM" ? instagramSetupQuery : setupQuery;
+  const signup = useMetaSignup({
+    kind: metaKind,
+    login: (metaKind && metaSetup.data?.login) || null,
+    onCreated: flow.succeed,
+    onOutcomeUnknown: flow.markMayExist,
+  });
+  const { reset: resetSignup } = signup;
 
   const isPairing = isOpen && created !== null && type === "WHATSAPP";
   const pairing = useQrPairing(created?.id ?? "", isPairing);
@@ -80,9 +87,16 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
   }, [isPairing, pairing.state, showSuccess, t]);
 
   const handleClose = useCallback(() => {
+    resetSignup();
     close();
     onClose();
-  }, [close, onClose]);
+  }, [resetSignup, close, onClose]);
+
+  /** Back to the channels. */
+  const handleBack = useCallback(() => {
+    resetSignup();
+    goBack();
+  }, [resetSignup, goBack]);
 
   const handleGoToDevice = useCallback(() => {
     if (!created) return;
@@ -164,31 +178,35 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
   }
 
   if (type !== "WHATSAPP") {
-    const setup = type === "INSTAGRAM" ? instagramSetupQuery : setupQuery;
-    const login = setup.data?.login ?? null;
-    const instagramLogin =
-      type === "INSTAGRAM"
-        ? (instagramSetupQuery.data?.instagramLogin ?? null)
-        : null;
+    const setup = metaSetup;
+    const { step } = signup.state;
     return (
       <AppModal
         isOpen={isOpen}
         onClose={handleClose}
         title={t(`create.stepTitle.${type}`)}
         titleIcon={<DeviceTypeIcon type={type} />}
-        onCancelAction={flow.goBack}
+        // From the button, back to the channels; from any later step, back
+        // to the button, with nothing of the login kept.
+        onCancelAction={step === "intro" ? handleBack : resetSignup}
         cancelActionLabel={tc("actions.back")}
+        isLocked={signup.isLocked}
         scrollBehavior="inside"
       >
-        <Stack gap={5}>
-          <MetaSignupGuide kind={type} />
-          {login || instagramLogin ? (
+        <Stack gap={4}>
+          {flow.mayExist && (step === "intro" || step === "problem") && (
+            <Notice title={t("create.mayExist.title")}>
+              {t("create.mayExist.description")}
+            </Notice>
+          )}
+          {setup.data?.login ? (
             <MetaSignupSection
               kind={type}
-              login={login}
-              instagramLogin={instagramLogin}
-              onCreated={flow.succeed}
-              onOutcomeUnknown={flow.markMayExist}
+              state={signup.state}
+              isReady={signup.isReady}
+              onStart={() => void signup.start()}
+              onChoose={signup.choose}
+              onRetry={signup.retry}
             />
           ) : setup.isError ? (
             <Notice tone="error">
@@ -214,11 +232,6 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
           ) : (
             <Skeleton h={12} borderRadius="lg" />
           )}
-          {flow.mayExist && (
-            <Notice title={t("create.mayExist.title")}>
-              {t("create.mayExist.description")}
-            </Notice>
-          )}
         </Stack>
       </AppModal>
     );
@@ -235,7 +248,7 @@ export function CreateDeviceModal({ isOpen, onClose }: CreateDeviceModalProps) {
       isPrimaryLoading={flow.isSubmitting}
       // The answer has the secret, which nothing can show or create again.
       isLocked={flow.isSubmitting}
-      onCancelAction={flow.goBack}
+      onCancelAction={handleBack}
       cancelActionLabel={tc("actions.back")}
       scrollBehavior="inside"
     >

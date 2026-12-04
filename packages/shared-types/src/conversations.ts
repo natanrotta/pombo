@@ -342,7 +342,7 @@ export interface InboxPageDTO {
 }
 
 /** `POST /chats` body: opens the chat of a number on a WhatsApp device (QR
- *  code or official), creating it (with its contact) when there is none, and
+ *  code or official), creating it when there is none, and
  *  bringing back one that was deleted. 200: the chat (`ChatPreviewDTO`). An
  *  official chat whose 24 h window is closed (`windowClosesAt`) only takes a
  *  template first (`WINDOW_CLOSED`). Instagram is refused

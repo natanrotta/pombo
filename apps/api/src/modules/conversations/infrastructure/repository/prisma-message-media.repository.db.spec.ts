@@ -162,7 +162,7 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
     ).toMatchObject({ source: "message_media", deleted_at: expect.any(Date) });
   });
 
-  it("the photo goes on the contact, and a new one lets the old file go", async () => {
+  it("the photo goes on the chat, and a new one lets the old file go", async () => {
     const now = new Date();
     expect(
       await sut.claimAvatarChecksInternal(["WHATSAPP"], now, now, 10_000),
@@ -183,7 +183,7 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
       await prisma.stored_file_deletion.findUnique({
         where: { storage_key: first },
       }),
-    ).toMatchObject({ source: "contact", deleted_at: null });
+    ).toMatchObject({ source: "chat", deleted_at: null });
     expect(await sut.avatarTargetInternal(chatId)).toMatchObject({
       accountId: device.accountId,
       deviceType: "WHATSAPP",
@@ -342,7 +342,7 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
     expect(await mine(new Date(startedAt.getTime() + 60_000))).toBeDefined();
   });
 
-  it("a private chat that lost its contact gets a new one, which keeps the photo", async () => {
+  it("a group and a private chat keep their photo the same way", async () => {
     const group = await prisma.chat.create({
       data: {
         account_id: device.accountId,
@@ -357,25 +357,21 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
         account_id: device.accountId,
         device_id: device.deviceId,
         jid: `${randomUUID()}@lid`,
-        name: "Sem contato",
+        name: "Ana",
       },
     });
-    // F5 (AC-5.3): `chat_repair_contact` gives it a contact again at once.
-    await prisma.chat.update({
-      where: { id: lone.id },
-      data: { contact_id: null },
-    });
-    const { contact_id } = await prisma.chat.findUniqueOrThrow({
-      where: { id: lone.id },
-    });
-    expect(contact_id).not.toBeNull();
     const now = new Date();
     expect(await sut.setAvatarInternal(group.id, "avatars/g", now)).toBe(true);
     expect(await sut.setAvatarInternal(lone.id, "avatars/l", now)).toBe(true);
-    expect(
-      (await prisma.contact.findUniqueOrThrow({ where: { id: contact_id! } }))
-        .avatar_key,
-    ).toBe("avatars/l");
+    for (const [chat, key] of [
+      [group, "avatars/g"],
+      [lone, "avatars/l"],
+    ] as const) {
+      expect(await sut.findAvatar(device.accountId, chat.id)).toEqual({
+        storageKey: key,
+        checkedAt: now,
+      });
+    }
     expect(await sut.setAvatarInternal(randomUUID(), "avatars/x", now)).toBe(
       false,
     );

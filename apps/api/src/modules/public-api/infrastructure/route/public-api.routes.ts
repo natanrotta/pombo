@@ -144,6 +144,14 @@ device({
   query: DeleteMessageQuerySchema,
   handler: asyncHandler(api.deleteMessage.bind(api)),
 });
+// A new send of one that failed: nothing sends it again by itself.
+device({
+  method: "post",
+  path: "/messages/:messageId/resend",
+  scope: "send",
+  params: PublicMessageParamSchema,
+  handler: asyncHandler(api.resend.bind(api)),
+});
 device({
   method: "post",
   path: "/messages/:messageId/reactions",

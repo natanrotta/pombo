@@ -25,7 +25,6 @@ describe.skipIf(noTestDatabase)("PrismaInstagramAccountsRepository", () => {
       webhookSecret: "s".repeat(64),
       instagramId: id,
       username: "cuidda.demo",
-      api: "FACEBOOK",
       token: "ig-token",
       tokenExpiresAt: null,
     });
@@ -51,13 +50,12 @@ describe.skipIf(noTestDatabase)("PrismaInstagramAccountsRepository", () => {
     expect(await sut.findCredentials("another-account", deviceId)).toBeNull();
   });
 
-  it("a renewed token never replaces one pasted after it was read", async () => {
+  it("a renewed token never replaces one of a new login after it was read", async () => {
     const deviceId = await register();
     const readAt = (await sut.findCredentials(accountId, deviceId))!
       .tokenChangedAt;
     await sut.updateToken(accountId, deviceId, {
       token: "pasted",
-      api: "INSTAGRAM",
       expiresAt: null,
     });
     expect(
@@ -121,33 +119,28 @@ describe.skipIf(noTestDatabase)("PrismaInstagramAccountsRepository", () => {
     ]);
   });
 
-  it("lists only the tokens of Instagram's login that end in the window", async () => {
+  it("lists only the tokens that end in the window", async () => {
     const now = new Date();
     const days = (count: number) =>
       new Date(now.getTime() + count * 24 * 60 * 60 * 1000);
-    const withToken = async (
-      api: "INSTAGRAM" | "FACEBOOK",
-      expiresAt: Date,
-    ) => {
+    const withToken = async (expiresAt: Date) => {
       const deviceId = await register(instagramId(), randomUUID());
       await sut.updateToken(accountId, deviceId, {
         token: "ig-token",
-        api,
         expiresAt,
       });
       return deviceId;
     };
-    const soon = await withToken("INSTAGRAM", days(5));
-    const far = await withToken("INSTAGRAM", days(40));
-    const expired = await withToken("INSTAGRAM", days(-1));
-    const page = await withToken("FACEBOOK", days(5));
+    const soon = await withToken(days(5));
+    const far = await withToken(days(40));
+    const expired = await withToken(days(-1));
     const forever = await register(instagramId(), randomUUID());
 
     const listed = (
       await sut.listExpiringTokensInternal(now, days(10), 10_000)
     ).map(({ deviceId }) => deviceId);
     expect(listed).toContain(soon);
-    for (const other of [far, expired, page, forever]) {
+    for (const other of [far, expired, forever]) {
       expect(listed).not.toContain(other);
     }
   });

@@ -663,14 +663,13 @@ describe("the read-only data", () => {
     const writeText = vi
       .spyOn(navigator.clipboard, "writeText")
       .mockResolvedValue();
-    render(makeInstagramDevice({ api: "FACEBOOK" }));
+    render(makeInstagramDevice());
 
     expect(
       (await panel("device-identity")).getByText("@loja.da.ana"),
     ).toBeInTheDocument();
     const account = await panel("device-account");
-    expect(account.getByText("Login do Facebook")).toBeInTheDocument();
-    expect(account.getByText("graph.facebook.com")).toBeInTheDocument();
+    expect(account.getByText("17841400000000001")).toBeInTheDocument();
     const copy = screen.getAllByRole("button", { name: /^Copiar/ });
     expect(copy).toHaveLength(1);
     await user.click(copy[0]);
@@ -979,7 +978,7 @@ describe("a device of Meta's APIs", () => {
     expect(await connection.findByText("Conta desconectada")).toBeVisible();
     expect(
       connection.getByText(
-        "Troque o token em Credenciais para voltar a enviar.",
+        "Entre de novo com Facebook em Credenciais para voltar a enviar.",
       ),
     ).toBeInTheDocument();
   });
@@ -1003,36 +1002,12 @@ describe("a device of Meta's APIs", () => {
 });
 
 describe("the credentials", () => {
-  const toggle = () =>
-    document.querySelector<HTMLElement>('[data-cy="credentials-toggle"]')!;
-
   it("a WhatsApp number has none, and the connection history instead", async () => {
     render(makeWhatsAppDevice());
     await screen.findByText("Identificação");
     expect(screen.queryByText("Credenciais")).not.toBeInTheDocument();
     expect(await screen.findByText("Histórico de conexão")).toBeInTheDocument();
     expect(devices.listConnectionLog).toHaveBeenCalled();
-  });
-
-  it("hide the field until Trocar token, which then reads Cancelar", async () => {
-    render(makeOfficialDevice());
-    const credentials = await panel("device-credentials");
-    expect(credentials.queryByLabelText("Novo token de acesso")).toBeNull();
-    expect(toggle()).toHaveTextContent("Trocar token");
-
-    await userEvent.click(toggle());
-    expect(toggle()).toHaveTextContent("Cancelar");
-    const field = credentials.getByLabelText("Novo token de acesso");
-    await userEvent.type(field, "something");
-
-    await userEvent.click(toggle());
-    expect(credentials.queryByLabelText("Novo token de acesso")).toBeNull();
-    expect(toggle()).toHaveTextContent("Trocar token");
-
-    // Open again: what was typed is gone.
-    await userEvent.click(toggle());
-    expect(credentials.getByLabelText("Novo token de acesso")).toHaveValue("");
-    expect(devices.updateOfficialToken).not.toHaveBeenCalled();
   });
 
   it("ask Meta now how the device is, each type on its own route", async () => {
@@ -1065,12 +1040,11 @@ describe("the credentials", () => {
     expect(devices.checkInstagramHealth).toHaveBeenCalledWith(blocked.id);
   });
 
-  it("say how the token is and replace it, masked and not kept", async () => {
-    devices.updateOfficialToken.mockResolvedValue(makeOfficialDevice());
-    const { queryClient } = render(
+  it("say how the token is, and point at the one way to renew it", async () => {
+    render(
       makeOfficialDevice({
         status: "CREDENTIALS_INVALID",
-        statusReason: "auth_invalid",
+        statusReason: "permission_missing",
       }),
     );
     const credentials = await panel("device-credentials");
@@ -1078,49 +1052,37 @@ describe("the credentials", () => {
     expect(
       credentials.getByText(/todos os números da mesma conta/),
     ).toBeVisible();
-
-    await userEvent.click(toggle());
-    const field = credentials.getByLabelText("Novo token de acesso");
-    expect(field).toHaveAttribute("type", "password");
-    const replace = credentials.getByRole("button", { name: "Trocar token" });
-    expect(replace).toBeDisabled();
-
-    await userEvent.type(field, " too-short ");
-    await userEvent.click(replace);
+    // No token is typed any more: the login is the only action besides the check.
+    expect(credentials.queryByRole("textbox")).toBeNull();
+    expect(credentials.queryByLabelText(/token de acesso/i)).toBeNull();
     expect(
-      credentials.getByText(/de 20 a 1000 caracteres/),
-    ).toBeInTheDocument();
-    expect(devices.updateOfficialToken).not.toHaveBeenCalled();
-
-    const token = "fake-new-meta-token-for-the-specs";
-    await userEvent.clear(field);
-    await userEvent.type(field, ` ${token} `);
-    await userEvent.click(replace);
-    await waitFor(() =>
-      expect(credentials.queryByLabelText("Novo token de acesso")).toBeNull(),
-    );
-    expect(toggle()).toHaveTextContent("Trocar token");
-    expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", { token });
-    expect(devices.updateInstagramToken).not.toHaveBeenCalled();
-    expect(showSuccess).toHaveBeenCalledWith("Token trocado.");
-    await waitFor(() =>
-      expect(queryClient.getMutationCache().getAll()).toHaveLength(0),
-    );
+      credentials.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Verificar agora", "Entrar de novo com Facebook"]);
+    expect(
+      await screen.findByText(
+        /O token não tem as permissões necessárias\. Em Credenciais, nesta página, clique em Entrar de novo com Facebook\./,
+      ),
+    ).toBeVisible();
   });
 
-  describe("a new login with Meta", () => {
+  describe("a new login with Facebook", () => {
     const LOGIN = { appId: "123", configId: "456", graphVersion: "v27.0" };
+    const INSTAGRAM_LOGIN = { ...LOGIN, configId: "789" };
+    const SETUP = {
+      enabled: true,
+      callbackUrl: "https://api.pingo.test/webhook",
+      verifyToken: "verify-me",
+      fields: ["messages"],
+    };
     const relogin = () =>
       document.querySelector<HTMLButtonElement>(
         '[data-cy="credentials-relogin"]',
       );
     const withLogin = () => {
-      devices.getOfficialSetup.mockResolvedValue({
-        enabled: true,
-        callbackUrl: "https://api.pingo.test/webhook",
-        verifyToken: "verify-me",
-        fields: ["messages"],
-        login: LOGIN,
+      devices.getOfficialSetup.mockResolvedValue({ ...SETUP, login: LOGIN });
+      devices.getInstagramSetup.mockResolvedValue({
+        ...SETUP,
+        login: INSTAGRAM_LOGIN,
       });
       facebook.loadFacebookSdk.mockResolvedValue({});
       facebook.loadedFacebookSdk.mockReturnValue({});
@@ -1136,7 +1098,7 @@ describe("the credentials", () => {
       const { queryClient } = render(makeOfficialDevice());
       await panel("device-credentials");
       await waitFor(() => expect(relogin()).toBeEnabled());
-      expect(relogin()).toHaveTextContent("Entrar de novo com a Meta");
+      expect(relogin()).toHaveTextContent("Entrar de novo com Facebook");
 
       await userEvent.click(relogin()!);
       await waitFor(() =>
@@ -1146,12 +1108,45 @@ describe("the credentials", () => {
         {},
         { configId: "456", whatsapp: true },
       );
-      expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", {
-        accessToken: "user-token",
-      });
+      expect(devices.updateOfficialToken).toHaveBeenCalledWith(
+        "o1",
+        "user-token",
+      );
+      expect(devices.updateInstagramToken).not.toHaveBeenCalled();
       await waitFor(() =>
         expect(queryClient.getMutationCache().getAll()).toHaveLength(0),
       );
+    });
+
+    it("renews the token of an Instagram account with its own login, and no WhatsApp signup", async () => {
+      withLogin();
+      facebook.loginWithFacebook.mockResolvedValue({
+        accessToken: "user-token",
+        whatsapp: null,
+      });
+      devices.updateInstagramToken.mockResolvedValue(makeInstagramDevice());
+      render(
+        makeInstagramDevice({ tokenExpiresAt: "2020-01-01T00:00:00.000Z" }),
+      );
+      const credentials = await panel("device-credentials");
+      expect(credentials.getByText("Token vencido")).toBeVisible();
+      expect(credentials.getByText(/só para esta conta/)).toBeVisible();
+      await waitFor(() => expect(relogin()).toBeEnabled());
+      expect(relogin()).toHaveTextContent("Entrar de novo com Facebook");
+
+      await userEvent.click(relogin()!);
+      await waitFor(() =>
+        expect(showSuccess).toHaveBeenCalledWith("Token renovado."),
+      );
+      expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
+        {},
+        { configId: "789", whatsapp: false },
+      );
+      expect(devices.updateInstagramToken).toHaveBeenCalledWith(
+        "i1",
+        "user-token",
+      );
+      expect(devices.updateOfficialToken).not.toHaveBeenCalled();
     });
 
     it("changes nothing when Meta's window is closed", async () => {
@@ -1171,25 +1166,34 @@ describe("the credentials", () => {
       render(makeOfficialDevice());
       const credentials = await panel("device-credentials");
       expect(
-        await credentials.findByText(/Não foi possível carregar o login/),
+        await credentials.findByText(/O login da Meta não carregou/),
       ).toBeVisible();
       expect(relogin()).toBeDisabled();
     });
 
     it.each([
-      ["a server with no login configured", () => makeOfficialDevice()],
+      [
+        "a number",
+        () => makeOfficialDevice(),
+        /META_WHATSAPP_SIGNUP_CONFIG_ID/,
+      ],
       [
         "an Instagram account",
-        () => {
-          withLogin();
-          return makeInstagramDevice();
-        },
+        () => makeInstagramDevice(),
+        /META_INSTAGRAM_SIGNUP_CONFIG_ID/,
       ],
-    ])("is not offered to %s", async (_, make) => {
-      render(make());
-      await panel("device-credentials");
-      expect(relogin()).toBeNull();
-    });
+    ])(
+      "says so when the server has no login configured for %s",
+      async (_, make, text) => {
+        devices.getOfficialSetup.mockResolvedValue({ ...SETUP, login: null });
+        devices.getInstagramSetup.mockResolvedValue({ ...SETUP, login: null });
+        render(make());
+        const credentials = await panel("device-credentials");
+        expect(await credentials.findByText(text)).toBeVisible();
+        expect(relogin()).toBeDisabled();
+        expect(facebook.loadFacebookSdk).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it("warns of a token that is close to its end", async () => {
@@ -1204,28 +1208,6 @@ describe("the credentials", () => {
         `O token da Meta vence em ${formatDateTime(soon)}`,
       ),
     ).toBeVisible();
-  });
-
-  it("an Instagram account replaces its own token", async () => {
-    devices.updateInstagramToken.mockResolvedValue(makeInstagramDevice());
-    render(makeInstagramDevice({ tokenExpiresAt: "2020-01-01T00:00:00.000Z" }));
-    const credentials = await panel("device-credentials");
-    expect(credentials.getByText("Token vencido")).toBeVisible();
-    expect(credentials.getByText(/só para esta conta/)).toBeVisible();
-
-    const token = "fake-new-instagram-token-for-specs";
-    await userEvent.click(toggle());
-    await userEvent.type(
-      credentials.getByLabelText("Novo token de acesso"),
-      token,
-    );
-    await userEvent.click(
-      credentials.getByRole("button", { name: "Trocar token" }),
-    );
-    await waitFor(() =>
-      expect(devices.updateInstagramToken).toHaveBeenCalledWith("i1", token),
-    );
-    expect(devices.updateOfficialToken).not.toHaveBeenCalled();
   });
 
   it("say when a token never expires", async () => {

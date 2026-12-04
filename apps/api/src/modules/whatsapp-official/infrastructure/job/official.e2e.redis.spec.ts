@@ -73,6 +73,10 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
       query: URLSearchParams,
       body: Record<string, unknown>,
     ): Answer => {
+      // The login token is exchanged first; the long one keeps its prefix.
+      if (path === "/oauth/access_token") {
+        return { body: { access_token: query.get("fb_exchange_token") } };
+      }
       if (path === "/debug_token") {
         const token = query.get("input_token");
         return {
@@ -205,6 +209,22 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
         source: "dashboard",
         ...overrides,
       });
+    /** A send that Meta did not take: the request fails, and names the message
+     *  it left in the chat. */
+    const refused = async (
+      chatId: string,
+      expected: { statusCode: number; code: string },
+    ): Promise<string> => {
+      const error: unknown = await send(chatId).then(
+        () => null,
+        (cause: unknown) => cause,
+      );
+      expect(error).toMatchObject({
+        ...expected,
+        details: { chatId, messageId: expect.any(String) },
+      });
+      return (error as { details: { messageId: string } }).details.messageId;
+    };
     const hasStatus = (id: string, expected: string) =>
       vi.waitFor(
         async () => {
@@ -279,7 +299,6 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
         .shutdown();
       for (const server of servers) server.close();
       await prisma.account.delete({ where: { id: accountId } });
-      await prisma.whatsapp_official_webhook_event.deleteMany();
     });
 
     it("Meta can verify the URL, and nobody else can", async () => {
@@ -293,7 +312,8 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
     });
 
     it("what is not signed by the app is refused, and leaves nothing", async () => {
-      const count = () => prisma.whatsapp_official_webhook_event.count();
+      const count = () =>
+        prisma.message.count({ where: { device_id: deviceId } });
       const before = await count();
       const signature = `sha256=${"0".repeat(64)}`;
       for (const bad of [signature, "sha256=", "x"]) {
@@ -308,7 +328,7 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
         container
           .resolve(UpdateOfficialCredentialsUseCase)
           .execute(accountId, "user", deviceId, {
-            token: "other-app-token-123456",
+            accessToken: "other-app-token-123456",
           }),
       ).rejects.toMatchObject({ code: "OFFICIAL_TOKEN_INVALID" });
     });
@@ -413,7 +433,11 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
           },
         },
       });
-      const { messageId } = await send(chat.id);
+      // The send is made by the request: Meta's refusal is its answer.
+      const messageId = await refused(chat.id, {
+        statusCode: 422,
+        code: "META_REQUEST_FAILED",
+      });
       expect(await hasStatus(messageId, "FAILED")).toMatchObject({
         error_code: 131047,
         error_reason: "window_closed",
@@ -429,8 +453,16 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
       await post(text("BR.4", "oi"));
       const chat = await chatOf("BR.4");
       answerSend = () => "hang-up";
-      const { messageId } = await send(chat.id);
-      await hasStatus(messageId, "UNCERTAIN");
+      // Nobody knows whether it left: it fails, and nothing sends it again.
+      const messageId = await refused(chat.id, {
+        statusCode: 503,
+        code: "META_UNAVAILABLE",
+      });
+      expect(await hasStatus(messageId, "FAILED")).toMatchObject({
+        error_code: null,
+        error_reason: "meta_unavailable",
+        wa_message_id: null,
+      });
       await runQueueMaintenance();
       expect(sends).toHaveLength(1);
 
@@ -444,28 +476,61 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
           },
         ],
       });
+      // It had arrived: Meta's status proves the failure wrong.
       expect(await hasStatus(messageId, "DELIVERY_ACK")).toMatchObject({
         wa_message_id: "wamid.late",
+        error_reason: null,
+        failed_at: null,
       });
     }, 15_000);
 
-    it("tries again what Meta says it did not accept", async () => {
+    it("never tries again what Meta did not accept: a person sends it again", async () => {
       await post(text("BR.5", "oi"));
       const chat = await chatOf("BR.5");
       answerSend = () =>
         sends.length === 1
           ? { status: 429, body: { error: { code: 130429 } } }
           : accept();
-      const { messageId } = await send(chat.id);
-      await vi.waitFor(() => expect(sends).toHaveLength(2), { timeout: 9000 });
-      await hasStatus(messageId, "SERVER_ACK");
+      const messageId = await refused(chat.id, {
+        statusCode: 422,
+        code: "META_REQUEST_FAILED",
+      });
+      expect(await hasStatus(messageId, "FAILED")).toMatchObject({
+        error_code: 130429,
+      });
+      await runQueueMaintenance();
+      expect(sends).toHaveLength(1);
+
+      // As a new message, with what the first one said.
+      const again = await container.resolve(SendOfficialMessageUseCase).resend({
+        accountId,
+        deviceId,
+        messageId,
+        idempotencyKey: randomUUID(),
+        source: "dashboard",
+      });
+      expect(again.messageId).not.toBe(messageId);
+      await hasStatus(again.messageId, "SERVER_ACK");
+      expect(sends).toHaveLength(2);
+      expect(sends[1]).toMatchObject({
+        text: { body: "resposta" },
+        biz_opaque_callback_data: again.messageId,
+      });
+      // The first one stays as it failed.
+      await hasStatus(messageId, "FAILED");
     }, 20_000);
 
     it("a token that stops working is told, and a new one brings the device back", async () => {
       await post(text("BR.6", "oi"));
       const chat = await chatOf("BR.6");
       answerSend = () => ({ status: 401, body: { error: { code: 190 } } });
-      await hasStatus((await send(chat.id)).messageId, "FAILED");
+      await hasStatus(
+        await refused(chat.id, {
+          statusCode: 422,
+          code: "META_REQUEST_FAILED",
+        }),
+        "FAILED",
+      );
       // In the event log, read with `get_updates`: there is no webhook for it.
       await vi.waitFor(
         async () =>
@@ -482,7 +547,7 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
       const device = await container
         .resolve(UpdateOfficialCredentialsUseCase)
         .execute(accountId, "user", deviceId, {
-          token: "another-token-of-our-app",
+          accessToken: "another-token-of-our-app",
         });
       expect(device.status).toBe("ACTIVE");
       expect(JSON.stringify(device)).not.toContain("token-of");
@@ -532,23 +597,19 @@ describe.skipIf(noTestDatabase || !process.env["API_TEST_REDIS"])(
       ]);
     }, 30_000);
 
-    it("a broken item becomes a dead letter, and the good ones go through", async () => {
+    it("a broken item gets its 200 too, and the good ones go through", async () => {
       const good = text("BR.7", "oi");
-      await post({ ...good, messages: [{ broken: true }, ...good.messages] });
-      await chatOf("BR.7");
-      const letter = await vi.waitFor(
-        async () => {
-          const found = await prisma.queue_dead_letter.findFirst({
-            where: { queue: "official-webhook-process", status: "OPEN" },
-          });
-          expect(found).not.toBeNull();
-          return found!;
-        },
-        { timeout: 5000 },
-      );
-      expect(letter.attempts).toBe(1);
-      expect(JSON.stringify(letter)).not.toContain("oi");
-      await prisma.queue_dead_letter.delete({ where: { id: letter.id } });
-    }, 15_000);
+      const answer = await post({
+        ...good,
+        messages: [{ broken: true }, ...good.messages],
+      });
+      expect(answer.status).toBe(200);
+      // Applied before the answer: nothing to wait for.
+      const chat = await prisma.chat.findFirstOrThrow({
+        where: { device_id: deviceId, bsuid: "BR.7" },
+        include: { messages: true },
+      });
+      expect(chat.messages).toHaveLength(1);
+    });
   },
 );

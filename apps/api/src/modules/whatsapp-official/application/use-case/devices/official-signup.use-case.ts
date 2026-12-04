@@ -9,8 +9,8 @@ import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/m
 
 /**
  * A number connected with the login with Facebook (embedded signup). What the
- * login gave becomes a token that lasts, and from there it is the same as the
- * form: every check of the registration still runs.
+ * login gave becomes a token that lasts, and then every check of the
+ * registration runs.
  */
 @injectable()
 export class OfficialSignupUseCase {

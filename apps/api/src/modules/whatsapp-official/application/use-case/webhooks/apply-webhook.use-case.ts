@@ -4,28 +4,22 @@ import { StartTemplateSyncService } from "@modules/whatsapp-official/application
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
 import type { IOfficialInboxRepository } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
-import {
-  readWebhook,
-  type WebhookItem,
-} from "@modules/whatsapp-official/domain/value-object/webhook-payload";
-import { PermanentError } from "@shared/error";
+import type { WebhookItem } from "@modules/whatsapp-official/domain/value-object/webhook-payload";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+import type { RetryLater } from "@shared/util/retry-later";
 
-/** How long something that Pingo does not know yet is waited for: a number being
- *  registered, a message whose id from Meta is still being saved, or a change of
- *  id before the one it continues. Most of them are never known, such as what
- *  another system sends from the same number, so it is short. */
-const UNKNOWN_WAIT_MS = 2 * 60 * 1000;
-
-type Outcome = "done" | "unknown" | "invalid";
+/** `unknown`: it is about one of our messages, or a person, that is not saved
+ *  yet, and may be in a moment. */
+type Outcome = "done" | "unknown";
 
 /**
- * Applies a webhook of Meta's. Each item is on its own: one that fails does not
- * stop the others, and repeating one changes nothing, in any order. So a failure
- * just runs the whole event again.
+ * Applies what a webhook of Meta's says, while Meta waits for its answer. Each
+ * item is on its own: one that fails does not stop the others, and the first
+ * failure is raised at the end, so Meta sends everything again. Repeating an
+ * item changes nothing, in any order.
  */
 @injectable()
-export class ProcessWebhookUseCase {
+export class ApplyWebhookUseCase {
   constructor(
     @inject(DI_TOKENS.OfficialInboxRepository)
     private readonly inbox: IOfficialInboxRepository,
@@ -37,54 +31,54 @@ export class ProcessWebhookUseCase {
     private readonly sync: StartTemplateSyncService,
     @inject(DI_TOKENS.LoggerProvider)
     private readonly logger: ILoggerProvider,
+    @inject(DI_TOKENS.RetryLater)
+    private readonly retries: RetryLater,
   ) {}
 
-  async execute(eventId: string): Promise<void> {
-    const event = await this.inbox.findPendingEvent(eventId);
-    if (!event) return; // already done, by another job
-    const items = this.read(event.payload);
-
-    const outcomes = new Set<Outcome>();
+  async execute(items: WebhookItem[]): Promise<void> {
     const errors: unknown[] = [];
     for (const item of items) {
       try {
-        outcomes.add(await this.apply(item));
+        if ((await this.apply(item)) === "unknown") this.applyLater(item);
       } catch (error) {
         errors.push(error);
       }
     }
     if (errors.length > 0) throw errors[0];
-    const now = new Date();
-    const waited = now.getTime() - event.receivedAt.getTime();
-    // The sweep brings it back, until the wait is over.
-    if (outcomes.has("unknown") && waited < UNKNOWN_WAIT_MS) return;
-    // Everything else is done. This needs a fix, and then a redrive.
-    if (outcomes.has("invalid")) {
-      throw new PermanentError("A webhook has items that cannot be read");
-    }
-    await this.inbox.completeEvent(eventId, now);
   }
 
-  private read(payload: string): WebhookItem[] {
-    let body: unknown;
-    try {
-      body = JSON.parse(payload);
-    } catch {
-      throw new PermanentError("The webhook is not JSON");
-    }
-    const items = readWebhook(body);
-    if (!items) throw new PermanentError("The webhook cannot be read");
-    return items;
+  /**
+   * Meta is not made to wait, nor to send it again: the item alone is tried a
+   * few more times, in memory. Most of them are never known, such as the
+   * status of what another system sent from the same number, so it is then
+   * given up without a word, and a restart loses it.
+   */
+  private applyLater(item: WebhookItem): void {
+    this.retries.schedule(async () => {
+      try {
+        return (await this.apply(item)) !== "unknown";
+      } catch (error) {
+        this.logger.warn(
+          {
+            kind: item.kind,
+            error: error instanceof Error ? error.name : "unknown",
+          },
+          "an item of a webhook could not be applied again",
+        );
+        return false;
+      }
+    });
   }
 
   private async apply(item: WebhookItem): Promise<Outcome> {
     switch (item.kind) {
       case "invalid":
+        // Meta sending it again would not fix it: the reader needs a fix.
         this.logger.error(
           { field: item.field },
           "an item of a webhook cannot be read",
         );
-        return "invalid";
+        return "done";
 
       case "account":
         await this.accounts.requestHealthChecksInternal(item.wabaId);
@@ -118,7 +112,8 @@ export class ProcessWebhookUseCase {
     const target = await this.accounts.findByPhoneNumberInternal(
       item.phoneNumberId,
     );
-    if (!target) return "unknown";
+    // Not a number of Pingo's.
+    if (!target) return "done";
     await this.accounts.markWebhookReceivedInternal(
       target.deviceId,
       new Date(),

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { makeMessage } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import { buildTimeline } from "@/modules/conversations/presentation/utils/timeline";
@@ -64,6 +65,93 @@ describe("MessageRow", () => {
     expect(lineOf()).toHaveAttribute("data-highlighted", "true");
     expect(lineOf()).not.toHaveFocus();
     expect(onReached).not.toHaveBeenCalled();
+  });
+
+  describe("a stored message of ours that failed", () => {
+    const failedRow = (
+      overrides: Parameters<typeof makeMessage>[0],
+      onResend?: (messageId: string) => void,
+    ) => {
+      const [failed] = buildTimeline(
+        [
+          {
+            key: "m9",
+            message: makeMessage({
+              id: "m9",
+              fromMe: true,
+              status: "FAILED",
+              error: {
+                reason: "recipient_blocked",
+                code: 131026,
+                details: null,
+                action: null,
+              },
+              ...overrides,
+            }),
+            send: null,
+          },
+        ],
+        false,
+      );
+      return (
+        <MessageRow
+          entry={failed}
+          deviceId="d1"
+          channel="WHATSAPP_OFFICIAL"
+          now={new Date("2026-01-01T15:00:00Z")}
+          onRetry={() => undefined}
+          onDiscard={() => undefined}
+          onResend={onResend}
+        />
+      );
+    };
+    const retryButton = () =>
+      screen.queryByRole("button", { name: "Tentar novamente" });
+
+    it("says why, and sends it again by its id", async () => {
+      const onResend = vi.fn();
+      const onRetry = vi.fn();
+      renderWithProviders(failedRow({}, onResend));
+
+      expect(
+        screen.getByText(/Este contato bloqueou o seu número\./),
+      ).toBeInTheDocument();
+      await userEvent.click(retryButton() as HTMLElement);
+      expect(onResend).toHaveBeenCalledWith("m9");
+      expect(onRetry).not.toHaveBeenCalled();
+      // It is a message of the chat: there is nothing to discard.
+      expect(
+        document.querySelector('[data-cy="send-discard"]'),
+      ).not.toBeInTheDocument();
+    });
+
+    it("offers no resend without a handler, outside the window, or once deleted", () => {
+      const { rerender } = renderWithProviders(failedRow({}));
+      expect(retryButton()).not.toBeInTheDocument();
+
+      rerender(
+        failedRow(
+          {
+            error: {
+              reason: "window_closed",
+              code: 131047,
+              details: null,
+              action: null,
+            },
+          },
+          vi.fn(),
+        ),
+      );
+      expect(retryButton()).not.toBeInTheDocument();
+
+      rerender(
+        failedRow(
+          { deletedAt: "2026-01-01T12:00:00.000Z", deletedScope: "me" },
+          vi.fn(),
+        ),
+      );
+      expect(retryButton()).not.toBeInTheDocument();
+    });
   });
 
   describe("the actions bar", () => {

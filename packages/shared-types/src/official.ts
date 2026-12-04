@@ -25,22 +25,11 @@ export const OFFICIAL_DEVICE_STATUSES = [
 
 export type OfficialDeviceStatus = (typeof OFFICIAL_DEVICE_STATUSES)[number];
 
-/** `POST /official/devices` body. Everything but the name comes from Meta's
- *  console. */
-export interface RegisterOfficialDeviceRequestDTO {
-  name: string;
-  token: string;
-  /** The id of the WhatsApp Business Account (WABA), and not the one of the
-   *  business portfolio. */
-  businessId: string;
-  phoneId: string;
+/** `PATCH /official/devices/:id/credentials` body: the user's token of a new
+ *  login with Facebook. The devices of one WABA share the token. */
+export interface UpdateOfficialCredentialsRequestDTO {
+  accessToken: string;
 }
-
-/** `PATCH /official/devices/:id/credentials` body: a token typed by hand, or
- *  the user's token of a new login with Facebook. The devices of one WABA
- *  share the token. */
-export type UpdateOfficialCredentialsRequestDTO =
-  { token: string } | { accessToken: string };
 
 /** What the Facebook SDK needs to open the login of Meta's app ("Facebook
  *  Login for Business") with one of its configurations. */
@@ -59,7 +48,7 @@ export interface OfficialSetupDTO {
   verifyToken: string;
   /** The webhook fields to subscribe to. */
   fields: string[];
-  /** Null when the login with Facebook is not configured: only the form. */
+  /** Null when the login with Facebook is not configured. */
   login: MetaLoginDTO | null;
 }
 

@@ -98,4 +98,19 @@ describe("loginWithFacebook", () => {
     ).resolves.toBeNull();
     expect(sdk.login.mock.calls[0]?.[1]).toEqual({ config_id: "789" });
   });
+
+  it("is null, and stops listening, when the SDK refuses to open the window", async () => {
+    const remove = vi.spyOn(window, "removeEventListener");
+    const sdk = {
+      init: vi.fn(),
+      login: vi.fn(() => {
+        throw new Error("blocked");
+      }),
+    };
+    await expect(
+      loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
+    ).resolves.toBeNull();
+    expect(remove).toHaveBeenCalledWith("message", expect.any(Function));
+    remove.mockRestore();
+  });
 });

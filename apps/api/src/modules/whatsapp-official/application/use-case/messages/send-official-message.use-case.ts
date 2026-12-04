@@ -13,23 +13,42 @@ import { isAllowedRecipient } from "@modules/conversations/domain/value-object/a
 import { hasReadLatest } from "@modules/conversations/domain/value-object/last-read";
 import type { SendOfficialMessageDTO } from "@modules/whatsapp-official/application/dto/official-message.dto";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
+import type {
+  IMetaCloudApi,
+  MetaRecipient,
+} from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type {
-  IOfficialOutboxRepository,
+  OfficialCredentials,
+  OfficialTarget,
+} from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
+import type { OfficialIdentity } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
+import type {
+  BeginOfficialSend,
+  IOfficialSendsRepository,
   OfficialMessage,
-} from "@modules/whatsapp-official/domain/repository/official-outbox-repository.interface";
+  OfficialSendContent,
+} from "@modules/whatsapp-official/domain/repository/official-sends-repository.interface";
+import {
+  MetaApiError,
+  MetaUnreachableError,
+} from "@modules/whatsapp-official/domain/value-object/meta-error";
 import {
   type OfficialOutgoing,
   toOutgoing,
   toReactionOutgoing,
   toStoredContent,
 } from "@modules/whatsapp-official/domain/value-object/official-outgoing";
-import { OUTBOX_QUEUE } from "@modules/whatsapp-official/domain/value-object/official-queues";
 import {
   isComplete,
   toTemplateContent,
   toTemplateOutgoing,
 } from "@modules/whatsapp-official/domain/value-object/template-definition";
+import {
+  replaySend,
+  type SendFailure,
+  sendNow,
+} from "@modules/conversations/application/service/send-now";
 import { hasWindow } from "@modules/conversations/domain/value-object/service-window";
 import {
   BadRequestError,
@@ -39,9 +58,7 @@ import {
   NotFoundError,
 } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
-import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
-import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
 /** How long Meta keeps an uploaded file. */
 const MEDIA_DAYS = 30;
@@ -80,10 +97,26 @@ interface Prepared {
   templateId: string | null;
 }
 
+/** Who asks for a message to be sent again, and which one. */
+export interface ResendOfficialMessageInput {
+  accountId: string;
+  deviceId: string;
+  messageId: string;
+  idempotencyKey: string;
+  source: MessageSource;
+  userId?: string | undefined;
+  allowedRecipients?: string[] | undefined;
+}
+
+/** There is nobody to send it to. */
+class NoRecipientError extends Error {}
+
 /**
- * The only way to send from an official device. It decides whether a message may
- * go, and saves it: from then on it is in the chat, and a worker sends it. It
- * has nothing in common with the sends of the unofficial devices.
+ * The only way to send from an official device. It decides whether a message
+ * may go, saves it (from then on it is in the chat) and asks Meta in the same
+ * request: the answer says whether Meta took it. Nothing is tried twice: one
+ * that failed is sent again by a person (`resend`). It has nothing in common
+ * with the sends of the unofficial devices.
  */
 @injectable()
 export class SendOfficialMessageUseCase {
@@ -92,46 +125,35 @@ export class SendOfficialMessageUseCase {
     private readonly official: OfficialMetaService,
     @inject(DI_TOKENS.ConversationsRepository)
     private readonly conversations: IConversationsRepository,
-    @inject(DI_TOKENS.OfficialOutboxRepository)
-    private readonly outbox: IOfficialOutboxRepository,
+    @inject(DI_TOKENS.OfficialSendsRepository)
+    private readonly sends: IOfficialSendsRepository,
     @inject(DI_TOKENS.MessageTemplatesRepository)
     private readonly templates: IMessageTemplatesRepository,
-    @inject(DI_TOKENS.QueueProvider)
-    private readonly queues: IQueueProvider,
+    @inject(DI_TOKENS.MetaCloudApi)
+    private readonly meta: IMetaCloudApi,
     @inject(DI_TOKENS.SecretCipher)
     private readonly cipher: IContentCipher,
-    @inject(DI_TOKENS.AppConfig)
-    private readonly config: AppConfig,
   ) {}
 
   async execute(
     input: SendOfficialMessageInput,
   ): Promise<SendOfficialMessageResponseDTO> {
     const { accountId, deviceId, idempotencyKey, message } = input;
-    const { officialAccountId } = await this.official.credentials(
-      accountId,
-      deviceId,
-    );
+    const credentials = await this.official.credentials(accountId, deviceId);
+    const { officialAccountId } = credentials;
     this.assertMediaUrls(input);
-    if (
-      idempotencyKey.length === 0 ||
-      idempotencyKey.length > MAX_IDEMPOTENCY_KEY_LENGTH
-    ) {
-      throw new BadRequestError(
-        `The idempotency key must have 1 to ${MAX_IDEMPOTENCY_KEY_LENGTH} characters`,
-      );
-    }
+    assertKey(idempotencyKey);
 
     // Before everything that can change: a replay must succeed even if the
     // window is closed by now, or the template is gone.
     const requestHash = this.hash(input);
-    const previous = await this.outbox.findByIdempotencyKey(
+    const previous = await this.sends.findByIdempotencyKey(
       deviceId,
       idempotencyKey,
     );
     const chat = await this.findChat(input);
     this.assertAllowed(input, chat);
-    if (previous) return this.replay(previous, requestHash);
+    if (previous) return toResponse(replaySend(previous, requestHash));
     await this.assertUnchanged(input, chat);
 
     const now = new Date();
@@ -159,10 +181,7 @@ export class SendOfficialMessageUseCase {
     );
     const replyTo = await this.findReply(input, chat);
 
-    const deadline = new Date(
-      now.getTime() + this.config.OUTBOX_TTL_HOURS * HOUR_MS,
-    );
-    const { message: saved, isNew } = await this.outbox.enqueue({
+    return this.deliver(credentials, {
       accountId,
       deviceId,
       to: chat ? { chatId: chat.id } : { phone: input.to.phone ?? "" },
@@ -182,15 +201,108 @@ export class SendOfficialMessageUseCase {
       hasMedia: prepared.content.media !== undefined,
       mediaUploadId: input.mediaUploadId ?? null,
       replyToMessageId: replyTo?.id ?? null,
-      expiresAt:
-        !isTemplate && windowClosesAt && windowClosesAt < deadline
-          ? windowClosesAt
-          : deadline,
       now,
     });
-    if (!isNew) return this.replay(saved, requestHash);
-    await this.queues.announce(OUTBOX_QUEUE, { chatId: saved.chatId });
-    return toResponse(saved);
+  }
+
+  /**
+   * Sends a message of this device again, as a new one: what it said, to the
+   * same chat, under a new key. Only one that failed, and that still has what
+   * it sent. The old one stays as it is.
+   */
+  async resend(
+    input: ResendOfficialMessageInput,
+  ): Promise<SendOfficialMessageResponseDTO> {
+    const { accountId, deviceId, idempotencyKey, messageId } = input;
+    const credentials = await this.official.credentials(accountId, deviceId);
+    assertKey(idempotencyKey);
+    const requestHash = this.cipher.fingerprint(
+      JSON.stringify({ resend: messageId }),
+    );
+    const previous = await this.sends.findByIdempotencyKey(
+      deviceId,
+      idempotencyKey,
+    );
+    const original = await this.sends.findSent(accountId, deviceId, messageId);
+    if (!original) {
+      throw new NotFoundError(
+        "Message not found",
+        undefined,
+        ErrorCodes.MESSAGE_NOT_FOUND,
+      );
+    }
+    const chat = await this.conversations.findChatById(
+      accountId,
+      deviceId,
+      original.chatId,
+    );
+    this.assertAllowed({ to: { chatId: original.chatId }, ...input }, chat);
+    if (previous) return toResponse(replaySend(previous, requestHash));
+    const { id: _id, chatId, status, contentType: _type, ...sent } = original;
+    const { outgoing } = sent;
+    if (status !== "FAILED" || outgoing === null) {
+      throw new ConflictError(
+        "Only a message that failed can be sent again",
+        undefined,
+        ErrorCodes.MESSAGE_NOT_RESENDABLE,
+      );
+    }
+    const now = new Date();
+    const isTemplate = outgoing.type === "template";
+    if (!isTemplate && !hasWindow(chat?.windowClosesAt ?? null, now)) {
+      throw new ConflictError(
+        "The 24-hour window is closed",
+        undefined,
+        ErrorCodes.WINDOW_CLOSED,
+      );
+    }
+    return this.deliver(credentials, {
+      ...(sent satisfies Omit<OfficialSendContent, "outgoing">),
+      outgoing,
+      accountId,
+      deviceId,
+      to: { chatId },
+      idempotencyKey,
+      requestHash,
+      source: input.source,
+      sentByUserId: input.userId ?? null,
+      now,
+    });
+  }
+
+  /** Saves it, asks Meta, and saves what Meta said. */
+  private async deliver(
+    credentials: OfficialCredentials,
+    data: BeginOfficialSend,
+  ): Promise<SendOfficialMessageResponseDTO> {
+    const { message, isNew, to } = await this.sends.begin(data);
+    if (!isNew) return toResponse(replaySend(message, data.requestHash));
+    const target: OfficialTarget = {
+      accountId: data.accountId,
+      deviceId: data.deviceId,
+    };
+    const send = { id: message.id, outgoing: data.outgoing, ...target };
+    await sendNow(message, {
+      call: () => {
+        const recipient = recipientOf(to);
+        if (!recipient) throw new NoRecipientError();
+        return this.official.call(credentials, (token) =>
+          this.meta.send(
+            token,
+            credentials.phoneNumberId,
+            recipient,
+            data.outgoing,
+            message.id,
+          ),
+        );
+      },
+      complete: (sent) => this.sends.complete(send, sent),
+      fail: (failure) => this.sends.fail(send, failure, data.now),
+      failureOf,
+    });
+    // Meta may know the person by another chat: the message went with it.
+    const sent = await this.sends.findById(data.accountId, message.id);
+    return toResponse(sent ?? { ...message, status: "SERVER_ACK" });
   }
 
   /** Everything that makes two requests the same one, in a fixed order. */
@@ -210,18 +322,6 @@ export class SendOfficialMessageUseCase {
           mediaUploadId,
         }),
       ),
-    );
-  }
-
-  private replay(
-    message: OfficialMessage,
-    requestHash: string,
-  ): SendOfficialMessageResponseDTO {
-    if (message.requestHash === requestHash) return toResponse(message);
-    throw new ConflictError(
-      "This Idempotency-Key was already used with a different payload",
-      undefined,
-      ErrorCodes.IDEMPOTENCY_KEY_CONFLICT,
     );
   }
 
@@ -248,7 +348,10 @@ export class SendOfficialMessageUseCase {
   }
 
   private assertAllowed(
-    { to, allowedRecipients = [] }: SendOfficialMessageInput,
+    {
+      to,
+      allowedRecipients = [],
+    }: Pick<SendOfficialMessageInput, "to" | "allowedRecipients">,
     chat: Chat | null,
   ): void {
     const identities = [chat?.id, chat?.phone, to.phone].map(
@@ -307,7 +410,7 @@ export class SendOfficialMessageUseCase {
     const mediaId = mediaOf(message)?.mediaId;
     if (mediaId === undefined) return;
     const since = new Date(now.getTime() - MEDIA_DAYS * 24 * HOUR_MS);
-    if (await this.outbox.hasMedia(deviceId, mediaId, since)) return;
+    if (await this.sends.hasMedia(deviceId, mediaId, since)) return;
     throw new GoneError(
       "The media is no longer available",
       undefined,
@@ -438,11 +541,58 @@ export class SendOfficialMessageUseCase {
   }
 }
 
+function assertKey(idempotencyKey: string): void {
+  if (
+    idempotencyKey.length > 0 &&
+    idempotencyKey.length <= MAX_IDEMPOTENCY_KEY_LENGTH
+  ) {
+    return;
+  }
+  throw new BadRequestError(
+    `The idempotency key must have 1 to ${MAX_IDEMPOTENCY_KEY_LENGTH} characters`,
+  );
+}
+
+/** A BSUID only when there is no phone: some messages need one. */
+function recipientOf(to: OfficialIdentity | null): MetaRecipient | null {
+  if (!to) return null;
+  if (to.phone !== null) return { phone: to.phone };
+  return to.bsuid === null ? null : { bsuid: to.bsuid };
+}
+
+/** What Meta's answer, or its silence, says. Meta has no idempotency key: a
+ *  request that may have arrived is not sent again either. */
+function failureOf(error: unknown): SendFailure | null {
+  if (error instanceof MetaApiError) {
+    return {
+      code: error.metaCode,
+      reason: error.reason,
+      details: error.metaDetails,
+      refused: true,
+    };
+  }
+  if (error instanceof MetaUnreachableError) {
+    return {
+      code: null,
+      reason: "meta_unavailable",
+      details: null,
+      refused: false,
+    };
+  }
+  if (error instanceof NoRecipientError) {
+    return { code: null, reason: "unreadable", details: null, refused: true };
+  }
+  return null;
+}
+
 const toResponse = ({
   id,
   chatId,
   status,
-}: OfficialMessage): SendOfficialMessageResponseDTO => ({
+}: Pick<
+  OfficialMessage,
+  "id" | "chatId" | "status"
+>): SendOfficialMessageResponseDTO => ({
   messageId: id,
   chatId,
   status,

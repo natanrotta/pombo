@@ -169,6 +169,56 @@ describe("PublicApiController", () => {
     });
   });
 
+  describe("resend", () => {
+    const params = { deviceId: "d1", messageId: "failed-1" };
+
+    it("sends it again with the token's limits, as 202", async () => {
+      useCase.execute.mockResolvedValue({
+        messageId: "m-2",
+        status: "PENDING",
+        chatId: "c-1",
+      });
+      const { req, res, status, json } = mockReqRes(
+        { params },
+        { "idempotency-key": " again-1 " },
+      );
+
+      await controller.resend(req, res);
+
+      expect(useCase.execute).toHaveBeenCalledExactlyOnceWith({
+        accountId: "acc-1",
+        deviceId: "d1",
+        messageId: "failed-1",
+        idempotencyKey: "again-1",
+        source: "api",
+        allowedRecipients: ["5511999990000"],
+        recipientRule: "known",
+      });
+      expect(status).toHaveBeenCalledWith(202);
+      expect(json).toHaveBeenCalledWith({
+        ok: true,
+        data: {
+          messageId: "m-2",
+          status: "PENDING",
+          chatId: "c-1",
+          recipient: null,
+        },
+      });
+    });
+
+    it("without a key, each request is its own send", async () => {
+      useCase.execute.mockResolvedValue({ messageId: "m", status: "PENDING" });
+      const { req, res } = mockReqRes({ params });
+      await controller.resend(req, res);
+      await controller.resend(req, res);
+      const [first, second] = useCase.execute.mock.calls.map(
+        ([input]) => input.idempotencyKey,
+      );
+      expect(first).toEqual(expect.any(String));
+      expect(second).not.toBe(first);
+    });
+  });
+
   it("reads where a send is, in the device", async () => {
     useCase.execute.mockResolvedValue({ messageId: "m-1", status: "SENT" });
     const { req, res } = mockReqRes({

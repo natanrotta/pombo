@@ -111,6 +111,29 @@ make ssh-app                  # SSH into the server
 - **Background work, S3 and the live stream:** what runs in which process (once per cluster or per replica), the bucket's lifecycle rule and what the proxy must do for `GET /api/events/live` are in `infra/README.md`.
 - **Web:** automatic on push to `main` (Cloudflare Workers, `infra/RUNBOOK.md` › A). Its `VITE_*` variables are configured there, not in `infra/`.
 
+## Meta app configuration
+
+The official WhatsApp and Instagram connect **only** through "Log in with Facebook" (Facebook Login for Business): the person's user token is exchanged for one of 60 days, which Pingo renews every night. There is no other way to connect either channel.
+
+- **One Meta app** for the whole Pingo (`META_APP_ID`, `META_APP_SECRET`): its secret signs every webhook.
+- **Use cases** to add to the app:
+  - "Connect with customers through WhatsApp"
+  - "Manage messaging & content on Instagram"
+  - "Manage Pages" (for `pages_manage_metadata`)
+  - "Messenger from Meta" (for `pages_messaging`)
+- **Two Facebook Login for Business configurations**, both of the type **User access token**:
+
+  | Channel | Permissions | Its id goes in |
+  |---|---|---|
+  | WhatsApp | `whatsapp_business_management`, `whatsapp_business_messaging` | `META_WHATSAPP_SIGNUP_CONFIG_ID` |
+  | Instagram | `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`, `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, `pages_messaging`, `business_management` | `META_INSTAGRAM_SIGNUP_CONFIG_ID` |
+
+- **Webhooks:** callback URLs `https://<api>/api/webhooks/whatsapp-official` and `https://<api>/api/webhooks/instagram`, both with `META_WEBHOOK_VERIFY_TOKEN` as the verify token.
+- **An unpublished app** only receives events from people with a role on the app.
+- **An Instagram account must be linked to a Facebook Page that the person administers**, and that Page must be ticked in Meta's window: a login that reaches no Page of the account is refused, because Meta would never call about it.
+
+The step-by-step and the day to day are in `infra/RUNBOOK.md` › E and E2.
+
 ## Database backup
 
 An encrypted dump (`age`) to offsite object storage twice a day, keeping the most recent dumps + GFS weekly/monthly, fully automated (systemd timers).

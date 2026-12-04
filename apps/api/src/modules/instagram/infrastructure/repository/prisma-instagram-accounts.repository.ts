@@ -1,5 +1,5 @@
 import { inject, injectable } from "tsyringe";
-import type { InstagramApi, OfficialDeviceStatus } from "@pingo/shared-types";
+import type { OfficialDeviceStatus } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { prisma } from "@core/database/prisma/prisma-client";
@@ -50,7 +50,6 @@ export class PrismaInstagramAccountsRepository implements IInstagramAccountsRepo
             account_id: data.accountId,
             instagram_id: data.instagramId,
             username: data.username,
-            api: data.api,
             // After the row exists: its id is part of the seal.
             token_encrypted: this.cipher.seal(
               tokenContext(device.id),
@@ -101,7 +100,7 @@ export class PrismaInstagramAccountsRepository implements IInstagramAccountsRepo
   async updateToken(
     accountId: string,
     deviceId: string,
-    token: { token: string; api: InstagramApi; expiresAt: Date | null },
+    token: { token: string; expiresAt: Date | null },
   ): Promise<void> {
     try {
       const { count } = await prisma.device_instagram.updateMany({
@@ -111,7 +110,6 @@ export class PrismaInstagramAccountsRepository implements IInstagramAccountsRepo
             tokenContext(deviceId),
             token.token,
           ),
-          api: token.api,
           token_expires_at: token.expiresAt,
           token_changed_at: new Date(),
         },
@@ -289,10 +287,7 @@ export class PrismaInstagramAccountsRepository implements IInstagramAccountsRepo
   ): Promise<InstagramCredentials[]> {
     try {
       const rows = await prisma.device_instagram.findMany({
-        where: {
-          api: "INSTAGRAM",
-          token_expires_at: { gt: after, lte: before },
-        },
+        where: { token_expires_at: { gt: after, lte: before } },
         orderBy: { token_expires_at: "asc" },
         take: limit,
       });
@@ -319,7 +314,6 @@ export class PrismaInstagramAccountsRepository implements IInstagramAccountsRepo
       deviceId: row.device_id,
       instagramId: row.instagram_id,
       username: row.username,
-      api: row.api,
       status: row.status,
       token: this.cipher.open(tokenContext(row.device_id), row.token_encrypted),
       tokenChangedAt: row.token_changed_at,

@@ -72,7 +72,7 @@ func TestOurRevokeCompletesItsSend(t *testing.T) {
 	}
 
 	id := enqueue(t, d, deviceID, "1@lid", false, 0)
-	exec(t, d, `UPDATE outbox_message SET type = 'revoke' WHERE id = $1`, id)
+	exec(t, d, `UPDATE message SET content_type = 'revoke', content = '{}' WHERE id = $1`, id)
 	if _, err := d.ClaimNext(t.Context(), deviceID, "WR1"); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,8 @@ func TestOurRevokeCompletesItsSend(t *testing.T) {
 		WHERE device_id = $1 AND wa_message_id = 'M1' AND type = 'INBOUND'`, deviceID) {
 		t.Error("the person's message was deleted")
 	}
-	if n := one[int](t, d, `SELECT count(*) FROM message WHERE device_id = $1`, deviceID); n != 2 {
+	if n := one[int](t, d, `
+		SELECT count(*) FROM message WHERE device_id = $1 AND content_type <> 'revoke'`, deviceID); n != 2 {
 		t.Errorf("%d messages: a revoke is not one", n)
 	}
 	if !one[bool](t, d, `

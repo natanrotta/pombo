@@ -12,6 +12,7 @@ export function makeOutboxMessage(
   return new OutboxMessage({
     id: `outbox-${sequence}`,
     deviceId: "device-1",
+    chatId: `chat-${sequence}`,
     idempotencyKey: `key-${sequence}`,
     requestHash: "hash",
     source: "mcp",

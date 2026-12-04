@@ -1,11 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
-import type { IOfficialInboxRepository } from "@modules/whatsapp-official/domain/repository/official-inbox-repository.interface";
-import { WEBHOOK_EVENT_QUEUE } from "@modules/whatsapp-official/domain/value-object/official-queues";
+import { readWebhook } from "@modules/whatsapp-official/domain/value-object/webhook-payload";
 import { UnauthorizedError } from "@shared/error";
 import type { AppConfig } from "@shared/provider/app-config.interface";
-import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
+import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+import { parseJson } from "@shared/util/parse-json";
+import { ApplyWebhookUseCase } from "./apply-webhook.use-case";
 
 /** In constant time. Both sides become a hash first, so not even their length
  *  can be measured. */
@@ -16,19 +17,18 @@ function isSame(a: string, b: string): boolean {
 }
 
 /**
- * The door for Meta. It only checks who is calling and saves the body: Meta
- * wants its answer in less than 250 ms, and without a 200 it sends everything
- * again for days.
+ * The door for Meta. It checks who is calling and applies what the body says
+ * before it answers: without a 200, Meta sends everything again for days.
  */
 @injectable()
 export class ReceiveWebhookUseCase {
   constructor(
-    @inject(DI_TOKENS.OfficialInboxRepository)
-    private readonly inbox: IOfficialInboxRepository,
-    @inject(DI_TOKENS.QueueProvider)
-    private readonly queues: IQueueProvider,
+    @inject(ApplyWebhookUseCase)
+    private readonly apply: ApplyWebhookUseCase,
     @inject(DI_TOKENS.AppConfig)
     private readonly config: AppConfig,
+    @inject(DI_TOKENS.LoggerProvider)
+    private readonly logger: ILoggerProvider,
   ) {}
 
   /** Meta does this once, when the URL is set. */
@@ -52,12 +52,12 @@ export class ReceiveWebhookUseCase {
       throw new UnauthorizedError("Invalid signature");
     }
 
-    const eventId = await this.inbox.saveEvent(
-      createHash("sha256").update(body).digest("hex"),
-      body.toString("utf8"),
-    );
-    if (eventId === null) return; // the same delivery again
-    // It is safe now. Redis may be down or slow, and Meta must not wait for it.
-    void this.queues.announce(WEBHOOK_EVENT_QUEUE, { eventId });
+    const items = readWebhook(parseJson(body.toString("utf8")));
+    if (!items) {
+      // Meta sending it again would not fix it, so it gets its 200.
+      this.logger.error({}, "a webhook of Meta's cannot be read");
+      return;
+    }
+    await this.apply.execute(items);
   }
 }

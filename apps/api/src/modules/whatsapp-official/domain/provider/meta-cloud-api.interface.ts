@@ -5,7 +5,8 @@ import type { OfficialOutgoing } from "../value-object/official-outgoing";
 export interface MetaToken {
   isValid: boolean;
   appId: string | null;
-  /** Null when it does not expire. */
+  /** The earliest of the token's end and of the end of its access to data.
+   *  Null when it does not expire. */
   expiresAt: Date | null;
   scopes: string[];
   /** The accounts each scope is limited to. A scope that is not here reaches

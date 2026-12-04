@@ -20,11 +20,10 @@ const SETUP = {
   verifyToken: "e2e-instagram-verify-token",
   fields: ["messages", "comments", "mentions"],
   login: { appId: "e2e-app", configId: "e2e-config", graphVersion: "v27.0" },
-  instagramLogin: null,
 };
 /** Not real, but the API would accept how they look. */
 const LOGIN_TOKEN = "fake-e2e-login-token-0001";
-const NEW_TOKEN = "fake-e2e-instagram-token-0002";
+const NEW_LOGIN_TOKEN = "fake-e2e-login-token-0002";
 
 async function mockSetup(page: Page, overrides: Partial<typeof SETUP> = {}) {
   await page.route("**/api/instagram/setup", (route) =>
@@ -124,7 +123,7 @@ test.describe("Instagram Device Registration", () => {
 
     await expect(
       listPage.modal.getByText(
-        /o login não deu acesso a nada|gave access to nothing/i,
+        /precisa estar ligada a uma página do facebook|must be linked to a facebook page/i,
       ),
     ).toBeVisible();
     expect(created).toBe(0);
@@ -180,10 +179,14 @@ test.describe("Instagram Device Detail", () => {
     });
   });
 
-  test("a new token is saved and leaves the page", async ({ page }) => {
+  test("a new login with Facebook renews the token", async ({ page }) => {
+    await mockSetup(page);
     await mockDevice(page, {
       status: "CREDENTIALS_INVALID",
       statusReason: "auth_invalid",
+    });
+    await new DevicesListPage(page).stubFacebookLogin({
+      accessToken: NEW_LOGIN_TOKEN,
     });
     let body: unknown;
     await page.route(
@@ -196,12 +199,12 @@ test.describe("Instagram Device Detail", () => {
     await detailPage.goto(DEVICE.id);
     await expect(detailPage.instagramAccessLostTitle).toBeVisible();
 
-    await detailPage.newTokenInput.fill(NEW_TOKEN);
-    await detailPage.replaceTokenButton.click();
+    // No token is typed: the login is the only way to renew it.
+    await expect(detailPage.reloginButton).toBeEnabled();
+    await detailPage.reloginButton.click();
 
-    await expect(detailPage.tokenReplacedToast).toBeVisible();
-    await expect(detailPage.newTokenInput).toHaveValue("");
-    expect(body).toEqual({ token: NEW_TOKEN });
+    await expect(detailPage.tokenRenewedToast).toBeVisible();
+    expect(body).toEqual({ accessToken: NEW_LOGIN_TOKEN });
   });
 
   // ── Negative path ──────────────────────────────────────────────────────
