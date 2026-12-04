@@ -79,6 +79,7 @@
   "META_UNAVAILABLE": "Meta did not respond. Try again in a moment",
   "INSTAGRAM_DISABLED": "Instagram is not configured on this Pingo.",
   "INSTAGRAM_TOKEN_INVALID": "Meta does not accept this token for this Instagram account.",
+  "INSTAGRAM_PAGE_PERMISSION_MISSING": "The login may not manage the Facebook Page of this account, and without that Meta does not tell Pingo about its messages. Log in again with the pages_manage_metadata and pages_messaging permissions.",
   "INSTAGRAM_ALREADY_REGISTERED": "This Instagram account is already in use.",
   "INSTAGRAM_REPLY_UNAVAILABLE": "This can no longer be answered this way: a private reply can only be sent once, within 7 days.",
   "INSTAGRAM_PUBLIC_ONLY_CHAT": "This chat only has comments and mentions: the person has not written in a direct message yet, so nothing can be sent here.",

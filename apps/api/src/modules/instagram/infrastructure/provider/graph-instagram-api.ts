@@ -21,6 +21,7 @@ import type {
 } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import {
   InstagramApiError,
+  InstagramPageAccessError,
   InstagramUnreachableError,
 } from "@modules/instagram/domain/value-object/instagram-error";
 import { BadRequestError } from "@shared/error";
@@ -85,6 +86,7 @@ const refreshedSchema = z.object({
 const pagesSchema = z.object({
   data: z.array(
     z.object({
+      id: id.nullish(),
       access_token: z.string().nullish(),
       instagram_business_account: z.object({ id }).nullish(),
     }),
@@ -116,8 +118,23 @@ const instagramOAuthErrorSchema = z.object({
     .object({ code: z.number().nullish(), message: z.string().nullish() })
     .nullish(),
 });
-/** A Page's token for the Instagram account, or that there is none. */
-const PAGE_TOKEN_TTL_MS = 60 * 60 * 1000;
+/** The Page of the Instagram account, or that there is none. */
+const PAGE_TTL_MS = 60 * 60 * 1000;
+/**
+ * With Facebook Login, Meta only calls about an account whose Page is
+ * subscribed too, and the Page's edge has names of its own: these are the ones
+ * it shares with the Instagram fields.
+ */
+const PAGE_WEBHOOK_FIELDS: readonly string[] = [
+  "messages",
+  "messaging_postbacks",
+  "message_reactions",
+];
+
+interface Page {
+  id: string | null;
+  token: string;
+}
 const sentSchema = z.object({
   message_id: z.string(),
   recipient_id: id.nullish(),
@@ -134,9 +151,9 @@ interface Request {
 @injectable()
 export class GraphInstagramApi implements IInstagramGraphApi {
   /** By the token's hash and the account: never the token itself as a key. */
-  private readonly pageTokens = new Map<
+  private readonly pages = new Map<
     string,
-    { token: string | null; until: number }
+    { page: Page | null; until: number }
   >();
 
   constructor(
@@ -277,12 +294,37 @@ export class GraphInstagramApi implements IInstagramGraphApi {
       path: `${access.instagramId}/subscribed_apps`,
       query: { subscribed_fields: fields.join(",") },
     });
+    if (access.api !== "FACEBOOK") return;
+    const page = await this.page(access);
+    if (!page?.id) return;
+    try {
+      await this.call(z.unknown(), "FACEBOOK", page.token, {
+        method: "POST",
+        path: `${page.id}/subscribed_apps`,
+        query: { subscribed_fields: PAGE_WEBHOOK_FIELDS.join(",") },
+      });
+    } catch (error) {
+      if (
+        error instanceof InstagramApiError &&
+        error.reason === "permission_missing"
+      ) {
+        throw new InstagramPageAccessError();
+      }
+      throw error;
+    }
   }
 
   async unsubscribe(access: InstagramAccess): Promise<void> {
     await this.call(z.unknown(), access.api, access.token, {
       method: "DELETE",
       path: `${access.instagramId}/subscribed_apps`,
+    });
+    if (access.api !== "FACEBOOK") return;
+    const page = await this.page(access);
+    if (!page?.id) return;
+    await this.call(z.unknown(), "FACEBOOK", page.token, {
+      method: "DELETE",
+      path: `${page.id}/subscribed_apps`,
     });
   }
 
@@ -367,7 +409,7 @@ export class GraphInstagramApi implements IInstagramGraphApi {
   ): Promise<InstagramProfile> {
     const token =
       access.api === "FACEBOOK"
-        ? ((await this.pageToken(access)) ?? access.token)
+        ? ((await this.page(access))?.token ?? access.token)
         : access.token;
     const data = await this.call(
       z.object({
@@ -386,32 +428,35 @@ export class GraphInstagramApi implements IInstagramGraphApi {
     };
   }
 
-  /** The token of the Page linked to the account, among the Pages of the
+  /** The Page linked to the account and its token, among the Pages of the
    *  token's owner. None when the token is a Page's already, or the owner was
    *  not given that Page: then the token itself is used. */
-  private async pageToken(access: InstagramAccess): Promise<string | null> {
+  private async page(access: InstagramAccess): Promise<Page | null> {
     const key = `${createHmac("sha256", "page-token").update(access.token).digest("hex")}:${access.instagramId}`;
-    const cached = this.pageTokens.get(key);
-    if (cached && cached.until > Date.now()) return cached.token;
-    let token: string | null = null;
+    const cached = this.pages.get(key);
+    if (cached && cached.until > Date.now()) return cached.page;
+    let page: Page | null = null;
     try {
       const pages = await this.call(pagesSchema, "FACEBOOK", access.token, {
         path: "me/accounts",
         query: {
-          fields: "access_token,instagram_business_account",
+          fields: "id,access_token,instagram_business_account",
           limit: "100",
         },
       });
-      token =
-        pages.data.find(
-          (page) => page.instagram_business_account?.id === access.instagramId,
-        )?.access_token ?? null;
+      const found = pages.data.find(
+        (item) => item.instagram_business_account?.id === access.instagramId,
+      );
+      page = found?.access_token
+        ? { id: found.id ?? null, token: found.access_token }
+        : null;
     } catch (error) {
-      // A Page's own token cannot list Pages; Meta down is raised.
-      if (!(error instanceof InstagramApiError)) throw error;
+      // A Page's own token cannot list Pages. Meta down or busy is raised,
+      // and never kept: it says nothing of the Page.
+      if (!(error instanceof InstagramApiError) || error.canRetry) throw error;
     }
-    this.pageTokens.set(key, { token, until: Date.now() + PAGE_TOKEN_TTL_MS });
-    return token;
+    this.pages.set(key, { page, until: Date.now() + PAGE_TTL_MS });
+    return page;
   }
 
   async ownProfile(access: InstagramAccess): Promise<InstagramOwnProfile> {

@@ -10,6 +10,7 @@ import { buffer } from "node:stream/consumers";
 import type { InstagramSendable } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import {
   InstagramApiError,
+  InstagramPageAccessError,
   InstagramUnreachableError,
 } from "@modules/instagram/domain/value-object/instagram-error";
 import { mockLoggerProvider } from "@test/mocks";
@@ -424,6 +425,101 @@ describe("GraphInstagramApi", () => {
       username: "ana",
     });
     expect(facebook.received[1]!.authorization).toBe("Bearer fb-token");
+  });
+
+  it("with Facebook Login, subscribes the account and its Page, with the Page's token", async () => {
+    facebook.answer(200, { success: true });
+    facebook.answer(200, {
+      data: [
+        {
+          id: "777",
+          access_token: "page-token",
+          instagram_business_account: { id: IG },
+        },
+      ],
+    });
+    await sut.subscribe(ACCESS, ["messages", "comments"]);
+    expect(facebook.received[0]!.method).toBe("POST");
+    expect(facebook.received[0]!.path).toBe(`/v27.0/${IG}/subscribed_apps`);
+    expect(facebook.received[0]!.query.get("subscribed_fields")).toBe(
+      "messages,comments",
+    );
+    expect(facebook.received[2]!.method).toBe("POST");
+    expect(facebook.received[2]!.path).toBe("/v27.0/777/subscribed_apps");
+    expect(facebook.received[2]!.authorization).toBe("Bearer page-token");
+    // The Page's edge refuses the names that only Instagram has.
+    expect(facebook.received[2]!.query.get("subscribed_fields")).toBe(
+      "messages,messaging_postbacks,message_reactions",
+    );
+  });
+
+  it("says that the login may not subscribe the Page", async () => {
+    facebook.answer(200, { success: true });
+    facebook.answer(200, {
+      data: [
+        {
+          id: "777",
+          access_token: "page-token",
+          instagram_business_account: { id: IG },
+        },
+      ],
+    });
+    facebook.answer(403, {
+      error: { code: 200, message: "Requires pages_manage_metadata" },
+    });
+    await expect(sut.subscribe(ACCESS, ["messages"])).rejects.toBeInstanceOf(
+      InstagramPageAccessError,
+    );
+  });
+
+  it("subscribes only the account when the token has no Page of it, or is Instagram's", async () => {
+    facebook.answer(200, { success: true });
+    facebook.answer(200, { data: [] });
+    await sut.subscribe(ACCESS, ["messages"]);
+    expect(facebook.received).toHaveLength(2);
+
+    await sut.subscribe({ ...ACCESS, api: "INSTAGRAM" }, ["messages"]);
+    expect(instagram.received).toHaveLength(1);
+    expect(facebook.received).toHaveLength(2);
+  });
+
+  it("a busy Meta is not a missing Page: it is raised, and asked again", async () => {
+    facebook.answer(200, { success: true });
+    facebook.answer(400, { error: { code: 4, message: "limit" } });
+    await expect(sut.subscribe(ACCESS, ["messages"])).rejects.toBeInstanceOf(
+      InstagramApiError,
+    );
+    facebook.answer(200, { success: true });
+    facebook.answer(200, {
+      data: [
+        {
+          id: "777",
+          access_token: "page-token",
+          instagram_business_account: { id: IG },
+        },
+      ],
+    });
+    await sut.subscribe(ACCESS, ["messages"]);
+    expect(facebook.received.at(-1)!.path).toBe("/v27.0/777/subscribed_apps");
+  });
+
+  it("ends the subscription of the account and of its Page", async () => {
+    facebook.answer(200, { success: true });
+    facebook.answer(200, {
+      data: [
+        {
+          id: "777",
+          access_token: "page-token",
+          instagram_business_account: { id: IG },
+        },
+      ],
+    });
+    await sut.unsubscribe(ACCESS);
+    expect(facebook.received[0]!.method).toBe("DELETE");
+    expect(facebook.received[0]!.path).toBe(`/v27.0/${IG}/subscribed_apps`);
+    expect(facebook.received[2]!.method).toBe("DELETE");
+    expect(facebook.received[2]!.path).toBe("/v27.0/777/subscribed_apps");
+    expect(facebook.received[2]!.authorization).toBe("Bearer page-token");
   });
 
   it("reads the account's own profile, on the API of its token", async () => {

@@ -8,6 +8,7 @@ import type {
 } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 import {
   InstagramApiError,
+  InstagramPageAccessError,
   InstagramUnreachableError,
 } from "@modules/instagram/domain/value-object/instagram-error";
 import { INSTAGRAM_WEBHOOK_FIELDS } from "@modules/instagram/domain/value-object/instagram-webhook";
@@ -40,10 +41,15 @@ export class CheckInstagramHealthUseCase {
         { username: account.username },
         now,
       );
-      if (credentials.status === "CREDENTIALS_INVALID") {
+      if (!(await this.resubscribe(credentials))) {
+        await this.accounts.setStatusInternal(
+          deviceId,
+          "CREDENTIALS_INVALID",
+          "permission_missing",
+        );
+      } else if (credentials.status === "CREDENTIALS_INVALID") {
         await this.accounts.recoverInternal(deviceId);
       }
-      await this.resubscribe(credentials);
       return true;
     } catch (error) {
       // What Meta said is already saved, and without an answer nothing
@@ -60,24 +66,28 @@ export class CheckInstagramHealthUseCase {
 
   /** The fields Pingo reads grow (`messaging_seen`): a device set up before
    *  gets them here. Meta takes the same list again as a no-op; a refusal
-   *  says nothing of the token, so it only waits for the next check. */
+   *  says nothing of the token, so it only waits for the next check. Only a
+   *  Page that the login may not subscribe is false: Meta will never call
+   *  about that account until somebody logs in again. */
   private async resubscribe({
     instagramId,
     api,
     token,
-  }: InstagramCredentials): Promise<void> {
-    if (!token) return;
+  }: InstagramCredentials): Promise<boolean> {
+    if (!token) return true;
     try {
       await this.graph.subscribe(
         { instagramId, api, token },
         INSTAGRAM_WEBHOOK_FIELDS,
       );
+      return true;
     } catch (error) {
+      if (error instanceof InstagramPageAccessError) return false;
       if (
         error instanceof InstagramApiError ||
         error instanceof InstagramUnreachableError
       ) {
-        return;
+        return true;
       }
       throw error;
     }

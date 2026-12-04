@@ -98,6 +98,18 @@ export class InstagramUnreachableError extends AppError {
   }
 }
 
+/** The login reaches the account, but may not subscribe its Page: without
+ *  that, Meta never calls about an account of Facebook Login. */
+export class InstagramPageAccessError extends AppError {
+  constructor() {
+    super(
+      "The token may not manage the Page of this account",
+      400,
+      ErrorCodes.INSTAGRAM_PAGE_PERMISSION_MISSING,
+    );
+  }
+}
+
 /** An answer Meta refused, asked for again with the same key: Meta is not asked
  *  twice, and the refusal is repeated. A new key tries again. */
 export class InstagramReplyRefusedError extends AppError {

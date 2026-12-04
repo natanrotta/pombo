@@ -103,6 +103,9 @@ export const ErrorCodes = {
   INSTAGRAM_DISABLED: "INSTAGRAM_DISABLED",
   /** Meta does not accept the token, or it does not reach this account. */
   INSTAGRAM_TOKEN_INVALID: "INSTAGRAM_TOKEN_INVALID",
+  /** The login may not subscribe the account's Page (`pages_manage_metadata`,
+   *  `pages_messaging`), so Meta would never call about it. */
+  INSTAGRAM_PAGE_PERMISSION_MISSING: "INSTAGRAM_PAGE_PERMISSION_MISSING",
   /** The account is already a device, of this or of another account. */
   INSTAGRAM_ALREADY_REGISTERED: "INSTAGRAM_ALREADY_REGISTERED",
   /** Only one private answer per comment, within 7 days, and not after a live. */
