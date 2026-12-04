@@ -1,4 +1,7 @@
-import { InstagramApiError } from "@modules/instagram/domain/value-object/instagram-error";
+import {
+  InstagramApiError,
+  InstagramPageAccessError,
+} from "@modules/instagram/domain/value-object/instagram-error";
 import { INSTAGRAM_WEBHOOK_FIELDS } from "@modules/instagram/domain/value-object/instagram-webhook";
 import { makeCredentials } from "@modules/instagram/test/instagram.factory";
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
@@ -47,6 +50,21 @@ describe("CheckInstagramHealthUseCase", () => {
     graph.subscribe.mockRejectedValue(new InstagramApiError(10, null, null));
     await expect(sut.execute("device-1", NOW)).resolves.toBe(true);
     expect(accounts.saveHealthInternal).toHaveBeenCalledTimes(2);
+  });
+
+  it("a Page that the login may not subscribe stops the device, and does not bring it back", async () => {
+    const { sut, accounts, graph } = setup();
+    accounts.findCredentialsInternal.mockResolvedValue(
+      makeCredentials({ status: "CREDENTIALS_INVALID" }),
+    );
+    graph.subscribe.mockRejectedValue(new InstagramPageAccessError());
+    await expect(sut.execute("device-1", NOW)).resolves.toBe(true);
+    expect(accounts.setStatusInternal).toHaveBeenCalledWith(
+      "device-1",
+      "CREDENTIALS_INVALID",
+      "permission_missing",
+    );
+    expect(accounts.recoverInternal).not.toHaveBeenCalled();
   });
 
   it("an answer of Meta is saved, and is never a job to run again", async () => {

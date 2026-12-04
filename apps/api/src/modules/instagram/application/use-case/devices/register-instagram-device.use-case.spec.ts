@@ -1,4 +1,7 @@
-import { InstagramApiError } from "@modules/instagram/domain/value-object/instagram-error";
+import {
+  InstagramApiError,
+  InstagramPageAccessError,
+} from "@modules/instagram/domain/value-object/instagram-error";
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { RegisterInstagramDeviceUseCase } from "./register-instagram-device.use-case";
@@ -58,6 +61,17 @@ describe("RegisterInstagramDeviceUseCase", () => {
     await expect(sut.execute("account-1", "user-1", DTO)).rejects.toMatchObject(
       {
         code: ErrorCodes.INSTAGRAM_TOKEN_INVALID,
+      },
+    );
+    expect(accounts.delete).toHaveBeenCalledWith("account-1", "device-1");
+  });
+
+  it("says why when the login may not subscribe the account's Page", async () => {
+    const { sut, accounts, graph } = setup();
+    graph.subscribe.mockRejectedValue(new InstagramPageAccessError());
+    await expect(sut.execute("account-1", "user-1", DTO)).rejects.toMatchObject(
+      {
+        code: ErrorCodes.INSTAGRAM_PAGE_PERMISSION_MISSING,
       },
     );
     expect(accounts.delete).toHaveBeenCalledWith("account-1", "device-1");

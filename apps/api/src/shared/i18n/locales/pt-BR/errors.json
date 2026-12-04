@@ -79,6 +79,7 @@
   "META_UNAVAILABLE": "A Meta não respondeu. Tente de novo em instantes",
   "INSTAGRAM_DISABLED": "O Instagram não está configurado neste Pingo.",
   "INSTAGRAM_TOKEN_INVALID": "A Meta não aceita esse token para esta conta do Instagram.",
+  "INSTAGRAM_PAGE_PERMISSION_MISSING": "O login não tem permissão para gerenciar a Página do Facebook desta conta, e sem isso a Meta não avisa o Pingo das mensagens. Refaça o login com as permissões pages_manage_metadata e pages_messaging.",
   "INSTAGRAM_ALREADY_REGISTERED": "Esta conta do Instagram já está em uso.",
   "INSTAGRAM_REPLY_UNAVAILABLE": "Não dá mais para responder assim: a resposta privada só pode ser enviada uma vez, em até 7 dias.",
   "INSTAGRAM_PUBLIC_ONLY_CHAT": "Esta conversa só tem comentários e menções: a pessoa ainda não escreveu no direct, então nada pode ser enviado aqui.",
