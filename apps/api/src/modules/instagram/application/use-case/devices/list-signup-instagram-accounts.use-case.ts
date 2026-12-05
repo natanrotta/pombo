@@ -6,6 +6,7 @@ import { InstagramApiService } from "@modules/instagram/application/service/inst
 import type { IInstagramGraphApi } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
+import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { SealedSession } from "@shared/util/sealed-session";
@@ -35,6 +36,8 @@ export class ListSignupInstagramAccountsUseCase {
     cache: ICacheProvider,
     @inject(DI_TOKENS.CredentialsCipher)
     cipher: IContentCipher,
+    @inject(DI_TOKENS.LoggerProvider)
+    private readonly logger: ILoggerProvider,
   ) {
     this.sessions = new SealedSession(cache, cipher, INSTAGRAM_SIGNUP_SESSION);
   }
@@ -52,10 +55,13 @@ export class ListSignupInstagramAccountsUseCase {
     // permissions of the last configuration it went through: one without
     // Instagram's finds nothing, and saying only that would hide why.
     const scopes = await this.graph.loginScopes(token).catch(translate);
-    if (
-      scopes.length > 0 &&
-      REQUIRED_SCOPES.some((scope) => !scopes.includes(scope))
-    ) {
+    const missing = REQUIRED_SCOPES.filter((scope) => !scopes.includes(scope));
+    if (scopes.length > 0 && missing.length > 0) {
+      // The names of the permissions, which are no secret, say why.
+      this.logger.warn(
+        { why: "permissions_missing", granted: scopes, missing },
+        "instagram signup refused",
+      );
       throw new BadRequestError(
         "The login did not give Instagram's permissions",
         undefined,

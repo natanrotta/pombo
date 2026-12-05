@@ -18,6 +18,7 @@ function setup(config: Partial<AppConfig> = {}) {
     context.instagram,
     cache,
     cipher,
+    context.logger,
   );
   const sessions = new SealedSession(cache, cipher, INSTAGRAM_SIGNUP_SESSION);
   return { ...context, sut, sessions };
@@ -50,15 +51,23 @@ describe("ListSignupInstagramAccountsUseCase", () => {
   });
 
   it("says so when the login did not give Instagram's permissions", async () => {
-    const { sut, graph } = setup();
+    const { sut, graph, logger } = setup();
     graph.loginScopes.mockResolvedValue([
       "whatsapp_business_management",
-      "whatsapp_business_messaging",
+      "instagram_basic",
     ]);
     await expect(
       sut.execute("account-1", { code: "the-code" }),
     ).rejects.toMatchObject({ code: ErrorCodes.SIGNUP_PERMISSIONS_MISSING });
     expect(graph.listLoginAccounts).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      {
+        why: "permissions_missing",
+        granted: ["whatsapp_business_management", "instagram_basic"],
+        missing: ["instagram_manage_messages"],
+      },
+      "instagram signup refused",
+    );
   });
 
   it("goes on when Meta lists no permission at all", async () => {

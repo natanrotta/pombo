@@ -22,6 +22,7 @@ function setup(config: Partial<AppConfig> = {}) {
     context.config,
     cache,
     cipher,
+    logger,
   );
   const sessions = new SealedSession(cache, cipher, OFFICIAL_SIGNUP_SESSION);
   return { ...context, sut, sessions };
@@ -124,10 +125,10 @@ describe("ListSignupNumbersUseCase", () => {
   });
 
   it("says so when the login did not give WhatsApp's permissions", async () => {
-    const { sut, meta } = setup();
+    const { sut, meta, logger } = setup();
     meta.answer("inspectToken", {
       ...token({}),
-      scopes: ["instagram_basic", "instagram_manage_messages"],
+      scopes: ["instagram_basic", "whatsapp_business_management"],
     });
     await expect(
       sut.execute("account-1", { code: "the-code" }),
@@ -135,6 +136,15 @@ describe("ListSignupNumbersUseCase", () => {
       code: ErrorCodes.SIGNUP_PERMISSIONS_MISSING,
     });
     expect(meta.callsTo("listGrantedAccounts")).toEqual([]);
+    // Which ones it brought and which it lacked, for whoever reads the log.
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      {
+        why: "permissions_missing",
+        granted: ["instagram_basic", "whatsapp_business_management"],
+        missing: ["whatsapp_business_messaging"],
+      },
+      "official signup refused",
+    );
   });
 
   it("goes on when Meta lists no permission at all", async () => {

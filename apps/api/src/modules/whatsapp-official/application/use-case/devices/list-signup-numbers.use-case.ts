@@ -8,6 +8,7 @@ import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/m
 import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
+import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { SealedSession } from "@shared/util/sealed-session";
@@ -43,6 +44,8 @@ export class ListSignupNumbersUseCase {
     cache: ICacheProvider,
     @inject(DI_TOKENS.CredentialsCipher)
     cipher: IContentCipher,
+    @inject(DI_TOKENS.LoggerProvider)
+    private readonly logger: ILoggerProvider,
   ) {
     this.sessions = new SealedSession(cache, cipher, OFFICIAL_SIGNUP_SESSION);
   }
@@ -73,10 +76,16 @@ export class ListSignupNumbersUseCase {
     // permissions of the last configuration it went through: one without
     // WhatsApp's finds nothing, and saying only that would hide why. A list
     // that Meta leaves empty says nothing: the accounts answer instead.
-    if (
-      info.scopes.length > 0 &&
-      [MANAGEMENT, MESSAGING].some((scope) => !info.scopes.includes(scope))
-    ) {
+    const missing = [MANAGEMENT, MESSAGING].filter(
+      (scope) => !info.scopes.includes(scope),
+    );
+    if (info.scopes.length > 0 && missing.length > 0) {
+      // The names of the permissions, which are no secret, tell a configuration
+      // without WhatsApp's from a system user that another login changed.
+      this.logger.warn(
+        { why: "permissions_missing", granted: info.scopes, missing },
+        "official signup refused",
+      );
       throw new BadRequestError(
         "The login did not give WhatsApp's permissions",
         undefined,
