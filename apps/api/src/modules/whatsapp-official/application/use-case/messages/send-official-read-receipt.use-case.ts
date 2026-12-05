@@ -5,7 +5,7 @@ import { OfficialMetaService } from "@modules/whatsapp-official/application/serv
 import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
 
-/** The blue ticks of what Pingo read (`chat-read-receipt`). Meta marks the
+/** The blue ticks of what Pingo read, sent after the read. Meta marks the
  *  messages before the newest one too, so one call is enough. */
 @injectable()
 export class SendOfficialReadReceiptUseCase {

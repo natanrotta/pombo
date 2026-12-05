@@ -1,17 +1,15 @@
 import { DI_TOKENS } from "@core/container/tokens";
 import { ChannelRegistry } from "@modules/conversations/application/service/channel-registry.service";
-import { StoreMessageMediaUseCase } from "@modules/conversations/application/use-case/media";
 import {
-  AVATAR_FETCH_QUEUE,
-  type AvatarWork,
-} from "@modules/conversations/domain/value-object/media-queues";
+  FetchAvatarUseCase,
+  StoreMessageMediaUseCase,
+} from "@modules/conversations/application/use-case/media";
 import { mockMessageMediaRepository } from "@modules/conversations/test/mock-message-media.repository";
-import type { WorkSource } from "@shared/provider/queue-provider.interface";
-import { mockQueueProvider, mockStorageProvider } from "@test/mocks";
+import { mockStorageProvider } from "@test/mocks";
 import {
+  AVATAR_BATCH,
   MEDIA_STORE_ATTEMPTS,
   mediaRetryAt,
-  registerMediaQueues,
   runMediaStore,
 } from "./media.job";
 
@@ -21,31 +19,25 @@ vi.mock("tsyringe", async (importOriginal) => ({
   container: { resolve: (token: unknown) => registry.get(token) },
 }));
 
-describe("the media loop and the photos' queue", () => {
+describe("the media loop", () => {
   const now = new Date("2026-12-03T12:00:00Z");
   const store = { execute: vi.fn() };
-  let queues: ReturnType<typeof mockQueueProvider>;
+  const fetchAvatar = { execute: vi.fn() };
   let media: ReturnType<typeof mockMessageMediaRepository>;
   let storage: ReturnType<typeof mockStorageProvider>;
 
-  const source = <T>(name: string) =>
-    (
-      queues.register.mock.calls.find(
-        ([queue]) => (queue as { name: string }).name === name,
-      ) as unknown as [unknown, unknown, WorkSource<T>]
-    )[2];
-
   beforeEach(() => {
-    queues = mockQueueProvider();
     media = mockMessageMediaRepository();
     storage = mockStorageProvider();
     registry
       .set(DI_TOKENS.MessageMediaRepository, media)
       .set(DI_TOKENS.StorageProvider, storage)
       .set(ChannelRegistry, { withAvatars: () => ["INSTAGRAM"] })
-      .set(StoreMessageMediaUseCase, store);
+      .set(StoreMessageMediaUseCase, store)
+      .set(FetchAvatarUseCase, fetchAvatar);
     store.execute.mockReset().mockResolvedValue(undefined);
-    registerMediaQueues(queues);
+    fetchAvatar.execute.mockReset().mockResolvedValue(undefined);
+    media.claimAvatarChecksInternal.mockResolvedValue([]);
   });
 
   describe("a round of the loop", () => {
@@ -128,24 +120,33 @@ describe("the media loop and the photos' queue", () => {
     });
   });
 
-  it("claims the photos of the channels that have them, weekly", async () => {
-    media.claimAvatarChecksInternal.mockResolvedValue(["c"]);
-    expect(
-      await source<AvatarWork>(AVATAR_FETCH_QUEUE.name).claimPending(now, 5),
-    ).toEqual([{ data: { chatId: "c" }, since: null }]);
-    expect(media.claimAvatarChecksInternal).toHaveBeenCalledWith(
-      ["INSTAGRAM"],
-      new Date("2026-11-26T12:00:00Z"),
-      now,
-      5,
-    );
-  });
+  describe("the photos of the chats", () => {
+    beforeEach(() => vi.useFakeTimers({ now }));
+    afterEach(() => vi.useRealTimers());
 
-  it("without a storage, no photo is claimed", async () => {
-    storage.isConfigured.mockReturnValue(false);
-    expect(
-      await source<AvatarWork>(AVATAR_FETCH_QUEUE.name).claimPending(now, 5),
-    ).toEqual([]);
-    expect(media.claimAvatarChecksInternal).not.toHaveBeenCalled();
+    it("fetches a few of the channels that have them, weekly", async () => {
+      media.claimAvatarChecksInternal.mockResolvedValue(["c-1", "c-2"]);
+      await runMediaStore();
+      expect(media.claimAvatarChecksInternal).toHaveBeenCalledExactlyOnceWith(
+        ["INSTAGRAM"],
+        new Date("2026-11-26T12:00:00Z"),
+        now,
+        AVATAR_BATCH,
+      );
+      expect(fetchAvatar.execute.mock.calls).toEqual([["c-1"], ["c-2"]]);
+    });
+
+    it("one that fails waits for its next week, and does not stop the others", async () => {
+      media.claimAvatarChecksInternal.mockResolvedValue(["c-1", "c-2"]);
+      fetchAvatar.execute.mockRejectedValueOnce(new Error("offline"));
+      await expect(runMediaStore()).resolves.toBeUndefined();
+      expect(fetchAvatar.execute).toHaveBeenCalledTimes(2);
+    });
+
+    it("without a storage, no photo is claimed", async () => {
+      storage.isConfigured.mockReturnValue(false);
+      await runMediaStore();
+      expect(media.claimAvatarChecksInternal).not.toHaveBeenCalled();
+    });
   });
 });

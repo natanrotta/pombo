@@ -8,9 +8,8 @@ import type { TemplateSync } from "@/modules/templates/domain/entities/Template"
 interface TemplateSyncLineProps {
   /** `null` when nothing was imported yet. */
   sync: TemplateSync | null;
+  /** The import was asked for and has not answered yet. */
   isSyncing: boolean;
-  /** It still runs, for longer than it should, and is not followed any more. */
-  isStalled?: boolean;
   onSync: () => void;
 }
 
@@ -19,22 +18,19 @@ interface TemplateSyncLineProps {
 export const TemplateSyncLine = memo(function TemplateSyncLine({
   sync,
   isSyncing,
-  isStalled = false,
   onSync,
 }: TemplateSyncLineProps) {
   const { t } = useTranslation("templates");
 
   const text = isSyncing
-    ? t("sync.running", { count: sync?.savedTemplates ?? 0 })
-    : isStalled
-      ? t("sync.stalled")
-      : !sync
-        ? t("sync.never")
-        : sync.status === "FAILED"
-          ? t("sync.failed")
-          : t("sync.done", {
-              date: formatDateTime(sync.finishedAt ?? sync.startedAt),
-            });
+    ? t("sync.running")
+    : !sync
+      ? t("sync.never")
+      : sync.status === "FAILED"
+        ? t("sync.failed")
+        : t("sync.done", {
+            date: formatDateTime(sync.finishedAt ?? sync.startedAt),
+          });
 
   return (
     <chakra.span display="inline-flex" alignItems="center" gap="1.5">

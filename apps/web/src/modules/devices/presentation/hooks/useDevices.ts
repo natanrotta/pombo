@@ -251,7 +251,6 @@ export function useDeleteDevice() {
         queryKeys.devices.detail(id),
         queryKeys.devices.qr(id),
         queryKeys.devices.groups(id),
-        queryKeys.devices.connectionLog(id),
         queryKeys.devices.webhookDeliveries(id),
         queryKeys.templates.list(id),
         // The lists also have its conversations.
@@ -331,16 +330,6 @@ export function useRequestPairingCode(id: string) {
     mutationFn: (phone: string) =>
       repositories.devices.requestPairingCode(id, phone),
     onError: (error) => handleError(error),
-  });
-}
-
-/** Every change of the connection in the last 90 days, newest first. */
-export function useConnectionLog(id: string) {
-  return useQuery({
-    queryKey: queryKeys.devices.connectionLog(id),
-    queryFn: ({ signal }) => repositories.devices.listConnectionLog(id, signal),
-    staleTime: STALE_TIMES.volatile,
-    refetchInterval: DEVICE_POLL_INTERVAL_MS,
   });
 }
 

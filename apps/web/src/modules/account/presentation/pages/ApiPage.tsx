@@ -18,7 +18,7 @@ import { resolveApiEndpoints } from "@/modules/account/presentation/utils/apiUrl
 import { buildPostmanCollection } from "@/modules/account/presentation/utils/postmanCollection";
 
 /**
- * API e MCP: whether the API answers and how much it is used, the account's
+ * API e MCP: whether the API answers, the account's
  * tokens, and how a system connects with one, by MCP or by REST.
  */
 export function ApiPage() {

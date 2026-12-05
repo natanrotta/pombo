@@ -50,7 +50,7 @@ describe("SendInstagramReadReceiptUseCase", () => {
     expect(logger.warn).toHaveBeenCalled();
   });
 
-  it("raises when Instagram does not answer, so the queue tries again", async () => {
+  it("raises when Instagram does not answer", async () => {
     const { sut, graph } = setup();
     const error = new InstagramUnreachableError(false);
     graph.markSeen.mockRejectedValue(error);

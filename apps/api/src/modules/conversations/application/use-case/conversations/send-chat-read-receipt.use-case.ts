@@ -1,24 +1,26 @@
-import { inject, injectable } from "tsyringe";
+import { delay, inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { ChannelRegistry } from "@modules/conversations/application/service/channel-registry.service";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import type { ReadReceiptWork } from "@modules/conversations/domain/value-object/read-receipt-queue";
+import type { ReadReceiptWork } from "@modules/conversations/domain/value-object/read-receipt-work";
 
 /** More than a person reads at once; a receipt for the newest covers the rest
  *  on Meta's channels. */
 export const READ_RECEIPT_LIMIT = 300;
 
 /**
- * The job of `chat-read-receipt`: tells the person, through the chat's
- * channel, what Pingo already marked as read. The read is saved before; an
- * error here only makes the queue try again.
+ * Tells the person, through the chat's channel, what Pingo already marked as
+ * read. It runs after the request that marked it (`announceReadReceipt`): the
+ * read is saved before, and an error here never undoes it.
  */
 @injectable()
 export class SendChatReadReceiptUseCase {
   constructor(
     @inject(DI_TOKENS.ConversationsRepository)
     private readonly conversations: IConversationsRepository,
-    @inject(ChannelRegistry)
+    // Late: the channels mark chats read with this very use case, so the
+    // registry is built on its first use, not with it.
+    @inject(delay(() => ChannelRegistry))
     private readonly channels: ChannelRegistry,
   ) {}
 

@@ -20,7 +20,7 @@ export const RENEW_WITHIN_DAYS = 10;
 const MAX_TOKENS = 500;
 
 /**
- * The nightly renewal of the tokens that are about to expire: a user's token
+ * The daily renewal of the tokens that are about to expire: a user's token
  * of the login with Facebook that is still valid is exchanged for a new one.
  * Only the devices that need it are read. One that Meta does not renew, or
  * whose access to data ends (only a new login extends that), stays as it is:
@@ -70,7 +70,7 @@ export class RenewInstagramTokensUseCase {
         "instagram token renewal",
       );
     }
-    // Nothing worked at all: the queue tries the night again.
+    // Nothing worked at all: the daily task logs it, and runs again tomorrow.
     if (failed > 0 && failed === expiring.length) {
       throw new Error("no token could be renewed");
     }

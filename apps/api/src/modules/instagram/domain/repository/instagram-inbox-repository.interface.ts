@@ -7,7 +7,7 @@ export type InboxOutcome = "done" | "unknown";
 
 /**
  * What Meta's webhook about Instagram means for the chats. No method
- * has a tenant: they are only for the webhook and the workers, and the caller
+ * has a tenant: they are only for the webhook and the loops, and the caller
  * found the device by what Meta calls it.
  */
 export interface IInstagramInboxRepository {

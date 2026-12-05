@@ -75,15 +75,6 @@ jobs:
           --health-interval 2s
           --health-timeout 2s
           --health-retries 30
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 2s
-          --health-timeout 2s
-          --health-retries 30
     env:
       DATABASE_URL: postgresql://postgres:ci@localhost:5432/pingo_ci?schema=public
     steps:
@@ -116,15 +107,14 @@ jobs:
           yarn install --frozen-lockfile
           yarn workspace @pingo/api prisma migrate deploy
 
-      # The API's SQL and its queues: locks, order and races that only a real
-      # database and a real Redis can show.
-      - name: API database and queue tests
+      # The API's SQL and its loops: locks, order and races that only a real
+      # database can show.
+      - name: API database tests
         env:
           API_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
-          API_TEST_REDIS: localhost:6379
         run: |
           yarn shared:build
-          yarn workspace @pingo/api vitest run .db.spec.ts .redis.spec.ts
+          yarn workspace @pingo/api vitest run .db.spec.ts
 
       # -p 1: the packages share this database and its one connector lock.
       - name: Tests

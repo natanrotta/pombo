@@ -2,7 +2,6 @@ import { httpClient } from "@/core/http/httpClient";
 import type { AccountRepository } from "@/modules/account/domain/repositories/AccountRepository";
 import type {
   ApiToken,
-  ApiUsage,
   CreateApiTokenInput,
   CreatedApiToken,
 } from "@/modules/account/domain/entities/ApiToken";
@@ -23,7 +22,7 @@ export class HttpAccountRepository implements AccountRepository {
     return httpClient.delete<never, void>(`/account/api-tokens/${id}`);
   }
 
-  getApiUsage(signal?: AbortSignal): Promise<ApiUsage> {
-    return httpClient.get<never, ApiUsage>("/account/api-usage", { signal });
+  async checkHealth(signal?: AbortSignal): Promise<void> {
+    await httpClient.get<never, unknown>("/health", { signal });
   }
 }

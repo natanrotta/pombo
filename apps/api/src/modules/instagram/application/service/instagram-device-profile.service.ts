@@ -19,8 +19,8 @@ const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
 /**
  * The Instagram account's own profile: its name, username, biography and photo.
- * A refusal of Meta that may pass (a limit, Meta down) is raised, so the queue
- * tries again; a photo the CDN refuses only leaves the device without one.
+ * A refusal of Meta that may pass (a limit, Meta down) is raised, and the old
+ * profile stays until the next refresh; a photo the CDN refuses only leaves the device without one.
  */
 @injectable()
 export class InstagramDeviceProfileSource implements IDeviceProfileSource {

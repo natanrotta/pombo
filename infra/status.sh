@@ -56,12 +56,6 @@ if [ -f "$DATA_DIR/.env" ]; then
   RVER=$(docker exec "$REDIS_CONTAINER" redis-cli -a "$RP" info server 2>/dev/null | sed -n 's/^redis_version://p' | tr -d '\r')
   AOF=$(docker exec "$REDIS_CONTAINER" redis-cli -a "$RP" config get appendonly 2>/dev/null | tail -1 | tr -d '\r')
   [ -n "$RVER" ] && c_ok "Redis $RVER (AOF: ${AOF:-?})"
-  QP=$(sed -n 's/^QUEUE_REDIS_PASSWORD=//p' "$DATA_DIR/.env")
-  QC="${REDIS_QUEUE_CONTAINER:-pingo-redis-queue}"
-  QPONG=$(docker exec "$QC" redis-cli -a "$QP" ping 2>/dev/null | tr -d '\r')
-  [ "$QPONG" = "PONG" ] && c_ok "filas — ping: PONG" || c_no "Redis das filas: ping falhou (resposta: ${QPONG:-vazio})"
-  POLICY=$(docker exec "$QC" redis-cli -a "$QP" config get maxmemory-policy 2>/dev/null | tail -1 | tr -d '\r')
-  [ "$POLICY" = "noeviction" ] && c_ok "filas — política: noeviction" || c_no "filas — política: ${POLICY:-?} (tem que ser noeviction)"
 else
   c_wn "$DATA_DIR/.env não encontrado — pulei o Redis"
 fi

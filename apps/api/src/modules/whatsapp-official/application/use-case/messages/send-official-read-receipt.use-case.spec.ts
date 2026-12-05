@@ -35,7 +35,7 @@ describe("SendOfficialReadReceiptUseCase", () => {
     ]);
   });
 
-  it("lets Meta's error reach the queue, which tries again", async () => {
+  it("lets Meta's error reach the caller", async () => {
     const { sut, meta } = setup();
     const error = new MetaUnreachableError(true);
     meta.answer("markRead", error);

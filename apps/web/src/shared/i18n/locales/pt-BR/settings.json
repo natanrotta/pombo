@@ -82,9 +82,7 @@
     "latency": "Latência {{ms}} ms",
     "latencyHint": "Quanto a API levou para responder a este navegador.",
     "transport": "Streamable HTTP",
-    "copyMcp": "Copiar URL do MCP",
-    "requests": "requisições em 24 h",
-    "chart": "Requisições por hora nas últimas 24 horas"
+    "copyMcp": "Copiar URL do MCP"
   },
   "apiToken": {
     "title": "Tokens de acesso",

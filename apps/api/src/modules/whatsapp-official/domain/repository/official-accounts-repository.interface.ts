@@ -129,5 +129,4 @@ export interface IOfficialAccountsRepository {
   claimHealthChecksInternal(now: Date, limit: number): Promise<string[]>;
   /** Something changed at Meta: check the devices of this WABA now. */
   requestHealthChecksInternal(wabaId: string): Promise<void>;
-  existsInternal(deviceId: string): Promise<boolean>;
 }

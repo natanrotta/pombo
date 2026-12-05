@@ -54,7 +54,8 @@ what official devices had stored encrypted.
 5. **Pausing keeps the keys.** Only an unlink, or WhatsApp itself, erases them. A shutdown never
    logs out.
 6. **A backoff resets only after a stable period**, never just because it connected. The storm
-   breaker also survives a restart (it counts the connections in `device_connection_log`), so a
+   breaker also survives a restart (it reads the last 32 connections kept in
+   `device_whatsapp.recent_connections`), so a
    process that keeps restarting does not become a loop of logins. A manual connect clears it.
 7. **No connection without the database.** If something received cannot be saved, the session
    reconnects, so that WhatsApp sends it again, but only after the database answers.
@@ -182,10 +183,10 @@ what official devices had stored encrypted.
     of type `unsupported`, with the name of what it was (`poll`, `live_location`, `event`, …).
 15. **The photos are paced too.** `POST /v1/sessions/{id}/avatar` waits its turn, one every 3 s
     per number, and fetches the file only from WhatsApp's own servers. When WhatsApp says a photo
-    changed (`events.Picture`), the chat's `avatar_checked_at` is cleared, and the API's queue
-    `avatar-fetch` takes it first. The device's own profile (`GET /v1/sessions/{id}/me`: number, push
+    changed (`events.Picture`), the chat's `avatar_checked_at` is cleared, and the API's media
+    loop takes it first. The device's own profile (`GET /v1/sessions/{id}/me`: number, push
     or business name, about) and photo (`GET /v1/sessions/{id}/me/avatar`, the same pace) are read
-    by the API's queue `device-profile-refresh`.
+    by the API's device-profile loop.
 16. **What the outbox sends:** a text, a file (image, video, audio, document; a sticker only as
     WebP, a GIF only as MP4, by the bytes), a location, 1–10 contacts (the vCards are written
     here), a reaction, and a delete for everyone. Only a text shows "typing…". A delete for
@@ -204,7 +205,10 @@ what official devices had stored encrypted.
     with the parsing of live ones (`rowOf`), through `db.SaveHistory`: a received one is already
     read, no event is appended (no webhook), and the dashboard hears once per chat
     (`pingo.history_import`). Otherwise the history only seeds the chats. The pairing import
-    reports the phone's percent in its `history_sync` row; the API's queue drives the others.
+    keeps the phone's percent in `device_whatsapp.history_progress` and tells it live
+    (`history_sync.progress`, whose id is the device's); 100 closes it (`sync_history` off), as do
+    a cancel and a "sync now" from the API, and a closed one never reopens. The API drives a
+    "sync now" in memory.
 
 ## 4. Security
 

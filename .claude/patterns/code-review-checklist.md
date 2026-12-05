@@ -53,9 +53,9 @@ For full architectural context, see `.claude/patterns/backend.md` and `.claude/p
 | B-H7 | Multi-step write across tables not wrapped in `prisma.$transaction(...)` | Risk of orphan rows on partial failure |
 | B-H8 | List endpoint without pagination (`findMany` without `skip`/`take`) | Unbounded query; will timeout at scale |
 | B-H9 | N+1 query (loop calling `findById` instead of `findMany({ where: { id: { in: ids } } })`) | Easy to miss; add an `include` or batch query |
-| B-H10 | Long-running operation (file cleanup, bulk delete >10, email, webhook fan-out, LLM call) inline instead of queued | Move to BullMQ |
+| B-H10 | Long-running operation (file cleanup, bulk delete >10, email, webhook fan-out, LLM call) inline in the request | Make it a row in Postgres that a background loop claims (`backend.md` § Background work) |
 | B-H11 | Inline tenancy check (`if (!entity \|\| entity.accountId !== caller)`) after an unscoped read, instead of a scoped repository read (`findById(accountId, id)`) | Scope the read; if a post-read check is genuinely needed, add a `shared/util/ensure-same-account.ts` helper, never an inline `if` |
-| B-H12 | `console.log` instead of `ILoggerProvider` | Replace; never ship `console.*` (a command-line script, such as `src/dlq.ts`, may, with the file-level `eslint-disable no-console`) |
+| B-H12 | `console.log` instead of `ILoggerProvider` | Replace; never ship `console.*` (a command-line script may, with the file-level `eslint-disable no-console`) |
 | B-H13 | Missing `@@index([account_id])` on a multi-tenant table | Add in `schema.prisma` and migrate |
 | B-H14 | Test mocks the database (Prisma client) instead of mocking the repository | Mock at the repository boundary; integration tests should hit a real DB |
 | B-H15 | Job processor missing per-item `try/catch` (one bad item kills the whole batch) | Wrap each iteration; track `succeeded` / `failed` |

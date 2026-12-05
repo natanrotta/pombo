@@ -108,24 +108,6 @@ const COPY: Record<
     action:
       'Abra o dispositivo e troque o token em Credenciais. Um número da API oficial tem o botão "Entrar de novo com a Meta", para a mesma conta que o conectou; uma conta do Instagram recebe um token novo colado.',
   },
-  queue_down: {
-    title: "O Redis das filas está fora do ar",
-    what: "O Pingo não consegue usar as filas. Nada se perde, porque o trabalho está no banco, mas ele só volta a andar quando o Redis voltar.",
-    action:
-      "Verifique o Redis das filas, o espaço e a memória dele, e a rede até ele.",
-  },
-  queue_stalled: {
-    title: "Uma fila está parada",
-    what: "Nenhum worker está processando esta fila, ou ela está acumulando há mais de 5 minutos.",
-    action:
-      "Veja se o container do worker está no ar e os logs dele. Se ele estiver bem, aumente a concorrência da fila em QUEUE_CONCURRENCY.",
-  },
-  dead_letters: {
-    title: "Há trabalho que não foi processado",
-    what: "Esta fila tem itens que esgotaram todas as tentativas. Eles estão guardados, esperando uma decisão.",
-    action:
-      "Rode `make dlq-list` para ver os erros. Corrija a causa e rode `make dlq-redrive`. Este aviso se repete uma vez por dia enquanto houver itens.",
-  },
   connector_down: {
     title: "O conector do WhatsApp está fora do ar",
     what: "A API não consegue usar o conector. Sem ele, nenhum número fica conectado.",
@@ -147,17 +129,14 @@ const RESOLVED = {
   official: "A Meta voltou a aceitar os envios deste número.",
   instagram: "A Meta voltou a aceitar esta conta do Instagram.",
   service: "O serviço voltou a responder. Confira se os números reconectaram.",
-  queue: "As filas voltaram ao normal, e o que esperava já está andando.",
 };
 
-function resolvedText({ kind, device }: ProblemEmailVars): string {
+function resolvedText({ device }: ProblemEmailVars): string {
   if (device) {
     if (device.type === "INSTAGRAM") return RESOLVED.instagram;
     return device.type === "WHATSAPP" ? RESOLVED.device : RESOLVED.official;
   }
-  return kind === "connector_down" || kind === "database_down"
-    ? RESOLVED.service
-    : RESOLVED.queue;
+  return RESOLVED.service;
 }
 
 export interface ProblemEmailVars {
@@ -167,8 +146,6 @@ export interface ProblemEmailVars {
   resolvedAt: Date | null;
   /** Null for a problem of the whole service. */
   device: DeviceResponseDTO | null;
-  /** The queue that the problem is about, if it is about one. */
-  queue: string | null;
   /** Without a slash at the end. */
   frontendUrl: string;
 }
@@ -187,11 +164,11 @@ export function renderProblemEmail(vars: ProblemEmailVars): {
   html: string;
   text: string;
 } {
-  const { kind, device, queue, resolvedAt, frontendUrl } = vars;
+  const { kind, device, resolvedAt, frontendUrl } = vars;
   const session = device?.type === "WHATSAPP" ? device : null;
   const copy = COPY[kind];
   const p = EMAIL_PALETTE;
-  const name = device ? oneLine(device.name) : queue;
+  const name = device ? oneLine(device.name) : null;
   const label = name ? `${copy.title}: ${name}` : copy.title;
   const subject = `[Pingo] ${resolvedAt ? "Resolvido: " : ""}${label}`;
   const headline = resolvedAt ? `Resolvido: ${copy.title}` : copy.title;
@@ -220,7 +197,6 @@ export function renderProblemEmail(vars: ProblemEmailVars): {
               : []),
         ] as [string, string][])
       : []),
-    ...(queue ? ([["Fila", queue]] as [string, string][]) : []),
     ["Começou em", dateTime.format(vars.openedAt)],
     ...(resolvedAt
       ? ([["Terminou em", dateTime.format(resolvedAt)]] as [string, string][])

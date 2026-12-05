@@ -22,13 +22,3 @@ if (process.env["API_TEST_DATABASE_URL"]) {
 }
 dotenv.config({ path: path.join(API_ROOT, ".env"), quiet: true });
 dotenv.config({ path: path.join(API_ROOT, ".env.example"), quiet: true });
-
-// The same for the specs of the queues (`*.redis.spec.ts`): `host:port` of a
-// DISPOSABLE Redis.
-const testRedis = process.env["API_TEST_REDIS"];
-if (testRedis) {
-  const [host, port] = testRedis.split(":");
-  process.env["QUEUE_REDIS_HOST"] = host;
-  process.env["QUEUE_REDIS_PORT"] = port;
-  process.env["QUEUE_REDIS_PASSWORD"] = "";
-}

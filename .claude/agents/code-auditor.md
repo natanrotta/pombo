@@ -95,7 +95,7 @@ Use these checks aggressively (high-leverage, easy to grep). A grep hit is a can
 | B-C14 | A middleware factory mounted without being called: `.use(authMiddleware)`, `.use(apiTokenAuthMiddleware)`, `.use(emailVerificationAuthMiddleware)` with no `()` | `core/http/routes/route-mount.spec.ts` |
 | B-H1 | Repository return type is the Prisma model instead of the domain entity | § Repository |
 | B-H3 | Prisma `catch` block without `mapPrismaError(error)` | § Repository |
-| B-H6 | `new RedisCacheProvider()` / `new BullMQQueueProvider()` inside use case | § DI |
+| B-H6 | `new RedisCacheProvider()` / `new PrismaXRepository()` inside use case | § DI |
 | B-H7 | Multi-table writes outside `prisma.$transaction(` | § Transactions |
 | B-H8 | `findMany(` without `skip`/`take` on a list endpoint | § Pagination |
 | B-H10 | Inline `this.mailProvider.send(` / `this.sender.send(` (the webhook sender) / `llm.invoke(` newly added to a request path | § Queues |

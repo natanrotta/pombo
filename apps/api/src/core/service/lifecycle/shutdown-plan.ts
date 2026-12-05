@@ -4,11 +4,7 @@ import { DI_TOKENS } from "@core/container/tokens";
 import { shutdownRateLimitStore } from "@core/http/middlewares/rate-limit-store";
 import type { IDeviceEventsListener } from "@modules/events/domain/provider/device-events-listener.interface";
 import type { ILiveEventsListener } from "@modules/events/domain/provider/live-events-listener.interface";
-import type {
-  ICacheProvider,
-  IEventBus,
-  IQueueProvider,
-} from "@shared/provider";
+import type { ICacheProvider } from "@shared/provider";
 import type { ShutdownPlan } from "./graceful-shutdown";
 
 export interface ShutdownPlanDeps {
@@ -44,7 +40,7 @@ export function buildShutdownPlan({
 }: ShutdownPlanDeps): ShutdownPlan {
   return [
     // 1. Stop accepting connections and drain in-flight requests FIRST, so no
-    //    request below finds its queue/cache yanked away mid-flight. The live
+    //    request below finds its cache yanked away mid-flight. The live
     //    streams never end by themselves: they are closed, so the drain can
     //    finish (the browsers reconnect to another replica).
     [
@@ -57,7 +53,8 @@ export function buildShutdownPlan({
             .shutdown(),
       },
     ],
-    // 2. The timers: alerts, sweeps and retention. And the new events.
+    // 2. The background loops, waiting for the work in progress (a webhook
+    //    being delivered, a file being copied). And the new events.
     [
       { name: "background-jobs", run: stopBackgroundJobs },
       {
@@ -68,19 +65,7 @@ export function buildShutdownPlan({
             .shutdown(),
       },
     ],
-    // 3. The jobs in progress, then everything else on Redis.
-    [
-      {
-        name: "queue",
-        run: () =>
-          container.resolve<IQueueProvider>(DI_TOKENS.QueueProvider).shutdown(),
-      },
-      {
-        name: "event-bus",
-        run: () => container.resolve<IEventBus>(DI_TOKENS.EventBus).shutdown(),
-      },
-    ],
-    // 4. The remaining Redis clients.
+    // 3. The Redis clients.
     [
       {
         name: "cache",

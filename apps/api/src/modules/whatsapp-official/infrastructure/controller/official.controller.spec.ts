@@ -218,7 +218,7 @@ describe("OfficialController", () => {
         SyncAccountTemplatesUseCase,
       );
       expect(execute).toHaveBeenCalledWith("account-1", deviceId);
-      expect(res.status).toHaveBeenCalledWith(202);
+      expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith({ ok: true, data });
     });
   });

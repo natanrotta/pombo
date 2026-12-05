@@ -206,7 +206,7 @@ describe("RefreshDeviceProfileUseCase", () => {
     expect(storage.delete).toHaveBeenCalledWith(key);
   });
 
-  it("does nothing for a device that is gone, and lets an error reach the queue", async () => {
+  it("does nothing for a device that is gone, and lets an error reach the loop", async () => {
     const { devices, profiles, sources, sut } = setup();
     await sut.execute({ deviceId: "gone" });
     expect(profiles.saveInternal).not.toHaveBeenCalled();

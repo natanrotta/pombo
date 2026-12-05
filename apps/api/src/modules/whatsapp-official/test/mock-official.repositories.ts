@@ -67,7 +67,6 @@ export const mockOfficialAccountsRepository = () => ({
   requestHealthChecksInternal: vi
     .fn<IOfficialAccountsRepository["requestHealthChecksInternal"]>()
     .mockResolvedValue(undefined),
-  existsInternal: vi.fn<IOfficialAccountsRepository["existsInternal"]>(),
 });
 
 export const mockOfficialInboxRepository = () => ({
@@ -114,9 +113,6 @@ export const mockMessageTemplatesRepository = () => ({
   lastSync: vi
     .fn<IMessageTemplatesRepository["lastSync"]>()
     .mockResolvedValue(null),
-  startSync: vi.fn<IMessageTemplatesRepository["startSync"]>(),
-  requestAnotherSync:
-    vi.fn<IMessageTemplatesRepository["requestAnotherSync"]>(),
   lastSyncs: vi
     .fn<IMessageTemplatesRepository["lastSyncs"]>()
     .mockResolvedValue(new Map()),
@@ -126,24 +122,9 @@ export const mockMessageTemplatesRepository = () => ({
   countSends: vi
     .fn<IMessageTemplatesRepository["countSends"]>()
     .mockResolvedValue(new Map()),
-  findPageToFetch: vi
-    .fn<IMessageTemplatesRepository["findPageToFetch"]>()
-    .mockResolvedValue(null),
-  savePage: vi
-    .fn<IMessageTemplatesRepository["savePage"]>()
-    .mockResolvedValue(true),
-  listPendingPages: vi.fn<IMessageTemplatesRepository["listPendingPages"]>(),
-  failSync: vi.fn<IMessageTemplatesRepository["failSync"]>(),
-  endSync: vi
-    .fn<IMessageTemplatesRepository["endSync"]>()
-    .mockResolvedValue(undefined),
-  reopenSync: vi.fn<IMessageTemplatesRepository["reopenSync"]>(),
-  syncState: vi.fn<IMessageTemplatesRepository["syncState"]>(),
+  saveImport: vi.fn<IMessageTemplatesRepository["saveImport"]>(),
+  failImport: vi.fn<IMessageTemplatesRepository["failImport"]>(),
   applyChange: vi
     .fn<IMessageTemplatesRepository["applyChange"]>()
     .mockResolvedValue(undefined),
-  purgeSyncs: vi.fn<IMessageTemplatesRepository["purgeSyncs"]>(),
-  listStaleInternal: vi
-    .fn<IMessageTemplatesRepository["listStaleInternal"]>()
-    .mockResolvedValue([]),
 });

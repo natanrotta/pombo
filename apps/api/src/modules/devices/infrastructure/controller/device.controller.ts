@@ -6,7 +6,6 @@ import {
   GetDeviceUseCase,
   GetDeviceQrUseCase,
   ListDeviceGroupsUseCase,
-  ListConnectionLogUseCase,
   RequestPairingCodeUseCase,
   UpdateDeviceWebhooksUseCase,
   RenameDeviceUseCase,
@@ -56,13 +55,6 @@ export class DeviceController {
   async listGroups(req: Request, res: Response): Promise<Response> {
     const { id } = req.params as { id: string };
     const useCase = container.resolve(ListDeviceGroupsUseCase);
-    const result = await useCase.execute(req.auth.accountId, id);
-    return res.status(200).json({ ok: true, data: result });
-  }
-
-  async listConnectionLog(req: Request, res: Response): Promise<Response> {
-    const { id } = req.params as { id: string };
-    const useCase = container.resolve(ListConnectionLogUseCase);
     const result = await useCase.execute(req.auth.accountId, id);
     return res.status(200).json({ ok: true, data: result });
   }

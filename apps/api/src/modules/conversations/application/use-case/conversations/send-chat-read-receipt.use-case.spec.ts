@@ -77,7 +77,7 @@ describe("SendChatReadReceiptUseCase", () => {
     expect(sendReadReceipt).not.toHaveBeenCalled();
   });
 
-  it("lets an error of the provider reach the queue, which tries again", async () => {
+  it("lets an error of the provider reach the caller, which logs it", async () => {
     const { conversations, sendReadReceipt, sut } = setup();
     conversations.addMessage({
       deviceId: "d",

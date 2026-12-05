@@ -65,13 +65,11 @@
   "sync": {
     "action": "Sincronizar",
     "label": "Sincronizar modelos",
-    "running_one": "Sincronizando: {{count}} modelo salvo até agora",
-    "running_other": "Sincronizando: {{count}} modelos salvos até agora",
+    "running": "Sincronizando…",
     "done": "Sincronizado em {{date}}",
     "never": "Ainda não sincronizado",
     "failed": "A sincronização falhou",
-    "failedDescription": "Os modelos que já estavam aqui foram mantidos. Tente de novo em instantes.",
-    "stalled": "Está demorando mais que o esperado"
+    "failedDescription": "Os modelos que já estavam aqui foram mantidos. Tente de novo em instantes."
   },
   "empty": {
     "title": "Nenhum modelo por aqui",

@@ -12,7 +12,6 @@ import { instagramRoutes } from "@modules/instagram/infrastructure/route/instagr
 import { messageRoutes } from "@modules/messaging/infrastructure/route/message.routes";
 import { liveEventsRoutes } from "@modules/events/infrastructure/route/live-events.routes";
 import { getGatewayHealth } from "@modules/devices/infrastructure/health/gateway-health";
-import { getQueuesHealth } from "@modules/queues/infrastructure/health/queues-health";
 import { userRateLimit } from "../middlewares";
 import { logger } from "../logger";
 import { container, DI_TOKENS } from "@core/container";
@@ -29,16 +28,12 @@ const apiVersion = container.resolve<string>(DI_TOKENS.ApiVersion);
 // are connected as INFORMATION: a disconnected one does NOT flip this to 503.
 // Container liveness is the separate always-200 `/healthz`.
 router.get("/health", async (_req, res) => {
-  const [gateway, queues] = await Promise.all([
-    getGatewayHealth(),
-    getQueuesHealth(),
-  ]);
+  const gateway = await getGatewayHealth();
   return res.status(200).json({
     ok: true,
     version: apiVersion,
     uptimeSeconds: Math.round(process.uptime()),
     ...(gateway ? { gateway } : {}),
-    ...(queues ? { queues } : {}),
   });
 });
 

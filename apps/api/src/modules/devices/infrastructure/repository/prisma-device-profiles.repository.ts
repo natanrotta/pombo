@@ -1,17 +1,9 @@
 import { injectable } from "tsyringe";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { recordDeadLetter } from "@core/database/record-dead-letter";
 import { Prisma } from "@generated/prisma/client";
 import type { IDeviceProfilesRepository } from "@modules/devices/domain/repository/device-profiles-repository.interface";
-import type {
-  DeviceProfileWork,
-  SavedDeviceProfile,
-} from "@modules/devices/domain/value-object/device-profile";
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
+import type { SavedDeviceProfile } from "@modules/devices/domain/value-object/device-profile";
 
 const run = async <T>(work: () => Promise<T>): Promise<T> => {
   try {
@@ -24,8 +16,7 @@ const run = async <T>(work: () => Promise<T>): Promise<T> => {
 /**
  * A refresh is due when it was asked for, or when the device connected after
  * the last one: the unofficial ones at each connection of the session, the
- * official and Instagram ones when they became usable. The same predicate for
- * the sweep and for `stateInternal`.
+ * official and Instagram ones when they became usable.
  */
 const DUE = Prisma.raw(`(
   d.profile_requested_at IS NOT NULL
@@ -49,11 +40,10 @@ const DUE = Prisma.raw(`(
 export class PrismaDeviceProfilesRepository implements IDeviceProfilesRepository {
   request(accountId: string, deviceId: string, now: Date): Promise<boolean> {
     return run(async () => {
-      // Claimed now: the use case tells a worker at once, and the sweep only
-      // takes it again if that job is lost.
+      // Not taken: the loop of any process takes it in its next round.
       const { count } = await prisma.device.updateMany({
         where: { id: deviceId, account_id: accountId },
-        data: { profile_requested_at: now, profile_claimed_at: now },
+        data: { profile_requested_at: now, profile_claimed_at: null },
       });
       return count > 0;
     });
@@ -174,40 +164,16 @@ export class PrismaDeviceProfilesRepository implements IDeviceProfilesRepository
     );
   }
 
-  async failInternal(failure: QueueFailure<DeviceProfileWork>): Promise<void> {
-    await run(() =>
-      prisma.$transaction(async (tx) => {
-        const isNew = await recordDeadLetter(tx, failure);
-        if (!isNew || !failure.work) return;
-        // Ended: the old profile stays, and the next connection tries again.
-        await tx.device.updateMany({
-          where: { id: failure.work.deviceId },
-          data: {
-            profile_requested_at: null,
-            profile_claimed_at: null,
-            profile_checked_at: failure.failedAt,
-          },
-        });
-      }),
-    );
-  }
-
-  reopenInternal(deviceId: string, now: Date): Promise<boolean> {
+  endInternal(deviceId: string, now: Date): Promise<void> {
     return run(async () => {
-      const { count } = await prisma.device.updateMany({
+      await prisma.device.updateMany({
         where: { id: deviceId },
-        data: { profile_requested_at: now, profile_claimed_at: null },
+        data: {
+          profile_requested_at: null,
+          profile_claimed_at: null,
+          profile_checked_at: now,
+        },
       });
-      return count > 0;
-    });
-  }
-
-  stateInternal(deviceId: string): Promise<WorkState> {
-    return run(async () => {
-      const [row] = await prisma.$queryRaw<{ due: boolean }[]>`
-        SELECT ${DUE} AS due FROM device d WHERE d.id = ${deviceId}`;
-      if (!row) return "gone";
-      return row.due ? "pending" : "done";
     });
   }
 }

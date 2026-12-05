@@ -10,7 +10,6 @@ export {
   mockJwtProvider,
   mockCacheProvider,
   mockStorageProvider,
-  mockQueueProvider,
   mockLoggerProvider,
   mockErrorReporter,
   mockMailProvider,

@@ -424,8 +424,6 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
       deviceType: "WHATSAPP",
       isGroup: false,
     });
-    expect(await sut.chatExistsInternal(chatId)).toBe(true);
-    expect(await sut.chatExistsInternal(randomUUID())).toBe(false);
   });
 
   it("empties the payload of an old message whose file is settled", async () => {

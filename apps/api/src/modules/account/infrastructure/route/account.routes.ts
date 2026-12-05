@@ -31,9 +31,4 @@ accountRoutes.delete(
   asyncHandler(accountController.revokeApiToken.bind(accountController)),
 );
 
-accountRoutes.get(
-  "/api-usage",
-  asyncHandler(accountController.getApiUsage.bind(accountController)),
-);
-
 export { accountRoutes };

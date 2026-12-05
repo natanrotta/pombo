@@ -81,7 +81,7 @@ setup_swap() {
 }
 
 # 80/443 só a partir do Cloudflare: é o que torna o CF-Connecting-IP confiável.
-# Banco, Redis, worker e conector não publicam porta, e a API só em 127.0.0.1.
+# Banco, Redis e conector não publicam porta, e a API só em 127.0.0.1.
 setup_firewall() {
   log "Firewall: SSH aberto, 80/443 só do Cloudflare"
   local v4 v6 ip
@@ -153,8 +153,8 @@ create_secrets() {
     done
   fi
   [ -s "$secret" ] || openssl rand -hex 32 | tr -d '\n' > "$secret"
-  [ -s "$data_env" ] || printf 'REDIS_PASSWORD=%s\nQUEUE_REDIS_PASSWORD=%s\n' \
-    "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "$data_env"
+  [ -s "$data_env" ] || printf 'REDIS_PASSWORD=%s\n' \
+    "$(openssl rand -hex 32)" > "$data_env"
   db_password="$(cat "$secret")"
   db_url="postgresql://pingo:${db_password}@db:5432/pingo?schema=public"
 
@@ -164,9 +164,7 @@ create_secrets() {
     # Uma integração opcional sem valor (<PLACEHOLDER>) começa desligada.
     sed -E 's/^([A-Z_][A-Z0-9_]*)=<[A-Z0-9_]+>$/\1=/' "$prod.example" > "$prod.next"
     set_env "$prod.next" DATABASE_URL "$db_url"
-    for key in REDIS_PASSWORD QUEUE_REDIS_PASSWORD; do
-      set_env "$prod.next" "$key" "$(sed -n "s/^$key=//p" "$data_env")"
-    done
+    set_env "$prod.next" REDIS_PASSWORD "$(sed -n "s/^REDIS_PASSWORD=//p" "$data_env")"
     set_env "$prod.next" JWT_SECRET "$(openssl rand -hex 48)"
     set_env "$prod.next" CONNECTOR_TOKEN "$token"
     set_env "$prod.next" MESSAGE_ENCRYPTION_KEY "$(openssl rand -base64 32)"

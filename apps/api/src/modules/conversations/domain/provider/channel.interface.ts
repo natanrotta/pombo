@@ -192,8 +192,8 @@ export interface IChannel {
    *  none. A channel without it never has its photos fetched. */
   fetchAvatar?(target: AvatarTarget): Promise<ChannelMedia | null>;
   /** Tells the person that Pingo read the messages of `target`, after the read
-   *  is saved (`chat-read-receipt`). An error makes the queue try again; it never
-   *  changes the read. A channel without it sends no receipt. */
+   *  is saved, in the background. An error is logged and never tried again; it
+   *  never changes the read. A channel without it sends no receipt. */
   sendReadReceipt?(target: ReadReceiptTarget): Promise<void>;
   /** "Nova conversa": the chat of a number, found or created (with its
    *  contact), and brought back if it was deleted. A chat that had no message

@@ -1,6 +1,6 @@
 import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
 
-/** The queue's behavior lives in SQL, so specs only script its answers. */
+/** How the deliveries are claimed lives in SQL, so specs only script its answers. */
 export const mockWebhookDeliveriesRepository = () => ({
   listDead: vi.fn<IWebhookDeliveriesRepository["listDead"]>(),
   resend: vi.fn<IWebhookDeliveriesRepository["resend"]>(),

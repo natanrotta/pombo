@@ -19,12 +19,7 @@ import type {
   IWebhookDeliveriesRepository,
   NewDelivery,
 } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
-import {
-  type DeliveryWork,
-  WEBHOOK_DELIVERY_QUEUE,
-} from "@modules/webhooks/domain/value-object/webhook-queues";
 import type { AppConfig } from "@shared/provider/app-config.interface";
-import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
 const MAX_EVENTS = 100;
 /** Then the device goes to the end of the line. */
@@ -59,7 +54,8 @@ interface Context {
 /**
  * Turns new events of a device into webhook deliveries, whatever its type. The
  * deliveries and the position in the log are saved together, so a crash neither
- * loses nor repeats an event, and two jobs of one device cannot both win.
+ * loses nor repeats an event, and two processes relaying one device cannot both
+ * win. The delivery loop finds the new deliveries by itself.
  */
 @injectable()
 export class RelayEventsUseCase {
@@ -72,8 +68,6 @@ export class RelayEventsUseCase {
     private readonly devicesRepository: IDevicesRepository,
     @inject(DI_TOKENS.ConversationsRepository)
     private readonly conversations: IConversationsRepository,
-    @inject(DI_TOKENS.QueueProvider)
-    private readonly queues: IQueueProvider,
     @inject(DI_TOKENS.AppConfig)
     private readonly config: AppConfig,
   ) {}
@@ -134,26 +128,7 @@ export class RelayEventsUseCase {
       deliveries: created,
       cancelDisconnectsBefore,
     });
-    await this.announce(deviceId, created);
     return toSeq < stream.lastSeq || events.length === MAX_EVENTS;
-  }
-
-  /** Once per URL, when its first delivery can leave. */
-  private async announce(
-    deviceId: string,
-    created: NewDelivery[],
-  ): Promise<void> {
-    const first = new Map<DeliveryWork["hook"], Date>();
-    for (const { hook, notBefore } of created) {
-      if (!first.has(hook)) first.set(hook, notBefore);
-    }
-    for (const [hook, notBefore] of first) {
-      await this.queues.announce(
-        WEBHOOK_DELIVERY_QUEUE,
-        { deviceId, hook },
-        Math.max(notBefore.getTime() - Date.now(), 0),
-      );
-    }
   }
 
   private async readContext(

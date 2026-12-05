@@ -1,7 +1,7 @@
 import type { DeviceEventPayloads, DeviceEventType } from "@pingo/shared-types";
 import type { Prisma } from "@generated/prisma/client";
 
-/** Postgres tells the workers here, when the transaction commits. The connector
+/** Postgres tells the loops here, when the transaction commits. The connector
  *  uses the same channel. */
 export const DEVICE_EVENTS_CHANNEL = "device_events";
 

@@ -4,7 +4,6 @@ export { GetDeviceUseCase } from "./get-device.use-case";
 export { GetDeviceQrUseCase } from "./get-device-qr.use-case";
 export { RequestPairingCodeUseCase } from "./request-pairing-code.use-case";
 export { ListDeviceGroupsUseCase } from "./list-device-groups.use-case";
-export { ListConnectionLogUseCase } from "./list-connection-log.use-case";
 export { UpdateDeviceWebhooksUseCase } from "./update-device-webhooks.use-case";
 export { RenameDeviceUseCase } from "./rename-device.use-case";
 export { ConnectDeviceUseCase } from "./connect-device.use-case";

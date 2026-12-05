@@ -71,11 +71,7 @@ export class PrismaAlertsRepository implements IAlertsRepository {
     }
   }
 
-  async claimDue(
-    now: Date,
-    leaseUntil: Date,
-    remind: { kinds: ProblemKind[]; toldBefore: Date },
-  ): Promise<DueAlert[]> {
+  async claimDue(now: Date, leaseUntil: Date): Promise<DueAlert[]> {
     try {
       const rows = await prisma.alert.findMany({
         where: {
@@ -87,10 +83,6 @@ export class PrismaAlertsRepository implements IAlertsRepository {
               OR: [
                 { told_kind: null },
                 { NOT: { told_kind: { equals: prisma.alert.fields.kind } } },
-                {
-                  kind: { in: remind.kinds },
-                  told_at: { lt: remind.toldBefore },
-                },
               ],
             },
           ],

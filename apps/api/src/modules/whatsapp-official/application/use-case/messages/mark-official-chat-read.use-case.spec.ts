@@ -1,10 +1,9 @@
-import { CHAT_READ_RECEIPT_QUEUE } from "@modules/conversations/domain/value-object/read-receipt-queue";
 import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
 import { MetaUnreachableError } from "@modules/whatsapp-official/domain/value-object/meta-error";
 import { mockOfficialInboxRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
 import { makeOfficialContext } from "@modules/whatsapp-official/test/official.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
-import { mockLoggerProvider, mockQueueProvider } from "@test/mocks";
+import { mockLoggerProvider } from "@test/mocks";
 import { MarkOfficialChatReadUseCase } from "./mark-official-chat-read.use-case";
 
 const PHONE = "5511988887777";
@@ -24,21 +23,21 @@ function setup() {
     occurredAt: new Date("2025-01-01"),
   });
   inbox.markRead.mockResolvedValue(3);
-  const queues = mockQueueProvider();
+  const receipts = { execute: vi.fn().mockResolvedValue(undefined) };
   const logger = mockLoggerProvider();
   const sut = new MarkOfficialChatReadUseCase(
     context.official,
     conversations,
     inbox,
-    queues,
+    receipts,
     logger,
   );
-  return { ...context, inbox, queues, logger, sut };
+  return { ...context, inbox, receipts, logger, sut };
 }
 
 describe("MarkOfficialChatReadUseCase", () => {
-  it("marks everything until the newest unread in Pingo, then queues Meta's receipt", async () => {
-    const { sut, meta, inbox, queues } = setup();
+  it("marks everything until the newest unread in Pingo, then receipts Meta's receipt", async () => {
+    const { sut, meta, inbox, receipts } = setup();
 
     await expect(
       sut.execute("account-1", "device-1", "chat-1"),
@@ -51,17 +50,17 @@ describe("MarkOfficialChatReadUseCase", () => {
       expect.any(Date),
     );
     const readAt = (inbox.markRead.mock.calls[0]![3] as Date).toISOString();
-    expect(queues.announce).toHaveBeenCalledWith(CHAT_READ_RECEIPT_QUEUE, {
+    expect(receipts.execute).toHaveBeenCalledWith({
       chatId: "chat-1",
       readAt,
     });
-    // Meta is never called in the request: only the queue does it.
+    // Meta is called by the receipt, after the answer: not by the mark itself.
     expect(meta.calls).toEqual([]);
   });
 
-  it("queue down keeps the read and answers OK", async () => {
-    const { sut, inbox, queues, logger } = setup();
-    queues.announce.mockRejectedValue(new Error("Redis is down"));
+  it("a receipt that fails keeps the read and answers OK", async () => {
+    const { sut, inbox, receipts, logger } = setup();
+    receipts.execute.mockRejectedValue(new Error("the channel is down"));
 
     await expect(
       sut.execute("account-1", "device-1", "chat-1"),
@@ -69,21 +68,22 @@ describe("MarkOfficialChatReadUseCase", () => {
       read: expect.any(Number),
     });
     expect(inbox.markRead).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ chatId: "chat-1", error: "Redis is down" }),
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalled());
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ chatId: "chat-1", error: "Error" }),
       expect.any(String),
     );
   });
 
   it("does nothing when everything is read", async () => {
-    const { sut, meta, inbox, queues } = setup();
+    const { sut, meta, inbox, receipts } = setup();
     inbox.findLastUnread.mockResolvedValue(null);
     await expect(
       sut.execute("account-1", "device-1", "chat-1"),
     ).resolves.toEqual({ read: 0 });
     expect(meta.calls).toEqual([]);
     expect(inbox.markRead).not.toHaveBeenCalled();
-    expect(queues.announce).not.toHaveBeenCalled();
+    expect(receipts.execute).not.toHaveBeenCalled();
   });
 
   it("reads in Pingo even when Meta is unreachable or the token is gone", async () => {

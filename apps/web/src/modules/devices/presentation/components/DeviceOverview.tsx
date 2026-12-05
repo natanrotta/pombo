@@ -2,7 +2,6 @@ import { Grid, Stack } from "@chakra-ui/react";
 import { Panel } from "@/shared/components/ui/Panel";
 import { DeviceAccountPanel } from "@/modules/devices/presentation/components/DeviceAccountPanel";
 import { DeviceAlerts } from "@/modules/devices/presentation/components/DeviceAlerts";
-import { DeviceConnectionLogSection } from "@/modules/devices/presentation/components/DeviceConnectionLogSection";
 import {
   DeviceConnectionPanel,
   DeviceDangerZone,
@@ -44,11 +43,9 @@ export function DeviceOverview({ device }: DeviceOverviewProps) {
               )}
             </Panel>
           ) : null}
-          {device.type === "WHATSAPP" ? (
-            <DeviceConnectionLogSection deviceId={device.id} />
-          ) : (
+          {device.type !== "WHATSAPP" ? (
             <DeviceCredentialsPanel device={device} />
-          )}
+          ) : null}
         </Stack>
         <Stack gap="4" minW={0}>
           <DeviceConnectionPanel device={device} />

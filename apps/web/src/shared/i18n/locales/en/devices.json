@@ -444,7 +444,7 @@
     },
     "NEEDS_OPERATOR": {
       "title": "Pingo stopped reconnecting",
-      "description": "WhatsApp repeated an unknown error. Check the connection history below before you click Connect."
+      "description": "WhatsApp repeated an unknown error. Look at the phone before you click Connect."
     },
     "passkey": {
       "title": "WhatsApp asked for a passkey",
@@ -502,21 +502,6 @@
       "http_error": "The destination refused it",
       "unreadable": "The content or the key could not be opened"
     }
-  },
-  "log": {
-    "title": "Connection history",
-    "description": "Every change in the last 90 days, and why.",
-    "showAll": "Show all ({{count}})",
-    "showLess": "Show less",
-    "empty": {
-      "title": "Nothing here yet",
-      "description": "The history starts with the first connection."
-    },
-    "error": {
-      "title": "The history could not be loaded",
-      "description": "We will try again in a moment."
-    },
-    "viewAll": "View all"
   },
   "receiveSecret": {
     "title": "Secret of who receives the messages",

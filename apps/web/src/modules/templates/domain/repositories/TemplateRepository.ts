@@ -11,7 +11,7 @@ export interface TemplateRepository {
     deviceId: string | null,
     signal?: AbortSignal,
   ): Promise<AccountTemplateCatalog>;
-  /** Starts an import of the WABA of one device, or of every one, or returns
-   *  the one that is running. Null without an official device. */
+  /** Imports the templates of the WABA of one device, or of every one, and
+   *  answers how it ended. Null without an official device. */
   syncAccount(deviceId: string | null): Promise<TemplateSync | null>;
 }

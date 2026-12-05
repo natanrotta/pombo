@@ -4,7 +4,6 @@
  */
 import type {
   ApiTokenDTO,
-  ApiUsageDTO,
   CreateApiTokenRequestDTO,
   CreateApiTokenResponseDTO,
 } from "@pingo/shared-types";
@@ -15,5 +14,3 @@ export type ApiToken = ApiTokenDTO;
 export type CreateApiTokenInput = CreateApiTokenRequestDTO;
 /** Returned once, when a token is created: it carries the clear token. */
 export type CreatedApiToken = CreateApiTokenResponseDTO;
-/** The requests of the account's tokens in the last 24 hours. */
-export type ApiUsage = ApiUsageDTO;

@@ -7,14 +7,6 @@ import {
   StoreMessageMediaUseCase,
 } from "@modules/conversations/application/use-case/media";
 import type { IMessageMediaRepository } from "@modules/conversations/domain/repository/message-media-repository.interface";
-import {
-  AVATAR_FETCH_QUEUE,
-  type AvatarWork,
-} from "@modules/conversations/domain/value-object/media-queues";
-import type {
-  IQueueProvider,
-  WorkSource,
-} from "@shared/provider/queue-provider.interface";
 import type { IStorageProvider } from "@shared/provider/storage-provider.interface";
 
 /** How often the media loop looks for files to copy. */
@@ -24,6 +16,8 @@ export const MEDIA_STORE_INTERVAL_MS = 5_000;
 export const MEDIA_STORE_ATTEMPTS = 5;
 /** Files copied at once by each process. */
 const MEDIA_STORE_BATCH = 4;
+/** Photos of chats fetched in each round, one after the other. */
+export const AVATAR_BATCH = 4;
 /** Messages whose files are deleted in one round. */
 const RELEASE_BATCH = 100;
 const MINUTE_MS = 60_000;
@@ -41,11 +35,12 @@ export const mediaRetryAt =
     new Date(now.getTime() + 2 ** Math.min(attempts - 1, 4) * MINUTE_MS);
 
 /**
- * The media loop: every few seconds, in each process that works, it copies to
+ * The media loop: every few seconds, in each process of the API, it copies to
  * the storage the files of the messages that arrived (`media_status` PENDING),
- * and deletes the files of the messages that were deleted. The state is all in
- * `message`, so a restart continues where it stopped, and several processes
- * never take the same file. Without a storage nothing is copied: the files are
+ * deletes the files of the messages that were deleted, and fetches the photos
+ * of the chats that are due. The state is all in `message` and `chat`, so a
+ * restart continues where it stopped, and several processes never take the
+ * same file (SKIP LOCKED). Without a storage nothing is copied: the files are
  * read live, and wait.
  */
 export async function runMediaStore(): Promise<void> {
@@ -92,38 +87,34 @@ export async function runMediaStore(): Promise<void> {
       }
     }),
   );
+
+  await fetchAvatars(media, now);
 }
 
-/** The photos of the chats. Without a storage none is fetched. */
-export function registerMediaQueues(queues: IQueueProvider): void {
-  const media = container.resolve<IMessageMediaRepository>(
-    DI_TOKENS.MessageMediaRepository,
+/**
+ * The photos of the chats: a few that were never fetched, or not for a week.
+ * Taking one moves its `avatar_checked_at`, so a failure waits for the next
+ * week, and loses nothing that the chat had.
+ */
+async function fetchAvatars(
+  media: IMessageMediaRepository,
+  now: Date,
+): Promise<void> {
+  const types = container.resolve(ChannelRegistry).withAvatars();
+  const chatIds = await media.claimAvatarChecksInternal(
+    types,
+    before(now, AVATAR_INTERVAL_MS),
+    now,
+    AVATAR_BATCH,
   );
-  const storage = container.resolve<IStorageProvider>(
-    DI_TOKENS.StorageProvider,
-  );
-
-  const photos: WorkSource<AvatarWork> = {
-    claimPending: async (now, limit) => {
-      if (!storage.isConfigured()) return [];
-      const types = container.resolve(ChannelRegistry).withAvatars();
-      return (
-        await media.claimAvatarChecksInternal(
-          types,
-          before(now, AVATAR_INTERVAL_MS),
-          now,
-          limit,
-        )
-      ).map((chatId) => ({ data: { chatId }, since: null }));
-    },
-    fail: (failure) => media.failAvatarInternal(failure),
-    reopen: ({ chatId }) => media.chatExistsInternal(chatId),
-    stateOf: async ({ chatId }) =>
-      (await media.chatExistsInternal(chatId)) ? "done" : "gone",
-  };
-  queues.register(
-    AVATAR_FETCH_QUEUE,
-    ({ data }) => container.resolve(FetchAvatarUseCase).execute(data.chatId),
-    photos,
-  );
+  for (const chatId of chatIds) {
+    try {
+      await container.resolve(FetchAvatarUseCase).execute(chatId);
+    } catch (error) {
+      logger.warn(
+        { chatId, error: error instanceof Error ? error.name : "unknown" },
+        "the photo of a chat was not fetched",
+      );
+    }
+  }
 }

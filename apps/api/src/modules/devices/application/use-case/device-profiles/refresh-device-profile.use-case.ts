@@ -24,7 +24,7 @@ const photoType = (photo: ProfilePhoto): string | null => {
 };
 
 /**
- * The job of `device-profile-refresh`: reads the device's own profile from the
+ * Run by the device-profile loop: reads the device's own profile from the
  * provider of its type and saves it. A new photo gets a new key, and the file
  * it took the place of is deleted here. No photo, or one
  * that is not an image, clears it. A photo the user uploaded is kept, and so is

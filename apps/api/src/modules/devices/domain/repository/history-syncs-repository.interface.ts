@@ -1,9 +1,5 @@
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
+import type { HistorySyncProgressDTO } from "@pingo/shared-types";
 import type { HistorySync } from "../entity/history-sync.entity";
-import type { HistorySyncWork } from "../value-object/history-sync";
 
 /** A chat whose older messages can be asked for. */
 export interface HistoryChat {
@@ -11,69 +7,46 @@ export interface HistoryChat {
   jid: string;
 }
 
-export type HistorySyncEnd = "DONE" | "FAILED";
-
 /**
- * The imports of the WhatsApp Web history. A MANUAL one is the work of the
- * `history-sync` queue; a PAIRING one is written by the connector.
+ * What of the WhatsApp Web history imports lives in Postgres. The import
+ * asked for at pairing is the device's (`device_whatsapp.sync_history` and
+ * `history_progress`), written by the connector; its id is the device's. A
+ * "sync now" lives in the memory of the process that runs it
+ * (`HistorySyncTracker`), and only its chats and its notices come from here.
  *
  * Request-driven methods are scoped by `accountId` (R1): another account's
- * import resolves to `null`. The `*Internal` ones serve the queue, which only
- * knows the id; never reach them from a request.
+ * device resolves to `null`. The `*Internal` ones serve the import that runs;
+ * never reach them from a request.
  */
 export interface IHistorySyncsRepository {
   // ── Tenant-scoped (request-driven, R1) ──────────────────────────────────
-  findActive(accountId: string, deviceId: string): Promise<HistorySync | null>;
-  /** A new QUEUED one. Null when the device already has an active one
-   *  (`history_sync_active_key`), even one created meanwhile. */
-  createManual(
+  /** The pairing imports of the account that reported something, newest
+   *  first. One the phone has not fed since `idleSince` is over (DONE): the
+   *  phone never reports the end of a sync it could not complete. `active`:
+   *  only the ones still RUNNING. */
+  listPairing(
     accountId: string,
-    deviceId: string,
-  ): Promise<HistorySync | null>;
-  /** Newest first. `active`: only QUEUED and RUNNING. */
-  list(accountId: string, filter: { active: boolean }): Promise<HistorySync[]>;
-  findById(accountId: string, id: string): Promise<HistorySync | null>;
-  /** Ends an active one as CANCELED; what it imported stays. Returns it as it
-   *  is now, or null when the account has no such import. */
-  cancel(accountId: string, id: string, now: Date): Promise<HistorySync | null>;
-  /** Ends as DONE an active PAIRING one that the phone stopped feeding before
-   *  `idleSince`: the phone never reports the end of an incomplete sync. True
-   *  when one was closed. */
-  closeIdlePairing(
+    idleSince: Date,
+    filter: { active: boolean },
+  ): Promise<HistorySync[]>;
+  /** Ends the pairing import of the device (a cancel, or a "sync now" that
+   *  takes its place); what it imported stays. Returns it as it is now, or
+   *  null when the account has no such WhatsApp Web device or it never
+   *  reported anything. */
+  stopPairing(
     accountId: string,
     deviceId: string,
     idleSince: Date,
-    now: Date,
-  ): Promise<boolean>;
+  ): Promise<HistorySync | null>;
 
-  // ── System-triggered (the queue) ─────────────────────────────────────────
-  findInternal(id: string): Promise<HistorySync | null>;
-  /** QUEUED → RUNNING. False when it is no longer active (canceled). */
-  startInternal(id: string, now: Date): Promise<boolean>;
-  /** Only while RUNNING: false once it was canceled. */
-  progressInternal(
-    id: string,
-    progress: { done: number; total: number },
-  ): Promise<boolean>;
-  /** Ends an active one. False when it had already ended. */
-  finishInternal(
-    id: string,
-    end: HistorySyncEnd,
-    errorCode: string | null,
-    now: Date,
-  ): Promise<boolean>;
-  /** The chats of the device that have a message to start from, in a stable
-   *  order: a job that resumes skips the `done` first ones. */
+  // ── System-triggered (the import that runs) ──────────────────────────────
+  /** The chats of the device that have a message to start from. */
   listChatsInternal(deviceId: string): Promise<HistoryChat[]>;
-  /** Active MANUAL ones no worker was told about since `before`. */
-  claimPendingInternal(
-    before: Date,
-    now: Date,
-    limit: number,
-  ): Promise<{ syncId: string; since: Date }[]>;
-  /** Records the dead letter and, when new, ends the import as FAILED. */
-  failInternal(failure: QueueFailure<HistorySyncWork>): Promise<void>;
-  /** True while it is still active: a redrive goes on from `done`. */
-  reopenInternal(id: string): Promise<boolean>;
-  stateInternal(id: string): Promise<WorkState>;
+  /** Tells the dashboards of the account, in every process, where an import
+   *  is (`history_sync.progress` on the live stream). */
+  notifyInternal(
+    accountId: string,
+    deviceId: string,
+    progress: HistorySyncProgressDTO,
+  ): Promise<void>;
 }

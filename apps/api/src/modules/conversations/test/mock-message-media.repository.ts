@@ -21,8 +21,6 @@ export function mockMessageMediaRepository(): MockOf<IMessageMediaRepository> {
     setAvatarInternal: vi
       .fn()
       .mockResolvedValue({ saved: true, replaced: null }),
-    failAvatarInternal: vi.fn().mockResolvedValue(undefined),
-    chatExistsInternal: vi.fn().mockResolvedValue(true),
   };
 }
 

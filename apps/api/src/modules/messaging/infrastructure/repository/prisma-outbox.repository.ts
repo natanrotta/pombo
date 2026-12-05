@@ -287,7 +287,7 @@ export class PrismaOutboxRepository implements IOutboxRepository {
   }
 }
 
-/** For a row whose `outgoing` the nightly cleanup already removed. */
+/** For a row whose `outgoing` the daily cleanup already removed. */
 const typeOf = ({ content_type }: Row): MessageType => {
   if (content_type === "contact") return "contacts";
   return MESSAGE_TYPES.find((known) => known === content_type) ?? "text";

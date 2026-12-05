@@ -119,11 +119,9 @@ async function useFixedData(page: Page) {
   await page.route(`**/api/devices/${DEVICES[1].id}`, (route) =>
     fulfillData(route, DEVICES[1]),
   );
-  for (const list of ["connection-log", "webhook-deliveries"]) {
-    await page.route(`**/api/devices/${DEVICES[1].id}/${list}`, (route) =>
-      fulfillData(route, []),
-    );
-  }
+  await page.route(`**/api/devices/${DEVICES[1].id}/webhook-deliveries`, (route) =>
+    fulfillData(route, []),
+  );
 }
 
 async function openSettled(page: Page, path: string, heading: RegExp) {

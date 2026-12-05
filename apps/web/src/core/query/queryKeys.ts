@@ -9,8 +9,6 @@ export const queryKeys = {
         ? ([...queryKeys.devices.all, "qr", id] as const)
         : ([...queryKeys.devices.all, "qr", id, attempt] as const),
     groups: (id: string) => [...queryKeys.devices.all, "groups", id] as const,
-    connectionLog: (id: string) =>
-      [...queryKeys.devices.all, "connection-log", id] as const,
     webhookDeliveries: (id: string) =>
       [...queryKeys.devices.all, "webhook-deliveries", id] as const,
     officialSetup: () => [...queryKeys.devices.all, "official-setup"] as const,
@@ -45,7 +43,7 @@ export const queryKeys = {
   account: {
     all: ["account"] as const,
     apiTokens: () => [...queryKeys.account.all, "api-tokens"] as const,
-    apiUsage: () => [...queryKeys.account.all, "api-usage"] as const,
+    apiHealth: () => [...queryKeys.account.all, "api-health"] as const,
   },
   messaging: {
     all: ["messaging"] as const,

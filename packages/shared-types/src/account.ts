@@ -53,12 +53,3 @@ export interface CreateApiTokenResponseDTO {
   token: string;
   apiToken: ApiTokenDTO;
 }
-
-/** `GET /account/api-usage`: the requests that the account's tokens made to
- *  `/api/v1` and `/api/mcp`. */
-export interface ApiUsageDTO {
-  /** The sum of `hourly`. */
-  requests24h: number;
-  /** 24 hourly counts, oldest first; the last one is the current hour. */
-  hourly: number[];
-}

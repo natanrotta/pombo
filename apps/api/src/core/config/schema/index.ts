@@ -2,7 +2,6 @@ import { z } from "zod";
 import { coreSchema } from "./core.schema";
 import { databaseSchema } from "./database.schema";
 import { redisSchema } from "./redis.schema";
-import { queueSchema } from "./queue.schema";
 import { authSchema } from "./auth.schema";
 import { mailSchema, refineMail } from "./mail.schema";
 import { storageSchema } from "./storage.schema";
@@ -23,7 +22,6 @@ export const envObjectSchema = z.object({
   ...coreSchema.shape,
   ...databaseSchema.shape,
   ...redisSchema.shape,
-  ...queueSchema.shape,
   ...authSchema.shape,
   ...mailSchema.shape,
   ...storageSchema.shape,

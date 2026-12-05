@@ -126,8 +126,9 @@ function listPortPids(port: number): string[] {
 // SIGTERM, grace period, SIGKILL. Used at start (sweep orphans from a prior
 // crashed run in any worktree) and at the end (Ctrl+C race vs. our own
 // teardown can outrun stopApi). The grace window is generous (2s) because the
-// API installs graceful-shutdown handlers that drain BullMQ / Bugsnag — anything
-// slower than that we don't care about, force-kill is fine.
+// API installs graceful-shutdown handlers that drain its background loops, Redis
+// (cache, rate limit) and Bugsnag — anything slower than that we don't care
+// about, force-kill is fine.
 function killPortListeners(ports: readonly number[]) {
   for (const port of ports) {
     const pids = listPortPids(port);

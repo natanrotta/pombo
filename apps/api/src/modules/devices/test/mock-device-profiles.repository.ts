@@ -17,13 +17,7 @@ export const mockDeviceProfilesRepository = () => ({
   saveInternal: vi
     .fn<IDeviceProfilesRepository["saveInternal"]>()
     .mockResolvedValue(true),
-  failInternal: vi
-    .fn<IDeviceProfilesRepository["failInternal"]>()
+  endInternal: vi
+    .fn<IDeviceProfilesRepository["endInternal"]>()
     .mockResolvedValue(undefined),
-  reopenInternal: vi
-    .fn<IDeviceProfilesRepository["reopenInternal"]>()
-    .mockResolvedValue(true),
-  stateInternal: vi
-    .fn<IDeviceProfilesRepository["stateInternal"]>()
-    .mockResolvedValue("done"),
 });

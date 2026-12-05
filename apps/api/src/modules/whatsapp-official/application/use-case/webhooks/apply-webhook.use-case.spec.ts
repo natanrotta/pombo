@@ -1,12 +1,11 @@
-import { mockErrorReporter, mockQueueProvider } from "@test/mocks";
+import { mockErrorReporter } from "@test/mocks";
 import { MetaApiError } from "@modules/whatsapp-official/domain/value-object/meta-error";
 import {
   ConflictError,
   DatabaseUnavailableError,
   ErrorCodes,
 } from "@shared/error";
-import { StartTemplateSyncService } from "@modules/whatsapp-official/application/service/start-template-sync.service";
-import { TEMPLATE_FETCH_QUEUE } from "@modules/whatsapp-official/domain/value-object/official-queues";
+import type { TemplateImportService } from "@modules/whatsapp-official/application/service/template-import.service";
 import {
   readWebhook,
   type WebhookItem,
@@ -15,7 +14,6 @@ import {
   mockMessageTemplatesRepository,
   mockOfficialInboxRepository,
 } from "@modules/whatsapp-official/test/mock-official.repositories";
-import { makeSync } from "@modules/whatsapp-official/test/official.factory";
 import {
   loggedText,
   makeOfficialContext,
@@ -57,19 +55,17 @@ function setup(received: WebhookItem[]) {
   const { accounts, logger } = makeOfficialContext();
   const inbox = mockOfficialInboxRepository();
   const templates = mockMessageTemplatesRepository();
-  const queues = mockQueueProvider();
+  const imports = {
+    import: vi.fn<TemplateImportService["import"]>(),
+    importLater: vi.fn<TemplateImportService["importLater"]>(),
+  };
   const retries = { schedule: vi.fn<RetryLater["schedule"]>() };
   const reporter = mockErrorReporter();
-  templates.startSync.mockResolvedValue({
-    id: "sync-1",
-    isNew: true,
-    sync: makeSync(),
-  });
   const sut = new ApplyWebhookUseCase(
     inbox,
     accounts,
     templates,
-    new StartTemplateSyncService(templates, queues),
+    imports as unknown as TemplateImportService,
     logger,
     retries as unknown as RetryLater,
     reporter,
@@ -78,7 +74,7 @@ function setup(received: WebhookItem[]) {
     accounts,
     inbox,
     templates,
-    queues,
+    imports,
     logger,
     retries,
     reporter,
@@ -143,7 +139,7 @@ describe("ApplyWebhookUseCase", () => {
   });
 
   it("applies what is about the templates and the account", async () => {
-    const { execute, accounts, templates, queues } = setup(
+    const { execute, accounts, templates, imports } = setup(
       items(
         {
           field: "message_template_quality_update",
@@ -159,34 +155,20 @@ describe("ApplyWebhookUseCase", () => {
       quality: "RED",
     });
     expect(accounts.findAccountByWabaInternal).toHaveBeenCalledWith("100");
-    expect(templates.startSync).toHaveBeenCalledWith("official-account-1", NOW);
-    expect(queues.announce).toHaveBeenCalledWith(TEMPLATE_FETCH_QUEUE, {
-      syncId: "sync-1",
-      page: 0,
-    });
+    expect(imports.importLater).toHaveBeenCalledExactlyOnceWith(
+      "official-account-1",
+    );
     expect(accounts.requestHealthChecksInternal).toHaveBeenCalledWith("100");
     expect(accounts.findByPhoneNumberInternal).not.toHaveBeenCalled();
   });
 
-  it("during an import, asks for another one instead", async () => {
-    const { execute, templates } = setup(
-      items({ field: "message_template_components_update", value: {} }),
-    );
-    templates.requestAnotherSync.mockResolvedValue(true);
-    await execute();
-    expect(templates.requestAnotherSync).toHaveBeenCalledWith(
-      "official-account-1",
-    );
-    expect(templates.startSync).not.toHaveBeenCalled();
-  });
-
   it("ignores the templates of an account that is not here", async () => {
-    const { execute, accounts, templates } = setup(
+    const { execute, accounts, imports } = setup(
       items({ field: "message_template_components_update", value: {} }),
     );
     accounts.findAccountByWabaInternal.mockResolvedValue(null);
     await execute();
-    expect(templates.startSync).not.toHaveBeenCalled();
+    expect(imports.importLater).not.toHaveBeenCalled();
   });
 
   it("does nothing with what says nothing", async () => {
@@ -343,9 +325,12 @@ describe("ApplyWebhookUseCase", () => {
       ["Meta down", () => new MetaApiError(131000, null)],
     ])("%s may pass: it is raised, not skipped", async (_name, error) => {
       const { execute, templates, reporter } = setup(
-        items({ field: "message_template_components_update", value: {} }),
+        items({
+          field: "message_template_quality_update",
+          value: { message_template_id: 7, new_quality_score: "RED" },
+        }),
       );
-      templates.startSync.mockRejectedValueOnce(error());
+      templates.applyChange.mockRejectedValueOnce(error());
       await expect(execute()).rejects.toBeInstanceOf(MetaApiError);
       expect(reporter.report).not.toHaveBeenCalled();
     });

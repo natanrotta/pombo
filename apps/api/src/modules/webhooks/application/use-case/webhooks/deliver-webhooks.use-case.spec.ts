@@ -1,6 +1,6 @@
 import { DeliverWebhooksUseCase } from "./deliver-webhooks.use-case";
 import type { WebhookDelivery } from "@modules/webhooks/domain/entity/webhook-delivery.entity";
-import type { DeliveryWork } from "@modules/webhooks/domain/value-object/webhook-queues";
+import type { DeliveryWork } from "@modules/webhooks/domain/value-object/delivery-work";
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { FakeWebhookSender } from "@modules/webhooks/test/fake-webhook-sender";
 import { mockWebhookDeliveriesRepository } from "@modules/webhooks/test/mock-webhook-deliveries.repository";

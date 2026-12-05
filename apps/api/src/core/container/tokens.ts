@@ -19,14 +19,12 @@ export const DI_TOKENS = {
 
   // Account (tenancy + public-API credential)
   ApiTokenRepository: "ApiTokenRepository",
-  /** Requests per account and hour on `/api/v1` and `/api/mcp`. */
-  ApiUsageRepository: "ApiUsageRepository",
-  /** One per process: counts the requests in memory and writes them in bulk. */
-  ApiUsageRecorder: "ApiUsageRecorder",
 
   // WhatsApp
   DevicesRepository: "DevicesRepository",
   HistorySyncsRepository: "HistorySyncsRepository",
+  /** The "sync now" imports, in memory: one per process. */
+  HistorySyncTracker: "HistorySyncTracker",
   DeviceProfilesRepository: "DeviceProfilesRepository",
   /** One per type of device: where its own profile is read. Each channel
    *  module registers its own; `RefreshDeviceProfileUseCase` picks one. */
@@ -54,10 +52,6 @@ export const DI_TOKENS = {
   InstagramSendsRepository: "InstagramSendsRepository",
   InstagramInteractionsRepository: "InstagramInteractionsRepository",
 
-  // Queues
-  DeadLettersRepository: "DeadLettersRepository",
-  MaintenanceTasksRepository: "MaintenanceTasksRepository",
-
   // ── Providers ──────────────────────────────────────────────────────────
   CacheProvider: "CacheProvider",
   /** Read-only Postgres health probe. */
@@ -69,8 +63,6 @@ export const DI_TOKENS = {
   HashProvider: "HashProvider",
   JwtProvider: "JwtProvider",
   StorageProvider: "StorageProvider",
-  QueueProvider: "QueueProvider",
-  EventBus: "EventBus",
   LoggerProvider: "LoggerProvider",
   /** Reports a failure that was handled, so that nobody else would see it. */
   ErrorReporter: "ErrorReporter",
@@ -101,7 +93,9 @@ export const DI_TOKENS = {
   AuthProfileBuilder: "AuthProfileBuilder",
   /** Calls Meta for a device, and saves what an error says about it. */
   OfficialMetaService: "OfficialMetaService",
-  StartTemplateSyncService: "StartTemplateSyncService",
+  /** Imports every template of a WABA from Meta, one at a time per WABA in
+   *  this process. */
+  TemplateImportService: "TemplateImportService",
   /** Checks a token of Meta before it is saved. */
   MetaTokenService: "MetaTokenService",
   /** Calls Meta for an Instagram device, and saves what an error says. */

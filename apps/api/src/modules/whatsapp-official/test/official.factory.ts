@@ -57,10 +57,10 @@ export const makeTemplate = (
 export const makeSync = (
   overrides: Partial<TemplateSyncDTO> = {},
 ): TemplateSyncDTO => ({
-  status: "RUNNING",
+  status: "DONE",
   savedTemplates: 0,
   errorReason: null,
   startedAt: FIXED.toISOString(),
-  finishedAt: null,
+  finishedAt: FIXED.toISOString(),
   ...overrides,
 });

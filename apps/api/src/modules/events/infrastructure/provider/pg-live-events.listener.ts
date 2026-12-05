@@ -27,7 +27,8 @@ const optionalId = (value: unknown): string | null =>
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
 
-/** The numbers of an import (`s`, migration `20261211100000_history_sync`). */
+/** The numbers of an import (`s`): from the connector for the pairing one,
+ *  from `PrismaHistorySyncsRepository.notifyInternal` for a "sync now". */
 function parseHistorySync(value: unknown): HistorySyncProgressDTO | null {
   if (typeof value !== "object" || value === null) return null;
   const { id, status, done, total, errorCode } = value as Record<

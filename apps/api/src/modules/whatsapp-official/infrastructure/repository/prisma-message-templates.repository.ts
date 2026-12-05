@@ -1,30 +1,38 @@
-import { randomUUID } from "node:crypto";
 import { injectable } from "tsyringe";
 import type { TemplateSyncDTO } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { recordDeadLetter } from "@core/database/record-dead-letter";
 import { Prisma } from "@generated/prisma/client";
-import type {
-  message_template as PrismaTemplate,
-  message_template_sync as PrismaSync,
-} from "@generated/prisma/client";
+import type { message_template as PrismaTemplate } from "@generated/prisma/client";
 import { MessageTemplate } from "@modules/whatsapp-official/domain/entity/message-template.entity";
-import type {
-  MetaTemplate,
-  MetaTemplatesPage,
-} from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
+import type { MetaTemplate } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import type {
   IMessageTemplatesRepository,
-  StaleSyncCutoffs,
   TemplateChange,
-  TemplateSync,
 } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
-import type { TemplatePageWork } from "@modules/whatsapp-official/domain/value-object/official-queues";
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
+
+/** The columns of the last import, on the WABA. */
+const SYNC_COLUMNS = {
+  templates_synced_at: true,
+  templates_saved: true,
+  templates_sync_error: true,
+} as const;
+
+const toSync = (row: {
+  templates_synced_at: Date | null;
+  templates_saved: number;
+  templates_sync_error: string | null;
+}): TemplateSyncDTO | null => {
+  if (!row.templates_synced_at) return null;
+  const at = row.templates_synced_at.toISOString();
+  return {
+    status: row.templates_sync_error === null ? "DONE" : "FAILED",
+    savedTemplates: row.templates_saved,
+    errorReason: row.templates_sync_error,
+    startedAt: at,
+    finishedAt: at,
+  };
+};
 
 @injectable()
 export class PrismaMessageTemplatesRepository implements IMessageTemplatesRepository {
@@ -43,16 +51,6 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
       components: row.components as unknown[],
       updatedAt: row.updated_at,
     });
-  }
-
-  private toSync(row: PrismaSync): TemplateSyncDTO {
-    return {
-      status: row.status,
-      savedTemplates: row.saved_templates,
-      errorReason: row.error_reason,
-      startedAt: row.started_at.toISOString(),
-      finishedAt: row.finished_at?.toISOString() ?? null,
-    };
   }
 
   async list(officialAccountId: string): Promise<MessageTemplate[]> {
@@ -83,52 +81,11 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
 
   async lastSync(officialAccountId: string): Promise<TemplateSyncDTO | null> {
     try {
-      const row = await prisma.message_template_sync.findFirst({
-        where: { official_account_id: officialAccountId },
-        orderBy: { started_at: "desc" },
+      const row = await prisma.whatsapp_official_account.findUnique({
+        where: { id: officialAccountId },
+        select: SYNC_COLUMNS,
       });
-      return row && this.toSync(row);
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async startSync(
-    officialAccountId: string,
-    now: Date,
-  ): Promise<{ id: string; isNew: boolean; sync: TemplateSyncDTO }> {
-    const id = randomUUID();
-    try {
-      // The partial unique index allows only one running. Without a target, the
-      // conflict can be with that one.
-      const added = await prisma.$executeRaw`
-        INSERT INTO message_template_sync
-          (id, official_account_id, announced_at, started_at)
-        VALUES (${id}, ${officialAccountId}, ${now}, ${now})
-        ON CONFLICT DO NOTHING`;
-      const row =
-        added > 0
-          ? await prisma.message_template_sync.findUniqueOrThrow({
-              where: { id },
-            })
-          : // It may have ended just now; then it is still the newest one.
-            await prisma.message_template_sync.findFirstOrThrow({
-              where: { official_account_id: officialAccountId },
-              orderBy: { started_at: "desc" },
-            });
-      return { id: row.id, isNew: added > 0, sync: this.toSync(row) };
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async requestAnotherSync(officialAccountId: string): Promise<boolean> {
-    try {
-      const { count } = await prisma.message_template_sync.updateMany({
-        where: { official_account_id: officialAccountId, status: "RUNNING" },
-        data: { run_again: true },
-      });
-      return count > 0;
+      return row && toSync(row);
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -139,14 +96,95 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
   ): Promise<Map<string, TemplateSyncDTO>> {
     if (officialAccountIds.length === 0) return new Map();
     try {
-      const rows = await prisma.message_template_sync.findMany({
-        where: { official_account_id: { in: officialAccountIds } },
-        orderBy: [{ official_account_id: "asc" }, { started_at: "desc" }],
-        distinct: ["official_account_id"],
+      const rows = await prisma.whatsapp_official_account.findMany({
+        where: { id: { in: officialAccountIds } },
+        select: { id: true, ...SYNC_COLUMNS },
       });
-      return new Map(
-        rows.map((row) => [row.official_account_id, this.toSync(row)]),
+      const syncs = new Map<string, TemplateSyncDTO>();
+      for (const row of rows) {
+        const sync = toSync(row);
+        if (sync) syncs.set(row.id, sync);
+      }
+      return syncs;
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async saveImport(
+    officialAccountId: string,
+    templates: MetaTemplate[],
+    startedAt: Date,
+    now: Date,
+  ): Promise<TemplateSyncDTO | null> {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          // The WABA's row first: two imports of it take turns here, and the
+          // second one, whole as well, has the last word.
+          const [account] = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM whatsapp_official_account
+            WHERE id = ${officialAccountId}
+            FOR UPDATE`;
+          if (!account) return null;
+          for (const template of templates) {
+            await this.upsert(tx, officialAccountId, template, startedAt);
+          }
+          // What Meta no longer has. One that a webhook changed, or a newer
+          // import read, after this import started is newer than what it read.
+          await tx.message_template.updateMany({
+            where: {
+              official_account_id: officialAccountId,
+              removed_at: null,
+              meta_template_id: { notIn: templates.map(({ id }) => id) },
+              AND: [
+                {
+                  OR: [{ changed_at: null }, { changed_at: { lt: startedAt } }],
+                },
+                {
+                  OR: [
+                    { imported_at: null },
+                    { imported_at: { lte: startedAt } },
+                  ],
+                },
+              ],
+            },
+            data: { removed_at: now },
+          });
+          const row = await tx.whatsapp_official_account.update({
+            where: { id: officialAccountId },
+            data: {
+              templates_synced_at: now,
+              templates_saved: templates.length,
+              templates_sync_error: null,
+            },
+            select: SYNC_COLUMNS,
+          });
+          return toSync(row);
+        },
+        { timeout: 30_000 },
       );
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  async failImport(
+    officialAccountId: string,
+    reason: string,
+    now: Date,
+  ): Promise<TemplateSyncDTO | null> {
+    try {
+      const [row] = await prisma.whatsapp_official_account.updateManyAndReturn({
+        where: { id: officialAccountId },
+        data: {
+          templates_synced_at: now,
+          templates_saved: 0,
+          templates_sync_error: reason,
+        },
+        select: SYNC_COLUMNS,
+      });
+      return row ? toSync(row) : null;
     } catch (error) {
       throw mapPrismaError(error);
     }
@@ -200,158 +238,6 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
     }
   }
 
-  async findPageToFetch({
-    syncId,
-    page,
-  }: TemplatePageWork): Promise<TemplateSync | null> {
-    try {
-      const sync = await prisma.message_template_sync.findFirst({
-        where: { id: syncId, status: "RUNNING", next_page: page },
-      });
-      return (
-        sync && {
-          officialAccountId: sync.official_account_id,
-          cursor: sync.next_cursor,
-        }
-      );
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async savePage(
-    { syncId, page }: TemplatePageWork,
-    { templates, nextCursor }: MetaTemplatesPage,
-    now: Date,
-  ): Promise<boolean> {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
-          // The lock makes two jobs of one page take turns: the second one finds
-          // that the sync has moved on.
-          const [sync] = await tx.$queryRaw<
-            {
-              official_account_id: string;
-              started_at: Date;
-              run_again: boolean;
-            }[]
-          >`
-            SELECT official_account_id, started_at, run_again
-            FROM message_template_sync
-            WHERE id = ${syncId} AND status = 'RUNNING' AND next_page = ${page}
-            FOR UPDATE`;
-          if (!sync) return false;
-
-          const { official_account_id: accountId } = sync;
-          for (const template of templates) {
-            await this.upsert(tx, accountId, template, syncId, sync.started_at);
-          }
-          const isDone = nextCursor === null;
-          if (isDone) {
-            await tx.message_template.updateMany({
-              where: {
-                official_account_id: accountId,
-                removed_at: null,
-                OR: [{ last_sync_id: null }, { last_sync_id: { not: syncId } }],
-              },
-              data: { removed_at: now },
-            });
-          }
-          await tx.message_template_sync.update({
-            where: { id: syncId },
-            data: {
-              next_page: page + 1,
-              next_cursor: nextCursor,
-              saved_templates: { increment: templates.length },
-              ...(isDone && { status: "DONE", finished_at: now }),
-            },
-          });
-          if (isDone && sync.run_again) await this.next(tx, accountId, now);
-          return true;
-        },
-        { timeout: 30_000 },
-      );
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async listPendingPages(
-    before: Date,
-    limit: number,
-  ): Promise<{ work: TemplatePageWork; since: Date }[]> {
-    try {
-      const rows = await prisma.message_template_sync.findMany({
-        where: { status: "RUNNING", started_at: { lt: before } },
-        orderBy: { started_at: "asc" },
-        take: limit,
-      });
-      return rows.map(({ id, next_page, announced_at }) => ({
-        work: { syncId: id, page: next_page },
-        since: announced_at,
-      }));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async failSync(
-    failure: QueueFailure<TemplatePageWork>,
-    now: Date,
-  ): Promise<void> {
-    try {
-      await prisma.$transaction(async (tx) => {
-        const isNew = await recordDeadLetter(tx, failure);
-        if (!isNew || !failure.work) return;
-        await this.fail(tx, failure.work.syncId, "unknown_error", now);
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async endSync(syncId: string, reason: string, now: Date): Promise<void> {
-    try {
-      await prisma.$transaction((tx) => this.fail(tx, syncId, reason, now));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async reopenSync(syncId: string, now: Date): Promise<boolean> {
-    try {
-      // Not when a newer one has already done its work, or is doing it.
-      const changed = await prisma.$executeRaw`
-        UPDATE message_template_sync s
-        SET status = 'RUNNING', error_reason = NULL, finished_at = NULL,
-            announced_at = ${now}
-        WHERE s.id = ${syncId}
-          AND s.status IN ('RUNNING', 'FAILED')
-          AND NOT EXISTS (
-            SELECT 1 FROM message_template_sync newer
-            WHERE newer.official_account_id = s.official_account_id
-              AND newer.started_at > s.started_at)`;
-      return changed > 0;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async syncState(syncId: string): Promise<WorkState> {
-    try {
-      const row = await prisma.message_template_sync.findUnique({
-        where: { id: syncId },
-        select: { status: true },
-      });
-      if (!row) return "gone";
-      return ({ RUNNING: "pending", DONE: "done", FAILED: "failed" } as const)[
-        row.status
-      ];
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
   async applyChange(
     wabaId: string,
     metaTemplateId: string,
@@ -378,88 +264,10 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
     }
   }
 
-  async purgeSyncs(before: Date): Promise<number> {
-    try {
-      const { count } = await prisma.message_template_sync.deleteMany({
-        where: { status: { not: "RUNNING" }, started_at: { lt: before } },
-      });
-      return count;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async listStaleInternal(
-    due: StaleSyncCutoffs,
-    limit: number,
-  ): Promise<string[]> {
-    try {
-      const rows = await prisma.$queryRaw<{ id: string }[]>`
-        SELECT a.id
-        FROM whatsapp_official_account a
-        LEFT JOIN LATERAL (
-          SELECT s.started_at, s.status, s.error_reason, s.finished_at
-          FROM message_template_sync s
-          WHERE s.official_account_id = a.id
-          ORDER BY s.started_at DESC
-          LIMIT 1
-        ) last ON true
-        WHERE EXISTS (
-            SELECT 1 FROM device_whatsapp_official d
-            WHERE d.official_account_id = a.id
-              AND d.status IN ('ACTIVE', 'PENDING_WEBHOOK'))
-          AND (
-            last.started_at IS NULL
-            OR last.started_at < ${due.startedBefore}
-            OR (
-              last.status = 'FAILED'
-              AND last.finished_at < ${due.failedBefore}
-              AND NOT (COALESCE(last.error_reason, '') = ANY(${[...due.waitingReasons]}::text[]))))
-        ORDER BY last.started_at ASC NULLS FIRST, a.id
-        LIMIT ${limit}`;
-      return rows.map(({ id }) => id);
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  private async fail(
-    tx: Prisma.TransactionClient,
-    syncId: string,
-    reason: string,
-    now: Date,
-  ): Promise<void> {
-    const [failed] = await tx.$queryRaw<
-      { official_account_id: string; run_again: boolean }[]
-    >`
-      UPDATE message_template_sync
-      SET status = 'FAILED', error_reason = ${reason}, finished_at = ${now}
-      WHERE id = ${syncId} AND status = 'RUNNING'
-      RETURNING official_account_id, run_again`;
-    if (failed?.run_again) await this.next(tx, failed.official_account_id, now);
-  }
-
-  /** The one that was asked for while another was running. The sweep finds it,
-   *  as any sync that nobody was told about. */
-  private async next(
-    tx: Prisma.TransactionClient,
-    officialAccountId: string,
-    now: Date,
-  ): Promise<void> {
-    await tx.message_template_sync.create({
-      data: {
-        official_account_id: officialAccountId,
-        announced_at: now,
-        started_at: now,
-      },
-    });
-  }
-
   private async upsert(
     tx: Prisma.TransactionClient,
     officialAccountId: string,
     template: MetaTemplate,
-    syncId: string,
     startedAt: Date,
   ): Promise<void> {
     const state = {
@@ -473,19 +281,26 @@ export class PrismaMessageTemplatesRepository implements IMessageTemplatesReposi
       language: template.language,
       parameter_format: template.parameterFormat,
       components: template.components as Prisma.InputJsonArray,
-      last_sync_id: syncId,
       removed_at: null,
     };
     const key = {
       official_account_id: officialAccountId,
       meta_template_id: template.id,
     };
+    await tx.message_template.createMany({
+      data: [{ ...key, ...data, ...state, imported_at: startedAt }],
+      skipDuplicates: true,
+    });
     // In this order: a webhook that comes between the two waits for the first,
     // which locks the row, and then has the last word.
-    await tx.message_template.upsert({
-      where: { official_account_id_meta_template_id: key },
-      create: { ...key, ...data, ...state },
-      update: data,
+    await tx.message_template.updateMany({ where: key, data });
+    // When it was read, for the removal of a newer import saved before.
+    await tx.message_template.updateMany({
+      where: {
+        ...key,
+        OR: [{ imported_at: null }, { imported_at: { lt: startedAt } }],
+      },
+      data: { imported_at: startedAt },
     });
     await tx.message_template.updateMany({
       where: {

@@ -13,7 +13,6 @@ import { registerEventsModule } from "@modules/events/events.module";
 import { registerMessagingModule } from "@modules/messaging/messaging.module";
 import { registerAlertsModule } from "@modules/alerts/alerts.module";
 import { registerRepliesModule } from "@modules/replies/replies.module";
-import { registerQueuesModule } from "@modules/queues/queues.module";
 import { registerWhatsAppOfficialModule } from "@modules/whatsapp-official/whatsapp-official.module";
 import { registerInstagramModule } from "@modules/instagram/instagram.module";
 import { registerWebhooksModule } from "@modules/webhooks/webhooks.module";
@@ -31,8 +30,6 @@ import {
   IJwtProvider,
   ILoggerProvider,
   IStorageProvider,
-  IQueueProvider,
-  IEventBus,
   IContentCipher,
   IDatabaseStatusProvider,
   INodeExporterMetricsProvider,
@@ -49,11 +46,9 @@ import {
   JsonWebTokenJwtProvider,
 } from "@core/provider";
 import { S3StorageProvider } from "@core/provider/storage/s3-storage-provider";
-import { BullMQQueueProvider } from "@core/provider/queue/bullmq-queue-provider";
 import { PrismaDatabaseStatusProvider } from "@core/database/prisma/prisma-database-status-provider";
 import { NodeExporterMetricsProvider } from "@core/provider/metrics/node-exporter-metrics.provider";
 import { GitHubActionsCiProvider } from "@core/provider/ci/github-actions-ci.provider";
-import { RedisEventBus } from "@core/provider/event-bus/redis-event-bus";
 import { PinoLoggerProvider } from "@core/provider/logger/pino-logger-provider";
 
 // ── Modules ──
@@ -66,7 +61,6 @@ registerEventsModule(container);
 registerMessagingModule(container);
 registerRepliesModule(container);
 registerWebhooksModule(container);
-registerQueuesModule(container);
 registerWhatsAppOfficialModule(container);
 registerInstagramModule(container);
 registerAlertsModule(container);
@@ -100,11 +94,6 @@ container.registerSingleton<IStorageProvider>(
   DI_TOKENS.StorageProvider,
   S3StorageProvider,
 );
-container.registerSingleton<IQueueProvider>(
-  DI_TOKENS.QueueProvider,
-  BullMQQueueProvider,
-);
-container.registerSingleton<IEventBus>(DI_TOKENS.EventBus, RedisEventBus);
 container.registerSingleton<ILoggerProvider>(
   DI_TOKENS.LoggerProvider,
   PinoLoggerProvider,

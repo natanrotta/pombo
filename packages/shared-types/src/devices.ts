@@ -299,15 +299,6 @@ export interface DeviceConnectionResponseDTO {
   status: DeviceStatus;
 }
 
-/** `GET /devices/:id/connection-log` item, newest first. Kept for 90 days. */
-export interface ConnectionLogEntryDTO {
-  id: string;
-  status: DeviceStatus;
-  reason: string | null;
-  code: number | null;
-  createdAt: string;
-}
-
 /** How far back an import of the WhatsApp Web history goes. */
 export const HISTORY_SYNC_DAYS = 90;
 

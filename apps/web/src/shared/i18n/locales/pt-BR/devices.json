@@ -444,7 +444,7 @@
     },
     "NEEDS_OPERATOR": {
       "title": "O Pingo parou de reconectar",
-      "description": "O WhatsApp repetiu um erro desconhecido. Veja o histórico de conexão abaixo antes de clicar em Conectar."
+      "description": "O WhatsApp repetiu um erro desconhecido. Confira o celular antes de clicar em Conectar."
     },
     "passkey": {
       "title": "O WhatsApp pediu uma chave de acesso",
@@ -502,21 +502,6 @@
       "http_error": "O destino recusou",
       "unreadable": "O conteúdo ou a chave não pôde ser aberto"
     }
-  },
-  "log": {
-    "title": "Histórico de conexão",
-    "description": "Cada mudança dos últimos 90 dias e o motivo.",
-    "showAll": "Ver todos ({{count}})",
-    "showLess": "Ver menos",
-    "empty": {
-      "title": "Nada por aqui ainda",
-      "description": "O histórico começa na primeira conexão."
-    },
-    "error": {
-      "title": "Não foi possível carregar o histórico",
-      "description": "Tentaremos de novo em instantes."
-    },
-    "viewAll": "Ver tudo"
   },
   "receiveSecret": {
     "title": "Segredo do destino das mensagens",

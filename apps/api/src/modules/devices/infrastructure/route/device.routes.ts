@@ -56,12 +56,6 @@ deviceRoutes.get(
   asyncHandler(deviceController.listGroups.bind(deviceController)),
 );
 
-deviceRoutes.get(
-  "/:id/connection-log",
-  validateRequest({ params: UuidParamSchema }),
-  asyncHandler(deviceController.listConnectionLog.bind(deviceController)),
-);
-
 deviceRoutes.post(
   "/:id/pairing-code",
   validateRequest({

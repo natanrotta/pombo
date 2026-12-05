@@ -18,7 +18,7 @@ const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 /**
  * The official number's own profile: its verified name and number (Meta's
  * phone number) and its WhatsApp business profile (about, photo). What may
- * pass (a limit, Meta down) is raised, so the queue tries again; a photo whose
+ * pass (a limit, Meta down) is raised, and the old profile stays; a photo whose
  * link expired only leaves the device without one.
  */
 @injectable()

@@ -99,8 +99,9 @@ What changes for whoever runs or uses Pingo:
 - **New `.env.prod` keys:** compare with `infra/.env.prod.example` (the env spec fails the build when they drift).
 - **S3:** one lifecycle rule, `uploads/` after 7 days (`infra/README.md` › "Media in S3"). The old `instagram/`
   prefix and its rule go.
-- **Workers:** the template import runs by itself every 10 min on the worker (at most 4 calls a second to Meta for
-  all of them). The API counts its requests in memory and writes them every 10 s: a crash loses up to 10 s.
+- **No worker:** the API runs every background loop (`infra/README.md` › "Background work"). An old `pingo-worker`
+  container is removed by the deploy. The second Redis (the queues) is no longer read: remove its container and volume.
+  The templates are imported when a customer presses "Sincronizar" and when Meta's template webhook arrives.
 - **The live stream** (`GET /api/events/live`) needs the proxy as in `infra/README.md` › "Live stream (SSE)": no
   buffering, HTTP/2 to the browser, CORS with credentials, and an eye on `pg_notification_queue_usage()`.
 - **Postgres:** the migrations create `pg_trgm` and `btree_gin`; the user of `DATABASE_URL` must own the database.
@@ -249,9 +250,9 @@ Do it in a quiet hour. No number works from step 3 to step 8.
 1. Write down what has to be created again: the names of the devices, their webhook URLs, and who uses each token.
 2. `make backup-now`, and check it with `make backup-check`. It is the only way back.
 3. Stop everything that uses the database, on the server:
-   `docker stop pingo-api pingo-connector; docker stop pingo-worker 2>/dev/null`.
+   `docker stop pingo-api pingo-connector`.
 4. On the phones, remove Pingo under **Linked devices**. The keys are about to be erased, and it would stay listed there.
-5. Run `make host-setup`, which starts the database and both Redis. Check that nothing else is connected
+5. Run `make host-setup`, which starts the database and Redis. Check that nothing else is connected
    (`SELECT application_name, client_addr FROM pg_stat_activity WHERE datname = current_database()`). Then empty the
    database, the sessions included:
 
@@ -265,13 +266,13 @@ Do it in a quiet hour. No number works from step 3 to step 8.
    `btree_gin`, and the schema `whatsmeow` belongs to the connector, which creates and migrates it at start (Prisma never
    touches it).
 
-   Empty both Redis too: the cache still has the old sessions and tokens, and the queues point at rows that are gone:
-   `docker exec pingo-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" FLUSHALL'`, and the same on `pingo-redis-queue`.
+   Empty Redis too: the cache still has the old sessions and tokens:
+   `docker exec pingo-redis sh -c 'redis-cli -a "$REDIS_PASSWORD" FLUSHALL'`.
 6. **S3:** delete the old objects (the bucket is not in the dump) and set the lifecycle rule of `infra/README.md` ›
    "Media in S3". Remove the old rule on `instagram/`.
 7. Add the new variables to `.env.prod` on the server (`infra/.env.prod.example` has all of them). Deploy **with the
    connector**: `yarn deploy`, and answer yes. The order is fixed: the API applies the migrations
-   (`prisma migrate deploy`) and starts, then the worker, then the connector.
+   (`prisma migrate deploy`) and starts, then the connector.
 8. Check `/api/health`, `make db-status` and `make app-status`. Sign up, create the devices and pair the numbers.
 
 **To go back:** stop the three containers, restore the dump of step 2, and deploy the previous version with its
@@ -319,8 +320,8 @@ On your computer, `yarn docker:reset` empties the local database.
 | "Already in use" for an account that is the customer's | Whoever registers a WABA first with a valid token owns it here, and a token does not prove who the real owner is. Confirm it with Meta's Business Manager. Then whoever has it deletes its devices in the dashboard, which frees the WABA (and deletes their chats), and the real owner registers it. Never move a row in the database. |
 | A registration without an answer | The device may exist, and nobody saw its webhook secret. If it is in the list, delete it and register it again. |
 
-**Rotate the app secret:** Meta signs with the new one at once, so put it in `.env.prod` and restart the API and the
-worker right away. The webhooks that were refused meanwhile come back by themselves, for up to 7 days.
+**Rotate the app secret:** Meta signs with the new one at once, so put it in `.env.prod` and restart the API right
+away. The webhooks that were refused meanwhile come back by themselves, for up to 7 days.
 
 **Rotate `OFFICIAL_CREDENTIALS_KEY`:** every stored token becomes unreadable. Each account needs its token again, on the
 device page.
@@ -342,8 +343,8 @@ It uses the same Meta app, secret and verify token as the official WhatsApp, and
 3. In Cloudflare, the same rule as the official webhook, for `/api/webhooks/instagram`.
 4. Under **Configure webhooks**, paste `https://<api>/api/webhooks/instagram` and the verify token, and subscribe to
    `messages`, `message_edit`, `message_reactions`, `comments`, `live_comments` and `mentions`. The dashboard shows them
-   when you add an Instagram device. The URL of the official WhatsApp does not read Instagram: its events would only go
-   to the dead letters.
+   when you add an Instagram device. The URL of the official WhatsApp does not read Instagram: its events would only be
+   ignored.
 5. **Publish the app.** Meta sends no webhook to an app that is not live. Until App Review, it only sends the ones of
    people with a role on the app (admin, developer, tester, Instagram Tester), and a reply to anybody else is refused
    (`app_review_required`). Customers who are strangers to the app need **Advanced Access** to the three permissions,
@@ -376,35 +377,22 @@ a device or a chat of that type. Delete them in the dashboard first, or roll for
 
 ---
 
-## F) Queues and dead letters
+## F) Background loops and webhook deliveries
 
-The work is in Postgres, and the Redis of the queues only wakes the workers. **With that Redis down, or even empty,
-nothing is lost:** a sweep adds what waits, up to 5000 items per queue every 15 seconds. With no worker running, the
-work waits too.
+There is no queue and no worker: the API runs every loop (`infra/README.md` › "Background work"), and their work is in
+Postgres. A restart, or a second replica, loses nothing: what was taken by a process that died is taken again when its
+lease ends. Redis holds no work, so an empty Redis only costs the cache.
 
-**E-mails:** the Redis of the queues is down, a queue has no worker or has been late for 5 minutes, and dead letters
-(again every day, while there are any). `/api/health` shows how many dead letters there are; `make dlq-list` shows which.
+**A customer's webhook** is tried again with a growing delay, up to `WEBHOOK_MAX_ATTEMPTS`. Then, or at once for an
+answer that is not worth repeating, the delivery is kept as failed in `webhook_delivery` for 7 days and the log says
+`webhook delivery gave up`; the next ones of that URL go on. The device page lists the failed ones and sends one again
+on request (`GET /devices/:id/webhook-deliveries`, `POST …/:deliveryId/resend`).
 
-```bash
-make dlq-list                       # what failed and why; QUEUE=… and KIND=… narrow it
-make dlq-redrive QUEUE=… KIND=…     # process them again, after you fix the cause; or ID=…, or ALL=1
-make dlq-discard ID=… NOTE=reason   # give up on one
-make logs-worker
-```
+**A loop that fails** logs it (`job` in the log) and runs again in the next round; a daily task, the next day.
+`make logs` shows both.
 
-Redriving is safe to repeat, and never sends a message twice: the sends that nobody can confirm are not here. An item
-closes by itself when it works. The ones that are over are purged after 30 days. One whose data was already purged becomes
-discarded.
-
-Discarding a customer's webhook, or a chat with messages to send, only closes the item. The work stays, and is tried
-again until it works or expires: turn the URL off, or delete the device, to stop it.
-
-**After a long stop** (Redis or the workers down for hours), what waited for too long is here as `stuck`, even though
-nothing is wrong with it: redrive it (`make dlq-redrive KIND=stuck QUEUE=…`).
-
-**Late queue?** Check `make logs-worker` first. If it is just slow, raise its concurrency
-(`QUEUE_CONCURRENCY=official-message-send=16`) or run another worker. Every process uses up to `DATABASE_POOL_MAX`
-connections (20), and Postgres accepts 100 for all of them, the connector included.
+**Slow?** Every process uses up to `DATABASE_POOL_MAX` connections (20), and Postgres accepts 100 for all of them, the
+connector included. A second API replica (`RUN_MIGRATIONS=false`) shares the loops and the webhooks.
 
 **Load test**, only on your computer: `scripts/load-official-webhooks.mjs` explains how to run it.
 

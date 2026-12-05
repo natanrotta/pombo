@@ -1,8 +1,4 @@
-import type {
-  ConnectionLogEntryDTO,
-  DeviceType,
-  WaitingSettings,
-} from "@pingo/shared-types";
+import type { DeviceType, WaitingSettings } from "@pingo/shared-types";
 import type { InstagramDevice } from "../entity/instagram-device.entity";
 import type { DeviceRef } from "../value-object/device-ref";
 import { Device, type DeviceWebhooks } from "../entity/device.entity";
@@ -79,12 +75,6 @@ export interface IDevicesRepository {
    *  has the name. */
   rename(accountId: string, id: string, name: string): Promise<AnyDevice>;
   delete(accountId: string, id: string): Promise<void>;
-  /** The newest `limit` status changes; empty for another account's device. */
-  listConnectionLog(
-    accountId: string,
-    id: string,
-    limit: number,
-  ): Promise<ConnectionLogEntryDTO[]>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
   /** For the webhook jobs, which only know the device id. */
@@ -98,6 +88,4 @@ export interface IDevicesRepository {
   listWaitingInternal(connectedBefore: Date): Promise<AnyDevice[]>;
   /** The unofficial devices of every account, only counted, for `/health`. */
   countInternal(): Promise<{ total: number; connected: number }>;
-  /** Purges the timeline across every account. Returns how many rows left. */
-  purgeConnectionLog(before: Date): Promise<number>;
 }

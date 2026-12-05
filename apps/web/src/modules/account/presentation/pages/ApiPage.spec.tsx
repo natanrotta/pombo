@@ -10,7 +10,7 @@ const repositories = vi.hoisted(() => ({
     listApiTokens: vi.fn(),
     createApiToken: vi.fn(),
     revokeApiToken: vi.fn(),
-    getApiUsage: vi.fn(),
+    checkHealth: vi.fn(),
   },
   devices: { list: vi.fn() },
 }));
@@ -64,15 +64,13 @@ const rowOf = (name: string) =>
         row.textContent?.includes(name),
     ) as HTMLElement;
 
-const hourly = Array.from({ length: 24 }, (_, i) => (i === 23 ? 18_204 : 0));
-
 beforeEach(() => {
   vi.resetAllMocks();
   devices.list.mockResolvedValue([
     makeWhatsAppDevice({ id: "d1", name: "Vendas" }),
     makeOfficialDevice({ id: "o1", name: "Loja" }),
   ]);
-  account.getApiUsage.mockResolvedValue({ requests24h: 18_204, hourly });
+  account.checkHealth.mockResolvedValue(undefined);
   account.listApiTokens.mockResolvedValue([
     token(),
     token({
@@ -86,25 +84,19 @@ beforeEach(() => {
 });
 
 describe("ApiPage", () => {
-  it("shows that the API answers, its latency, the MCP URL and the 24 h requests", async () => {
+  it("shows that the API answers, its latency and the MCP URL", async () => {
     renderWithProviders(<ApiPage />);
     const card = await screen.findByRole("region", { name: "Estado da API" });
     await within(card).findByText("Operacional");
     expect(within(card).getByText(/^Latência \d+ ms$/)).toBeInTheDocument();
     expect(within(card).getByText(MCP_URL)).toBeInTheDocument();
-    expect(within(card).getByText("18.204")).toBeInTheDocument();
-    expect(
-      within(card).getByRole("img", {
-        name: "Requisições por hora nas últimas 24 horas",
-      }),
-    ).toBeInTheDocument();
     expect(
       within(card).getByRole("button", { name: "Copiar URL do MCP" }),
     ).toBeInTheDocument();
   });
 
   it("says so when the API does not answer", async () => {
-    account.getApiUsage.mockRejectedValue(new Error("down"));
+    account.checkHealth.mockRejectedValue(new Error("down"));
     renderWithProviders(<ApiPage />);
     const card = await screen.findByRole("region", { name: "Estado da API" });
     expect(await within(card).findByText("Sem resposta")).toBeInTheDocument();

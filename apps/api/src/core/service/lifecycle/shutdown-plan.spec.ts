@@ -9,10 +9,6 @@ vi.mock("@core/http/middlewares/rate-limit-store", () => ({
 
 describe("buildShutdownPlan", () => {
   const providers = {
-    [DI_TOKENS.QueueProvider]: {
-      shutdown: vi.fn().mockResolvedValue(undefined),
-    },
-    [DI_TOKENS.EventBus]: { shutdown: vi.fn().mockResolvedValue(undefined) },
     [DI_TOKENS.DeviceEventsListener]: {
       shutdown: vi.fn().mockResolvedValue(undefined),
     },
@@ -37,7 +33,7 @@ describe("buildShutdownPlan", () => {
     rateLimitStore.shutdown.mockResolvedValue(undefined);
   });
 
-  it("drains HTTP first, closing the live streams with it, then the background jobs, then the queues, then the remaining Redis clients", () => {
+  it("drains HTTP first, closing the live streams with it, then the background loops, then the Redis clients", () => {
     const server = { close: vi.fn((cb?: (err?: Error) => void) => cb?.()) };
     const plan = buildShutdownPlan({
       container,
@@ -48,7 +44,6 @@ describe("buildShutdownPlan", () => {
     expect(plan.map((stage) => stage.map((step) => step.name))).toEqual([
       ["http-server", "live-events"],
       ["background-jobs", "device-events"],
-      ["queue", "event-bus"],
       ["cache", "rate-limit-store"],
     ]);
   });
@@ -77,16 +72,12 @@ describe("buildShutdownPlan", () => {
 
     expect(server.close).toHaveBeenCalledTimes(1);
     expect(stopBackgroundJobs).toHaveBeenCalledTimes(1);
-    expect(providers[DI_TOKENS.QueueProvider].shutdown).toHaveBeenCalledTimes(
-      1,
-    );
     expect(
       providers[DI_TOKENS.DeviceEventsListener].shutdown,
     ).toHaveBeenCalledTimes(1);
     expect(
       providers[DI_TOKENS.LiveEventsListener].shutdown,
     ).toHaveBeenCalledTimes(1);
-    expect(providers[DI_TOKENS.EventBus].shutdown).toHaveBeenCalledTimes(1);
     expect(providers[DI_TOKENS.CacheProvider].disconnect).toHaveBeenCalledTimes(
       1,
     );

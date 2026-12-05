@@ -21,7 +21,6 @@ const render = (overrides: Partial<ProblemEmailVars> = {}) =>
       statusReason: "banned",
       statusCode: 403,
     }).toJSON(),
-    queue: null,
     frontendUrl: "https://app.example.com",
     ...overrides,
   });
@@ -36,18 +35,6 @@ describe("renderProblemEmail", () => {
     expect(`${html}${text}`).not.toContain("undefined");
   });
 
-  it("says which queue it is about", () => {
-    const { subject, text } = render({
-      kind: "dead_letters",
-      device: null,
-      queue: "webhook-delivery",
-    });
-    expect(subject).toBe(
-      "[Pingo] Há trabalho que não foi processado: webhook-delivery",
-    );
-    expect(text).toContain("Fila: webhook-delivery");
-  });
-
   it.each([
     ["official_blocked", makeOfficialDevice().toJSON(), "A Meta voltou"],
     [
@@ -55,7 +42,6 @@ describe("renderProblemEmail", () => {
       makeInstagramDevice().toJSON(),
       "esta conta do Instagram",
     ],
-    ["queue_stalled", null, "As filas voltaram"],
     ["connector_down", null, "O serviço voltou"],
   ] as const)("the end of %s has its own text", (kind, device, expected) => {
     const { text } = render({ kind, device, resolvedAt: new Date() });

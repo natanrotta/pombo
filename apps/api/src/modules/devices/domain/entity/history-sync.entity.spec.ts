@@ -1,4 +1,4 @@
-import { makeHistorySync } from "@modules/devices/test/in-memory-history-syncs.repository";
+import { makeHistorySync } from "@modules/devices/test/history-syncs.mock";
 
 describe("HistorySync entity", () => {
   it("is active only while QUEUED or RUNNING", () => {

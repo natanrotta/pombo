@@ -119,7 +119,7 @@ describe("ListAccountTemplatesUseCase", () => {
       ]),
     );
     const { sync } = await sut.execute("account-1", null, NOW);
-    expect(sync).toMatchObject({ status: "RUNNING", savedTemplates: 3 });
+    expect(sync).toMatchObject({ status: "DONE", savedTemplates: 3 });
   });
 
   it("says when there are more than it shows", async () => {

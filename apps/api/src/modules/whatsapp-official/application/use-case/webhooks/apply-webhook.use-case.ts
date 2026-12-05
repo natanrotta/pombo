@@ -1,6 +1,6 @@
 import { inject, injectable } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
-import { StartTemplateSyncService } from "@modules/whatsapp-official/application/service/start-template-sync.service";
+import { TemplateImportService } from "@modules/whatsapp-official/application/service/template-import.service";
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type {
   IOfficialAccountsRepository,
@@ -39,8 +39,8 @@ export class ApplyWebhookUseCase {
     private readonly accounts: IOfficialAccountsRepository,
     @inject(DI_TOKENS.MessageTemplatesRepository)
     private readonly templates: IMessageTemplatesRepository,
-    @inject(DI_TOKENS.StartTemplateSyncService)
-    private readonly sync: StartTemplateSyncService,
+    @inject(DI_TOKENS.TemplateImportService)
+    private readonly templateImport: TemplateImportService,
     @inject(DI_TOKENS.LoggerProvider)
     private readonly logger: ILoggerProvider,
     @inject(DI_TOKENS.RetryLater)
@@ -168,7 +168,8 @@ export class ApplyWebhookUseCase {
 
       case "template-content": {
         const id = await this.accounts.findAccountByWabaInternal(item.wabaId);
-        if (id) await this.sync.startAfter(id);
+        // In the background: Meta waits for the answer, not for the import.
+        if (id) this.templateImport.importLater(id);
         return "done";
       }
 

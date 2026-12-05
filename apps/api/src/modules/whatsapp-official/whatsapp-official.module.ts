@@ -4,7 +4,7 @@ import { DI_TOKENS } from "@core/container/tokens";
 import { MetaTokenService } from "@modules/whatsapp-official/application/service/meta-token.service";
 import { OfficialDeviceProfileSource } from "@modules/whatsapp-official/application/service/official-device-profile.service";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
-import { StartTemplateSyncService } from "@modules/whatsapp-official/application/service/start-template-sync.service";
+import { TemplateImportService } from "@modules/whatsapp-official/application/service/template-import.service";
 import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
 import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/domain/repository/official-accounts-repository.interface";
@@ -45,9 +45,11 @@ export function registerWhatsAppOfficialModule(
   container.register(DI_TOKENS.MetaTokenService, {
     useClass: MetaTokenService,
   });
-  container.register(DI_TOKENS.StartTemplateSyncService, {
-    useClass: StartTemplateSyncService,
-  });
+  // One per process: it knows which imports run here.
+  container.registerSingleton(
+    DI_TOKENS.TemplateImportService,
+    TemplateImportService,
+  );
   container.register(DI_TOKENS.Channel, { useClass: OfficialChannel });
   container.register(DI_TOKENS.DeviceProfileSource, {
     useClass: OfficialDeviceProfileSource,

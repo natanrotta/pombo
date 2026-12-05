@@ -2,19 +2,19 @@ import { inject, injectable } from "tsyringe";
 import type { MarkChatReadResponseDTO } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import { announceReadReceipt } from "@modules/conversations/application/service/announce-read-receipt";
+import { SendChatReadReceiptUseCase } from "@modules/conversations/application/use-case/conversations/send-chat-read-receipt.use-case";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import { isAllowedRecipient } from "@modules/conversations/domain/value-object/allowed-recipients";
 import { ForbiddenError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
-import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
 /**
  * Marks an unofficial chat as read. Pingo's database is the truth: every
  * unread message of the chat is read here first, whether the session is online
- * or not. The receipts (the other side's ticks) go after, through
- * `chat-read-receipt`, and never undo the read.
+ * or not. The receipts (the other side's ticks) go after, in the background
+ * (`announceReadReceipt`), and never undo the read.
  */
 @injectable()
 export class MarkChatReadUseCase {
@@ -23,8 +23,8 @@ export class MarkChatReadUseCase {
     private readonly devicesRepository: IDevicesRepository,
     @inject(DI_TOKENS.ConversationsRepository)
     private readonly conversations: IConversationsRepository,
-    @inject(DI_TOKENS.QueueProvider)
-    private readonly queues: IQueueProvider,
+    @inject(SendChatReadReceiptUseCase)
+    private readonly receipts: Pick<SendChatReadReceiptUseCase, "execute">,
     @inject(DI_TOKENS.LoggerProvider)
     private readonly logger: ILoggerProvider,
   ) {}
@@ -71,8 +71,8 @@ export class MarkChatReadUseCase {
       now,
     );
     if (read > 0) {
-      // After the commit: a queue that is down never fails the read.
-      await announceReadReceipt(this.queues, this.logger, {
+      // After the commit: a receipt that fails never fails the read.
+      announceReadReceipt(this.receipts, this.logger, {
         chatId: chat.id,
         readAt: now.toISOString(),
       });

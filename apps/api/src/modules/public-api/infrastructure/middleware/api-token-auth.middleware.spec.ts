@@ -11,8 +11,6 @@ import {
   apiTokenCacheKey,
   hashApiToken,
 } from "@modules/account/application/service/api-token.generator";
-import { ApiUsageRecorder } from "@modules/account/application/service/api-usage-recorder";
-import { InMemoryApiUsageRepository } from "@modules/account/test/in-memory-api-usage.repository";
 import { mockAppConfig, mockLoggerProvider } from "@test/mocks";
 import { InMemoryCacheProvider } from "@test/mocks/in-memory-cache.provider";
 import type { AppError } from "@shared/error";
@@ -29,8 +27,6 @@ const TOKEN = "pgo_secret";
 
 describe("apiTokenAuthMiddleware", () => {
   let tokens: InMemoryApiTokenRepository;
-  let usage: InMemoryApiUsageRepository;
-  let recorder: ApiUsageRecorder;
   let cache: InMemoryCacheProvider;
   let tokenId: string;
 
@@ -43,12 +39,9 @@ describe("apiTokenAuthMiddleware", () => {
 
   beforeEach(async () => {
     tokens = new InMemoryApiTokenRepository();
-    usage = new InMemoryApiUsageRepository();
     cache = new InMemoryCacheProvider();
     container.registerInstance(DI_TOKENS.CacheProvider, cache);
     container.registerInstance(DI_TOKENS.ApiTokenRepository, tokens);
-    recorder = new ApiUsageRecorder(usage, mockLoggerProvider());
-    container.registerInstance(DI_TOKENS.ApiUsageRecorder, recorder);
     container.registerInstance(DI_TOKENS.AppConfig, mockAppConfig());
     container.registerInstance(DI_TOKENS.LoggerProvider, mockLoggerProvider());
     ({ id: tokenId } = await tokens.create(
@@ -100,21 +93,6 @@ describe("apiTokenAuthMiddleware", () => {
     expect(tokens.touched).toEqual([tokenId]);
   });
 
-  it("counts each authenticated request for the account, and nothing else", async () => {
-    const add = vi.spyOn(usage, "addInternal");
-    await run(`Bearer ${TOKEN}`);
-    await run(`Bearer ${TOKEN}`); // from the cache
-    await run("Bearer pgo_unknown");
-    await run();
-    // Nothing is written per request: only the flush writes.
-    expect(add).not.toHaveBeenCalled();
-    await recorder.flush();
-    expect(add).toHaveBeenCalledTimes(1);
-    expect(await usage.hourly("a", new Date(Date.now() - 3600_000))).toEqual([
-      expect.objectContaining({ count: 2 }),
-    ]);
-  });
-
   it("never trusts a cached access without a recipient rule: it reads the token again", async () => {
     const { access } = (await tokens.findActiveByHash(hashApiToken(TOKEN)))!;
     // As a cache entry written before the rule existed.
@@ -135,15 +113,13 @@ describe("apiTokenAuthMiddleware", () => {
     ).toMatchObject({ recipientRule: "anyone" });
   });
 
-  it("works with the cache down, and when the stamp or the count fails", async () => {
+  it("works with the cache down, and when the stamp fails", async () => {
     vi.spyOn(cache, "get").mockRejectedValue(new Error("redis down"));
     vi.spyOn(cache, "set").mockRejectedValue(new Error("redis down"));
     vi.spyOn(tokens, "touchLastUsed").mockRejectedValue(new Error("db busy"));
-    vi.spyOn(usage, "addInternal").mockRejectedValue(new Error("db busy"));
     const { req, error } = await run(`Bearer ${TOKEN}`);
     expect(error).toBeUndefined();
     expect(req.apiAuth?.tokenId).toBe(tokenId);
-    await expect(recorder.flush()).resolves.toBeUndefined();
   });
 
   it("a token revoked while it is being cached does not stay there", async () => {

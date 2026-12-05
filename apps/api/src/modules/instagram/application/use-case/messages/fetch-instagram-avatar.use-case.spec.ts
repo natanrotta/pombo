@@ -83,16 +83,13 @@ describe("FetchInstagramAvatarUseCase", () => {
     ["a limit", () => new InstagramApiError(4, null, null)],
     ["Meta down", () => new InstagramApiError(2, null, null)],
     ["no answer", () => new InstagramUnreachableError(false)],
-  ])(
-    "%s is raised, so the queue tries again and the photo stays",
-    async (_, error) => {
-      const { sut, graph, accounts } = setup();
-      const thrown = error();
-      graph.profile.mockRejectedValue(thrown);
-      await expect(sut.execute(DEVICE, "998877")).rejects.toBe(thrown);
-      expect(accounts.setStatusInternal).not.toHaveBeenCalled();
-    },
-  );
+  ])("%s is raised, and the photo stays", async (_, error) => {
+    const { sut, graph, accounts } = setup();
+    const thrown = error();
+    graph.profile.mockRejectedValue(thrown);
+    await expect(sut.execute(DEVICE, "998877")).rejects.toBe(thrown);
+    expect(accounts.setStatusInternal).not.toHaveBeenCalled();
+  });
 
   it("a bad token, or none, is raised and marks the device", async () => {
     const bad = setup();

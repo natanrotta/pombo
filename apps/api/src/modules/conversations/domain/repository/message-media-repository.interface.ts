@@ -1,7 +1,5 @@
 import type { DeviceType, MediaStatus } from "@pingo/shared-types";
-import type { QueueFailure } from "@shared/provider/queue-provider.interface";
 import type { AvatarTarget } from "@modules/conversations/domain/provider/channel.interface";
-import type { AvatarWork } from "@modules/conversations/domain/value-object/media-queues";
 
 /** The file of a message: columns of the message itself, so its id is the
  *  message's. */
@@ -101,6 +99,4 @@ export interface IMessageMediaRepository {
     storageKey: string | null,
     now: Date,
   ): Promise<{ saved: boolean; replaced: string | null }>;
-  failAvatarInternal(failure: QueueFailure<AvatarWork>): Promise<void>;
-  chatExistsInternal(chatId: string): Promise<boolean>;
 }

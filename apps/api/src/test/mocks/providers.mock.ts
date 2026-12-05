@@ -2,7 +2,6 @@ import { IHashProvider } from "@shared/provider/hash-provider.interface";
 import { IJwtProvider } from "@shared/provider/jwt-provider.interface";
 import { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import { IStorageProvider } from "@shared/provider/storage-provider.interface";
-import { IQueueProvider } from "@shared/provider/queue-provider.interface";
 import { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 import type { IErrorReporter } from "@shared/provider/error-reporter.interface";
 import { IMailProvider } from "@shared/provider/mail-provider.interface";
@@ -70,21 +69,6 @@ export function mockStorageProvider(): MockOf<IStorageProvider> {
   };
 }
 
-export function mockQueueProvider(): MockOf<IQueueProvider> {
-  return {
-    register: vi.fn(),
-    registrations: vi.fn().mockReturnValue([]),
-    startWorkers: vi.fn(),
-    add: vi.fn(),
-    addMissing: vi.fn(),
-    announce: vi.fn(),
-    listFailed: vi.fn().mockResolvedValue([]),
-    forgetFailed: vi.fn(),
-    getStatuses: vi.fn().mockResolvedValue([]),
-    shutdown: vi.fn(),
-  };
-}
-
 export function mockDatabaseStatusProvider(): MockOf<IDatabaseStatusProvider> {
   return {
     getStatus: vi.fn().mockResolvedValue({ reachable: true }),
@@ -144,7 +128,6 @@ export function mockAppConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     WHATSAPP_ENABLED: false,
     CONNECTOR_URL: "http://connector.test",
     CONNECTOR_TOKEN: "connector-token",
-    PROCESS_ROLE: "all",
     OUTBOX_TTL_HOURS: 24,
     FIRST_CONTACTS_PER_DAY: 5,
     DISCONNECT_DEBOUNCE_MS: 30000,

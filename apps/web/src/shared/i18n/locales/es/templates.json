@@ -65,13 +65,11 @@
   "sync": {
     "action": "Sincronizar",
     "label": "Sincronizar plantillas",
-    "running_one": "Sincronizando: {{count}} plantilla guardada hasta ahora",
-    "running_other": "Sincronizando: {{count}} plantillas guardadas hasta ahora",
+    "running": "Sincronizando…",
     "done": "Sincronizado el {{date}}",
     "never": "Aún no sincronizado",
     "failed": "La sincronización falló",
-    "failedDescription": "Las plantillas que ya estaban aquí se mantuvieron. Vuelve a intentarlo en unos instantes.",
-    "stalled": "Está tardando más de lo esperado"
+    "failedDescription": "Las plantillas que ya estaban aquí se mantuvieron. Vuelve a intentarlo en unos instantes."
   },
   "empty": {
     "title": "No hay plantillas aquí",

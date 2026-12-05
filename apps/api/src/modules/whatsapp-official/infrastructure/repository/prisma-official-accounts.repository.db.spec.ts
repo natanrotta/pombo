@@ -149,7 +149,7 @@ describe.skipIf(noTestDatabase)("PrismaOfficialAccountsRepository", () => {
     expect(await sut.delete(accountId, first)).toBe(false);
     expect(await sut.delete(accountId, second)).toBe(true);
     expect(await sut.findAccountByWabaInternal(wabaId)).toBeNull();
-    expect(await sut.existsInternal(second)).toBe(false);
+    expect(await sut.findCredentialsInternal(second)).toBeNull();
   });
 
   it("a status is saved and told only when it changes", async () => {

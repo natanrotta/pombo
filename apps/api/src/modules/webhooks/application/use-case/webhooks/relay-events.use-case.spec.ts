@@ -5,8 +5,7 @@ import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devic
 import { InMemoryDeviceEventsRepository } from "@modules/events/test/in-memory-device-events.repository";
 import type { FanOut } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
 import { mockWebhookDeliveriesRepository } from "@modules/webhooks/test/mock-webhook-deliveries.repository";
-import { WEBHOOK_DELIVERY_QUEUE } from "@modules/webhooks/domain/value-object/webhook-queues";
-import { mockAppConfig, mockQueueProvider } from "@test/mocks";
+import { mockAppConfig } from "@test/mocks";
 
 const url = "https://customer.example/hook";
 const ALL_HOOKS: DeviceWebhooks = {
@@ -27,7 +26,6 @@ describe("RelayEventsUseCase", () => {
   let deliveries: ReturnType<typeof mockWebhookDeliveriesRepository>;
   let sut: RelayEventsUseCase;
   let deviceId: string;
-  const queues = mockQueueProvider();
 
   const relay = async (relayedSeq = 0): Promise<FanOut> => {
     const { lastSeq } = await events.getRange(deviceId);
@@ -57,7 +55,6 @@ describe("RelayEventsUseCase", () => {
       events,
       devices,
       conversations,
-      queues,
       mockAppConfig({ DISCONNECT_DEBOUNCE_MS: 5000 }),
     );
     deviceId = devices.seed({
@@ -252,7 +249,6 @@ describe("RelayEventsUseCase", () => {
       reason: "auth_invalid",
     });
     expect(await relay()).toMatchObject({ toSeq: 2, deliveries: [] });
-    expect(queues.announce).not.toHaveBeenCalled();
   });
 
   it("sends a reaction where the messages of its side go, never as a message", async () => {
@@ -334,7 +330,7 @@ describe("RelayEventsUseCase", () => {
     expect(await relay()).toMatchObject({ fromSeq: 0, toSeq: 2 });
   });
 
-  it("announces each URL once, when its first delivery can leave", async () => {
+  it("holds a drop back, so a reconnection can cancel it; the rest leaves now", async () => {
     vi.useFakeTimers({ now: 0 });
     try {
       session("CONNECTING", "connection_lost");
@@ -346,10 +342,13 @@ describe("RelayEventsUseCase", () => {
         outboxId: "o1",
         status: "DELIVERY_ACK",
       });
-      await relay();
-      expect(queues.announce.mock.calls).toEqual([
-        [WEBHOOK_DELIVERY_QUEUE, { deviceId, hook: "onDisconnect" }, 5000],
-        [WEBHOOK_DELIVERY_QUEUE, { deviceId, hook: "onMessageStatus" }, 0],
+      const { deliveries: created } = await relay();
+      expect(
+        created.map(({ hook, notBefore }) => [hook, notBefore.getTime()]),
+      ).toEqual([
+        ["onDisconnect", 5000],
+        ["onMessageStatus", 0],
+        ["onMessageStatus", 0],
       ]);
     } finally {
       vi.useRealTimers();
@@ -467,7 +466,7 @@ describe("RelayEventsUseCase", () => {
     ]);
   });
 
-  it("announces a comment to a job the delivery queue accepts", async () => {
+  it("sends a comment to its own URL", async () => {
     deviceId = devices.seedInstagram({
       accountId: "a",
       webhookSecret: "secret",
@@ -481,12 +480,8 @@ describe("RelayEventsUseCase", () => {
       messageId: "m-1",
     });
 
-    await relay();
-    expect(queues.announce.mock.calls).toEqual([
-      [WEBHOOK_DELIVERY_QUEUE, { deviceId, hook: "onComment" }, 0],
-    ]);
-    const [, job] = queues.announce.mock.calls[0]!;
-    expect(WEBHOOK_DELIVERY_QUEUE.schema.safeParse(job).success).toBe(true);
+    const { deliveries: created } = await relay();
+    expect(created.map(({ hook }) => hook)).toEqual(["onComment"]);
   });
 
   it("without their URLs, comments and mentions go nowhere", async () => {

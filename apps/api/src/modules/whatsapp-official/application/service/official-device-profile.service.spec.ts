@@ -46,7 +46,7 @@ describe("OfficialDeviceProfileSource", () => {
     expect((await expired.sut.fetchProfile(expired.device))?.photo).toBeNull();
   });
 
-  it("raises what may pass, so the queue tries again", async () => {
+  it("raises what may pass, and the old profile stays", async () => {
     const { sut, meta, device } = setup();
     const error = new MetaUnreachableError(true);
     meta.answer("getBusinessProfile", error);

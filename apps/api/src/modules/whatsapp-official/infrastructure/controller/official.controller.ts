@@ -127,6 +127,7 @@ export class OfficialController {
     const data = await container
       .resolve(SyncAccountTemplatesUseCase)
       .execute(req.auth.accountId, deviceId ?? null);
-    return res.status(202).json({ ok: true, data });
+    // The import ran in the request: this is how it ended.
+    return res.status(200).json({ ok: true, data });
   }
 }

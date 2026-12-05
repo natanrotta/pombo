@@ -1312,8 +1312,9 @@ func TestSetStatusWritesStateTimelineAndEvents(t *testing.T) {
 	if got := one[string](t, d, `SELECT identifier FROM device WHERE id = $1`, deviceID); got != "5511" {
 		t.Errorf("the identifier was lost: %q", got)
 	}
-	if n := one[int](t, d, `SELECT count(*) FROM device_connection_log WHERE device_id = $1`, deviceID); n != 2 {
-		t.Errorf("%d timeline entries", n)
+	// Only the connection is remembered, for the storm breaker.
+	if n := one[int](t, d, `SELECT cardinality(recent_connections) FROM device_whatsapp WHERE device_id = $1`, deviceID); n != 1 {
+		t.Errorf("%d recent connections", n)
 	}
 	raw := one[[]byte](t, d, `SELECT payload FROM device_event WHERE device_id = $1 AND type = 'device.alert'`, deviceID)
 	var alert Alert
@@ -1427,7 +1428,6 @@ func TestAnOfficialDeviceDoesNotExistHere(t *testing.T) {
 		  AND NOT EXISTS (SELECT 1 FROM device_whatsapp WHERE device_id = device.id)
 		  AND NOT EXISTS (SELECT 1 FROM message WHERE device_id = device.id)
 		  AND NOT EXISTS (SELECT 1 FROM device_event WHERE device_id = device.id)
-		  AND NOT EXISTS (SELECT 1 FROM device_connection_log WHERE device_id = device.id)
 		FROM device WHERE id = $1`, official) {
 		t.Error("something changed the official device")
 	}
@@ -1482,4 +1482,43 @@ func containsDevice(devices []Device, id string) bool {
 		}
 	}
 	return false
+}
+
+func TestASessionRemembersItsRecentConnectionsForTheStormBreaker(t *testing.T) {
+	d, deviceID := testDB(t)
+	on := true
+	exec(t, d, `UPDATE device_whatsapp SET wa_jid = 'storm@s.whatsapp.net' WHERE device_id = $1`, deviceID)
+	for range 34 {
+		if err := d.SetStatus(t.Context(), deviceID, StatusChange{Status: policy.Connected, AutoConnect: &on}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A drop is not a connection.
+	if err := d.SetStatus(t.Context(), deviceID, StatusChange{Status: policy.Disconnected, Reason: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := one[int](t, d, `SELECT cardinality(recent_connections) FROM device_whatsapp WHERE device_id = $1`, deviceID); n != 32 {
+		t.Errorf("it keeps %d connections", n)
+	}
+	// One from long ago is not read back.
+	exec(t, d, `UPDATE device_whatsapp SET recent_connections[32] = now() - interval '2 hours' WHERE device_id = $1`, deviceID)
+	resumable, err := d.DevicesToResume(t.Context(), time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, device := range resumable {
+		if device.ID != deviceID {
+			continue
+		}
+		if len(device.RecentConnections) != 31 {
+			t.Errorf("%d recent connections", len(device.RecentConnections))
+		}
+		for i := 1; i < len(device.RecentConnections); i++ {
+			if device.RecentConnections[i].Before(device.RecentConnections[i-1]) {
+				t.Error("not oldest first")
+			}
+		}
+		return
+	}
+	t.Fatal("not resumable")
 }

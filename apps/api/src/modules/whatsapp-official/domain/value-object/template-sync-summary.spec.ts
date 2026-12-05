@@ -28,16 +28,6 @@ describe("summarizeSyncs", () => {
     });
   });
 
-  it("runs while any runs", () => {
-    const running = makeSync({ startedAt: "2026-01-01T09:00:00.000Z" });
-    const failed = makeSync({
-      status: "FAILED",
-      errorReason: "TOKEN_INVALID",
-      startedAt: "2026-01-01T11:00:00.000Z",
-    });
-    expect(summarizeSyncs([failed, running])?.status).toBe("RUNNING");
-  });
-
   it("fails when any failed, with its reason", () => {
     const failed = makeSync({
       status: "FAILED",
@@ -56,12 +46,10 @@ describe("summarizeSyncs", () => {
     });
   });
 
-  it("was never done while a WABA has none, unless another runs or failed", () => {
+  it("was never done while a WABA has none, unless another failed", () => {
     const older = done("2026-01-01T10:00:00.000Z", 3);
     expect(summarizeSyncs([older], 2)).toBeNull();
     expect(summarizeSyncs([older], 1)).toEqual(older);
-    const running = makeSync({ startedAt: "2026-01-02T09:00:00.000Z" });
-    expect(summarizeSyncs([older, running], 3)?.status).toBe("RUNNING");
     const failed = makeSync({
       status: "FAILED",
       errorReason: "rate_limited",

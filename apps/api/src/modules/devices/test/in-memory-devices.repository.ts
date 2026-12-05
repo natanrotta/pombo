@@ -1,8 +1,4 @@
-import type {
-  ConnectionLogEntryDTO,
-  DeviceType,
-  WaitingSettings,
-} from "@pingo/shared-types";
+import type { DeviceType, WaitingSettings } from "@pingo/shared-types";
 import {
   InstagramDevice,
   type InstagramDeviceProps,
@@ -40,7 +36,6 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
   private readonly devices = new Map<string, DeviceProps>();
   private readonly officials = new Map<string, OfficialDeviceProps>();
   private readonly instagrams = new Map<string, InstagramDeviceProps>();
-  readonly connectionLog: (ConnectionLogEntryDTO & { deviceId: string })[] = [];
 
   /** Adds a device with any state, and returns it. */
   seed(overrides: Partial<DeviceProps> = {}): Device {
@@ -281,21 +276,6 @@ export class InMemoryDevicesRepository implements IDevicesRepository {
     }
     this.owned(accountId, id);
     this.devices.delete(id);
-  }
-
-  async listConnectionLog(
-    accountId: string,
-    id: string,
-    limit: number,
-  ): Promise<ConnectionLogEntryDTO[]> {
-    if (this.devices.get(id)?.accountId !== accountId) return [];
-    return this.connectionLog
-      .filter((entry) => entry.deviceId === id)
-      .slice(0, limit);
-  }
-
-  async purgeConnectionLog(): Promise<number> {
-    return 0;
   }
 
   private wrongType(): ConflictError {

@@ -18,7 +18,6 @@ import type {
   DeviceQr,
   DeviceGroup,
   DeviceConnectionResult,
-  ConnectionLogEntry,
   PairingCode,
   WebhookDelivery,
   WebhookTestResult,
@@ -90,16 +89,6 @@ export class HttpDeviceRepository implements DeviceRepository {
     return httpClient.post<{ phone: string }, PairingCode>(
       `/devices/${id}/pairing-code`,
       { phone },
-    );
-  }
-
-  listConnectionLog(
-    id: string,
-    signal?: AbortSignal,
-  ): Promise<ConnectionLogEntry[]> {
-    return httpClient.get<never, ConnectionLogEntry[]>(
-      `/devices/${id}/connection-log`,
-      { signal },
     );
   }
 

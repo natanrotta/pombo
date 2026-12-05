@@ -65,13 +65,11 @@
   "sync": {
     "action": "Sync",
     "label": "Sync templates",
-    "running_one": "Syncing: {{count}} template saved so far",
-    "running_other": "Syncing: {{count}} templates saved so far",
+    "running": "Syncing…",
     "done": "Synced on {{date}}",
     "never": "Not synced yet",
     "failed": "The sync failed",
-    "failedDescription": "The templates that were already here were kept. Try again in a moment.",
-    "stalled": "Taking longer than expected"
+    "failedDescription": "The templates that were already here were kept. Try again in a moment."
   },
   "empty": {
     "title": "No templates here",

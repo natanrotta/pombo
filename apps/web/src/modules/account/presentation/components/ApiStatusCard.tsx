@@ -1,12 +1,8 @@
-import { memo, useMemo } from "react";
-import { Box, chakra, Flex, Text } from "@chakra-ui/react";
+import { memo } from "react";
+import { Box, Flex, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/shared/components/ui/CopyButton";
 import type { ApiStatus } from "@/modules/account/presentation/hooks/useApiStatus";
-import { sparklinePaths } from "@/modules/account/presentation/utils/sparkline";
-
-const CHART_WIDTH = 300;
-const CHART_HEIGHT = 72;
 
 type ApiHealth = "live" | "down" | "checking";
 
@@ -26,25 +22,16 @@ const HEALTH_TONE: Record<ApiHealth, { color: string; bg: string }> = {
 
 /**
  * The dark card on top of the API screen: whether the API answers, how long it
- * took from this browser, the MCP address to paste, and the account's requests
- * in the last 24 hours with their hourly line.
+ * took from this browser, and the MCP address to paste.
  */
 export const ApiStatusCard = memo(function ApiStatusCard({
   mcpUrl,
   status,
   isDown,
 }: ApiStatusCardProps) {
-  const { t, i18n } = useTranslation("settings");
+  const { t } = useTranslation("settings");
   const health: ApiHealth = isDown ? "down" : status ? "live" : "checking";
   const tone = HEALTH_TONE[health];
-  const hourly = status?.usage.hourly;
-  const paths = useMemo(
-    () => sparklinePaths(hourly ?? [], CHART_WIDTH, CHART_HEIGHT),
-    [hourly],
-  );
-  const requests = status
-    ? status.usage.requests24h.toLocaleString(i18n.language)
-    : "—";
 
   return (
     <Box
@@ -57,7 +44,7 @@ export const ApiStatusCard = memo(function ApiStatusCard({
       bg="bg.ink"
       color="text.onInk"
       px="5"
-      pt="18px"
+      py="18px"
       boxShadow="shadow.card"
       flexShrink={0}
     >
@@ -143,44 +130,6 @@ export const ApiStatusCard = memo(function ApiStatusCard({
           _hover={{ color: "text.onInk", bg: "border.rail" }}
           flexShrink={0}
         />
-      </Flex>
-
-      <Flex align="flex-end" gap="4" mt="2.5">
-        <Flex direction="column" gap="0.5" pb="4" flexShrink={0}>
-          <Text
-            fontSize="2xl"
-            fontWeight="semibold"
-            letterSpacing="-0.03em"
-            fontVariantNumeric="tabular-nums"
-            data-cy="api-status-requests"
-          >
-            {requests}
-          </Text>
-          <Text fontSize="xs" color="text.rail">
-            {t("apiStatus.requests")}
-          </Text>
-        </Flex>
-        <chakra.svg
-          role="img"
-          aria-label={t("apiStatus.chart")}
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          preserveAspectRatio="none"
-          flex="1"
-          minW={0}
-          h={`${CHART_HEIGHT}px`}
-          display="block"
-          color="status.success.onInk"
-        >
-          <path d={paths.area} fill="currentColor" fillOpacity={0.12} />
-          <path
-            d={paths.line}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        </chakra.svg>
       </Flex>
     </Box>
   );

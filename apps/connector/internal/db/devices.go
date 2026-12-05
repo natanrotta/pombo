@@ -55,33 +55,29 @@ func (d *DB) FindDevice(ctx context.Context, id string) (Device, error) {
 // DevicesToResume lists every session that should be up. The intent
 // (auto_connect) decides, not the last status: a session that was in the middle
 // of a reconnect when the process died must come back too. Each one comes with
-// its connections after `since`.
+// its connections after `since` (`recent_connections`), oldest first.
 func (d *DB) DevicesToResume(ctx context.Context, since time.Time) ([]Device, error) {
-	rows, err := d.pool.Query(ctx,
-		"SELECT "+deviceColumns+" FROM device_whatsapp WHERE auto_connect AND wa_jid IS NOT NULL")
+	rows, err := d.pool.Query(ctx, "SELECT "+deviceColumns+`,
+		ARRAY(SELECT t FROM unnest(COALESCE(recent_connections, '{}')) t WHERE t > $1 ORDER BY t)
+		FROM device_whatsapp WHERE auto_connect AND wa_jid IS NOT NULL`, since.UTC())
 	if err != nil {
 		return nil, err
 	}
-	devices, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Device, error) {
-		return scanDevice(row)
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Device, error) {
+		var device Device
+		var resumeAt, seenAt *time.Time
+		if err := row.Scan(&device.ID, &device.WaJID, &device.Status, &device.StatusReason,
+			&resumeAt, &seenAt, &device.SyncHistory, &device.RecentConnections); err != nil {
+			return device, err
+		}
+		if resumeAt != nil {
+			device.ResumeAt = *resumeAt
+		}
+		if seenAt != nil {
+			device.PhoneLastSeenAt = *seenAt
+		}
+		return device, nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	for i := range devices {
-		rows, err := d.pool.Query(ctx, `
-			SELECT created_at FROM device_connection_log
-			WHERE device_id = $1 AND status = 'CONNECTED' AND created_at > $2`,
-			devices[i].ID, since.UTC())
-		if err != nil {
-			return nil, err
-		}
-		devices[i].RecentConnections, err = pgx.CollectRows(rows, pgx.RowTo[time.Time])
-		if err != nil {
-			return nil, err
-		}
-	}
-	return devices, nil
 }
 
 // LinkedJIDs returns every companion JID a device refers to.
@@ -140,8 +136,13 @@ type StatusChange struct {
 	Alert *Alert
 }
 
-// SetStatus writes the state, its timeline entry and its event together. A
-// device deleted meanwhile is not an error.
+// maxRecentConnections is how many connections a session remembers for the
+// reconnect-storm breaker (`recent_connections`): more than StormMax.
+const maxRecentConnections = "32"
+
+// SetStatus writes the state and its event together; a connection is also
+// remembered in `recent_connections`, newest first. A device deleted meanwhile
+// is not an error.
 func (d *DB) SetStatus(ctx context.Context, deviceID string, change StatusChange) error {
 	var code *int
 	if change.Code != 0 {
@@ -166,16 +167,13 @@ func (d *DB) SetStatus(ctx context.Context, deviceID string, change StatusChange
 				auto_connect = COALESCE($6, auto_connect),
 				wa_jid = CASE WHEN $7 THEN NULL ELSE wa_jid END,
 				last_connected_at = CASE WHEN $2 = 'CONNECTED' THEN now() ELSE last_connected_at END,
+				recent_connections = CASE WHEN $2 = 'CONNECTED'
+					THEN (ARRAY[now()::timestamp(3)] || COALESCE(recent_connections, '{}'))[1:`+maxRecentConnections+`]
+					ELSE recent_connections END,
 				updated_at = now()
 			WHERE device_id = $1`,
 			deviceID, string(change.Status), nullable(change.Reason), code,
 			nullableTime(change.ResumeAt), change.AutoConnect, change.Unlink); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO device_connection_log (id, device_id, status, reason, code)
-			VALUES (gen_random_uuid()::text, $1, $2::device_status, $3, $4)`,
-			deviceID, string(change.Status), nullable(change.Reason), code); err != nil {
 			return err
 		}
 		if err := appendEvent(ctx, tx, deviceID, EventSessionStatus, sessionStatus{

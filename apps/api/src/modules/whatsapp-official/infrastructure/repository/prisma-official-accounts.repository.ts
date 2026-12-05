@@ -432,17 +432,6 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
     }
   }
 
-  async existsInternal(deviceId: string): Promise<boolean> {
-    try {
-      const count = await prisma.device_whatsapp_official.count({
-        where: { device_id: deviceId },
-      });
-      return count > 0;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
   private async findOne(
     where: Prisma.device_whatsapp_officialWhereInput,
   ): Promise<OfficialCredentials | null> {

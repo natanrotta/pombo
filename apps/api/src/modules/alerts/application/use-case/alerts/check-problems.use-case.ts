@@ -9,7 +9,6 @@ import {
   connectionState,
   isOutreachPaused,
   isPhoneSilent,
-  isQueueStalled,
   isTokenExpiring,
   officialProblem,
   type ProblemKind,
@@ -22,11 +21,9 @@ import type {
 } from "@modules/devices/domain/entity/official-device.entity";
 import type { InstagramDevice } from "@modules/devices/domain/entity/instagram-device.entity";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
-import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
 import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 import type { IMailProvider } from "@shared/provider/mail-provider.interface";
-import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
 const MINUTE_MS = 60_000;
 /** A deploy restarts the connector or the database for less than this. */
@@ -41,16 +38,7 @@ const DATABASE_TIMEOUT_MS = 10_000;
 /** One e-mail that hangs must not stop every check after it. */
 const MAIL_TIMEOUT_MS = 15_000;
 
-/** A job that waits this long is not a peak any more. */
-const QUEUE_LIMIT_MS = 5 * MINUTE_MS;
-/** Somebody has to deal with these, so they are not told only once. */
-const REMIND: ProblemKind[] = ["dead_letters"];
-const REMIND_EVERY_MS = 24 * 60 * MINUTE_MS;
-
 const CONNECTOR_KEY = "connector";
-const REDIS_KEY = "queue-redis";
-const queueKey = (name: string) => `queue:${name}`;
-const deadLettersKey = (name: string) => `dead-letters:${name}`;
 const qualityKey = (id: string) => `quality:${id}`;
 const connectionKey = (id: string) => `connection:${id}`;
 const phoneKey = (id: string) => `phone:${id}`;
@@ -81,10 +69,6 @@ export class CheckProblemsUseCase {
     private readonly devicesRepository: IDevicesRepository,
     @inject(DI_TOKENS.WhatsAppGateway)
     private readonly gateway: IWhatsAppGateway,
-    @inject(DI_TOKENS.QueueProvider)
-    private readonly queues: IQueueProvider,
-    @inject(DI_TOKENS.DeadLettersRepository)
-    private readonly deadLetters: IDeadLettersRepository,
     @inject(DI_TOKENS.MailProvider)
     private readonly mail: IMailProvider,
     @inject(DI_TOKENS.AppConfig)
@@ -104,7 +88,6 @@ export class CheckProblemsUseCase {
     for (const device of devices) {
       if (device.type !== "WHATSAPP") await this.checkOfficial(device, now);
     }
-    await this.checkQueues(now);
     const isUp = this.config.WHATSAPP_ENABLED
       ? await this.checkConnector(devices, now)
       : false;
@@ -180,47 +163,6 @@ export class CheckProblemsUseCase {
       id,
       "official_quality",
       json.qualityRating === "RED",
-      now,
-    );
-  }
-
-  private async checkQueues(now: Date): Promise<void> {
-    const later = new Date(now.getTime() + SERVICE_GRACE_MS);
-    const statuses = await this.queues.getStatuses();
-    await this.checkService(REDIS_KEY, "queue_down", !statuses, later, now);
-    for (const status of statuses ?? []) {
-      await this.checkService(
-        queueKey(status.name),
-        "queue_stalled",
-        isQueueStalled(status, QUEUE_LIMIT_MS),
-        later,
-        now,
-      );
-    }
-    // The rest of the check must not depend on this one.
-    const open = await this.deadLetters.countOpen().catch(() => null);
-    if (!open) return;
-    for (const { queue } of this.queues.registrations()) {
-      await this.checkService(
-        deadLettersKey(queue.name),
-        "dead_letters",
-        (open[queue.name] ?? 0) > 0,
-        now,
-        now,
-      );
-    }
-  }
-
-  private async checkService(
-    key: string,
-    kind: ProblemKind,
-    isOn: boolean,
-    notifyAt: Date,
-    now: Date,
-  ): Promise<void> {
-    if (!isOn) return this.alerts.resolve(key, now);
-    await this.alerts.open(
-      { key, deviceId: null, kind, urgent: false, notifyAt },
       now,
     );
   }
@@ -306,10 +248,6 @@ export class CheckProblemsUseCase {
     const due = await this.alerts.claimDue(
       now,
       new Date(now.getTime() + RETRY_MS),
-      {
-        kinds: REMIND,
-        toldBefore: new Date(now.getTime() - REMIND_EVERY_MS),
-      },
     );
     for (const alert of due) {
       const device =
@@ -347,8 +285,6 @@ export class CheckProblemsUseCase {
   }
 
   private async databaseFailed(now: Date): Promise<void> {
-    // The database is what keeps two processes from telling the same problem.
-    if (this.config.PROCESS_ROLE === "worker") return;
     const time = now.getTime();
     const outage = (this.databaseOutage ??= {
       openedAt: now,
@@ -391,15 +327,13 @@ export class CheckProblemsUseCase {
     alert: DueAlert,
     device: ReturnType<AnyDevice["toJSON"]> | null,
   ): Promise<boolean> {
-    const { key, kind, openedAt, resolvedAt } = alert;
-    const isQueue = kind === "queue_stalled" || kind === "dead_letters";
+    const { kind, openedAt, resolvedAt } = alert;
     try {
       const email = renderProblemEmail({
         kind,
         openedAt,
         resolvedAt,
         device,
-        queue: isQueue ? key.slice(key.indexOf(":") + 1) : null,
         frontendUrl: this.config.FRONTEND_URL.replace(/\/$/, ""),
       });
       await withTimeout(

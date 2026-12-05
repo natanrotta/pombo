@@ -1,9 +1,5 @@
 import { inject, injectable } from "tsyringe";
-import {
-  DEVICE_TYPES,
-  type ConnectionLogEntryDTO,
-  type DeviceType,
-} from "@pingo/shared-types";
+import { DEVICE_TYPES, type DeviceType } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import { deviceRefCacheKey } from "@modules/devices/application/service/device-ref-cache";
 import type { Device } from "@modules/devices/domain/entity/device.entity";
@@ -136,14 +132,6 @@ export class CachedDevicesRepository implements IDevicesRepository {
     return this.inner.rename(accountId, id, name);
   }
 
-  listConnectionLog(
-    accountId: string,
-    id: string,
-    limit: number,
-  ): Promise<ConnectionLogEntryDTO[]> {
-    return this.inner.listConnectionLog(accountId, id, limit);
-  }
-
   findByIdInternal(id: string): Promise<AnyDevice | null> {
     return this.inner.findByIdInternal(id);
   }
@@ -158,9 +146,5 @@ export class CachedDevicesRepository implements IDevicesRepository {
 
   countInternal(): Promise<{ total: number; connected: number }> {
     return this.inner.countInternal();
-  }
-
-  purgeConnectionLog(before: Date): Promise<number> {
-    return this.inner.purgeConnectionLog(before);
   }
 }

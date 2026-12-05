@@ -3,7 +3,7 @@
 Architecture, runbook and backlog: [`.claude/skills/devops/reference.md`](../.claude/skills/devops/reference.md) (single source).
 Deploy guide: [`DEPLOY.md`](../DEPLOY.md). One-time activation: [`RUNBOOK.md`](./RUNBOOK.md). Operations: [`Makefile`](../Makefile) (`make help`).
 
-> **Golden rule:** Postgres and the two Redis never publish a port. The API, the worker and the connector reach them
+> **Golden rule:** Postgres and Redis never publish a port. The API and the connector reach them
 > by name, on the private Docker network `pingo`. **A backup only "exists" after a tested restore-drill.**
 
 Everything runs on **one server**. `make host-setup` copies this folder to `/opt/pingo/app/infra` (the paths below are
@@ -16,13 +16,13 @@ infra/
   deploy.env.example               YOUR machine: deploy targets for yarn + make (copy to deploy.env — gitignored)
   .env.prod.example                the API production env (the server has .env.prod; drift-gated by a spec)
   .env.connector.example           the connector env (the server has .env.connector)
-  app/docker-compose.prod.yml      API (127.0.0.1:3333) + worker + WhatsApp connector; `yarn deploy` sends the tag's own
+  app/docker-compose.prod.yml      API (127.0.0.1:3333, HTTP and every background loop) + WhatsApp connector; `yarn deploy` sends the tag's own
   app/docker-compose.caddy.yml     Caddy (80/443, host network)
   app/Caddyfile                    <API_DOMAIN> → localhost:3333 (origin cert · body untouched · no buffering)
   app/.env                         server only, no secret: API_DOMAIN and the images that are live
   app/setup-github-runner.sh       optional deploy runner, only for `yarn deploy:actions` (`make runner-setup`)
-  data/docker-compose.data.yml     Postgres 15 + two Redis (cache, and queues with AOF and noeviction) + node-exporter
-  data/secrets/ + data/.env        server only: the passwords of Postgres and of the two Redis
+  data/docker-compose.data.yml     Postgres 15 + Redis (cache and rate limits) + node-exporter
+  data/secrets/ + data/.env        server only: the passwords of Postgres and of Redis
   backup/                          encrypted dump → R2, GFS promotion, retention check, restore drill, installer
   status-app.sh                    containers/image/version/gateway/disk — `make app-status`
   status.sh                        Postgres/Redis/disk/backup — `make db-status`
@@ -42,7 +42,7 @@ make host-setup        # prepare the server, or apply a change made to infra/ (s
 make apply-env         # .env.prod changed? same image, new env
 make app-status        # deep status of the containers
 make db-status         # deep status of Postgres, Redis and the backup
-make logs              # tail the API logs (logs-worker, logs-connector, logs-caddy)
+make logs              # tail the API logs (logs-connector, logs-caddy)
 make ssh-app
 ```
 
@@ -55,12 +55,12 @@ Quick check without tooling: `curl -s https://<api-host>/healthz` (→ `ok`) ·
 |---|---|---|
 | API container | `127.0.0.1` | `3333` (`API_PORT`) — only Caddy reaches it |
 | Connector | network `pingo` | `4455`, **never published** |
-| Postgres / Redis (cache) / Redis (queues) | network `pingo` | `db:5432` / `redis:6379` / `redis-queue:6379`, **never published** |
+| Postgres / Redis (cache and rate limits) | network `pingo` | `db:5432` / `redis:6379`, **never published** |
 | node-exporter | network `pingo` | `node-exporter:9100`, **never published** |
 | Caddy | public | `80`/`443`, open only to Cloudflare (ufw) |
 | SSH | public | `22`, by key only |
 
-The **API** (HTTP and MCP) runs as a single replica because it migrates on boot. The **worker** is the same image with `PROCESS_ROLE=worker` (queues, timers, webhooks): it never migrates, starts after the API, and can have more replicas. The **connector** owns the WhatsApp sockets and is always a single replica (guarded by a Postgres advisory lock). They are deployed separately, so a new API never drops a connection. Local dev uses `:4444` instead (`apps/api/.env`).
+The **API** (HTTP, MCP and every background loop) runs as a single replica because it migrates on boot; a second one needs `RUN_MIGRATIONS=false`, and the loops share the work through Postgres. There is no queue and no worker. The **connector** owns the WhatsApp sockets and is always a single replica (guarded by a Postgres advisory lock). They are deployed separately, so a new API never drops a connection. Local dev uses `:4444` instead (`apps/api/.env`).
 
 ## Provision from scratch
 
@@ -96,23 +96,30 @@ HC_PING_URL=https://hc-ping.com/<uuid>
 
 ## Background work — what runs where
 
-There is no cron container and no node-cron: every repeating job is a timer inside the API image
-(`apps/api/src/core/service/background/background-jobs.ts`), started by role (`PROCESS_ROLE`). **A timer runs in each
-replica of its role**, and the next run starts only after the previous one ends. All state is in Postgres, so a
-second replica is safe: what must happen once is claimed there.
+There is no queue, no worker and no cron container: every loop runs inside the API process
+(`apps/api/src/core/service/background/background-jobs.ts`), and the next run of a loop starts only after the previous
+one ends. Its work is in Postgres and is claimed there, so a second replica is safe and a restart continues where it
+stopped. Redis holds no work: it is only the cache and the rate-limit store.
 
-| Job | Every | Roles | Once per cluster? |
-|---|---|---|---|
-| `alerts` (problems → e-mail to the operator) | 30 s | all | yes: each alert is claimed in Postgres (`claimDue`) |
-| `api-usage` (request counters → `api_request`) | 10 s, and once on shutdown | `web`, `all` | no, by design: each replica flushes its own memory (a crash loses ≤ 10 s) |
-| `queues` (the sweep: re-enqueues the work waiting in Postgres, feeds the nightly cleanup) | 15 s | `worker`, `all` | yes: the queue items are leased |
-| `replies` (calls the agents of the chats waiting for an answer) | 30 s | `worker`, `all` | yes: a chat is announced once (`announced_at`) |
-| `template-auto-sync` (imports again the templates older than 6 h, 20 WABAs per run) | 10 min | `worker`, `all` | yes: an import already running is not started again |
-| nightly cleanup (`maintenance` queue) | once a day, from 03:00 America/Sao_Paulo | the worker's queue sweep | yes: one task per day, claimed in `maintenance_task` |
+| Loop | Every | Once per cluster? |
+|---|---|---|
+| `alerts` (problems → e-mail to the operator) | 30 s | yes: each alert is claimed in Postgres (`claimDue`) |
+| `interrupted-sends` (settles the sends a process that died left open) | 60 s | yes: conditional updates |
+| `replies` (calls the agents of the chats waiting for an answer) | 30 s | yes: a chat is announced once (`announced_at`) |
+| `media-store` (copies the files of the messages to S3, deletes those of deleted messages, fetches the contacts' photos, 4 a round, again after 7 days) | 5 s | yes: `FOR UPDATE SKIP LOCKED` |
+| `device-profiles` (name, about and photo of the devices, asked for or after a connection) | 5 s | yes: `SKIP LOCKED`, with a 5 min lease |
+| `official-health` (the checks Meta's webhook asks for; only with `WHATSAPP_OFFICIAL_ENABLED`) | 5 s | yes: `SKIP LOCKED` |
+| `webhooks` (relays the device events to `webhook_delivery` and delivers them, 32 URLs at once per replica) | 1 s, and woken by `LISTEN device_events` | yes: the fan-out moves a stream only from the position it read; each URL is leased, in order |
+| daily tasks | 03:00 America/Sao_Paulo | yes: `pg_try_advisory_xact_lock`; each task may run twice harmlessly |
 
-The nightly cleanup keeps: finished queue items 7 days, failed items and
-dead letters 30, official media 30, the connection log 90, expired PINs and reset tokens 1, the
-`raw` of messages 30, **API usage rows 2 days**, uploads 72 h, and deletes the files of what was deleted.
+The daily tasks delete the device events and the webhook deliveries after 7 days, expired PINs and reset tokens after
+1, empty the `raw` of messages (and what a settled send sent) after 30, and renew the Meta tokens (official and
+Instagram) that are about to expire. A task that fails is logged and runs again the next day; a replica down at 03:00
+misses that day. Messages and chats are never deleted by a timer.
+
+Done in the request instead: the read receipts (sent after the read, never retried), the template import ("Sincronizar"
+answers with the finished import; Meta's template webhook imports again in the background) and the WhatsApp Web
+"sync now" (runs in the process that started it, in memory: a restart ends it, and only that process lists or cancels it).
 
 ## Live stream (SSE) through the proxy
 

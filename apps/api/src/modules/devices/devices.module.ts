@@ -5,6 +5,7 @@ import { PrismaDevicesRepository } from "@modules/devices/infrastructure/reposit
 import { CachedDevicesRepository } from "@modules/devices/infrastructure/repository/cached-devices.repository";
 import type { IHistorySyncsRepository } from "@modules/devices/domain/repository/history-syncs-repository.interface";
 import { PrismaHistorySyncsRepository } from "@modules/devices/infrastructure/repository/prisma-history-syncs.repository";
+import { HistorySyncTracker } from "@modules/devices/application/service/history-sync-tracker.service";
 import type { IDeviceProfilesRepository } from "@modules/devices/domain/repository/device-profiles-repository.interface";
 import { PrismaDeviceProfilesRepository } from "@modules/devices/infrastructure/repository/prisma-device-profiles.repository";
 
@@ -22,6 +23,8 @@ export function registerDevicesModule(container: DependencyContainer): void {
     DI_TOKENS.HistorySyncsRepository,
     PrismaHistorySyncsRepository,
   );
+  // One per process: the "sync now" imports that run in it.
+  container.registerSingleton(DI_TOKENS.HistorySyncTracker, HistorySyncTracker);
   container.registerSingleton<IDeviceProfilesRepository>(
     DI_TOKENS.DeviceProfilesRepository,
     PrismaDeviceProfilesRepository,

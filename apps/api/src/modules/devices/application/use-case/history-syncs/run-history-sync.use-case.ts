@@ -3,8 +3,8 @@ import { HISTORY_SYNC_DAYS } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
 import type { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
+import { HistorySyncTracker } from "@modules/devices/application/service/history-sync-tracker.service";
 import type { IHistorySyncsRepository } from "@modules/devices/domain/repository/history-syncs-repository.interface";
-import type { HistorySyncWork } from "@modules/devices/domain/value-object/history-sync";
 import { AppError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 
@@ -29,15 +29,18 @@ const wait = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * The job of a "sync now". Chat by chat, it asks the phone for what came before
- * the oldest stored message, until it reaches `HISTORY_SYNC_DAYS` or the phone
- * has nothing older. The connector stores what the phone answers. `done`
- * counts the chats, so a job that dies goes on from there, and a cancel stops
- * it before the next chat.
+ * The work of a "sync now", in the background of the process that started it.
+ * Chat by chat, it asks the phone for what came before the oldest stored
+ * message, until it reaches `HISTORY_SYNC_DAYS` or the phone has nothing
+ * older. The connector stores what the phone answers. `done` counts the chats,
+ * and a cancel stops it before the next chat. Nothing tries it again: a person
+ * starts another one.
  */
 @injectable()
 export class RunHistorySyncUseCase {
   constructor(
+    @inject(DI_TOKENS.HistorySyncTracker)
+    private readonly tracker: HistorySyncTracker,
     @inject(DI_TOKENS.HistorySyncsRepository)
     private readonly historySyncs: IHistorySyncsRepository,
     @inject(DI_TOKENS.DevicesRepository)
@@ -46,44 +49,38 @@ export class RunHistorySyncUseCase {
     private readonly gateway: IWhatsAppGateway,
   ) {}
 
-  async execute({ syncId }: HistorySyncWork): Promise<void> {
-    const sync = await this.historySyncs.findInternal(syncId);
-    if (!sync?.isActive || sync.trigger !== "MANUAL") return;
+  async execute(syncId: string): Promise<void> {
+    const sync = this.tracker.findActive(syncId);
+    if (!sync) return;
 
     const device = await this.devicesRepository.findByIdInternal(sync.deviceId);
     if (!device || device.type !== "WHATSAPP" || !device.isConnected) {
-      await this.unavailable(syncId);
+      this.unavailable(syncId);
       return;
     }
     const now = new Date();
-    if (!(await this.historySyncs.startInternal(syncId, now))) return;
+    if (!this.tracker.begin(syncId, now)) return;
 
     const chats = await this.historySyncs.listChatsInternal(device.id);
     const total = chats.length;
-    let done = Math.min(sync.done, total);
-    if (!(await this.historySyncs.progressInternal(syncId, { done, total }))) {
-      return;
-    }
+    let done = 0;
+    if (!this.tracker.progress(syncId, { done, total })) return;
     const cutoff = now.getTime() - HISTORY_SYNC_DAYS * DAY_MS;
     for (const chat of chats.slice(done)) {
       try {
         await this.importChat(device.id, chat.jid, cutoff);
       } catch (error) {
         if (error instanceof AppError && UNREACHABLE.includes(error.code)) {
-          await this.unavailable(syncId);
+          this.unavailable(syncId);
           return;
         }
-        throw error; // retried by the queue, from `done`
+        throw error; // the import ends as FAILED (`StartHistorySyncUseCase`)
       }
       done += 1;
       // False once it was canceled.
-      if (
-        !(await this.historySyncs.progressInternal(syncId, { done, total }))
-      ) {
-        return;
-      }
+      if (!this.tracker.progress(syncId, { done, total })) return;
     }
-    await this.historySyncs.finishInternal(syncId, "DONE", null, new Date());
+    this.tracker.finish(syncId, "DONE", null, new Date());
   }
 
   private async importChat(
@@ -107,8 +104,8 @@ export class RunHistorySyncUseCase {
     }
   }
 
-  private async unavailable(syncId: string): Promise<void> {
-    await this.historySyncs.finishInternal(
+  private unavailable(syncId: string): void {
+    this.tracker.finish(
       syncId,
       "FAILED",
       ErrorCodes.HISTORY_SYNC_UNAVAILABLE,

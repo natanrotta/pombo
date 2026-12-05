@@ -1,14 +1,7 @@
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
-import type {
-  DeviceProfileWork,
-  SavedDeviceProfile,
-} from "../value-object/device-profile";
+import type { SavedDeviceProfile } from "../value-object/device-profile";
 
 /**
- * The device's own profile and the refreshes of it (`device-profile-refresh`).
+ * The device's own profile and the refreshes of it (the device-profile loop).
  * A refresh is pending while `profile_requested_at` is set, or when the device
  * connected after its last one.
  */
@@ -30,9 +23,9 @@ export interface IDeviceProfilesRepository {
   ): Promise<boolean>;
 
   // ── System-triggered (no tenant scope; never reachable from a request) ───
-  /** The refreshes that no worker was told about since `overdueBefore`: the
-   *  asked ones, and the devices connected after their last refresh. They
-   *  then count as told. */
+  /** The refreshes that are due and that no process took since
+   *  `overdueBefore` (the lease): the asked ones, and the devices connected
+   *  after their last refresh. They then count as taken (SKIP LOCKED). */
   claimPendingInternal(
     overdueBefore: Date,
     now: Date,
@@ -48,9 +41,7 @@ export interface IDeviceProfilesRepository {
     profile: SavedDeviceProfile | null,
     now: Date,
   ): Promise<boolean>;
-  /** Saves the dead letter and ends the refresh, keeping the old profile. */
-  failInternal(failure: QueueFailure<DeviceProfileWork>): Promise<void>;
-  /** Asks again; false when the device is gone. */
-  reopenInternal(deviceId: string, now: Date): Promise<boolean>;
-  stateInternal(deviceId: string): Promise<WorkState>;
+  /** Ends a refresh that failed, keeping the old profile: the next
+   *  connection, or a person, asks again. */
+  endInternal(deviceId: string, now: Date): Promise<void>;
 }

@@ -1,6 +1,3 @@
-import { z } from "zod";
-import type { QueueDefinition } from "@shared/provider/queue-provider.interface";
-
 /** The device's own profile as Pingo last read it from its provider. */
 export interface DeviceProfileState {
   /** The photo in the storage. Null: none, or not fetched yet. */
@@ -64,20 +61,3 @@ export const deviceAvatarKey = (
   deviceId: string,
   version: string,
 ): string => `avatars/${accountId}/${deviceId}/device/${version}`;
-
-/**
- * Reads the device's own profile from its provider. Asked by the user
- * (`profile_requested_at`) or due after a connection; the row is what makes it
- * durable, so the sweep finds a refresh whose job was lost. A failure only
- * leaves the old profile in place.
- */
-export const DEVICE_PROFILE_REFRESH_QUEUE: QueueDefinition<DeviceProfileWork> =
-  {
-    name: "device-profile-refresh",
-    schema: z.object({ deviceId: z.string().min(1) }),
-    key: ({ deviceId }) => deviceId,
-    mode: "once",
-    concurrency: 2,
-    attempts: 3,
-    backoffMs: 30_000,
-  };

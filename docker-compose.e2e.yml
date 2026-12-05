@@ -24,7 +24,7 @@ services:
     container_name: pingo-redis-e2e
     ports:
       - "6380:6379"
-    # Sem persistência — workers BullMQ recriam filas ao subir.
+    # Sem persistência: só cache e limites de requisições.
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

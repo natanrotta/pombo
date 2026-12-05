@@ -1,16 +1,22 @@
-import { startBackgroundJobs } from "./background-jobs";
+import { DI_TOKENS } from "@core/container/tokens";
 import { runMediaStore } from "@modules/conversations/infrastructure/job/media.job";
+import { runDeviceProfiles } from "@modules/devices/infrastructure/job/device-profile.job";
+import { runOfficialHealthChecks } from "@modules/whatsapp-official/infrastructure/job/official.job";
+import { startBackgroundJobs } from "./background-jobs";
 import { runInterruptedSends } from "./interrupted-sends";
 import { startRepeating } from "./start-repeating";
 
 const stop = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("./start-repeating", () => ({ startRepeating: vi.fn(() => stop) }));
-vi.mock("@core/http/logger", () => ({ logger: { error: vi.fn() } }));
-const flushApiUsage = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("@modules/account/infrastructure/job/api-usage.job", () => ({
-  API_USAGE_FLUSH_INTERVAL_MS: 10_000,
-  flushApiUsage,
+const config = vi.hoisted(() => ({ WHATSAPP_OFFICIAL_ENABLED: true }));
+const tracker = vi.hoisted(() => ({ stopAll: vi.fn() }));
+vi.mock("@core/config", () => ({ env: config }));
+vi.mock("tsyringe", async (importOriginal) => ({
+  ...((await importOriginal()) as object),
+  container: { resolve: () => tracker },
 }));
+vi.mock("./start-repeating", () => ({ startRepeating: vi.fn(() => stop) }));
+vi.mock("./daily", () => ({ startDaily: vi.fn(() => stop) }));
+vi.mock("@core/http/logger", () => ({ logger: { error: vi.fn() } }));
 vi.mock("@modules/alerts/infrastructure/job/alerts.job", () => ({
   runAlerts: vi.fn(),
 }));
@@ -22,96 +28,74 @@ vi.mock("@modules/conversations/infrastructure/job/media.job", () => ({
   MEDIA_STORE_INTERVAL_MS: 5_000,
   runMediaStore: vi.fn(),
 }));
-vi.mock("@modules/queues/infrastructure/job/queues.job", () => ({
-  runQueueMaintenance: vi.fn(),
+vi.mock("@modules/devices/infrastructure/job/device-profile.job", () => ({
+  DEVICE_PROFILE_INTERVAL_MS: 5_000,
+  runDeviceProfiles: vi.fn(),
 }));
 vi.mock("@modules/replies/infrastructure/job/replies.job", () => ({
   runReplies: vi.fn(),
 }));
-vi.mock(
-  "@modules/whatsapp-official/infrastructure/job/template-auto-sync.job",
-  () => ({
-    TEMPLATE_AUTO_SYNC_INTERVAL_MS: 600_000,
-    runTemplateAutoSync: vi.fn(),
-  }),
-);
+vi.mock("@modules/webhooks/infrastructure/job/webhook.job", () => ({
+  startWebhookLoop: vi.fn(() => stop),
+}));
+vi.mock("@modules/whatsapp-official/infrastructure/job/official.job", () => ({
+  OFFICIAL_HEALTH_INTERVAL_MS: 5_000,
+  runOfficialHealthChecks: vi.fn(),
+}));
 
 const started = () =>
   vi.mocked(startRepeating).mock.calls.map(([name]) => name);
 
 describe("startBackgroundJobs", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("a web process looks for problems and writes its API request counts", () => {
-    startBackgroundJobs("web");
-    expect(started()).toEqual(["alerts", "interrupted-sends", "api-usage"]);
-    expect(startRepeating).toHaveBeenCalledWith(
-      "api-usage",
-      10_000,
-      flushApiUsage,
-      expect.anything(),
-    );
+  beforeEach(() => {
+    vi.clearAllMocks();
+    config.WHATSAPP_OFFICIAL_ENABLED = true;
   });
 
-  it("runs every job in a worker", () => {
-    startBackgroundJobs("worker");
+  it("starts every loop in the one kind of process", () => {
+    startBackgroundJobs();
     expect(started()).toEqual([
-      // A worker serves no API: it has no requests to count.
       "alerts",
       "interrupted-sends",
       "replies",
       "media-store",
-      "queues",
-      "template-auto-sync",
+      "device-profiles",
+      "official-health",
     ]);
   });
 
-  it("only a worker copies the files of the messages, every 5 seconds", () => {
-    startBackgroundJobs("web");
-    expect(started()).not.toContain("media-store");
-    startBackgroundJobs("all");
+  it.each([
+    ["interrupted-sends", 60_000, runInterruptedSends],
+    ["media-store", 5_000, runMediaStore],
+    ["device-profiles", 5_000, runDeviceProfiles],
+    ["official-health", 5_000, runOfficialHealthChecks],
+  ] as const)("runs %s every %d ms", (name, interval, task) => {
+    startBackgroundJobs();
     expect(startRepeating).toHaveBeenCalledWith(
-      "media-store",
-      5_000,
-      runMediaStore,
+      name,
+      interval,
+      task,
       expect.anything(),
     );
   });
 
-  it("every role fails the sends that a process that died left open, every minute", () => {
-    for (const role of ["web", "worker", "all"] as const) {
-      vi.clearAllMocks();
-      startBackgroundJobs(role);
-      expect(startRepeating).toHaveBeenCalledWith(
-        "interrupted-sends",
-        60_000,
-        runInterruptedSends,
-        expect.anything(),
-      );
-    }
+  it("checks no official number without the official API", () => {
+    config.WHATSAPP_OFFICIAL_ENABLED = false;
+    startBackgroundJobs();
+    expect(started()).not.toContain("official-health");
   });
 
-  it("imports the templates again every 10 minutes", () => {
-    startBackgroundJobs("all");
-    expect(startRepeating).toHaveBeenCalledWith(
-      "template-auto-sync",
-      600_000,
-      expect.any(Function),
-      expect.anything(),
+  it("stops the sync now imports, then every job it started", async () => {
+    await startBackgroundJobs()();
+    // Five repeating jobs, the webhook loop and the daily tasks.
+    expect(stop).toHaveBeenCalledTimes(8);
+    expect(tracker.stopAll).toHaveBeenCalledExactlyOnceWith(
+      "HISTORY_SYNC_UNAVAILABLE",
+      expect.any(Date),
     );
-  });
-
-  it("stops every job it started, then writes the last API counts", async () => {
-    await startBackgroundJobs("all")();
-    expect(stop).toHaveBeenCalledTimes(7);
-    expect(flushApiUsage).toHaveBeenCalledTimes(1);
-    expect(flushApiUsage.mock.invocationCallOrder[0]).toBeGreaterThan(
-      Math.max(...stop.mock.invocationCallOrder),
+    expect(tracker.stopAll.mock.invocationCallOrder[0]).toBeLessThan(
+      Math.min(...stop.mock.invocationCallOrder),
     );
-  });
-
-  it("a worker has no counts to write when it stops", async () => {
-    await startBackgroundJobs("worker")();
-    expect(flushApiUsage).not.toHaveBeenCalled();
+    expect(DI_TOKENS.HistorySyncTracker).toBeDefined();
   });
 });

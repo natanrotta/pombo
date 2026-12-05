@@ -1,48 +1,57 @@
 import { injectable } from "tsyringe";
+import type { HistorySyncProgressDTO } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { recordDeadLetter } from "@core/database/record-dead-letter";
-import { Prisma } from "@generated/prisma/client";
 import { HistorySync } from "@modules/devices/domain/entity/history-sync.entity";
 import type {
   HistoryChat,
-  HistorySyncEnd,
   IHistorySyncsRepository,
 } from "@modules/devices/domain/repository/history-syncs-repository.interface";
-import {
-  ACTIVE_HISTORY_SYNC_STATUSES,
-  type HistorySyncWork,
-} from "@modules/devices/domain/value-object/history-sync";
-import { ErrorCodes } from "@shared/error/error-codes";
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
+import type { HistorySyncStatus } from "@modules/devices/domain/value-object/history-sync";
 
-const WITH_DEVICE = { device: { select: { name: true } } } as const;
+/** The dashboards' channel (`pg-live-events.listener.ts`). */
+const LIVE_EVENTS = "live_events";
 
-type HistorySyncRow = Prisma.history_syncGetPayload<{
-  include: typeof WITH_DEVICE;
-}>;
+interface PairingRow {
+  device_id: string;
+  account_id: string;
+  name: string;
+  created_at: Date;
+  sync_history: boolean;
+  history_progress: number;
+  history_progress_at: Date;
+}
 
-const ACTIVE = { in: [...ACTIVE_HISTORY_SYNC_STATUSES] };
+const PAIRING_COLUMNS = `
+  w.device_id, d.account_id, d.name, d.created_at, w.sync_history,
+  w.history_progress, w.history_progress_at`;
 
-const toEntity = (row: HistorySyncRow): HistorySync =>
-  new HistorySync({
-    id: row.id,
+/** Running while it is open and the phone still feeds it; then DONE when it
+ *  reached 100 or the phone went quiet, CANCELED when it was turned off. */
+const statusOf = (row: PairingRow, idleSince: Date): HistorySyncStatus => {
+  if (row.history_progress >= 100) return "DONE";
+  if (!row.sync_history) return "CANCELED";
+  return row.history_progress_at < idleSince ? "DONE" : "RUNNING";
+};
+
+const toEntity = (row: PairingRow, idleSince: Date): HistorySync => {
+  const status = statusOf(row, idleSince);
+  return new HistorySync({
+    id: row.device_id,
     accountId: row.account_id,
     deviceId: row.device_id,
-    deviceName: row.device.name,
-    trigger: row.trigger,
-    status: row.status,
-    total: row.total,
-    done: row.done,
-    errorCode: row.error_code,
+    deviceName: row.name,
+    trigger: "PAIRING",
+    status,
+    total: 100,
+    done: Math.min(row.history_progress, 100),
+    errorCode: null,
     createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    startedAt: row.started_at,
-    finishedAt: row.finished_at,
+    updatedAt: row.history_progress_at,
+    startedAt: row.created_at,
+    finishedAt: status === "RUNNING" ? null : row.history_progress_at,
   });
+};
 
 const run = async <T>(work: () => Promise<T>): Promise<T> => {
   try {
@@ -52,145 +61,65 @@ const run = async <T>(work: () => Promise<T>): Promise<T> => {
   }
 };
 
-const isUniqueViolation = (error: unknown): boolean =>
-  error instanceof Prisma.PrismaClientKnownRequestError &&
-  error.code === "P2002";
-
 @injectable()
 export class PrismaHistorySyncsRepository implements IHistorySyncsRepository {
-  findActive(accountId: string, deviceId: string): Promise<HistorySync | null> {
-    return run(async () => {
-      const row = await prisma.history_sync.findFirst({
-        include: WITH_DEVICE,
-        where: { account_id: accountId, device_id: deviceId, status: ACTIVE },
-      });
-      return row ? toEntity(row) : null;
-    });
-  }
-
-  async createManual(
+  listPairing(
     accountId: string,
-    deviceId: string,
-  ): Promise<HistorySync | null> {
-    try {
-      const row = await prisma.history_sync.create({
-        include: WITH_DEVICE,
-        data: { account_id: accountId, device_id: deviceId, trigger: "MANUAL" },
-      });
-      return toEntity(row);
-    } catch (error) {
-      // `history_sync_active_key`: another start won the race.
-      if (isUniqueViolation(error)) return null;
-      throw mapPrismaError(error);
-    }
-  }
-
-  list(accountId: string, filter: { active: boolean }): Promise<HistorySync[]> {
+    idleSince: Date,
+    filter: { active: boolean },
+  ): Promise<HistorySync[]> {
     return run(async () => {
-      const rows = await prisma.history_sync.findMany({
-        include: WITH_DEVICE,
-        where: {
-          account_id: accountId,
-          ...(filter.active && { status: ACTIVE }),
-        },
-        orderBy: [{ created_at: "desc" }, { id: "desc" }],
-        take: 50,
-      });
-      return rows.map(toEntity);
+      const rows = await prisma.$queryRawUnsafe<PairingRow[]>(
+        `SELECT ${PAIRING_COLUMNS}
+         FROM device_whatsapp w JOIN device d ON d.id = w.device_id
+         WHERE d.account_id = $1 AND w.history_progress IS NOT NULL
+         ORDER BY d.created_at DESC`,
+        accountId,
+      );
+      return rows
+        .map((row) => toEntity(row, idleSince))
+        .filter((sync) => !filter.active || sync.isActive);
     });
   }
 
-  findById(accountId: string, id: string): Promise<HistorySync | null> {
-    return run(async () => {
-      const row = await prisma.history_sync.findFirst({
-        include: WITH_DEVICE,
-        where: { id, account_id: accountId },
-      });
-      return row ? toEntity(row) : null;
-    });
-  }
-
-  cancel(
-    accountId: string,
-    id: string,
-    now: Date,
-  ): Promise<HistorySync | null> {
-    return run(async () => {
-      await prisma.history_sync.updateMany({
-        where: { id, account_id: accountId, status: ACTIVE },
-        data: { status: "CANCELED", canceled_at: now, finished_at: now },
-      });
-      return this.findById(accountId, id);
-    });
-  }
-
-  closeIdlePairing(
+  stopPairing(
     accountId: string,
     deviceId: string,
     idleSince: Date,
-    now: Date,
-  ): Promise<boolean> {
-    return run(async () => {
-      const { count } = await prisma.history_sync.updateMany({
-        where: {
-          account_id: accountId,
-          device_id: deviceId,
-          trigger: "PAIRING",
-          status: ACTIVE,
-          updated_at: { lt: idleSince },
-        },
-        data: { status: "DONE", finished_at: now },
-      });
-      return count > 0;
-    });
-  }
-
-  findInternal(id: string): Promise<HistorySync | null> {
-    return run(async () => {
-      const row = await prisma.history_sync.findUnique({
-        include: WITH_DEVICE,
-        where: { id },
-      });
-      return row ? toEntity(row) : null;
-    });
-  }
-
-  startInternal(id: string, now: Date): Promise<boolean> {
-    return run(async () => {
-      const { count } = await prisma.history_sync.updateMany({
-        where: { id, status: ACTIVE },
-        data: { status: "RUNNING", started_at: now },
-      });
-      return count > 0;
-    });
-  }
-
-  progressInternal(
-    id: string,
-    progress: { done: number; total: number },
-  ): Promise<boolean> {
-    return run(async () => {
-      const { count } = await prisma.history_sync.updateMany({
-        where: { id, status: "RUNNING" },
-        data: progress,
-      });
-      return count > 0;
-    });
-  }
-
-  finishInternal(
-    id: string,
-    end: HistorySyncEnd,
-    errorCode: string | null,
-    now: Date,
-  ): Promise<boolean> {
-    return run(async () => {
-      const { count } = await prisma.history_sync.updateMany({
-        where: { id, status: ACTIVE },
-        data: { status: end, error_code: errorCode, finished_at: now },
-      });
-      return count > 0;
-    });
+  ): Promise<HistorySync | null> {
+    return run(() =>
+      prisma.$transaction(async (tx) => {
+        const [before] = await tx.$queryRawUnsafe<PairingRow[]>(
+          `SELECT ${PAIRING_COLUMNS}
+           FROM device_whatsapp w JOIN device d ON d.id = w.device_id
+           WHERE d.account_id = $1 AND w.device_id = $2
+           FOR UPDATE OF w`,
+          accountId,
+          deviceId,
+        );
+        if (!before) return null;
+        if (before.sync_history) {
+          // The connector stops storing what the pairing still sends.
+          await tx.$executeRaw`
+            UPDATE device_whatsapp SET sync_history = false, updated_at = now()
+            WHERE device_id = ${deviceId}`;
+        }
+        if (before.history_progress === null) return null; // nothing shown
+        const wasRunning = statusOf(before, idleSince) === "RUNNING";
+        const after = toEntity({ ...before, sync_history: false }, idleSince);
+        if (wasRunning) {
+          const { id, status, done, total } = after.toJSON();
+          await this.notify(tx, accountId, deviceId, {
+            id,
+            status,
+            done,
+            total,
+            errorCode: null,
+          });
+        }
+        return after;
+      }),
+    );
   }
 
   listChatsInternal(deviceId: string): Promise<HistoryChat[]> {
@@ -207,70 +136,27 @@ export class PrismaHistorySyncsRepository implements IHistorySyncsRepository {
     );
   }
 
-  claimPendingInternal(
-    before: Date,
-    now: Date,
-    limit: number,
-  ): Promise<{ syncId: string; since: Date }[]> {
-    return run(async () => {
-      const rows = await prisma.$queryRaw<{ id: string; created_at: Date }[]>`
-        UPDATE history_sync SET claimed_at = ${now}
-        WHERE id IN (
-          SELECT id FROM history_sync
-          WHERE trigger = 'MANUAL' AND status IN ('QUEUED', 'RUNNING')
-            AND (claimed_at IS NULL OR claimed_at < ${before})
-          ORDER BY created_at
-          LIMIT ${limit}
-          FOR UPDATE SKIP LOCKED)
-        RETURNING id, created_at`;
-      return rows.map((row) => ({ syncId: row.id, since: row.created_at }));
-    });
+  notifyInternal(
+    accountId: string,
+    deviceId: string,
+    progress: HistorySyncProgressDTO,
+  ): Promise<void> {
+    return run(() => this.notify(prisma, accountId, deviceId, progress));
   }
 
-  async failInternal(failure: QueueFailure<HistorySyncWork>): Promise<void> {
-    await run(() =>
-      prisma.$transaction(async (tx) => {
-        const isNew = await recordDeadLetter(tx, failure);
-        if (!isNew || !failure.work) return;
-        await tx.history_sync.updateMany({
-          where: { id: failure.work.syncId, status: ACTIVE },
-          data: {
-            status: "FAILED",
-            error_code: ErrorCodes.WHATSAPP_REQUEST_FAILED,
-            finished_at: failure.failedAt,
-          },
-        });
-      }),
-    );
-  }
-
-  reopenInternal(id: string): Promise<boolean> {
-    return run(async () => {
-      const { count } = await prisma.history_sync.updateMany({
-        where: { id, status: ACTIVE },
-        data: { claimed_at: null },
-      });
-      return count > 0;
+  /** The notice the connector sends too (`{a, t, d, s}`). */
+  private async notify(
+    db: Pick<typeof prisma, "$executeRaw">,
+    accountId: string,
+    deviceId: string,
+    progress: HistorySyncProgressDTO,
+  ): Promise<void> {
+    const notice = JSON.stringify({
+      a: accountId,
+      t: "history_sync.progress",
+      d: deviceId,
+      s: progress,
     });
-  }
-
-  stateInternal(id: string): Promise<WorkState> {
-    return run(async () => {
-      const row = await prisma.history_sync.findUnique({
-        where: { id },
-        select: { status: true },
-      });
-      switch (row?.status) {
-        case undefined:
-          return "gone";
-        case "QUEUED":
-        case "RUNNING":
-          return "pending";
-        case "FAILED":
-          return "failed";
-        default:
-          return "done";
-      }
-    });
+    await db.$executeRaw`SELECT pg_notify(${LIVE_EVENTS}, ${notice})`;
   }
 }

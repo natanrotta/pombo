@@ -93,7 +93,7 @@ func TestWithoutTheFlagThePairingHistoryOnlySeedsTheChats(t *testing.T) {
 	if n := h.count(`SELECT count(*) FROM message WHERE device_id = $1`); n != 0 {
 		t.Errorf("%d messages stored without the flag", n)
 	}
-	if n := h.count(`SELECT count(*) FROM history_sync WHERE device_id = $1`); n != 0 {
+	if n := h.count(`SELECT count(*) FROM device_whatsapp WHERE device_id = $1 AND history_progress IS NOT NULL`); n != 0 {
 		t.Errorf("%d imports", n)
 	}
 }
@@ -118,7 +118,7 @@ func TestWithTheFlagThePairingHistoryIsStoredAsReadWithItsProgress(t *testing.T)
 	if n := h.count(`SELECT count(*) FROM device_event WHERE device_id = $1`); n != 0 {
 		t.Errorf("%d events for the history", n)
 	}
-	if n := h.count(`SELECT count(*) FROM history_sync WHERE device_id = $1 AND trigger = 'PAIRING' AND status = 'DONE'`); n != 1 {
+	if n := h.count(`SELECT count(*) FROM device_whatsapp WHERE device_id = $1 AND history_progress = 100 AND NOT sync_history`); n != 1 {
 		t.Errorf("%d finished imports", n)
 	}
 }
@@ -131,7 +131,7 @@ func TestAnAnswerToARequestIsStoredWithoutTheFlag(t *testing.T) {
 	if n := h.count(`SELECT count(*) FROM message WHERE device_id = $1`); n != 2 {
 		t.Errorf("%d messages", n)
 	}
-	if n := h.count(`SELECT count(*) FROM history_sync WHERE device_id = $1`); n != 0 {
+	if n := h.count(`SELECT count(*) FROM device_whatsapp WHERE device_id = $1 AND history_progress IS NOT NULL`); n != 0 {
 		t.Errorf("an answer made %d pairing imports", n)
 	}
 }

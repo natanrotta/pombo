@@ -16,13 +16,13 @@ const NO_PHOTO = new Set(["invalid_request", "recipient_unavailable"]);
 
 /**
  * The profile photo of a person who wrote in the Direct, read from Meta's
- * profile API and downloaded from its CDN. Meta's URL expires, so the avatar
- * queue (`avatar-fetch`) copies the file to the storage. Null, which clears
+ * profile API and downloaded from its CDN. Meta's URL expires, so the media
+ * loop (`media.job.ts`) copies the file to the storage. Null, which clears
  * the photo, only when there is none to show: no person (a chat of comments
  * only), no photo, Meta refusing that person, or a file the CDN refuses (4xx:
  * expired) or that is too large. Anything that may work later (a limit, Meta
- * down, the token, which also marks the device) is raised: the queue tries
- * again, and the photo kept so far stays.
+ * down, the token, which also marks the device) is raised: the photo kept so
+ * far stays, and the loop looks again in a few days.
  */
 @injectable()
 export class FetchInstagramAvatarUseCase {

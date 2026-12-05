@@ -137,7 +137,7 @@ For any backend task, follow `.claude/patterns/backend.md` § "Adding a New Feat
 5. **Application** — DTOs (Zod) → use case(s)
 6. **Infrastructure** — Prisma repository → controller → routes → mount in the route aggregator `core/http/routes/index.ts` (the public API mounts its own router in `core/http/app.ts`)
 7. **Wiring** — `<module>.module.ts` + `DI_TOKENS` (`core/container/tokens.ts`), ErrorCodes, i18n (3 locales)
-8. **Background jobs** (if needed) — `backend.md` § "Queues / Jobs (BullMQ)": job + start call + shutdown step
+8. **Background work** (if needed) — `backend.md` § "Background work": a loop in `infrastructure/job/` that claims rows in Postgres + its start in `background-jobs.ts`
 9. **Tests** — factory + mock (if new entity/repo) → use case spec → DTO spec → entity spec → controller spec
 10. **Quality gate** — `yarn type-check && yarn lint && yarn test`
 

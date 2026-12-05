@@ -1,31 +1,26 @@
-import {
-  CHAT_READ_RECEIPT_QUEUE,
-  type ReadReceiptWork,
-} from "@modules/conversations/domain/value-object/read-receipt-queue";
+import type { SendChatReadReceiptUseCase } from "@modules/conversations/application/use-case/conversations/send-chat-read-receipt.use-case";
+import type { ReadReceiptWork } from "@modules/conversations/domain/value-object/read-receipt-work";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
-import type { IQueueProvider } from "@shared/provider/queue-provider.interface";
 
 /**
- * Queues the receipt of a read that is already saved. A queue that is down
- * never fails the request: the read stands, and a receipt that is not owed by
- * any row is simply lost, as one of a session that is offline. The queue
- * provider reports its own infra failures; this only logs, with opaque ids.
+ * Sends the receipt of a read that is already saved (the blue ticks, "Visto"),
+ * in the background of this process: the request does not wait for the
+ * channel. Nothing tries it again. A receipt that fails, or that a restart
+ * drops, is lost, as one of a session that is offline, and the read stands.
+ * Only opaque ids are logged.
  */
-export async function announceReadReceipt(
-  queues: IQueueProvider,
+export function announceReadReceipt(
+  sender: Pick<SendChatReadReceiptUseCase, "execute">,
   logger: ILoggerProvider,
   work: ReadReceiptWork,
-): Promise<void> {
-  try {
-    await queues.announce(CHAT_READ_RECEIPT_QUEUE, work);
-  } catch (error) {
-    logger.error(
+): void {
+  void sender.execute(work).catch((error: unknown) => {
+    logger.warn(
       {
-        queue: CHAT_READ_RECEIPT_QUEUE.name,
         chatId: work.chatId,
-        error: error instanceof Error ? error.message : String(error),
+        error: error instanceof Error ? error.name : "unknown",
       },
-      "Read receipt not queued; the read stays",
+      "Read receipt not sent; the read stays",
     );
-  }
+  });
 }

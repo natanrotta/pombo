@@ -444,7 +444,7 @@
     },
     "NEEDS_OPERATOR": {
       "title": "Pingo dejó de reconectar",
-      "description": "WhatsApp repitió un error desconocido. Revisa el historial de conexión abajo antes de hacer clic en Conectar."
+      "description": "WhatsApp repitió un error desconocido. Revisa el teléfono antes de hacer clic en Conectar."
     },
     "passkey": {
       "title": "WhatsApp pidió una llave de acceso",
@@ -502,21 +502,6 @@
       "http_error": "El destino lo rechazó",
       "unreadable": "No se pudo abrir el contenido o la clave"
     }
-  },
-  "log": {
-    "title": "Historial de conexión",
-    "description": "Cada cambio de los últimos 90 días y su motivo.",
-    "showAll": "Ver todos ({{count}})",
-    "showLess": "Ver menos",
-    "empty": {
-      "title": "Nada por aquí todavía",
-      "description": "El historial comienza con la primera conexión."
-    },
-    "error": {
-      "title": "No se pudo cargar el historial",
-      "description": "Lo intentaremos de nuevo en un momento."
-    },
-    "viewAll": "Ver todo"
   },
   "receiveSecret": {
     "title": "Secreto de quien recibe los mensajes",

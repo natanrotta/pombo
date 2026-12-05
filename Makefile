@@ -85,9 +85,9 @@ host-setup: ## Prepara o servidor (pode repetir): Docker, firewall, SSH, segredo
 	@{ printf 'API_URL=%s\nWEB_URL=%s\n' "$(API_URL)" "$(WEB_URL)"; git show HEAD:infra/setup-host.sh; } | ssh $(SSH_USER)@$(APP_HOST) 'bash -s'
 
 .PHONY: apply-env
-apply-env: ## Mudou o .env.prod? Recria a API e o worker com a MESMA imagem (restart não relê o arquivo).
+apply-env: ## Mudou o .env.prod? Recria a API com a MESMA imagem (restart não relê o arquivo).
 	$(call require,APP_HOST)
-	ssh $(SSH_USER)@$(APP_HOST) 'set -e; cd $(APP_DIR); API_IMAGE=$$(docker inspect -f "{{.Config.Image}}" pingo-api); export API_IMAGE; echo "imagem no ar: $$API_IMAGE"; docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate --wait --wait-timeout 300 api; docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate --wait --wait-timeout 120 worker; curl -fsS http://127.0.0.1:3333/api/health; echo'
+	ssh $(SSH_USER)@$(APP_HOST) 'set -e; cd $(APP_DIR); API_IMAGE=$$(docker inspect -f "{{.Config.Image}}" pingo-api); export API_IMAGE; echo "imagem no ar: $$API_IMAGE"; docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate --wait --wait-timeout 300 api; curl -fsS http://127.0.0.1:3333/api/health; echo'
 
 .PHONY: sync-compose
 sync-compose: ## Copia o compose da API para o servidor (só para o deploy por Actions: o yarn deploy já envia).
@@ -108,7 +108,7 @@ deploy-direct: ## Plano B: cutover DIRETO via SSH (TAG=vX.Y) + verify de fora. P
 	$(call require_connector)
 	$(call require_version)
 	@echo "🚚 Cutover direto de $(IMAGE):$(TAG) no servidor ($(APP_HOST)) — sem GitHub Actions…"
-	@printf '%s' "$${GHCR_TOKEN:-$$(gh auth token)}" | ssh $(SSH_USER)@$(APP_HOST) 'set -e; cd $(APP_DIR); grep -q "^  worker:" docker-compose.prod.yml || { echo "❌ o docker-compose.prod.yml do host não tem o worker: atualize-o antes (PRODUÇÃO INTACTA)"; exit 1; }; docker login ghcr.io -u $(IMAGE_OWNER) --password-stdin >/dev/null; trap "docker logout ghcr.io >/dev/null 2>&1" EXIT; export API_IMAGE=$(IMAGE):$(TAG); docker manifest inspect $(CONNECTOR_IMAGE):$(TAG) >/dev/null || { echo "❌ $(CONNECTOR_IMAGE):$(TAG) não existe: uma versão anterior ao conector não roda neste banco (PRODUÇÃO INTACTA)"; exit 1; }; docker compose -f docker-compose.prod.yml pull api; docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 300 api; docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 120 worker; $(RECORD_IMAGES); docker image prune -f >/dev/null'
+	@printf '%s' "$${GHCR_TOKEN:-$$(gh auth token)}" | ssh $(SSH_USER)@$(APP_HOST) 'set -e; cd $(APP_DIR); ! grep -q "^  worker:" docker-compose.prod.yml || { echo "❌ o docker-compose.prod.yml do host ainda tem o worker, que não existe mais: atualize-o antes com make sync-compose (PRODUÇÃO INTACTA)"; exit 1; }; docker login ghcr.io -u $(IMAGE_OWNER) --password-stdin >/dev/null; trap "docker logout ghcr.io >/dev/null 2>&1" EXIT; export API_IMAGE=$(IMAGE):$(TAG); docker manifest inspect $(CONNECTOR_IMAGE):$(TAG) >/dev/null || { echo "❌ $(CONNECTOR_IMAGE):$(TAG) não existe: uma versão anterior ao conector não roda neste banco (PRODUÇÃO INTACTA)"; exit 1; }; docker compose -f docker-compose.prod.yml pull api; docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 300 api; docker rm -f pingo-worker >/dev/null 2>&1 || true; $(RECORD_IMAGES); docker image prune -f >/dev/null'
 	@echo "→ Verificando de fora ($(API_URL)/api/health)…"; sleep 3; \
 	BODY=$$(curl -fsS --max-time 8 $(API_URL)/api/health || true); echo "  $$BODY"; \
 	echo "$$BODY" | grep -q '"version":"$(TAG)"' \
@@ -153,42 +153,6 @@ db-status: ## Status do servidor do banco: Postgres + Redis + disco + backup.
 logs: ## Tail dos logs da API (servidor).
 	$(call require,APP_HOST)
 	ssh -t $(SSH_USER)@$(APP_HOST) 'cd $(APP_DIR) && docker compose -f docker-compose.prod.yml logs -f --tail=100 api'
-
-.PHONY: logs-worker
-logs-worker: ## Tail dos logs do worker, que processa as filas (servidor).
-	$(call require,APP_HOST)
-	ssh -t $(SSH_USER)@$(APP_HOST) 'docker logs -f --tail=100 pingo-worker'
-
-# DLQ: o que esgotou as tentativas. Os comandos só mudam o banco; quem processa
-# de novo é o worker. Veja "Dead letters" em infra/RUNBOOK.md.
-DLQ = ssh -t $(SSH_USER)@$(APP_HOST) docker exec pingo-worker node dist/dlq.js
-DLQ_FILTER = $(if $(ID),--id=$(ID)) $(if $(QUEUE),--queue=$(QUEUE)) $(if $(KIND),--kind=$(KIND))
-# Os valores passam por dois shells (este e o do host). A lista do que pode, e o
-# $$NOTE entre aspas, não deixam nenhum deles virar comando.
-define dlq_check
-@case "$$ID$$QUEUE$$KIND" in *[!A-Za-z0-9_-]*) echo "❌ ID, QUEUE e KIND só aceitam letras, números, - e _"; exit 1;; esac
-endef
-
-.PHONY: dlq-list
-dlq-list: ## DLQ: o que não foi processado. Filtros opcionais: QUEUE=… KIND=…
-	$(call require,APP_HOST)
-	$(dlq_check)
-	$(DLQ) list $(DLQ_FILTER)
-
-.PHONY: dlq-redrive
-dlq-redrive: ## DLQ: processa de novo. Use ID=…, QUEUE=… (e KIND=…) ou ALL=1.
-	$(call require,APP_HOST)
-	$(dlq_check)
-	$(DLQ) redrive $(DLQ_FILTER) $(if $(filter 1,$(ALL)),--all)
-
-.PHONY: dlq-discard
-dlq-discard: ## DLQ: desiste de um item. Uso: make dlq-discard ID=… NOTE=o-motivo
-	$(call require,APP_HOST)
-	$(call require,ID)
-	$(call require,NOTE)
-	$(dlq_check)
-	@case "$$NOTE" in *"'"*) echo "❌ NOTE não aceita aspas simples"; exit 1;; esac
-	@$(DLQ) discard --id=$(ID) "--note='$$NOTE'"
 
 # `docker logs`, e não o compose, que exigiria o API_IMAGE.
 .PHONY: logs-connector

@@ -272,7 +272,7 @@ describe("WhatsAppChannel", () => {
       expect(gateway.calls).toEqual([]);
     });
 
-    it("lets any other error reach the queue, which tries again", async () => {
+    it("lets any other error reach the caller", async () => {
       const error = new Error("socket closed");
       gateway.failure = error;
       await expect(channel.sendReadReceipt(target)).rejects.toBe(error);

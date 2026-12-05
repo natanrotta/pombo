@@ -15,7 +15,6 @@ import type {
   DeviceQr,
   DeviceGroup,
   DeviceConnectionResult,
-  ConnectionLogEntry,
   PairingCode,
   WebhookDelivery,
   WebhookTestResult,
@@ -48,10 +47,6 @@ export interface DeviceRepository {
   /** Erases the pairing. */
   unlink(id: string): Promise<DeviceConnectionResult>;
   requestPairingCode(id: string, phone: string): Promise<PairingCode>;
-  listConnectionLog(
-    id: string,
-    signal?: AbortSignal,
-  ): Promise<ConnectionLogEntry[]>;
   listWebhookDeliveries(
     id: string,
     signal?: AbortSignal,

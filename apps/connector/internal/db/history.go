@@ -8,22 +8,15 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// pairingImportClosed is true once the device's import at pairing ended: it
-// finished, failed or the user canceled it. The import happens once; what the
-// phone sends later (a reconnect) is not stored, and a cancel is not undone by
-// the next chunk.
-const pairingImportClosed = `EXISTS (
-	SELECT 1 FROM history_sync h
-	WHERE h.device_id = w.device_id AND h.trigger = 'PAIRING' AND h.status IN ('DONE', 'FAILED', 'CANCELED'))`
-
 // SyncsHistory reports whether the device was created to import its history
-// and that import is still open: then what the phone sends at pairing is
-// stored, not only the chats.
+// and that import is still open (`sync_history`): then what the phone sends at
+// pairing is stored, not only the chats. The import happens once: it closes at
+// 100%, when the user cancels it, or when a "sync now" starts, and what the
+// phone sends later (a reconnect) is then not stored.
 func (d *DB) SyncsHistory(ctx context.Context, deviceID string) (bool, error) {
 	var syncs bool
 	err := d.pool.QueryRow(ctx,
-		`SELECT w.sync_history AND NOT `+pairingImportClosed+`
-		FROM device_whatsapp w WHERE w.device_id = $1`, deviceID).Scan(&syncs)
+		`SELECT sync_history FROM device_whatsapp WHERE device_id = $1`, deviceID).Scan(&syncs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrNotFound
 	}
@@ -33,8 +26,7 @@ func (d *DB) SyncsHistory(ctx context.Context, deviceID string) (bool, error) {
 // SaveHistory stores the messages of one chat from the imported history, in
 // one transaction. It is not news: no event (so no webhook), received ones are
 // already read (no unread count), and the dashboard hears once about the chat
-// instead of once per message (`pingo.history_import`, migration
-// 20261211100000_history_sync). A message already stored is left as it is.
+// instead of once per message (`pingo.history_import`, see `message_live`). A message already stored is left as it is.
 func (d *DB) SaveHistory(ctx context.Context, deviceID string, chat Chat, messages []Message) error {
 	if len(messages) == 0 {
 		return nil
@@ -76,44 +68,31 @@ func (d *DB) SaveHistory(ctx context.Context, deviceID string, chat Chat, messag
 }
 
 // HistoryProgress records where the import asked for at pairing is: the
-// percent the phone reports. The first report creates its row (trigger
-// PAIRING); 100 ends it. Only for a device created with `sync_history`, never
-// while a "sync now" of the device is active, and never again once the import
-// at pairing ended (pairingImportClosed).
+// percent the phone reports, in `history_progress`. 100 closes it
+// (`sync_history` off). Only while the import is open: one that ended, was
+// canceled or gave way to a "sync now" is not touched. Each report goes to the
+// dashboard's live stream as `history_sync.progress`, whose id is the device's.
 func (d *DB) HistoryProgress(ctx context.Context, deviceID string, percent uint32) error {
 	if percent > 100 {
 		percent = 100
 	}
 	return ignoreGone(d.inTx(ctx, func(tx pgx.Tx) error {
-		var id string
-		err := tx.QueryRow(ctx, `
-			SELECT id FROM history_sync
-			WHERE device_id = $1 AND trigger = 'PAIRING' AND status IN ('QUEUED', 'RUNNING')
-			FOR UPDATE`, deviceID).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			// A device has one active import at most (history_sync_active_key):
-			// a "sync now" running already covers it.
-			err = tx.QueryRow(ctx, `
-				INSERT INTO history_sync (id, account_id, device_id, trigger, status, total, started_at, updated_at)
-				SELECT gen_random_uuid(), d.account_id, d.id, 'PAIRING', 'RUNNING', 100, now(), now()
-				FROM device d JOIN device_whatsapp w ON w.device_id = d.id
-				WHERE d.id = $1 AND w.sync_history AND NOT `+pairingImportClosed+`
-				ON CONFLICT (device_id) WHERE status IN ('QUEUED', 'RUNNING') DO NOTHING
-				RETURNING id`, deviceID).Scan(&id)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil
-			}
-		}
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `
-			UPDATE history_sync SET
-				done = GREATEST(done, $2),
-				status = CASE WHEN GREATEST(done, $2) >= 100 THEN 'DONE' ELSE status END::history_sync_status,
-				finished_at = CASE WHEN GREATEST(done, $2) >= 100 THEN now() END,
-				updated_at = now()
-			WHERE id = $1`, id, int32(percent))
+		_, err := tx.Exec(ctx, `
+			WITH moved AS (
+				UPDATE device_whatsapp SET
+					history_progress = GREATEST(COALESCE(history_progress, 0), $2),
+					history_progress_at = now(),
+					sync_history = GREATEST(COALESCE(history_progress, 0), $2) < 100,
+					updated_at = now()
+				WHERE device_id = $1 AND sync_history
+				RETURNING device_id, history_progress)
+			SELECT pg_notify('live_events', json_build_object(
+				'a', d.account_id, 't', 'history_sync.progress', 'd', d.id,
+				's', json_build_object(
+					'id', d.id,
+					'status', CASE WHEN m.history_progress >= 100 THEN 'DONE' ELSE 'RUNNING' END,
+					'done', m.history_progress, 'total', 100))::text)
+			FROM moved m JOIN device d ON d.id = m.device_id`, deviceID, int32(percent))
 		return err
 	}))
 }

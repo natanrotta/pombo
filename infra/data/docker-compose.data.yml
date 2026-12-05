@@ -1,9 +1,9 @@
 # infra/data/docker-compose.data.yml — banco, Redis e métricas do servidor
 # (em /opt/pingo/app/infra/data)
 #
-# Postgres 15 + dois Redis (cache, e filas com AOF) + node-exporter.
+# Postgres 15 + Redis (cache e limites de requisições) + node-exporter.
 #
-# Regra de ouro: nada aqui publica porta. A API, o worker e o conector alcançam
+# Regra de ouro: nada aqui publica porta. A API e o conector alcançam
 # estes serviços pelo nome, na rede Docker `pingo` (criada pelo setup-host.sh).
 # NÃO adicione `ports`: o Docker fura o ufw, e a porta ficaria aberta na internet.
 #
@@ -59,9 +59,9 @@ services:
       # HOST e não vira env do container; sem este bloco o healthcheck autentica
       # vazio e o container aparece "unhealthy" mesmo com o Redis 100% OK.
       REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD}
-    # Cache e limites de requisições. Pode descartar chaves com prazo quando
-    # encher, e por isso as filas NÃO ficam aqui (redis-queue, abaixo). O limite
-    # fica abaixo do limite do container: sem ele, o container é morto.
+    # Cache e limites de requisições: o único Redis. Pode descartar chaves com
+    # prazo quando encher; nenhum trabalho fica aqui (está todo no Postgres). O
+    # limite fica abaixo do limite do container: sem ele, o container é morto.
     command:
       - "redis-server"
       - "--appendonly"
@@ -83,37 +83,6 @@ services:
       resources:
         limits:
           memory: 1g
-
-  # Só as filas (BullMQ). `noeviction`: uma chave descartada quebraria uma fila,
-  # e encher dá um erro visível. Os jobs só têm ids: o trabalho está no Postgres,
-  # e perder este Redis inteiro não perde nada.
-  redis-queue:
-    image: redis:7-alpine
-    container_name: pingo-redis-queue
-    restart: unless-stopped
-    environment:
-      QUEUE_REDIS_PASSWORD: ${QUEUE_REDIS_PASSWORD:?defina QUEUE_REDIS_PASSWORD}
-    command:
-      - "redis-server"
-      - "--appendonly"
-      - "yes"
-      - "--maxmemory"
-      - "350mb"
-      - "--maxmemory-policy"
-      - "noeviction"
-      - "--requirepass"
-      - "${QUEUE_REDIS_PASSWORD:?defina QUEUE_REDIS_PASSWORD}"
-    volumes:
-      - redisqueuedata:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a \"$$QUEUE_REDIS_PASSWORD\" ping | grep -q PONG"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    deploy:
-      resources:
-        limits:
-          memory: 512m
 
   # Métricas do servidor (CPU, RAM, disco). `pid: host` e os mounts leem o host
   # real; a API acessa pela rede interna, em METRICS_APP_URL.
@@ -139,7 +108,6 @@ networks:
 volumes:
   pgdata:
   redisdata:
-  redisqueuedata:
 
 secrets:
   db_password:

@@ -1,35 +1,65 @@
-import { InMemoryHistorySyncsRepository } from "@modules/devices/test/in-memory-history-syncs.repository";
+import { HistorySyncTracker } from "@modules/devices/application/service/history-sync-tracker.service";
+import { PAIRING_IDLE_MS } from "@modules/devices/domain/value-object/history-sync";
+import {
+  makeHistorySync,
+  mockHistorySyncsRepository,
+} from "@modules/devices/test/history-syncs.mock";
+import { mockLoggerProvider } from "@test/mocks";
 import { ListHistorySyncsUseCase } from "./list-history-syncs.use-case";
-import { PAIRING_IDLE_MS } from "./pairing-idle";
 
 describe("ListHistorySyncsUseCase", () => {
+  const now = new Date("2026-12-04T12:00:00Z");
+  beforeEach(() => void vi.useFakeTimers({ now }));
+  afterEach(() => void vi.useRealTimers());
+
   const setup = () => {
-    const syncs = new InMemoryHistorySyncsRepository();
-    return { syncs, sut: new ListHistorySyncsUseCase(syncs) };
+    const repository = mockHistorySyncsRepository();
+    const tracker = new HistorySyncTracker(repository, mockLoggerProvider());
+    return {
+      repository,
+      tracker,
+      sut: new ListHistorySyncsUseCase(tracker, repository),
+    };
   };
 
-  it("lists only the account's imports", async () => {
-    const { syncs, sut } = setup();
-    const mine = syncs.seed({ accountId: "acc-1" });
-    syncs.seed({ accountId: "acc-2", deviceId: "device-2" });
-    const out = await sut.execute("acc-1", { active: false });
-    expect(out.map((sync) => sync.id)).toEqual([mine.id]);
-    expect(out[0]).toMatchObject({ deviceName: "Phone", status: "QUEUED" });
-  });
-
-  it("active: only QUEUED and RUNNING, without an idle pairing import", async () => {
-    const { syncs, sut } = setup();
-    const running = syncs.seed({ accountId: "acc-1", status: "RUNNING" });
-    syncs.seed({ accountId: "acc-1", deviceId: "d-2", status: "DONE" });
-    syncs.seed({
-      accountId: "acc-1",
+  it("has the sync now ones of this process and the pairing ones, newest first, of the account only", async () => {
+    const { repository, tracker, sut } = setup();
+    const mine = tracker.start(
+      { accountId: "acc-1", deviceId: "d-1", deviceName: "Phone" },
+      now,
+    ).sync;
+    tracker.start(
+      { accountId: "acc-2", deviceId: "d-2", deviceName: "Other" },
+      now,
+    );
+    const pairing = makeHistorySync({
+      id: "d-3",
       deviceId: "d-3",
       trigger: "PAIRING",
       status: "RUNNING",
-      updatedAt: new Date(Date.now() - PAIRING_IDLE_MS - 1000),
+      createdAt: new Date(now.getTime() - 60_000),
     });
+    repository.listPairing.mockResolvedValue([pairing]);
+
     const out = await sut.execute("acc-1", { active: true });
-    expect(out.map((sync) => sync.id)).toEqual([running.id]);
-    expect(await sut.execute("acc-1", { active: false })).toHaveLength(3);
+    expect(out.map((sync) => sync.id)).toEqual([mine.id, "d-3"]);
+    expect(repository.listPairing).toHaveBeenCalledExactlyOnceWith(
+      "acc-1",
+      new Date(now.getTime() - PAIRING_IDLE_MS),
+      { active: true },
+    );
+  });
+
+  it("active: only the ones still running", async () => {
+    const { tracker, sut } = setup();
+    const ended = tracker.start(
+      { accountId: "acc-1", deviceId: "d-1", deviceName: "Phone" },
+      now,
+    ).sync;
+    tracker.finish(ended.id, "DONE", null, now);
+    expect(await sut.execute("acc-1", { active: true })).toEqual([]);
+    expect(await sut.execute("acc-1", { active: false })).toMatchObject([
+      { id: ended.id, status: "DONE" },
+    ]);
   });
 });

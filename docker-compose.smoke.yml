@@ -77,8 +77,7 @@ services:
       CONNECTOR_TOKEN: &connector-token smoke-only-connector-token-not-a-real-secret
       # `openssl rand -base64 32`, for this stack only.
       MESSAGE_ENCRYPTION_KEY: c21va2Utb25seS1rZXktbm90LWEtcmVhbC1zZWNyZXQ=
-      # So the queues, the timers and the official WhatsApp boot too.
-      PROCESS_ROLE: all
+      # So the official WhatsApp and its health loop boot too.
       WHATSAPP_OFFICIAL_ENABLED: "true"
       META_APP_ID: "1"
       META_APP_SECRET: smoke-only-app-secret

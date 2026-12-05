@@ -5,7 +5,7 @@
 // Mostra a versão que está no ar, deixa SELECIONAR a tag (versão mais antiga que
 // a de produção = rollback), pergunta se o conector do WhatsApp também troca e
 // faz o cutover por SSH da sua máquina, uma etapa por vez: pré-flight → compose
-// da versão → pull → migrate → API → worker → conector (só se pedido) →
+// da versão → pull → migrate → API → conector (só se pedido) →
 // registra a versão → confere o /api/health no servidor e de fora.
 //
 // O deploy nunca derruba as conexões do WhatsApp por conta própria: o conector
@@ -134,7 +134,7 @@ function deploySteps({ tag, running, images, withConnector }) {
           `SSH em ${SSH_USER}@${APP_HOST} falhou, ou o servidor não está pronto (rode make host-setup).`,
           `for f in ../.env.prod ../.env.connector; do ` +
             `grep -qE "^[A-Z_][A-Z0-9_]*=." $f || { echo "$f ausente ou vazio"; exit 1; }; done; ` +
-            `for s in db redis redis-queue; do ` +
+            `for s in db redis; do ` +
             `[ "$(docker inspect -f "{{.State.Health.Status}}" pingo-$s)" = healthy ] ` +
             `|| { echo "pingo-$s não está saudável"; exit 1; }; done`
         );
@@ -195,14 +195,24 @@ function deploySteps({ tag, running, images, withConnector }) {
       ),
     },
     up(`Subir a API ${tag} e aguardar healthy`, "api", 300, backHint),
-    // Depois da API, que é quem aplica as migrations. Mesma imagem: filas e timers.
-    up(`Subir o worker ${tag} e aguardar healthy`, "worker", 120, backHint),
+    {
+      // A API roda todos os loops de fundo; o worker das versões com filas sai.
+      title: "Remover o worker antigo, se ainda existir",
+      optional: true,
+      run: async (ctx) => {
+        await remote(
+          ctx,
+          "Não consegui remover o container pingo-worker.",
+          `docker rm -f pingo-worker >/dev/null 2>&1 || true`
+        );
+      },
+    },
     ...(withConnector
       ? [
           // O Compose para o antigo antes de criar o novo, como o lock do banco exige.
           up(`Trocar o conector do WhatsApp por ${tag}`, "connector", 180, () =>
             c.yellow(
-              "A API e o worker estão no ar, mas os números podem estar desconectados. Veja:  make logs-connector"
+              "A API está no ar, mas os números podem estar desconectados. Veja:  make logs-connector"
             )
           ),
         ]

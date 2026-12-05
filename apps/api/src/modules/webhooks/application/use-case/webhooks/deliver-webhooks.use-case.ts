@@ -4,7 +4,7 @@ import type { IDevicesRepository } from "@modules/devices/domain/repository/devi
 import type { WebhookDelivery } from "@modules/webhooks/domain/entity/webhook-delivery.entity";
 import type { IWebhookSender } from "@modules/webhooks/domain/provider/webhook-sender.interface";
 import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
-import type { DeliveryWork } from "@modules/webhooks/domain/value-object/webhook-queues";
+import type { DeliveryWork } from "@modules/webhooks/domain/value-object/delivery-work";
 import type { AppConfig } from "@shared/provider/app-config.interface";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";

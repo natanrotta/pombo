@@ -47,12 +47,11 @@ import {
   type TemplateStatusFilter,
 } from "@/modules/templates/presentation/utils/accountTemplates";
 import { languageName } from "@/modules/templates/presentation/utils/languageName";
-import { isSyncStalled } from "@/modules/templates/presentation/utils/syncPolling";
 import { TEMPLATES_DEVICE_PARAM } from "@/modules/templates/presentation/utils/templatesPath";
 
 /**
  * Modelos: the templates of every official device of the account, imported
- * from Meta, which also imports them by itself every few hours. Filtered by
+ * from Meta on request and when Meta says that one changed. Filtered by
  * device (in the URL, because other screens link to it), status, category and
  * language, searched by name and text, in one list or by category. A row opens
  * the template with its preview; "Novo modelo" opens Meta's manager, where
@@ -84,11 +83,8 @@ export function TemplatesPage() {
   );
   const catalog = catalogQuery.data;
   const syncTemplates = useSyncAccountTemplates();
-  // Not followed any more: the button asks again how it is.
-  const isStalled = isSyncStalled(catalog?.sync, catalogQuery.dataUpdatedAt);
   const isSyncing =
-    (syncTemplates.isPending && syncTemplates.variables === deviceId) ||
-    (catalog?.sync?.status === "RUNNING" && !isStalled);
+    syncTemplates.isPending && syncTemplates.variables === deviceId;
   const startSync = useCallback(
     () => syncTemplates.mutate(deviceId),
     [syncTemplates, deviceId],
@@ -300,7 +296,6 @@ export function TemplatesPage() {
           <TemplateSyncLine
             sync={catalog?.sync ?? null}
             isSyncing={isSyncing}
-            isStalled={isStalled}
             onSync={startSync}
           />
         }

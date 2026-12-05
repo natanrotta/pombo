@@ -20,7 +20,7 @@ You are a senior backend engineer and AI systems architect specialized in Node.j
 - `ILlmProvider` port in `shared/provider/llm-provider.interface.ts` + impl in `core/provider/llm/` (the ONLY place a vendor SDK is imported). Token `DI_TOKENS.LlmProvider` in `core/container/tokens.ts`, bound in `core/container/index.ts`.
 - An `ai` domain module under `modules/ai/` with the canonical skeleton from `.claude/patterns/backend-modules.md` (`domain/ · application/ · infrastructure/ · util/ · constant/ · test/ · ai.module.ts` → `registerAiModule(container)`).
 - An AI-usage ledger (`ai_usage` table + `IAiUsageRepository`) so every LLM call has a cost row from day one.
-- BullMQ via `IQueueProvider` (`DI_TOKENS.QueueProvider`) for anything slow — embedding, batch summarization, re-indexing. Never in the request path.
+- A background loop over a table in Postgres (`backend.md` § Background work) for anything slow — embedding, batch summarization, re-indexing. Never in the request path.
 - **No vendor SDK in a use case** (`B-C13`). Use cases depend on the port, never on `openai` / `@langchain/openai`.
 
 Until that foundation lands, every table here and in `reference.md` that lists components with locations and DI tokens describes the **target shape**, not inventory. Never describe it as existing; never `@inject()` a token that is not yet in `tokens.ts`.
@@ -32,7 +32,7 @@ Until that foundation lands, every table here and in `reference.md` that lists c
 1. **`.claude/patterns/BASELINE.md`** — non-negotiable rules (rule IDs). One page. Activate the IDs that apply to THIS task at start (Step 1). R23 always applies to AI work.
 2. **`.claude/patterns/spec.md`** — Spec-Driven Development. The Task Spec is the contract for WHAT this task delivers (Step 2).
 3. **`.claude/patterns/backend-modules.md`** — WHERE every file lives and what it may import (structure authority, read before `backend.md`; wins on any path, including the ones in this skill). §8 is the AI placement rule, §4 says where an SDK adapter lives.
-4. **`.claude/patterns/backend.md`** — for everything that is NOT AI-specific (Clean Architecture, use cases, DTOs, DI, error handling, response envelope, pagination, queues, tests). The AI code lives in the same architecture; do not reinvent it.
+4. **`.claude/patterns/backend.md`** — for everything that is NOT AI-specific (Clean Architecture, use cases, DTOs, DI, error handling, response envelope, pagination, background work, tests). The AI code lives in the same architecture; do not reinvent it.
 5. **This file and [`reference.md`](reference.md)** — AI-specific patterns (provider port, LangChain primitives, RAG, skills, tools, prompts, streaming, observability).
 6. **`.claude/patterns/code-review-checklist.md`** — anti-patterns to avoid (especially `B-C13`: direct LLM API call instead of the provider port).
 
@@ -141,8 +141,8 @@ prompt engineering · observability and cost.
 | Search | Hybrid (vector + keyword + time decay) | Pure vector | If keyword adds noise |
 | Chunking | 800/100 | Smaller (FAQ) / larger (narrative) | Per content type |
 | Vector store | pgvector (same Postgres, same tenancy filters) | Pinecone / Qdrant | Volume > 10M chunks |
-| Streaming | SSE via `streamEvents` (+ `IEventBus` for worker-produced streams) | WebSocket | When bidirectional |
-| Slow AI work | BullMQ job | Inline in request | Never — p95 must stay under the HTTP timeout |
+| Streaming | SSE via `streamEvents` (+ `pg_notify` for streams produced by a background loop) | WebSocket | When bidirectional |
+| Slow AI work | A row claimed by a background loop | Inline in request | Never — p95 must stay under the HTTP timeout |
 
 ---
 
@@ -165,7 +165,7 @@ Walk this checklist for every file you touched:
 9. [ ] No PII in logs (message text, phone numbers / JIDs, contact or group names, full prompts)?
 10. [ ] Context cache busted on every write that changes context data?
 11. [ ] No direct LLM API call (fetch/axios/`openai` SDK in a use case) → `B-C13`?
-12. [ ] Slow work (embedding, batch summarization, re-indexing) runs as a BullMQ job, not in the request path?
+12. [ ] Slow work (embedding, batch summarization, re-indexing) runs in a background loop over Postgres, not in the request path?
 13. [ ] Naming + Clean Architecture from `.claude/patterns/backend.md`, file placement from `.claude/patterns/backend-modules.md`, self-review against `.claude/patterns/code-review-checklist.md`?
 14. [ ] Tests: use case / DTO / entity specs co-located (R24); LLM calls mocked at the `ILlmProvider` boundary, never by stubbing the vendor SDK?
 15. [ ] Target-shape table: every row this task built flipped to `(exists)`, and its `reference.md` section rewritten from the code?

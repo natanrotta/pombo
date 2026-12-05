@@ -71,8 +71,11 @@ jobs:
           [ -f "$APP_DIR/docker-compose.prod.yml" ] \
             || { echo "::error::$APP_DIR/docker-compose.prod.yml not found on the host — PRODUCTION UNTOUCHED"; exit 1; }
           # `yarn deploy` sends this file; with Actions, it is copied by hand.
-          grep -q '^  worker:' "$APP_DIR/docker-compose.prod.yml" \
-            || { echo "::error::the compose file on the host has no worker, so nothing would process the queues — PRODUCTION UNTOUCHED. Update it first: make sync-compose"; exit 1; }
+          # The API runs every background loop now: an old compose file would
+          # still start the worker of a version with queues.
+          if grep -q '^  worker:' "$APP_DIR/docker-compose.prod.yml"; then
+            echo "::error::the compose file on the host still has the worker, which no longer exists — PRODUCTION UNTOUCHED. Update it first: make sync-compose"; exit 1
+          fi
           grep -q '^  connector:' "$APP_DIR/docker-compose.prod.yml" \
             || { echo "::error::the compose file on the host has no connector — PRODUCTION UNTOUCHED. Update it first: make sync-compose"; exit 1; }
           [ -r "$ENV_PROD" ] \
@@ -110,13 +113,8 @@ jobs:
             docker compose -f docker-compose.prod.yml logs --no-color --tail=200 api
             exit 1
           fi
-          # After the API, which applies the migrations. It runs the same image:
-          # queues, timers and webhooks.
-          if ! docker compose -f docker-compose.prod.yml up -d --no-deps --wait --wait-timeout 120 worker; then
-            echo "::error::the API is fine, but the new worker did not turn healthy: nothing in the queues is processed (nothing is lost). Check the log below; consider: yarn rollback"
-            docker compose -f docker-compose.prod.yml logs --no-color --tail=200 worker
-            exit 1
-          fi
+          # The worker of a version with queues, if it is still around.
+          docker rm -f pingo-worker >/dev/null 2>&1 || true
 
       - name: "[4/6] Verify from outside (/api/health)"
         run: |

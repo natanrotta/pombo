@@ -66,7 +66,7 @@ describe("InstagramDeviceProfileSource", () => {
     });
   });
 
-  it("raises what may pass, so the queue tries again", async () => {
+  it("raises what may pass, and the old profile stays", async () => {
     const down = setup();
     down.graph.download.mockRejectedValue(new InstagramUnreachableError(true));
     await expect(down.sut.fetchProfile(down.device)).rejects.toBeInstanceOf(

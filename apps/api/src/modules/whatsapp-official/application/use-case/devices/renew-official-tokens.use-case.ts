@@ -20,7 +20,7 @@ export const RENEW_WITHIN_DAYS = 10;
 const MAX_TOKENS = 500;
 
 /**
- * The nightly renewal of the tokens of Meta that are about to expire: a user's
+ * The daily renewal of the tokens of Meta that are about to expire: a user's
  * token of 60 days that is still valid is exchanged for a new one. Only the
  * accounts that need it are read. One that Meta does not renew stays as it is:
  * the device then shows that it is about to expire, for somebody to log in
@@ -72,7 +72,7 @@ export class RenewOfficialTokensUseCase {
         "official token renewal",
       );
     }
-    // Nothing worked at all: the queue tries the night again.
+    // Nothing worked at all: the daily task logs it, and runs again tomorrow.
     if (failed > 0 && failed === expiring.length) {
       throw new Error("no token could be renewed");
     }

@@ -5,7 +5,6 @@ import {
   ListApiTokensUseCase,
   RevokeApiTokenUseCase,
 } from "@modules/account/application/use-case/api-token";
-import { GetApiUsageUseCase } from "@modules/account/application/use-case/api-usage";
 
 /** The API tokens of the account, and what they were used for. */
 export class AccountController {
@@ -35,12 +34,5 @@ export class AccountController {
       tokenId: id,
     });
     return res.status(204).send();
-  }
-
-  /** The requests the account's tokens made in the last 24 hours. */
-  async getApiUsage(req: Request, res: Response): Promise<Response> {
-    const useCase = container.resolve(GetApiUsageUseCase);
-    const data = await useCase.execute(req.auth.accountId);
-    return res.status(200).json({ ok: true, data });
   }
 }

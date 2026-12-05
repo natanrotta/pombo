@@ -33,7 +33,6 @@ const devices = vi.hoisted(() => ({
   testWebhook: vi.fn(),
   delete: vi.fn(),
   listWebhookDeliveries: vi.fn(),
-  listConnectionLog: vi.fn(),
   listHistorySyncs: vi.fn(),
   startHistorySync: vi.fn(),
   refreshProfile: vi.fn(),
@@ -120,7 +119,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   devices.list.mockResolvedValue([]);
   devices.listWebhookDeliveries.mockResolvedValue([]);
-  devices.listConnectionLog.mockResolvedValue([]);
   devices.listHistorySyncs.mockResolvedValue([]);
   devices.getOfficialSetup.mockResolvedValue({
     enabled: true,
@@ -950,7 +948,6 @@ describe("a device of Meta's APIs", () => {
     for (const name of ["Conectar", "Desconectar", "Desvincular"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
-    expect(devices.listConnectionLog).not.toHaveBeenCalled();
   });
 
   it("has the checklist until the first webhook", async () => {
@@ -1002,12 +999,10 @@ describe("a device of Meta's APIs", () => {
 });
 
 describe("the credentials", () => {
-  it("a WhatsApp number has none, and the connection history instead", async () => {
+  it("a WhatsApp number has none", async () => {
     render(makeWhatsAppDevice());
     await screen.findByText("Identificação");
     expect(screen.queryByText("Credenciais")).not.toBeInTheDocument();
-    expect(await screen.findByText("Histórico de conexão")).toBeInTheDocument();
-    expect(devices.listConnectionLog).toHaveBeenCalled();
   });
 
   it("ask Meta now how the device is, each type on its own route", async () => {

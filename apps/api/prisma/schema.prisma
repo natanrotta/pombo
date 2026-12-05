@@ -106,20 +106,6 @@ enum media_status {
   NOT_STORED
 }
 
-/// What started an import of the WhatsApp Web history (see `history_sync`).
-enum history_sync_trigger {
-  PAIRING
-  MANUAL
-}
-
-enum history_sync_status {
-  QUEUED
-  RUNNING
-  DONE
-  FAILED
-  CANCELED
-}
-
 /// Who a deleted message was deleted for: by its author for everybody, or only
 /// in Pingo (`ME`), which also removes its content and its file.
 enum message_deleted_scope {
@@ -151,22 +137,6 @@ enum official_device_status {
   BLOCKED
 }
 
-enum template_sync_status {
-  RUNNING
-  DONE
-  FAILED
-}
-
-/// `REDRIVE_REQUESTED` waits for a worker to queue it again, and `REDRIVEN` for
-/// the result. The last two are final.
-enum dead_letter_status {
-  OPEN
-  REDRIVE_REQUESTED
-  REDRIVEN
-  RESOLVED
-  DISCARDED
-}
-
 /// Delivery of one event to one customer URL. DEAD = out of attempts or
 /// rejected; it stays until resent by hand or purged.
 enum webhook_delivery_status {
@@ -193,7 +163,6 @@ model account {
   users              user[]
   devices            device[]
   api_tokens         api_token[]
-  api_request_counts api_request_count[]
   official_accounts  whatsapp_official_account[]
 
   @@map("account")
@@ -234,21 +203,6 @@ model api_token {
 
   @@index([account_id])
   @@map("api_token")
-}
-
-/// The requests that the tokens of an account made to `/api/v1` and
-/// `/api/mcp`, one row per hour (`hour` is its start, in UTC). The primary key
-/// starts with `account_id`, so it is also the account's index. Rows older
-/// than two days are purged every night.
-model api_request_count {
-  account_id String
-  hour       DateTime
-  count      Int      @default(0)
-
-  account account @relation(fields: [account_id], references: [id], onDelete: Cascade)
-
-  @@id([account_id, hour])
-  @@map("api_request_count")
 }
 
 // ============================================================
@@ -356,8 +310,8 @@ model device {
   /// How many messages of each chat the agent gets, new and old together.
   waiting_messages_per_chat Int    @default(15)
 
-  /// The device's own profile, as its provider shows it (`device-profile-refresh`
-  /// queue). `name` above is the label the user chose and is never replaced.
+  /// The device's own profile, as its provider shows it (the device-profile
+  /// loop). `name` above is the label the user chose and is never replaced.
   /// The photo, copied to the storage. Null: none, or not fetched yet.
   avatar_key           String?
   /// When the user uploaded the photo in `avatar_key` (`POST /devices/:id/avatar`).
@@ -367,7 +321,7 @@ model device {
   profile_about        String?
   /// A refresh was asked for and has not ended yet.
   profile_requested_at DateTime?
-  /// When the sweep last told a worker about it.
+  /// When a process took the refresh: the lease, so only one does it.
   profile_claimed_at   DateTime?
   /// When the last refresh ended, with or without a profile. A device that
   /// connected after it is refreshed again by itself.
@@ -381,13 +335,11 @@ model device {
   official           device_whatsapp_official?
   instagram          device_instagram?
   webhooks           device_webhook[]
-  connection_logs    device_connection_log[]
   chats              chat[]
   event_stream       device_event_stream?
   events             device_event[]
   webhook_deliveries webhook_delivery[]
   alerts             alert[]
-  history_syncs      history_sync[]
 
   // Device names are unique per account, not globally (multi-tenancy).
   @@unique([account_id, name])
@@ -425,6 +377,14 @@ model device_whatsapp {
   /// Chosen when the device is created: the pairing asks the phone for the
   /// last 90 days, and the connector stores those messages (not only the chats).
   sync_history          Boolean       @default(false)
+  /// The import asked for at pairing: the percent the phone last reported, and
+  /// when. Null before the first report. While `sync_history` is still on, it
+  /// is running; 100 (or a cancel, or "sync now") turns `sync_history` off.
+  history_progress      Int?
+  history_progress_at   DateTime?
+  /// When the session last reached WhatsApp, newest first, at most 32. The
+  /// reconnect-storm breaker reads them back after a restart.
+  recent_connections    DateTime[]    @default([])
   updated_at            DateTime      @default(now()) @updatedAt
 
   device device @relation(fields: [device_id, type], references: [id, type], onDelete: Cascade)
@@ -451,23 +411,6 @@ model device_webhook {
 
   @@id([device_id, hook])
   @@map("device_webhook")
-}
-
-/// Every status change of a session, with its cause. Append-only, written by
-/// the connector, kept for 90 days.
-model device_connection_log {
-  id         String        @id @default(uuid())
-  device_id  String
-  status     device_status
-  reason     String?
-  code       Int?
-  created_at DateTime      @default(now())
-
-  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
-
-  @@index([device_id, created_at])
-  @@index([created_at])
-  @@map("device_connection_log")
 }
 
 // ============================================================
@@ -545,7 +488,7 @@ model chat {
   is_group Boolean @default(false)
 
   /// The photo of the person or of the group, in the storage, and when the
-  /// channel was last asked for it. The `avatar-fetch` queue writes them, and
+  /// channel was last asked for it. The media loop writes them, and
   /// deletes the file of a key it replaces or drops.
   avatar_key        String?
   avatar_checked_at DateTime?
@@ -666,8 +609,8 @@ model message {
   raw             String?
   /// What a send of ours asks for, as JSON: `{type, …OutgoingContent}` (QR
   /// code, read by the connector), `OfficialOutgoing` or `InstagramOutgoing`.
-  /// Kept after the send, for "send again"; the nightly cleanup of `raw`
-  /// removes it too.
+  /// Kept after the send, for "send again"; the daily cleanup of `raw`
+  /// removes it too, a month later.
   outgoing        String?
   has_media       Boolean              @default(false)
   media_mime_type String?
@@ -848,13 +791,18 @@ model whatsapp_official_account {
   /// Null when it does not expire.
   token_expires_at DateTime?
   token_checked_at DateTime
+  /// How the last import of the templates ended: when, how many it saved, and
+  /// a `MetaErrorReason` when it failed. Null before the first one. An import
+  /// runs in the request that asks for it, or right after a webhook of Meta.
+  templates_synced_at DateTime?
+  templates_saved     Int       @default(0)
+  templates_sync_error String?
   created_at       DateTime  @default(now())
   updated_at       DateTime  @updatedAt
 
   account   account                    @relation(fields: [account_id], references: [id], onDelete: Cascade)
   devices   device_whatsapp_official[]
   templates message_template[]
-  syncs     message_template_sync[]
 
   @@unique([id, account_id])
   @@index([account_id])
@@ -907,9 +855,12 @@ model message_template {
   /// `POSITIONAL` or `NAMED`.
   parameter_format    String
   components          Json
-  /// When a webhook last changed it: a page fetched before then is older.
+  /// When a webhook last changed it: an import that started before then is
+  /// older, and does not undo it.
   changed_at          DateTime?
-  last_sync_id        String?
+  /// When the newest import that saw it started: an import that started
+  /// before then read Meta earlier, and does not remove it.
+  imported_at         DateTime?
   /// It is not at Meta any more.
   removed_at          DateTime?
   created_at          DateTime  @default(now())
@@ -920,111 +871,6 @@ model message_template {
   @@unique([official_account_id, meta_template_id])
   @@index([official_account_id, name, language])
   @@map("message_template")
-}
-
-/// One import of the templates of a WABA. Only one runs at a time
-/// (`message_template_sync_running_key`, a partial unique index that Prisma does
-/// not model). Nothing is marked as removed before every page is saved.
-model message_template_sync {
-  id                  String               @id @default(uuid())
-  official_account_id String
-  status              template_sync_status @default(RUNNING)
-  /// The page to fetch next, and where it starts (null for the first one). Both
-  /// move in the transaction that saves a page, so no page counts twice.
-  next_page           Int                  @default(0)
-  next_cursor         String?
-  saved_templates     Int                  @default(0)
-  /// Something changed while it was running, so another one starts after it.
-  run_again           Boolean              @default(false)
-  error_reason        String?
-  announced_at        DateTime             @default(now())
-  started_at          DateTime             @default(now())
-  finished_at         DateTime?
-
-  official_account whatsapp_official_account @relation(fields: [official_account_id], references: [id], onDelete: Cascade)
-
-  @@index([official_account_id, started_at])
-  @@index([status, announced_at])
-  @@map("message_template_sync")
-}
-
-// ============================================================
-// QUEUES (what could not be processed)
-// ============================================================
-
-/// A job that ran out of attempts. Together with the rows that the jobs point
-/// to, it is why nothing is lost: every job ends done or here. `data` has ids
-/// only, and `error_message` never has content. The CHECK
-/// `queue_dead_letter_note_chk` (not modeled by Prisma) asks for the reason of a
-/// discard.
-model queue_dead_letter {
-  id              String             @id @default(uuid())
-  queue           String
-  job_id          String
-  data            Json
-  /// The error's class or code, to redrive everything that failed the same way.
-  error_kind      String
-  error_message   String
-  attempts        Int
-  status          dead_letter_status @default(OPEN)
-  redrive_count   Int                @default(0)
-  first_failed_at DateTime
-  /// Also what tells a new failure from one that is already here.
-  last_failed_at  DateTime
-  redriven_at     DateTime?
-  resolved_at     DateTime?
-  resolution_note String?
-
-  @@unique([queue, job_id])
-  @@index([status, queue, last_failed_at])
-  @@map("queue_dead_letter")
-}
-
-/// An import of the WhatsApp Web history of a device. PAIRING: the connector
-/// writes it while the phone sends what the pairing asked for (`done` is the
-/// percent the phone reports, of `total` 100). MANUAL: "sync now", driven by the
-/// `history-sync` queue, one chat at a time (`done` of `total` chats). One active
-/// (QUEUED or RUNNING) per device: the partial unique index
-/// `history_sync_active_key` (not modeled by Prisma). The messages it imported
-/// stay whatever its end.
-model history_sync {
-  id          String               @id @default(uuid())
-  account_id  String
-  device_id   String
-  trigger     history_sync_trigger
-  status      history_sync_status  @default(QUEUED)
-  total       Int                  @default(0)
-  done        Int                  @default(0)
-  /// An `ErrorCode` when FAILED.
-  error_code  String?
-  /// A worker was told about it then; null when none was.
-  claimed_at  DateTime?
-  created_at  DateTime             @default(now())
-  updated_at  DateTime             @default(now()) @updatedAt
-  started_at  DateTime?
-  finished_at DateTime?
-  canceled_at DateTime?
-
-  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
-
-  @@index([account_id])
-  @@index([device_id])
-  @@map("history_sync")
-}
-
-/// One nightly cleanup task (the `maintenance` queue). `ran_on` is the day, in
-/// São Paulo, of its last run: a worker claims the task once a day, after
-/// 03:00, by moving it forward. A task that the code no longer has is ignored.
-model maintenance_task {
-  name        String    @id
-  ran_on      DateTime? @db.Date
-  claimed_at  DateTime?
-  /// Only when the run of `claimed_at` ended well.
-  finished_at DateTime?
-  /// Rows the last good run deleted.
-  deleted     Int       @default(0)
-
-  @@map("maintenance_task")
 }
 
 // ============================================================

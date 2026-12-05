@@ -1,8 +1,10 @@
-import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
-import { InMemoryHistorySyncsRepository } from "@modules/devices/test/in-memory-history-syncs.repository";
+import { HistorySyncTracker } from "@modules/devices/application/service/history-sync-tracker.service";
 import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway";
+import { mockHistorySyncsRepository } from "@modules/devices/test/history-syncs.mock";
+import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { ServiceUnavailableError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
+import { mockLoggerProvider } from "@test/mocks";
 import {
   HISTORY_REQUEST_COUNT,
   HISTORY_ROUNDS_PER_CHAT,
@@ -18,26 +20,45 @@ describe("RunHistorySyncUseCase", () => {
 
   const setup = () => {
     const devices = new InMemoryDevicesRepository();
-    const syncs = new InMemoryHistorySyncsRepository();
+    const repository = mockHistorySyncsRepository();
+    const tracker = new HistorySyncTracker(repository, mockLoggerProvider());
     const gateway = new FakeWhatsAppGateway();
-    const sut = new RunHistorySyncUseCase(syncs, devices, gateway);
+    const sut = new RunHistorySyncUseCase(
+      tracker,
+      repository,
+      devices,
+      gateway,
+    );
     const device = devices.seed({ accountId: "acc-1", status: "CONNECTED" });
-    syncs.chats.set(device.id, [
+    repository.listChatsInternal.mockResolvedValue([
       { id: "c-1", jid: "1@lid" },
       { id: "c-2", jid: "2@lid" },
     ]);
-    const sync = syncs.seed({ accountId: "acc-1", deviceId: device.id });
+    const { sync } = tracker.start(
+      { accountId: "acc-1", deviceId: device.id, deviceName: device.name },
+      new Date(),
+    );
+    const current = () => tracker.list("acc-1", { active: false })[0]!.toJSON();
     const run = async () => {
-      const pending = sut.execute({ syncId: sync.id });
+      const pending = sut.execute(sync.id);
       pending.catch(() => undefined); // awaited below, after the timers
       await vi.runAllTimersAsync();
       await pending;
     };
-    return { devices, syncs, gateway, device, sync, run };
+    return {
+      devices,
+      repository,
+      tracker,
+      gateway,
+      device,
+      sync,
+      current,
+      run,
+    };
   };
 
   it("asks each chat for older messages until the phone has none older", async () => {
-    const { syncs, gateway, device, sync, run } = setup();
+    const { gateway, device, current, run } = setup();
     gateway.history.set("1@lid", [
       { requested: true, oldestAt: daysAgo(1) },
       { requested: true, oldestAt: daysAgo(5) },
@@ -51,12 +72,31 @@ describe("RunHistorySyncUseCase", () => {
       `requestHistory:${device.id}:1@lid:${HISTORY_REQUEST_COUNT}`,
       `requestHistory:${device.id}:2@lid:${HISTORY_REQUEST_COUNT}`,
     ]);
-    expect(syncs.get(sync.id)).toMatchObject({
-      status: "DONE",
-      done: 2,
-      total: 2,
-    });
-    expect(syncs.get(sync.id)?.startedAt).not.toBeNull();
+    expect(current()).toMatchObject({ status: "DONE", done: 2, total: 2 });
+    expect(current().startedAt).not.toBeNull();
+  });
+
+  it("tells every step to the dashboards", async () => {
+    const { repository, device, sync, run } = setup();
+    await run();
+    const told = repository.notifyInternal.mock.calls.map(
+      ([accountId, deviceId, { id, status, done, total }]) => [
+        accountId,
+        deviceId,
+        id,
+        status,
+        done,
+        total,
+      ],
+    );
+    expect(told).toEqual([
+      ["acc-1", device.id, sync.id, "QUEUED", 0, 0],
+      ["acc-1", device.id, sync.id, "RUNNING", 0, 0],
+      ["acc-1", device.id, sync.id, "RUNNING", 0, 2],
+      ["acc-1", device.id, sync.id, "RUNNING", 1, 2],
+      ["acc-1", device.id, sync.id, "RUNNING", 2, 2],
+      ["acc-1", device.id, sync.id, "DONE", 2, 2],
+    ]);
   });
 
   it("stops a chat past 90 days, and after a bounded number of requests", async () => {
@@ -78,70 +118,57 @@ describe("RunHistorySyncUseCase", () => {
     expect(forChat("2@lid")).toBe(HISTORY_ROUNDS_PER_CHAT);
   });
 
-  it("goes on from `done` when a job resumes", async () => {
-    const { syncs, gateway, sync, run } = setup();
-    syncs.rows.set(sync.id, { ...syncs.get(sync.id)!, done: 1, total: 2 });
-    await run();
-    expect(gateway.calls.every((call) => call.includes("2@lid"))).toBe(true);
-    expect(syncs.get(sync.id)?.status).toBe("DONE");
-  });
-
   it("stops before the next chat once it was canceled", async () => {
-    const { syncs, gateway, sync, run } = setup();
-    let progress = 0;
-    syncs.onProgress = (id) => {
-      progress += 1;
-      // The first call sets the total; the second follows the first chat.
-      if (progress === 2)
-        syncs.rows.set(id, { ...syncs.get(id)!, status: "CANCELED" });
+    const { tracker, gateway, sync, current, run } = setup();
+    gateway.onCall = (call) => {
+      if (call.includes("1@lid")) tracker.cancel("acc-1", sync.id, new Date());
     };
     await run();
     expect(gateway.calls.some((call) => call.includes("2@lid"))).toBe(false);
-    expect(syncs.get(sync.id)?.status).toBe("CANCELED");
+    expect(current().status).toBe("CANCELED");
   });
 
   it("fails as unavailable when the device is not connected", async () => {
-    const { devices, syncs, gateway, device, sync, run } = setup();
+    const { devices, gateway, device, current, run } = setup();
     devices.patch(device.id, { status: "DISCONNECTED" });
     await run();
     expect(gateway.calls).toEqual([]);
-    expect(syncs.get(sync.id)).toMatchObject({
+    expect(current()).toMatchObject({
       status: "FAILED",
       errorCode: ErrorCodes.HISTORY_SYNC_UNAVAILABLE,
     });
   });
 
   it("fails as unavailable when the session drops halfway", async () => {
-    const { syncs, gateway, sync, run } = setup();
+    const { gateway, current, run } = setup();
     gateway.failure = new ServiceUnavailableError(
       "offline",
       undefined,
       ErrorCodes.DEVICE_OFFLINE,
     );
     await run();
-    expect(syncs.get(sync.id)).toMatchObject({
+    expect(current()).toMatchObject({
       status: "FAILED",
       errorCode: ErrorCodes.HISTORY_SYNC_UNAVAILABLE,
     });
   });
 
-  it("lets the queue retry any other error, keeping the row active", async () => {
-    const { syncs, gateway, sync, run } = setup();
+  it("raises any other error to who started it", async () => {
+    const { gateway, run } = setup();
     gateway.failure = new Error("boom");
     await expect(run()).rejects.toThrow("boom");
-    expect(syncs.get(sync.id)?.status).toBe("RUNNING");
   });
 
-  it("does nothing for an import that ended or a pairing one", async () => {
-    const { syncs, gateway, device, sync, run } = setup();
-    syncs.rows.set(sync.id, { ...syncs.get(sync.id)!, status: "CANCELED" });
+  it("does nothing for an import that ended, or that this process does not run", async () => {
+    const { tracker, gateway, sync, run, repository, devices } = setup();
+    tracker.cancel("acc-1", sync.id, new Date());
     await run();
-    const pairing = syncs.seed({ deviceId: device.id, trigger: "PAIRING" });
     await new RunHistorySyncUseCase(
-      syncs,
-      new InMemoryDevicesRepository(),
+      tracker,
+      repository,
+      devices,
       gateway,
-    ).execute({ syncId: pairing.id });
+    ).execute("unknown");
     expect(gateway.calls).toEqual([]);
   });
 });

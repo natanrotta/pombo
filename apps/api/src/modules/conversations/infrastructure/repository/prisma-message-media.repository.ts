@@ -2,7 +2,6 @@ import { injectable } from "tsyringe";
 import type { DeviceType, MediaStatus } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import { recordDeadLetter } from "@core/database/record-dead-letter";
 import type { Prisma } from "@generated/prisma/client";
 import type { AvatarTarget } from "@modules/conversations/domain/provider/channel.interface";
 import type {
@@ -11,8 +10,6 @@ import type {
   MessageMedia,
   StoredAvatar,
 } from "@modules/conversations/domain/repository/message-media-repository.interface";
-import type { AvatarWork } from "@modules/conversations/domain/value-object/media-queues";
-import type { QueueFailure } from "@shared/provider/queue-provider.interface";
 
 const MEDIA = {
   id: true,
@@ -278,15 +275,5 @@ export class PrismaMessageMediaRepository implements IMessageMediaRepository {
         replaced: row.replaced === storageKey ? null : row.replaced,
       };
     });
-  }
-
-  async failAvatarInternal(failure: QueueFailure<AvatarWork>): Promise<void> {
-    await run(() => prisma.$transaction((tx) => recordDeadLetter(tx, failure)));
-  }
-
-  chatExistsInternal(chatId: string): Promise<boolean> {
-    return run(
-      async () => (await prisma.chat.count({ where: { id: chatId } })) > 0,
-    );
   }
 }

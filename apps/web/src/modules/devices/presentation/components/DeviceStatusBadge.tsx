@@ -38,20 +38,17 @@ const LIVE_STATUSES = new Set<Device["status"]>(["CONNECTED", "ACTIVE"]);
 
 interface DeviceStatusBadgeProps {
   status: Device["status"];
-  /** A status of the history: nothing is happening now, so nothing moves. */
-  isPast?: boolean;
 }
 
 export const DeviceStatusBadge = memo(function DeviceStatusBadge({
   status,
-  isPast = false,
 }: DeviceStatusBadgeProps) {
   const { t } = useTranslation("devices");
   return (
     <StatusBadge
       status={STATUS_TONE[status]}
-      isPending={!isPast && PENDING_STATUSES.has(status)}
-      isLive={!isPast && LIVE_STATUSES.has(status)}
+      isPending={PENDING_STATUSES.has(status)}
+      isLive={LIVE_STATUSES.has(status)}
       label={t(`status.${status}`)}
     />
   );

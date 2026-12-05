@@ -61,17 +61,16 @@ describe.skipIf(noTestDatabase)(
       ).toBeNull();
     });
 
-    it("finds an asked refresh only once its job may be lost", async () => {
+    it("an asked refresh is taken at once, by one process, until its lease ends", async () => {
       expect(await claim()).toEqual([]);
       await sut.request(device.accountId, device.deviceId, new Date());
-      // Told to a worker when asked.
+      expect(await claim()).toEqual([device.deviceId]);
+      // Taken: another process skips it while the lease lasts.
       expect(await claim()).toEqual([]);
-      expect(await sut.stateInternal(device.deviceId)).toBe("pending");
-      // That job was lost: the sweep tells another one, once.
+      // The process that took it died: once the lease ends, it is taken again.
       expect(await claim(new Date(Date.now() + 1000))).toEqual([
         device.deviceId,
       ]);
-      expect(await claim()).toEqual([]);
     });
 
     it("refreshes by itself a device that connected after its last refresh", async () => {
@@ -81,7 +80,6 @@ describe.skipIf(noTestDatabase)(
       });
       expect(await claim()).toEqual([device.deviceId]);
       await sut.saveInternal(device.deviceId, null, new Date());
-      expect(await sut.stateInternal(device.deviceId)).toBe("done");
       expect(await claim(new Date(Date.now() + 1000))).toEqual([]);
 
       // An official number whose status changed since.
@@ -151,7 +149,6 @@ describe.skipIf(noTestDatabase)(
       });
 
       expect(await sut.saveInternal("gone", null, now)).toBe(false);
-      expect(await sut.stateInternal("gone")).toBe("gone");
     });
 
     it("stores an uploaded photo, scoped by account, that no refresh replaces", async () => {
@@ -202,29 +199,18 @@ describe.skipIf(noTestDatabase)(
         data: { profile_name: "Loja" },
       });
       await sut.request(device.accountId, device.deviceId, new Date());
+      expect(await claim()).toEqual([device.deviceId]);
       const failedAt = new Date();
-      await sut.failInternal({
-        queue: "device-profile-refresh",
-        jobId: device.deviceId,
-        key: device.deviceId,
-        data: { deviceId: device.deviceId },
-        work: { deviceId: device.deviceId },
-        errorKind: "Error",
-        errorMessage: "down",
-        attempts: 3,
-        failedAt,
-      });
+      await sut.endInternal(device.deviceId, failedAt);
       expect(await row(device.deviceId)).toMatchObject({
         profile_name: "Loja",
         profile_requested_at: null,
+        profile_claimed_at: null,
         profile_checked_at: failedAt,
       });
-      expect(await sut.reopenInternal(device.deviceId, new Date())).toBe(true);
-      expect(await sut.stateInternal(device.deviceId)).toBe("pending");
-      expect(await sut.reopenInternal("gone", new Date())).toBe(false);
-      await prisma.queue_dead_letter.deleteMany({
-        where: { queue: "device-profile-refresh", job_id: device.deviceId },
-      });
+      // Not due again until asked, or until the next connection.
+      expect(await claim(new Date(Date.now() + 1000))).toEqual([]);
+      await expect(sut.endInternal("gone", failedAt)).resolves.toBeUndefined();
     });
   },
 );

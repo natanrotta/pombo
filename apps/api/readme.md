@@ -21,7 +21,7 @@ apps/api/
     │   ├── container/          # tsyringe DI container + DI_TOKENS
     │   ├── database/           # Prisma client, error mapper, DB status
     │   ├── http/               # Express app, routes, middlewares, logger
-    │   ├── provider/           # cache, ci, cipher, event bus, hash, jwt, logger, mail, metrics, queue, storage
+    │   ├── provider/           # cache, ci, cipher, hash, jwt, logger, mail, metrics, storage
     │   └── service/            # error-reporter, lifecycle (graceful shutdown), scheduler, background (webhooks, replies, alerts and retention)
     ├── shared/                 # pure kernel: errors, i18n, DTOs, provider ports, utils
     ├── test/                   # cross-cutting test kit (mocks, factories)
@@ -39,13 +39,13 @@ Path aliases: `@modules/*`, `@core/*`, `@shared/*`, `@test/*`, `@generated/*`.
 | **auth** | Sign-up/in (password + Google), refresh, sign-out, password reset, e-mail-verification PIN, own profile/avatar, account deletion. |
 | **user** | User identity core (entity + status + repository), consumed by `auth`. No HTTP surface. |
 | **account** | The tenant (every user belongs to one) and its API tokens (`pgo_…`, stored as a SHA-256 hash): create, list, revoke. Each one has scopes and optional limits (devices, recipients). |
-| **devices** | WhatsApp numbers: register, pair (QR or code), connect, disconnect (pauses), unlink, settings, groups, connection history, webhook URLs. The live connection belongs to [`apps/connector`](../connector/README.md). |
-| **conversations** | The short-lived inbox the connector, `whatsapp-official` and `instagram` fill (not encrypted): chats, messages, search, read receipts, media on demand. A reaction is not a message of the chat: it is a `reaction` row of `message` that names its target (what a message shows is the newest row of each person; a removal is a row with an empty emoji, so a late older reaction cannot bring it back), read with the message it reacts to (`reactions`), and the event `message.reaction` (`onReceive` for theirs, `onSend` for ours). The file of a message is in the message too (`media_status`, `media_key`): a loop of the worker copies it from the channel to the storage, and deletes the file of a deleted message. |
+| **devices** | WhatsApp numbers: register, pair (QR or code), connect, disconnect (pauses), unlink, settings, groups, webhook URLs. The live connection belongs to [`apps/connector`](../connector/README.md). |
+| **conversations** | The short-lived inbox the connector, `whatsapp-official` and `instagram` fill (not encrypted): chats, messages, search, read receipts, media on demand. A reaction is not a message of the chat: it is a `reaction` row of `message` that names its target (what a message shows is the newest row of each person; a removal is a row with an empty emoji, so a late older reaction cannot bring it back), read with the message it reacts to (`reactions`), and the event `message.reaction` (`onReceive` for theirs, `onSend` for ours). The file of a message is in the message too (`media_status`, `media_key`): a background loop of the API copies it from the channel to the storage, and deletes the file of a deleted message. |
 | **events** | The per-device event log, read by cursor, with an optional wait. |
 | **messaging** | One send use case for every surface (idempotency, recipient, first-contact limit) and the message status. The connector does the sending and sets its pace. |
 | **instagram** | Instagram professional accounts as devices: connected with the login with Facebook in the dashboard (a user token of 60 days, on graph.facebook.com), the signed webhook (`/api/webhooks/instagram`: DMs, edits, reactions, comments, live comments, mentions), its sends (text, and images through S3; made in the request itself, a failed one is sent again as a new message), and the comments and mentions: each one is a message (`comment`, `mention`) of the chat of who wrote it, found by @username (a person who never wrote in a direct message has a chat with only the username, merged into their direct-message chat once its profile says the username), and the id of an interaction is the id of that message (one that Meta does not say who wrote is not kept); they count as unread and as the last message, but neither open the 24 h window nor wait for an answer. They are answered in the post (our answer is a message of that chat too) or once in private, and hidden. A post shared in a direct message is a `share`. The dashboard reads the state of the ones on screen (`POST /instagram/devices/:id/interactions/by-ids`) and the pictures through allowlisted proxies (`GET /instagram/devices/:id/posts/:mediaId/preview`, `GET /instagram/devices/:id/media/:messageId/preview`). |
 | **replies** | The chats that wait for an answer, of every type of device (an official or Instagram one has no groups, and its own rules). Every 30 s it checks the devices with an `onWaiting` URL, and calls it once (`chats.waiting`) when enough chats have new messages or one waited too long. Agents read them with the MCP tool `whatsapp_waiting_chats`, which reserves them for 10 minutes. |
-| **webhooks** | Delivery of the events to customer URLs: HMAC-SHA256 signed (`X-Signature` over `<X-Timestamp>.<body>`; `onReceive` and `onWaiting` can also carry the Standard Webhooks headers, with a secret created by their receiver, for receivers that require them), a durable queue in Postgres, retries, failed deliveries kept for a resend. |
+| **webhooks** | Delivery of the events to customer URLs: HMAC-SHA256 signed (`X-Signature` over `<X-Timestamp>.<body>`; `onReceive` and `onWaiting` can also carry the Standard Webhooks headers, with a secret created by their receiver, for receivers that require them), durable deliveries in Postgres (one URL at a time, in order), retries, failed deliveries kept for a resend. |
 | **public-api** | The token surfaces, with one guard and a rate limit per token: REST (`/api/v1`, with `/api/v1/official` and `/api/v1/instagram` for those types) and MCP (`/api/mcp`, thirteen tools: an official number only sends text there, an Instagram account text or an image, and two tools read and answer its comments and mentions, which also say their chat). |
 
 ## Endpoints
@@ -55,9 +55,9 @@ The routes are read from the code: each module mounts its own router, and `src/c
 
 ```
 GET  /healthz                        liveness — plain "ok", no DB
-GET  /api/health                     { ok, version, uptimeSeconds, gateway?, queues? } — version stamped by CI
+GET  /api/health                     { ok, version, uptimeSeconds, gateway? } — version stamped by CI
 
-/api/auth, /api/dev, /api/account    session, profile, local quick login, API tokens and usage
+/api/auth, /api/dev, /api/account    session, profile, local quick login, API tokens
 /api/devices, /api/official, /api/instagram   the devices of each type, their webhooks, templates, comments
 /api/chats, /api/devices/:id/chats   the inbox: lists, messages, read, reactions, delete
 /api                                 POST /devices/:id/messages (the dashboard's single send, any channel)

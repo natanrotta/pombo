@@ -1,7 +1,7 @@
 import type { DeviceWebhooks } from "@pingo/shared-types";
 import { WebhookDelivery } from "../entity/webhook-delivery.entity";
 import type { WebhookEvent } from "../entity/webhook-event";
-import type { DeliveryWork } from "../value-object/webhook-queues";
+import type { DeliveryWork } from "../value-object/delivery-work";
 
 export interface NewDelivery {
   hook: keyof DeviceWebhooks;
@@ -22,7 +22,7 @@ export interface FanOut {
   cancelDisconnectsBefore: number | null;
 }
 
-/** The durable queue of outbound webhooks. */
+/** The outbound webhooks: a table that the delivery loop works through. */
 export interface IWebhookDeliveriesRepository {
   // ── Tenant-scoped ───────────────────────────────────────────────────────
   /** Deliveries that ran out of attempts, newest first. */
@@ -43,7 +43,9 @@ export interface IWebhookDeliveriesRepository {
   findStream(
     deviceId: string,
   ): Promise<{ relayedSeq: number; lastSeq: number } | null>;
-  /** Streams that nobody moved since `before`. They then count as moved. */
+  /** Streams with events to relay that nobody moved since `before` (the
+   *  lease). They then count as moved, so another process skips them (SKIP
+   *  LOCKED) until the lease ends. */
   claimPendingStreams(
     before: Date,
     now: Date,
@@ -68,7 +70,7 @@ export interface IWebhookDeliveriesRepository {
   /** When the oldest pending one can be tried; null when there is none. */
   nextAttemptAt(target: DeliveryWork): Promise<Date | null>;
   /** The URLs whose oldest pending delivery was due before `before`, the longest
-   *  wait first. */
+   *  wait first: what the delivery loop starts. */
   listOverdue(before: Date, limit: number): Promise<DeliveryWork[]>;
   markDelivered(id: string, statusCode: number): Promise<void>;
   /** `retryAt: null` gives up and keeps it as dead. */

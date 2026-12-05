@@ -10,7 +10,7 @@ import type {
   FanOut,
   IWebhookDeliveriesRepository,
 } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
-import type { DeliveryWork } from "@modules/webhooks/domain/value-object/webhook-queues";
+import type { DeliveryWork } from "@modules/webhooks/domain/value-object/delivery-work";
 import { parseJson } from "@shared/util/parse-json";
 
 const toWork = (row: { device_id: string; hook: string }): DeliveryWork => ({

@@ -28,13 +28,13 @@ Long text (a thread, a document) → `chunkText(text)`; short text (contact prof
 ### Ingestion pipeline (async by default)
 
 ```
-Use case (write) → EmbeddingService.queueEmbed(jobName, data)
-  → IQueueProvider (BullMQ, queue "ai-embedding", deterministic jobId, 3 attempts / 2s exponential)
+Use case (write) → EmbeddingService.requestEmbed(jobName, data): a pending row in Postgres
+  → the embedding loop (`infrastructure/job/`, claims rows with FOR UPDATE SKIP LOCKED, a lease, a bounded number of attempts)
     → EmbeddingSourceRegistry.get(jobName) → source.resolve(jobData)
       → EmbeddingService.embedTexts({ accountId, deviceId, sourceType, sourceId, texts, metadata })
 ```
 
-`embedSourceSync()` exists for on-demand embedding from write tools — keep it small. **Adding a source type:** (1) `@injectable()` class implementing `IEmbeddingSource` (`jobName`, `ownedSourceTypes`, `resolve(jobData) → EmbeddingSourceResult | null`) in `modules/ai/infrastructure/provider/<name>-embedding.source.ts` — e.g. `MessageHistoryEmbeddingSource` resolving a device through `DI_TOKENS.DevicesRepository` (`findById(accountId, id)` is the tenancy wall; unknown device → `null`) and its sent messages through `DI_TOKENS.OutboxRepository`, emitting one item per message with `metadata: { toJid, createdAtEpoch }`; (2) register in `EmbeddingSourceRegistry` (`ai.module.ts`); (3) add the value to the `chunk_source_type` enum (schema + migration); (4) trigger `embeddingService.queueEmbed()` from the owning write use case.
+`embedSourceSync()` exists for on-demand embedding from write tools — keep it small. **Adding a source type:** (1) `@injectable()` class implementing `IEmbeddingSource` (`jobName`, `ownedSourceTypes`, `resolve(jobData) → EmbeddingSourceResult | null`) in `modules/ai/infrastructure/provider/<name>-embedding.source.ts` — e.g. `MessageHistoryEmbeddingSource` resolving a device through `DI_TOKENS.DevicesRepository` (`findById(accountId, id)` is the tenancy wall; unknown device → `null`) and its sent messages through `DI_TOKENS.OutboxRepository`, emitting one item per message with `metadata: { toJid, createdAtEpoch }`; (2) register in `EmbeddingSourceRegistry` (`ai.module.ts`); (3) add the value to the `chunk_source_type` enum (schema + migration); (4) trigger `embeddingService.requestEmbed()` from the owning write use case.
 
 ---
 
@@ -78,7 +78,7 @@ Model names, API keys and base URLs come from `core/config/env.ts` (Zod — R21)
 
 ## Streaming and SSE
 
-Flow: `graph.streamEvents(v2)` → `mapGraphEventsToSse()` → controller writes SSE. Pingo has no SSE controller yet, but it already has the fan-out primitive: `IEventBus` (`DI_TOKENS.EventBus`, Redis pub/sub — documented "for SSE" in `core/container/tokens.ts`). Reuse it when the producer is not the request handler (a BullMQ worker streaming a long job): the worker `publish(channel, payload)`es, the controller `subscribe`s and calls `unsubscribe()` on `req.on("close")`. Same-process chat streams write straight from the `AsyncGenerator`.
+Flow: `graph.streamEvents(v2)` → `mapGraphEventsToSse()` → controller writes SSE. The dashboard's SSE stream already exists (`GET /api/events/live`, `modules/events`), fed by `pg_notify('live_events', …)` and fanned out by `PgLiveEventsListener` to every replica. Reuse that path when the producer is not the request handler (a background loop on a long job): it notifies, and the stream of the account receives it. Same-process chat streams write straight from the `AsyncGenerator`.
 
 **Events:** `context_ready { cached, contextType }` · `token { content }` · `tool_start` / `tool_done { tool }` · `tool_progress` (custom) · `done { usage, toolsUsed }` · `error { code, message }`.
 

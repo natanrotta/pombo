@@ -24,13 +24,13 @@ Nothing builds or ships the API on push — cutting and shipping a version is al
 Nothing here needs GitHub Actions. The variants that use it are `yarn make-tag:actions`, `yarn deploy:actions` and `yarn rollback:actions` (they need the runner, `infra/RUNBOOK.md`). They do not send the compose file: run `make sync-compose` before them.
 
 > ⚠️ **The first deploy of the rebuild starts on empty databases.** Never ship it with a plain `yarn deploy`: follow
-> "D) The rebuild: start on empty databases" in `infra/RUNBOOK.md` (wipe, `prisma migrate deploy`, then the API, the
-> worker and the connector, in this order). Its release notes are in "Release notes that change how to deploy".
+> "D) The rebuild: start on empty databases" in `infra/RUNBOOK.md` (wipe, `prisma migrate deploy`, then the API and
+> the connector, in this order). Its release notes are in "Release notes that change how to deploy".
 
 ## How it works
 
 1. **`yarn make-tag`** — needs a clean checkout equal to `origin/main` (`DEPLOY_REF` overrides the branch). It asks for the version (**minor** `v1.4 → v1.5`, **major** `→ v2.0`, or an exact `vX.Y`), and then, on your machine: type-check · API and connector tests · migrations (only additions since the last tag, and no drift from `schema.prisma`) · `linux/amd64` build of both images · **boot-smoke** (the previous version's schema, then the new API and connector on top of it) · push to GHCR as `:vX.Y` + `:latest` · git tag. A failure before the push leaves **no image and no tag**.
-2. **`yarn deploy`** — shows the live version, lists the 3 most recent tags (or type another), asks whether to replace the connector (when the server has none, it goes along), asks for confirmation, and then, over SSH: checks the env files, the database and the Redis · sends the compose file **of that tag** · pulls the images · `prisma migrate deploy` in a temporary container · API · worker · connector, if it is being replaced (each one has to become **healthy**) · records the live images in `infra/app/.env` · checks `/api/health` on the server (version and connector) and then from outside. It stops at the first step that fails, says whether production was touched, and shows the end of its output and where the full log is. It never reverts by itself. If only the last step fails, the version **is** live: the problem is DNS, Cloudflare, the certificate or Caddy.
+2. **`yarn deploy`** — shows the live version, lists the 3 most recent tags (or type another), asks whether to replace the connector (when the server has none, it goes along), asks for confirmation, and then, over SSH: checks the env files, the database and the Redis · sends the compose file **of that tag** · pulls the images · `prisma migrate deploy` in a temporary container · API (an old worker container is removed) · connector, if it is being replaced (each one has to become **healthy**) · records the live images in `infra/app/.env` · checks `/api/health` on the server (version and connector) and then from outside. It stops at the first step that fails, says whether production was touched, and shows the end of its output and where the full log is. It never reverts by itself. If only the last step fails, the version **is** live: the problem is DNS, Cloudflare, the certificate or Caddy.
 3. **`yarn rollback`** — the same command: pick an older version (the list marks it as a rollback). Its image is already in GHCR, so there is no rebuild. Migrations are **not** reverted: keep them additive, so that the previous version still runs on the current schema.
 4. **`yarn monitor-status`** — queries the configured targets in parallel and prints a panel (below). Read-only.
 
@@ -92,7 +92,7 @@ The Makefile is the rare layer underneath — it reads the same `infra/deploy.en
 
 ```bash
 make host-setup               # prepare the server from scratch (safe to repeat)
-make apply-env                # .env.prod changed? recreate the API and the worker with the live image
+make apply-env                # .env.prod changed? recreate the API with the live image
 make deploy-direct TAG=vX.Y   # fallback without the guided command (uses the compose file on the server)
 make deploy-direct-connector TAG=vX.Y   # after it: replaces ONLY the connector (drops the connections for seconds)
 make runner-setup             # register the self-hosted deploy runner on the server (optional, once)

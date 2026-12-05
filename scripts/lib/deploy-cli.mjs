@@ -39,7 +39,7 @@ export const DEPLOY_REF = process.env.DEPLOY_REF || "main";
 
 export const WEB_URL = (process.env.WEB_URL || "").trim().replace(/\/+$/, "");
 export const SITE_URL = (process.env.SITE_URL || "").trim().replace(/\/+$/, "");
-/** The server: API, worker, connector, Caddy and, today, the database too. */
+/** The server: API, connector, Caddy and, today, the database too. */
 export const APP_HOST = (process.env.APP_HOST || "").trim();
 /** Where Postgres runs, for the DB/migrations snapshot over SSH. */
 export const DATA_HOST = (process.env.DATA_HOST || "").trim() || APP_HOST;

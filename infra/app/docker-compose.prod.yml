@@ -12,14 +12,16 @@
 # Pré-requisito: `make host-setup`, que cria a rede, o banco e os envs reais
 # ../.env.prod e ../.env.connector (modelos ao lado deles).
 #
-# SEMPRE diga o serviço no comando: `up -d api worker` ou `up -d connector`. Um `up -d`
+# SEMPRE diga o serviço no comando: `up -d api` ou `up -d connector`. Um `up -d`
 # solto recria todos, e recriar o conector derruba as conexões do WhatsApp por
 # alguns segundos. O deploy da API não mexe no conector; ele só é trocado quando
 # alguém pede (`yarn deploy` pergunta). Mudou um env? `make apply-env`.
 #
-# API: UMA réplica, porque ela roda `prisma migrate deploy` no boot
-# (apps/api/docker-entrypoint.sh). Uma réplica extra precisa de
-# RUN_MIGRATIONS=false.
+# API: o HTTP e todos os loops de fundo (webhooks, mídia, alertas, tarefas
+# diárias) no mesmo processo; não há fila nem worker. UMA réplica, porque ela
+# roda `prisma migrate deploy` no boot (apps/api/docker-entrypoint.sh). Uma
+# réplica extra precisa de RUN_MIGRATIONS=false; os loops dividem o trabalho
+# pelo Postgres.
 # Conector: UMA réplica, sempre. Ele é o dono das conexões do WhatsApp e guarda
 # um advisory lock no Postgres: uma segunda cópia se recusa a subir.
 
@@ -35,14 +37,12 @@ services:
     restart: unless-stopped
     env_file:
       - ../.env.prod
-    environment:
-      PROCESS_ROLE: web
     ports:
       - "127.0.0.1:3333:3333"   # só localhost; o Caddy expõe publicamente
     # Respeita o graceful shutdown (core/service/lifecycle: SIGTERM drena o HTTP,
-    # os jobs de fundo e as filas BullMQ). O app tem seu próprio teto
-    # (SHUTDOWN_TIMEOUT_MS, 30 s) — este valor precisa ficar ACIMA dele. Sem
-    # isso, o deploy perde jobs em voo.
+    # e os loops de fundo). O app tem seu próprio teto (SHUTDOWN_TIMEOUT_MS,
+    # 30 s) — este valor precisa ficar ACIMA dele. Sem isso, o deploy corta
+    # uma entrega de webhook no meio (ela é refeita, pelo Postgres).
     stop_grace_period: 60s
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/healthz"]
@@ -50,33 +50,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  # A MESMA imagem da API, só que processando as filas e os timers (webhooks da
-  # Meta, envios do oficial, modelos, entrega aos clientes). Sem ele nada se
-  # perde, mas nada anda: o trabalho espera no Postgres. Pode ter mais de uma
-  # cópia. Suba sempre DEPOIS da API, que aplica as migrations.
-  worker:
-    image: ${API_IMAGE:?set API_IMAGE to your published API image}
-    container_name: pingo-worker
-    restart: unless-stopped
-    env_file:
-      - ../.env.prod
-    environment:
-      PROCESS_ROLE: worker
-      RUN_MIGRATIONS: "false"
-    # Sem `ports`: só responde ao healthcheck abaixo.
-    stop_grace_period: 60s   # acima do SHUTDOWN_TIMEOUT_MS, como na API
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/healthz"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
     logging:
       driver: json-file
       options:

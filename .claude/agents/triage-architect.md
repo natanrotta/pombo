@@ -52,7 +52,7 @@ Identify which areas of the codebase the task touches. Use `Glob` and `Grep` agg
 | Mentions an entity (`device`, `outbox message`, `api token`, ...) | `apps/api/prisma/schema.prisma` (the model + relations + indexes), `apps/api/src/modules/<domain>/domain/entity/{entity}.entity.ts`, `apps/api/src/modules/<domain>/application/use-case/{feature}/` |
 | Mentions an endpoint or "API" | `apps/api/src/modules/<domain>/infrastructure/route/` (the feature route file) + `apps/api/src/core/http/routes/index.ts` (the aggregator) |
 | Mentions a UI page / button / filter | `apps/web/src/modules/{feature}/presentation/` (find the page, hook, component) |
-| Mentions a worker / queue / job | `apps/api/src/modules/<domain>/infrastructure/job/` (today: `webhook.job.ts`) + `core/service/background/background-jobs.ts`, which starts every timer, + `apps/api/src/core/provider/queue/` (BullMQ; no module uses it yet) + `apps/api/src/core/service/scheduler/` (cron) |
+| Mentions a worker / queue / job | `apps/api/src/modules/<domain>/infrastructure/job/` (e.g. `webhook.job.ts`, `media.job.ts`) + `core/service/background/background-jobs.ts`, which starts every loop, + `core/service/background/daily.ts` (the daily tasks). No queue: a loop claims rows in Postgres (`backend.md` § Background work) |
 | Mentions the WhatsApp socket / session / QR / reconnect | `apps/connector/internal/{session,policy}` (`.claude/patterns/connector.md`). On the API side there is only the client: `modules/devices/infrastructure/provider/connector-whatsapp.gateway.ts` |
 | Mentions LLM / AI / RAG | `apps/api/src/modules/ai/` (does not exist yet — the task builds the foundation; route to `/ai-backend`) |
 

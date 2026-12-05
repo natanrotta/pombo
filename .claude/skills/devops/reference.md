@@ -7,21 +7,21 @@
 > same change.
 
 ## Live environment
-- **One server** (Hostinger VPS, Ubuntu 26.04, x86_64, 2 vCPU, 8 GB RAM, 2 GB swap): the API, the worker, the connector, Postgres, both Redis and Caddy. Prepared by `make host-setup`.
+- **One server** (Hostinger VPS, Ubuntu 26.04, x86_64, 2 vCPU, 8 GB RAM, 2 GB swap): the API, the connector, Postgres, Redis and Caddy. Prepared by `make host-setup`.
 - **Web:** Cloudflare Workers. **Edge:** Cloudflare, in front of the API.
 - Check the state with `yarn monitor-status`, `make app-status` and `make backup-status`. Do not assume it.
 
 ## Architecture
 - **Web:** static build (`yarn build:web` → `apps/web/dist` + `version.json` and `_headers`; the routes are in the root `wrangler.jsonc`) on Cloudflare Workers, deployed on push to `main`.
 - **Edge:** Cloudflare (proxied, "Full (strict)") → Caddy (80/443, host network, Cloudflare Origin Certificate) → the API on `127.0.0.1:3333`. ufw opens 80/443 only to Cloudflare's ranges, and SSH takes keys only.
-- **Private Docker network `pingo`** (external, shared by `infra/app` and `infra/data`): `api`, `worker`, `connector:4455`, `db:5432`, `redis:6379` (cache, `volatile-lru`), `redis-queue:6379` (queues, AOF, `noeviction`) and `node-exporter:9100`. Only the API publishes a port, on loopback. **A published port bypasses ufw**: never add `ports` to the others.
+- **Private Docker network `pingo`** (external, shared by `infra/app` and `infra/data`): `api`, `connector:4455`, `db:5432`, `redis:6379` (cache and rate limits, `volatile-lru`) and `node-exporter:9100`. Only the API publishes a port, on loopback. **A published port bypasses ufw**: never add `ports` to the others.
 - **`/opt/pingo/app/infra`** on the server is a copy made by `make host-setup`, not a checkout. `yarn deploy` is what sends `docker-compose.prod.yml`, always the one of the tag.
 - **Two services, deployed separately:**
-  - the **API** (HTTP + MCP + background timers) runs as ONE replica because it runs `prisma migrate deploy` on boot (`apps/api/docker-entrypoint.sh`). An extra one needs `RUN_MIGRATIONS=false`; the webhook queue uses leases, so a delivery is not claimed twice. It holds no socket: replace it at any time;
+  - the **API** (HTTP + MCP + every background loop) runs as ONE replica because it runs `prisma migrate deploy` on boot (`apps/api/docker-entrypoint.sh`). An extra one needs `RUN_MIGRATIONS=false`; every loop claims its rows in Postgres (SKIP LOCKED or a lease), so nothing is done twice, but a "sync now" of the history lives in the memory of the replica that runs it. It holds no socket: replace it at any time;
   - the **connector** (`apps/connector`, Go) owns the WhatsApp sockets and runs as ONE replica, always. A Postgres **advisory lock** makes a second one refuse to start, and losing the lock ends the process (Docker starts it again). Replacing it drops the connections for a few seconds; they come back by themselves.
-- **They meet in Postgres** (`.claude/patterns/connector.md`). With the connector down, the API keeps answering and queueing; what needs the live connection answers 503.
+- **They meet in Postgres** (`.claude/patterns/connector.md`). With the connector down, the API keeps answering and saving the sends; what needs the live connection answers 503.
 - **Order:** the API first (migrations), then the connector, when it changes.
-- **Graceful shutdown:** connector: SIGTERM → finish the send in progress and close the sockets **without** logout, up to 25 s < `stop_grace_period: 45s`. API: SIGTERM → drain HTTP, then the background jobs, then the queues. App ceiling `SHUTDOWN_TIMEOUT_MS` (≤ 60 000, schema-enforced) < compose `stop_grace_period: 60s`.
+- **Graceful shutdown:** connector: SIGTERM → finish the send in progress and close the sockets **without** logout, up to 25 s < `stop_grace_period: 45s`. API: SIGTERM → drain HTTP and the live streams, then the background loops (and the webhook deliveries in progress), then the cache and the rate-limit store. App ceiling `SHUTDOWN_TIMEOUT_MS` (≤ 60 000, schema-enforced) < compose `stop_grace_period: 60s`.
 
 ## Verified in code (re-check when touching)
 - Health: `GET /healthz` → `ok` (no DB, the container HEALTHCHECK) · `GET /api/health` → `{ ok, version, uptimeSeconds, gateway?: { devices: { total, connected } } }`. A disconnected device never flips health (no restart storm).
@@ -33,7 +33,7 @@
 - Proxy: `app.set("trust proxy", 1)`; Caddy sets `X-Forwarded-For` = `CF-Connecting-IP`.
 - Bodies: `express.json({ limit: "10kb" })` (64 KB on `/api/v1`, `/api/mcp`, `/api/official` and the dashboard's single send); the inbound webhooks of Meta verify their raw body, so nothing on the way may re-encode it.
 - SSE: `GET /api/events/live` (dashboard, cookie session, cross-origin with credentials). Named `ping` every 25 s (`LIVE_HEARTBEAT_MS`), stream closed after ~5 min, 20 streams per account and 5000 per replica (`429` above). Caddy `flush_interval -1`; no `encode` on it; HTTP/2 to the browser; watch `pg_notification_queue_usage()`. Detail: `infra/README.md` › "Live stream (SSE)".
-- Background work: timers in the API image by `PROCESS_ROLE` (`core/service/background/background-jobs.ts`), one per replica of its role, safe because what must happen once is claimed in Postgres; the nightly cleanup is the `maintenance` queue from 03:00 São Paulo. No cron container, no node-cron. Table: `infra/README.md` › "Background work".
+- Background work: loops in every API process (`core/service/background/background-jobs.ts`), safe with several replicas because each round claims its rows in Postgres; the daily tasks (retention purges, Meta token renewal) run at 03:00 São Paulo under a Postgres advisory lock (`daily.ts`). No queue, no worker, no cron container. Table: `infra/README.md` › "Background work".
 - Outbound webhooks are customer URLs (HMAC-signed) → an SSRF surface owned by `/security`.
 
 ## CI/CD
@@ -56,7 +56,7 @@ real data** → `yarn monitor-status`, `make restore-drill`. Step by step: `infr
 ## Runbook — when to run what
 - **New env var:** add it to the schema + `apps/api/.env.example` + `infra/.env.prod.example` (the spec fails otherwise) → set it in the server's `.env.prod` → `make apply-env`. A new secret is yours to create: `setup-host.sh` never changes an existing file.
 - **New migration:** ship it in a release — `yarn deploy` applies it before it replaces the API.
-- **The rebuild's first deploy:** empty databases, then API → worker → connector (`infra/RUNBOOK.md` › D). The DB user owns the database (`pg_trgm`, `btree_gin`); the `whatsmeow` schema is the connector's.
+- **The rebuild's first deploy:** empty databases, then API → connector (`infra/RUNBOOK.md` › D). The DB user owns the database (`pg_trgm`, `btree_gin`); the `whatsmeow` schema is the connector's.
 - **Changed `infra/` (other than the API's compose):** commit it and run `make host-setup`. It recreates Caddy. Keep it additive: `yarn rollback` does not revert schema, and the running connector must keep working on the new one.
 - **Release:** merge `develop → main` → `git checkout main && git pull` → `yarn make-tag` → `yarn deploy` → `yarn monitor-status`. Replace the connector only when the version changes `apps/connector`.
 - **A number is offline:** see "WhatsApp connector" in `infra/RUNBOOK.md`.
@@ -73,4 +73,4 @@ real data** → `yarn monitor-status`, `make restore-drill`. Step by step: `infr
 - `restore-drill.sh` leaves the downloaded dump / test container behind when it fails midway (no `trap`).
 - `yarn drop:all` removes every Docker container on the machine, not only Pingo's.
 - `caddy:2-alpine` and the Postgres/Redis images float on their major tags (node-exporter is pinned).
-- Terms from another project's domain remain inside `apps/api/src` (error-reporter redaction keys and comments, logger and queue-provider comments, some spec fixtures) — runtime code, out of the infra sweep.
+- Terms from another project's domain remain inside `apps/api/src` (error-reporter redaction keys and comments, logger comments, some spec fixtures) — runtime code, out of the infra sweep.

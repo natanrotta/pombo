@@ -242,67 +242,33 @@ describe("TemplatesPage", () => {
   });
 
   describe("the sync", () => {
-    // Just started: one older than a few minutes is not followed.
-    const running = (savedTemplates: number) =>
-      sync({
-        status: "RUNNING",
-        savedTemplates,
-        startedAt: new Date().toISOString(),
-        finishedAt: null,
-      });
-
-    it("says when it ran, and follows a new one until it ends", async () => {
-      templates.syncAccount.mockResolvedValue(running(0));
+    it("says when it ran, and shows the import while the request runs", async () => {
+      let finish: (value: unknown) => void = () => undefined;
+      templates.syncAccount.mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
       render();
       await table();
       expect(screen.getByText(/^Sincronizado em/)).toBeInTheDocument();
 
-      templates.listForAccount
-        .mockResolvedValueOnce({
-          templates: [ORDER],
-          sync: running(120),
-        })
-        .mockResolvedValue({
-          templates: [ORDER, makeAccountTemplate({ id: "t9", name: "novo" })],
-          sync: sync(),
-        });
+      templates.listForAccount.mockResolvedValue({
+        templates: [ORDER, makeAccountTemplate({ id: "t9", name: "novo" })],
+        sync: sync(),
+      });
       const button = screen.getByRole("button", {
         name: "Sincronizar modelos",
       });
       await userEvent.click(button);
       expect(templates.syncAccount).toHaveBeenCalledWith(null);
-      expect(
-        await screen.findByText(/120 modelos salvos até agora/),
-      ).toBeInTheDocument();
+      expect(await screen.findByText("Sincronizando…")).toBeInTheDocument();
       expect(button).toBeDisabled();
-      expect(
-        await screen.findByText("novo", {}, { timeout: 4_000 }),
-      ).toBeInTheDocument();
-      expect(button).toBeEnabled();
-    });
 
-    it("stops following one that runs for too long, and says so", async () => {
-      templates.listForAccount.mockResolvedValue({
-        templates: [ORDER],
-        truncated: false,
-        sync: sync({
-          status: "RUNNING",
-          savedTemplates: 40,
-          startedAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
-          finishedAt: null,
-        }),
-      });
-      render();
-      await table();
-      expect(
-        screen.getByText("Está demorando mais que o esperado"),
-      ).toBeInTheDocument();
-      // Asks again how it is.
-      expect(
-        screen.getByRole("button", { name: "Sincronizar modelos" }),
-      ).toBeEnabled();
-      await new Promise((resolve) => setTimeout(resolve, 2_500));
-      expect(templates.listForAccount).toHaveBeenCalledTimes(1);
+      finish(sync());
+      expect(await screen.findByText("novo")).toBeInTheDocument();
+      expect(button).toBeEnabled();
+      expect(screen.getByText(/^Sincronizado em/)).toBeInTheDocument();
     });
 
     it("syncs only the WABA of the device in view", async () => {
@@ -329,7 +295,7 @@ describe("TemplatesPage", () => {
 
     it("offers it when nothing was imported yet", async () => {
       templates.listForAccount.mockResolvedValue({ templates: [], sync: null });
-      templates.syncAccount.mockResolvedValue(sync({ status: "RUNNING" }));
+      templates.syncAccount.mockResolvedValue(sync());
       render();
       expect(
         await screen.findByText("Nenhum modelo por aqui"),

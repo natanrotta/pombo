@@ -115,7 +115,7 @@ describe.skipIf(noTestDatabase)("PgDeviceEventsListener (Postgres)", () => {
     const lost = await connected();
     await terminate(lost);
     await until(() => expect(logger.warn).toHaveBeenCalledTimes(1));
-    await notify(device.deviceId); // missed: that is what the sweep is for
+    await notify(device.deviceId); // missed: the next round of the loop finds it anyway
 
     expect(await connected(10_000)).not.toBe(lost);
     await notify(device.deviceId);

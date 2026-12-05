@@ -3,6 +3,7 @@ import type { LiveEventDTO } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { reactionContent } from "@core/database/save-message-reaction";
 import { PrismaConversationsRepository } from "@modules/conversations/infrastructure/repository/prisma-conversations.repository";
+import { PrismaHistorySyncsRepository } from "@modules/devices/infrastructure/repository/prisma-history-syncs.repository";
 import type { LiveStream } from "@modules/events/domain/provider/live-events-listener.interface";
 import { noTestDatabase, seedDevice, type SeededDevice } from "@test/database";
 import { mockLoggerProvider } from "@test/mocks";
@@ -158,7 +159,7 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
     await settle(tab);
     tab.events = [];
 
-    // The nightly cleanup and the read receipt of an inbound message.
+    // The daily cleanup and the read receipt of an inbound message.
     await prisma.message.update({
       where: { id: message.id },
       data: { raw: null, read_at: new Date() },
@@ -469,33 +470,41 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
     const tab = heard();
     replicas[0].subscribe(device.accountId, tab);
     await listening(1);
-    const sync = await prisma.history_sync.create({
+    const syncs = new PrismaHistorySyncsRepository();
+    const id = randomUUID();
+    await syncs.notifyInternal(device.accountId, device.deviceId, {
+      id,
+      status: "RUNNING",
+      done: 1,
+      total: 4,
+      errorCode: null,
+    });
+    // The pairing one, written by the connector, then canceled.
+    await prisma.device_whatsapp.update({
+      where: { device_id: device.deviceId },
       data: {
-        account_id: device.accountId,
-        device_id: device.deviceId,
-        trigger: "MANUAL",
+        sync_history: true,
+        history_progress: 30,
+        history_progress_at: new Date(),
       },
     });
-    await prisma.history_sync.update({
-      where: { id: sync.id },
-      data: { status: "RUNNING", total: 4, done: 1 },
-    });
-    // Not a change the widget shows.
-    await prisma.history_sync.update({
-      where: { id: sync.id },
-      data: { claimed_at: new Date() },
-    });
+    await syncs.stopPairing(device.accountId, device.deviceId, new Date(0));
     await settle(tab);
-    const progress = (status: string, done: number, total: number) => ({
+    const progress = (
+      syncId: string,
+      status: string,
+      done: number,
+      total: number,
+    ) => ({
       type: "history_sync.progress",
       deviceId: device.deviceId,
       chatId: null,
       messageId: null,
-      historySync: { id: sync.id, status, done, total, errorCode: null },
+      historySync: { id: syncId, status, done, total, errorCode: null },
     });
     expect(tab.events).toEqual([
-      progress("QUEUED", 0, 0),
-      progress("RUNNING", 1, 4),
+      progress(id, "RUNNING", 1, 4),
+      progress(device.deviceId, "CANCELED", 30, 100),
     ]);
   });
 

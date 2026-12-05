@@ -75,5 +75,5 @@ make restore-drill AGE_KEY=/caminho/backup-age.key
 
 ## Fora do escopo (não esquecer)
 - **Mídia (avatares/uploads) vive no S3**, não no `pg_dump` → ligar **versioning + lifecycle** no bucket.
-- **Redis** (filas BullMQ + caches) não entra no backup: persiste só via AOF no volume do servidor.
+- **Redis** (cache e limites de requisições) não entra no backup: não guarda trabalho nem estado, e se recompõe sozinho.
 - **PITR (Nível 2, WAL)**: adiado até o volume de clientes justificar (pgBackRest).

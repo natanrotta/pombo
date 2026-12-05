@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -61,11 +62,19 @@ func TestTheOldestStoredMessageAnchorsARequest(t *testing.T) {
 func TestThePairingImportReportsItsProgressOnlyWhenAskedFor(t *testing.T) {
 	d, deviceID := testDB(t)
 	ctx := context.Background()
-	count := func() int {
-		return one[int](t, d, `SELECT count(*) FROM history_sync WHERE device_id = $1`, deviceID)
+	progress := func() (open bool, done *int) {
+		if err := d.pool.QueryRow(ctx, `
+			SELECT sync_history, history_progress FROM device_whatsapp WHERE device_id = $1`,
+			deviceID).Scan(&open, &done); err != nil {
+			t.Fatal(err)
+		}
+		return
 	}
-	if err := d.HistoryProgress(ctx, deviceID, 30); err != nil || count() != 0 {
-		t.Fatalf("without sync_history: %d rows, %v", count(), err)
+	if err := d.HistoryProgress(ctx, deviceID, 30); err != nil {
+		t.Fatal(err)
+	}
+	if _, done := progress(); done != nil {
+		t.Fatalf("without sync_history it recorded %d", *done)
 	}
 	if syncs, err := d.SyncsHistory(ctx, deviceID); err != nil || syncs {
 		t.Fatalf("%v, %v", syncs, err)
@@ -80,37 +89,64 @@ func TestThePairingImportReportsItsProgressOnlyWhenAskedFor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	row := func() (status string, done int) {
-		err := d.pool.QueryRow(ctx, `
-			SELECT status::text, done FROM history_sync WHERE device_id = $1 AND trigger = 'PAIRING'`,
-			deviceID).Scan(&status, &done)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return
+	if open, done := progress(); !open || done == nil || *done != 60 {
+		t.Errorf("open %v at %v", open, done)
 	}
-	if status, done := row(); count() != 1 || status != "RUNNING" || done != 60 {
-		t.Errorf("%d rows, %s at %d", count(), status, done)
-	}
-	if err := d.HistoryProgress(ctx, deviceID, 100); err != nil {
+	if err := d.HistoryProgress(ctx, deviceID, 140); err != nil {
 		t.Fatal(err)
 	}
-	if status, done := row(); status != "DONE" || done != 100 {
-		t.Errorf("%s at %d", status, done)
+	if open, done := progress(); open || done == nil || *done != 100 {
+		t.Errorf("at the end: open %v at %v", open, done)
+	}
+	if syncs, _ := d.SyncsHistory(ctx, deviceID); syncs {
+		t.Error("a finished import still stores history")
 	}
 }
 
-func TestThePairingImportGivesWayToAManualOne(t *testing.T) {
+func TestThePairingProgressGoesLive(t *testing.T) {
 	d, deviceID := testDB(t)
-	exec(t, d, `UPDATE device_whatsapp SET sync_history = true WHERE device_id = $1`, deviceID)
-	exec(t, d, `
-		INSERT INTO history_sync (id, account_id, device_id, trigger, status, updated_at)
-		SELECT gen_random_uuid(), account_id, id, 'MANUAL', 'RUNNING', now() FROM device WHERE id = $1`, deviceID)
-	if err := d.HistoryProgress(context.Background(), deviceID, 40); err != nil {
+	conn, err := d.pool.Acquire(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if n := one[int](t, d, `SELECT count(*) FROM history_sync WHERE device_id = $1`, deviceID); n != 1 {
-		t.Errorf("%d imports", n)
+	defer func() { _ = conn.Hijack().Close(context.Background()) }()
+	if _, err := conn.Exec(t.Context(), `LISTEN live_events`); err != nil {
+		t.Fatal(err)
+	}
+	received := func() map[string]any {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		notification, err := conn.Conn().WaitForNotification(ctx)
+		if err != nil {
+			return nil
+		}
+		var notice map[string]any
+		if err := json.Unmarshal([]byte(notification.Payload), &notice); err != nil {
+			t.Fatal(err)
+		}
+		return notice
+	}
+	exec(t, d, `UPDATE device_whatsapp SET sync_history = true WHERE device_id = $1`, deviceID)
+	for _, step := range []struct {
+		percent uint32
+		status  string
+	}{{40, "RUNNING"}, {100, "DONE"}} {
+		if err := d.HistoryProgress(t.Context(), deviceID, step.percent); err != nil {
+			t.Fatal(err)
+		}
+		notice := received()
+		s, _ := notice["s"].(map[string]any)
+		if notice["t"] != "history_sync.progress" || notice["d"] != deviceID || notice["a"] == nil ||
+			s["id"] != deviceID || s["status"] != step.status || s["done"] != float64(step.percent) || s["total"] != float64(100) {
+			t.Errorf("at %d: %v", step.percent, notice)
+		}
+	}
+	// Closed: nothing more is told.
+	if err := d.HistoryProgress(t.Context(), deviceID, 100); err != nil {
+		t.Fatal(err)
+	}
+	if notice := received(); notice != nil {
+		t.Errorf("a closed import was told again: %v", notice)
 	}
 }
 
@@ -121,27 +157,18 @@ func TestThePairingImportHappensOnceAndACancelSticks(t *testing.T) {
 	if err := d.HistoryProgress(ctx, deviceID, 20); err != nil {
 		t.Fatal(err)
 	}
-	// The user cancels it from the dashboard.
-	exec(t, d, `UPDATE history_sync SET status = 'CANCELED' WHERE device_id = $1`, deviceID)
+	// The user cancels it from the dashboard, or starts a "sync now".
+	exec(t, d, `UPDATE device_whatsapp SET sync_history = false WHERE device_id = $1`, deviceID)
 	if syncs, err := d.SyncsHistory(ctx, deviceID); err != nil || syncs {
 		t.Errorf("a canceled import still stores history: %v, %v", syncs, err)
 	}
 	if err := d.HistoryProgress(ctx, deviceID, 40); err != nil {
 		t.Fatal(err)
 	}
-	if n := one[int](t, d, `SELECT count(*) FROM history_sync WHERE device_id = $1`, deviceID); n != 1 {
-		t.Errorf("the next chunk re-created the import: %d rows", n)
-	}
-
-	// One that finished is not started again by a later history event.
-	exec(t, d, `UPDATE history_sync SET status = 'DONE' WHERE device_id = $1`, deviceID)
-	if err := d.HistoryProgress(ctx, deviceID, 10); err != nil {
-		t.Fatal(err)
-	}
-	if n := one[int](t, d, `SELECT count(*) FROM history_sync WHERE device_id = $1`, deviceID); n != 1 {
-		t.Errorf("a reconnect started a second import: %d rows", n)
+	if n := one[int](t, d, `SELECT history_progress FROM device_whatsapp WHERE device_id = $1`, deviceID); n != 20 {
+		t.Errorf("the next chunk moved a canceled import to %d", n)
 	}
 	if syncs, _ := d.SyncsHistory(ctx, deviceID); syncs {
-		t.Error("a finished import still stores history")
+		t.Error("the next chunk reopened the import")
 	}
 }

@@ -26,9 +26,6 @@ export const PROBLEM_KINDS = [
   "token_expiring",
   "connector_down",
   "database_down",
-  "queue_down",
-  "queue_stalled",
-  "dead_letters",
 ] as const;
 
 export type ProblemKind = (typeof PROBLEM_KINDS)[number];
@@ -153,15 +150,6 @@ export const isTokenExpiring = (
   status !== "CREDENTIALS_INVALID" &&
   tokenExpiresAt !== null &&
   Date.parse(tokenExpiresAt) - now <= TOKEN_EXPIRING_DAYS * 24 * 60 * 60 * 1000;
-
-/** Nobody takes its jobs, or they take too long. */
-export const isQueueStalled = (
-  {
-    workers,
-    oldestWaitingMs,
-  }: { workers: number; oldestWaitingMs: number | null },
-  limitMs: number,
-): boolean => workers === 0 || (oldestWaitingMs ?? 0) > limitMs;
 
 /** The phone stopped showing up, and WhatsApp unlinks a device without it. */
 export const isPhoneSilent = (

@@ -254,8 +254,10 @@ export interface MessageTemplateDTO {
   updatedAt: string;
 }
 
-/** Mirrors the Prisma `template_sync_status` enum. */
-export const TEMPLATE_SYNC_STATUSES = ["RUNNING", "DONE", "FAILED"] as const;
+/** How the last import of the templates of a WABA ended. An import runs in
+ *  the request that asks for it (or in the background, after a webhook of
+ *  Meta), so a running one is never read back. */
+export const TEMPLATE_SYNC_STATUSES = ["DONE", "FAILED"] as const;
 
 export type TemplateSyncStatus = (typeof TEMPLATE_SYNC_STATUSES)[number];
 
@@ -301,14 +303,14 @@ export interface AccountTemplatesDTO {
   templates: AccountTemplateDTO[];
   /** There are more than `templates`: a device filter shows the rest. */
   truncated: boolean;
-  /** The newest import of each WABA in view, as one: running while any runs,
-   *  failed when any failed, and otherwise as old as the oldest. `null` when
-   *  a WABA in view was never imported. */
+  /** The newest import of each WABA in view, as one: failed when any failed,
+   *  and otherwise as old as the oldest. `null` when a WABA in view was never
+   *  imported. */
   sync: TemplateSyncDTO | null;
 }
 
 /** `POST /official/templates/sync`: the WABA of one device, or every one.
- *  202 with the import as one, as in `AccountTemplatesDTO.sync`. */
+ *  200 with the finished import as one, as in `AccountTemplatesDTO.sync`. */
 export interface SyncAccountTemplatesRequestDTO {
   deviceId?: string;
 }

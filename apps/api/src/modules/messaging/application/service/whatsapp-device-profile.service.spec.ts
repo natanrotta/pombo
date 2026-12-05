@@ -45,7 +45,7 @@ describe("WhatsAppDeviceProfileSource", () => {
     expect(await sut.fetchProfile(connected)).toBeNull();
   });
 
-  it("raises what may pass, so the queue tries again", async () => {
+  it("raises what may pass, and the old profile stays", async () => {
     const { gateway, sut } = setup();
     gateway.failure = new Error("connector down");
     await expect(sut.fetchProfile(connected)).rejects.toThrow("connector down");

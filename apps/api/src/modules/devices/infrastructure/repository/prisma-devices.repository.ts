@@ -1,9 +1,5 @@
 import { injectable } from "tsyringe";
-import {
-  type ConnectionLogEntryDTO,
-  DEVICE_WEBHOOK_HOOKS,
-  type DeviceType,
-} from "@pingo/shared-types";
+import { DEVICE_WEBHOOK_HOOKS, type DeviceType } from "@pingo/shared-types";
 import {
   type BaseDeviceProps,
   Device,
@@ -403,40 +399,6 @@ export class PrismaDevicesRepository implements IDevicesRepository {
     // Deleted between the two statements.
     if (!device) throw notFound();
     return device;
-  }
-
-  async listConnectionLog(
-    accountId: string,
-    id: string,
-    limit: number,
-  ): Promise<ConnectionLogEntryDTO[]> {
-    try {
-      const rows = await prisma.device_connection_log.findMany({
-        where: { device_id: id, device: { account_id: accountId } },
-        orderBy: { created_at: "desc" },
-        take: limit,
-      });
-      return rows.map((row) => ({
-        id: row.id,
-        status: row.status,
-        reason: row.reason,
-        code: row.code,
-        createdAt: row.created_at.toISOString(),
-      }));
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async purgeConnectionLog(before: Date): Promise<number> {
-    try {
-      const { count } = await prisma.device_connection_log.deleteMany({
-        where: { created_at: { lt: before } },
-      });
-      return count;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
   }
 
   async delete(accountId: string, id: string): Promise<void> {

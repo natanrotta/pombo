@@ -7,9 +7,7 @@ import {
   mockAppConfig,
   mockLoggerProvider,
   mockMailProvider,
-  mockQueueProvider,
 } from "@test/mocks";
-import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
 
 const TO = "operator@example.com";
 const START = new Date("2026-01-20T12:00:00Z");
@@ -21,18 +19,10 @@ describe("CheckProblemsUseCase", () => {
     const gateway = new FakeWhatsAppGateway();
     const mail = mockMailProvider();
     const logger = mockLoggerProvider();
-    const queues = mockQueueProvider();
-    const countOpen = vi
-      .fn<IDeadLettersRepository["countOpen"]>()
-      .mockResolvedValue({});
     const sut = new CheckProblemsUseCase(
       alerts,
       devices,
       gateway,
-      queues,
-      {
-        countOpen,
-      } as Partial<IDeadLettersRepository> as IDeadLettersRepository,
       mail,
       mockAppConfig({
         ALERT_EMAIL_TO: TO,
@@ -54,8 +44,6 @@ describe("CheckProblemsUseCase", () => {
       alerts,
       devices,
       gateway,
-      queues,
-      countOpen,
       mail,
       logger,
       id,
@@ -77,13 +65,10 @@ describe("CheckProblemsUseCase", () => {
   });
 
   it("without the unofficial WhatsApp, it only leaves the connector out", async () => {
-    const { sut, alerts, gateway, queues } = setup({ WHATSAPP_ENABLED: false });
+    const { sut, alerts, gateway } = setup({ WHATSAPP_ENABLED: false });
     gateway.health = "down";
-    queues.getStatuses.mockResolvedValue(null);
     await sut.execute();
-    expect(alerts.open.mock.calls.map(([{ kind }]) => kind)).toEqual([
-      "queue_down",
-    ]);
+    expect(alerts.open).not.toHaveBeenCalled();
     expect(alerts.claimDue).toHaveBeenCalled();
   });
 
@@ -195,73 +180,6 @@ describe("CheckProblemsUseCase", () => {
         "official_blocked",
         "connector_down",
       ]);
-    });
-  });
-
-  describe("queues", () => {
-    const status = {
-      name: "q",
-      waiting: 0,
-      active: 0,
-      delayed: 0,
-      failed: 0,
-      workers: 1,
-      oldestWaitingMs: null,
-    };
-
-    it.each([{ workers: 0 }, { oldestWaitingMs: 5 * 60_000 + 1 }])(
-      "%j is a stalled queue, after a while",
-      async (change) => {
-        const { sut, alerts, queues } = setup();
-        queues.getStatuses.mockResolvedValue([{ ...status, ...change }]);
-        await sut.execute();
-        expect(alerts.open).toHaveBeenCalledWith(
-          {
-            key: "queue:q",
-            deviceId: null,
-            kind: "queue_stalled",
-            urgent: false,
-            notifyAt: new Date(START.getTime() + 2 * 60_000),
-          },
-          START,
-        );
-      },
-    );
-
-    it("a working queue ends its problem", async () => {
-      const { sut, alerts, queues } = setup();
-      queues.getStatuses.mockResolvedValue([status]);
-      await sut.execute();
-      expect(alerts.open).not.toHaveBeenCalled();
-      expect(alerts.resolve).toHaveBeenCalledWith("queue:q", START);
-      expect(alerts.resolve).toHaveBeenCalledWith("queue-redis", START);
-    });
-
-    it("dead letters are told once per queue, and again every day", async () => {
-      const { sut, alerts, queues, countOpen, mail } = setup();
-      queues.registrations.mockReturnValue(
-        ["q", "clean"].map((name) => ({ queue: { name } })) as never,
-      );
-      countOpen.mockResolvedValue({ q: 3 });
-      alerts.claimDue.mockResolvedValue([
-        {
-          key: "dead-letters:q",
-          deviceId: null,
-          kind: "dead_letters",
-          openedAt: START,
-          resolvedAt: null,
-        },
-      ]);
-      await sut.execute();
-      expect(alerts.open.mock.calls.map(([{ key }]) => key)).toEqual([
-        "dead-letters:q",
-      ]);
-      expect(alerts.resolve).toHaveBeenCalledWith("dead-letters:clean", START);
-      expect(alerts.claimDue.mock.calls[0]![2]).toEqual({
-        kinds: ["dead_letters"],
-        toldBefore: new Date(START.getTime() - 24 * 60 * 60_000),
-      });
-      expect(mail.send.mock.calls[0]![0].subject).toContain(": q");
     });
   });
 
@@ -474,31 +392,7 @@ describe("CheckProblemsUseCase", () => {
     });
   });
 
-  it("goes on when the dead letters cannot be counted", async () => {
-    const { sut, alerts, gateway, countOpen } = setup();
-    countOpen.mockRejectedValue(new Error("timeout"));
-    gateway.health = "down";
-    await sut.execute();
-    expect(alerts.open).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "connector_down" }),
-      START,
-    );
-    expect(alerts.claimDue).toHaveBeenCalled();
-  });
-
   describe("with the database down", () => {
-    it("the worker says nothing, because the web process does", async () => {
-      const { sut, devices, mail } = setup({ PROCESS_ROLE: "worker" });
-      vi.spyOn(devices, "listForAlertsInternal").mockRejectedValue(
-        new Error("down"),
-      );
-      for (let check = 0; check < 3; check++) {
-        await sut.execute();
-        minutes(2);
-      }
-      expect(mail.send).not.toHaveBeenCalled();
-    });
-
     const subjects = (mail: ReturnType<typeof mockMailProvider>) =>
       mail.send.mock.calls.map(([{ subject }]) => subject);
 
