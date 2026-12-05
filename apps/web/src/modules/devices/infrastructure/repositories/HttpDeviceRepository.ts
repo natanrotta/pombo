@@ -10,6 +10,7 @@ import type {
   InstagramSignupInput,
   OfficialDevice,
   OfficialSetup,
+  MetaLoginProof,
   OfficialSignupInput,
   SignupInstagramAccounts,
   SignupNumbers,
@@ -153,10 +154,10 @@ export class HttpDeviceRepository implements DeviceRepository {
     return httpClient.get<never, OfficialSetup>("/official/setup", { signal });
   }
 
-  listSignupNumbers(code: string): Promise<SignupNumbers> {
-    return httpClient.post<{ code: string }, SignupNumbers>(
+  listSignupNumbers(proof: MetaLoginProof): Promise<SignupNumbers> {
+    return httpClient.post<MetaLoginProof, SignupNumbers>(
       "/official/signup/numbers",
-      { code },
+      proof,
       { timeout: 60_000 },
     );
   }
@@ -171,10 +172,13 @@ export class HttpDeviceRepository implements DeviceRepository {
     );
   }
 
-  updateOfficialToken(id: string, code: string): Promise<OfficialDevice> {
-    return httpClient.patch<{ code: string }, OfficialDevice>(
+  updateOfficialToken(
+    id: string,
+    proof: MetaLoginProof,
+  ): Promise<OfficialDevice> {
+    return httpClient.patch<MetaLoginProof, OfficialDevice>(
       `/official/devices/${id}/credentials`,
-      { code },
+      proof,
       RELOGIN_WAIT,
     );
   }

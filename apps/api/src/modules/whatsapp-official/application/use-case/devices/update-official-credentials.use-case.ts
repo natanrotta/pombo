@@ -34,17 +34,13 @@ export class UpdateOfficialCredentialsUseCase {
     accountId: string,
     userId: string,
     deviceId: string,
-    { code }: UpdateOfficialCredentialsDTO,
+    proof: UpdateOfficialCredentialsDTO,
   ): Promise<OfficialDeviceDTO> {
     const { officialAccountId, wabaId } = await this.official.credentials(
       accountId,
       deviceId,
     );
-    const token = await this.meta
-      .exchangeLogin(code)
-      .catch((error: unknown): never => {
-        throw this.tokens.translate(error, "exchange");
-      });
+    const token = await this.tokens.fromLogin(proof);
     const expiresAt = await this.tokens.verify(token, wabaId);
     // Whoever removed the old token may have removed the app from the account.
     try {

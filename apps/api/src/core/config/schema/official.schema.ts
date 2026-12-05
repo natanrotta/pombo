@@ -18,6 +18,10 @@ export const officialSchema = z.object({
   // connect a number or an account in the dashboard: the only way to connect
   // one. Without it, that channel cannot be connected.
   META_WHATSAPP_SIGNUP_CONFIG_ID: optionalEnv(z.string().regex(/^\d+$/)),
+  // What that configuration answers with. "code": one of system-user token
+  // (the embedded signup, which needs a Tech Provider). "token": one of user
+  // access token, 60 days, which reaches the accounts the person manages.
+  META_WHATSAPP_SIGNUP_GRANT: z.enum(["code", "token"]).default("code"),
   META_INSTAGRAM_SIGNUP_CONFIG_ID: optionalEnv(z.string().regex(/^\d+$/)),
   // Any random text. Meta sends it back once, to prove who set the URL.
   META_WEBHOOK_VERIFY_TOKEN: optionalEnv(z.string().min(32)),

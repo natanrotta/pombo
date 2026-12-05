@@ -34,7 +34,7 @@ it("reads the Instagram setup on its own route", async () => {
 
 it("replaces a token only with a new login, each type on its own route", async () => {
   const repository = new HttpDeviceRepository();
-  await repository.updateOfficialToken("o1", "the-code");
+  await repository.updateOfficialToken("o1", { code: "the-code" });
   await repository.updateInstagramToken("i1", "the-code");
 
   expect(http.patch.mock.calls).toEqual([
@@ -74,7 +74,7 @@ it("calls the routes of the login with Facebook", async () => {
     instagramId: "17841400000000001",
     signupId: "4b0e5c1e-8f9a-4d3b-9c2e-1a2b3c4d5e6f",
   };
-  await repository.listSignupNumbers("the-code");
+  await repository.listSignupNumbers({ code: "the-code" });
   await repository.signupOfficial(official);
   await repository.listSignupInstagramAccounts("the-code");
   await repository.signupInstagram(instagram);

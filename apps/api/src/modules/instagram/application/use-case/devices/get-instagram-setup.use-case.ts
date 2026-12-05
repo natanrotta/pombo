@@ -27,7 +27,7 @@ export class GetInstagramSetupUseCase {
       fields: INSTAGRAM_WEBHOOK_FIELDS,
       login:
         enabled && META_APP_ID && configId
-          ? { appId: META_APP_ID, configId, graphVersion }
+          ? { appId: META_APP_ID, configId, graphVersion, grant: "code" }
           : null,
     };
   }

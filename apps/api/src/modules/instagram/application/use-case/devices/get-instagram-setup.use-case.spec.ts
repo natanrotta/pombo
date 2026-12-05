@@ -36,6 +36,7 @@ describe("GetInstagramSetupUseCase", () => {
       appId: "123",
       configId: "1949862066422674",
       graphVersion: "v27.0",
+      grant: "code",
     });
   });
 

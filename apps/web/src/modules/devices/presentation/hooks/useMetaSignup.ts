@@ -63,7 +63,8 @@ const NAME_MAX = 100;
 const clip = (name: string) => name.trim().slice(0, NAME_MAX);
 
 /** What creates the device: the login's code (used once), or the login that
- *  the API kept when it listed what the login reaches. */
+ *  the API kept when it listed what the login reaches. A person's token only
+ *  goes to the listing. */
 type MetaSignupGrant = { code: string } | { signupId: string };
 
 const failure = (error: unknown): MetaSignupProblem => ({
@@ -194,6 +195,7 @@ export function useMetaSignup({
     try {
       const result = await loginWithFacebook(loaded, {
         configId: login.configId,
+        grant: login.grant,
         whatsapp: kind === "WHATSAPP_OFFICIAL",
       });
       if (wasLeft()) return;
@@ -201,10 +203,10 @@ export function useMetaSignup({
         setState(INTRO);
         return;
       }
-      const { code } = result;
-      grantRef.current = { code };
+      const { proof } = result;
 
-      if (kind === "WHATSAPP_OFFICIAL" && result.whatsapp) {
+      if (kind === "WHATSAPP_OFFICIAL" && result.whatsapp && "code" in proof) {
+        grantRef.current = { code: proof.code };
         const { businessId, phoneId } = result.whatsapp;
         await create({
           id: `${businessId}:${phoneId}`,
@@ -214,11 +216,11 @@ export function useMetaSignup({
       }
 
       setState({ step: "waiting", phase: "listing" });
-      // The code is spent here: from now on the API holds the login.
+      // What the login gave is spent here: from now on the API holds it.
       grantRef.current = null;
       let found: MetaSignupChoice[];
       if (kind === "WHATSAPP_OFFICIAL") {
-        const { signupId, numbers } = await listNumbers(code);
+        const { signupId, numbers } = await listNumbers(proof);
         grantRef.current = { signupId };
         found = numbers.map((number) => ({
           id: `${number.businessId}:${number.phoneId}`,
@@ -227,7 +229,12 @@ export function useMetaSignup({
           defaultName: number.verifiedName ?? number.displayPhoneNumber,
         }));
       } else {
-        const { signupId, accounts } = await listAccounts(code);
+        // Instagram's configuration is always one of system user's token.
+        if (!("code" in proof)) {
+          fail({ kind: "failed", message: null });
+          return;
+        }
+        const { signupId, accounts } = await listAccounts(proof.code);
         grantRef.current = { signupId };
         found = accounts.map((account) => ({
           id: account.instagramId,

@@ -63,9 +63,13 @@ describe("loginWithFacebook", () => {
       return { authResponse: { code: "the-code" } };
     });
     await expect(
-      loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
+      loginWithFacebook(sdk, {
+        configId: "456",
+        grant: "code",
+        whatsapp: true,
+      }),
     ).resolves.toEqual({
-      code: "the-code",
+      proof: { code: "the-code" },
       whatsapp: { businessId: "100", phoneId: "200" },
     });
     // A system user's configuration answers only with a code.
@@ -87,9 +91,13 @@ describe("loginWithFacebook", () => {
       return { authResponse: { code: "the-code" } };
     });
     await expect(
-      loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
+      loginWithFacebook(sdk, {
+        configId: "456",
+        grant: "code",
+        whatsapp: true,
+      }),
     ).resolves.toEqual({
-      code: "the-code",
+      proof: { code: "the-code" },
       whatsapp: null,
     });
   });
@@ -97,7 +105,11 @@ describe("loginWithFacebook", () => {
   it("asks nothing of WhatsApp for Instagram, and is null when closed", async () => {
     const sdk = fakeSdk(() => ({ status: "unknown", authResponse: null }));
     await expect(
-      loginWithFacebook(sdk, { configId: "789", whatsapp: false }),
+      loginWithFacebook(sdk, {
+        configId: "789",
+        grant: "code",
+        whatsapp: false,
+      }),
     ).resolves.toBeNull();
     expect(sdk.login.mock.calls[0]?.[1]).toEqual({
       config_id: "789",
@@ -111,7 +123,42 @@ describe("loginWithFacebook", () => {
       authResponse: { accessToken: "user-token" },
     }));
     await expect(
-      loginWithFacebook(sdk, { configId: "789", whatsapp: false }),
+      loginWithFacebook(sdk, {
+        configId: "789",
+        grant: "code",
+        whatsapp: false,
+      }),
+    ).resolves.toBeNull();
+  });
+
+  it("asks for a token, with no code flow, of a configuration of user token", async () => {
+    const sdk = fakeSdk(() => ({
+      authResponse: { accessToken: "user-token" },
+    }));
+    await expect(
+      loginWithFacebook(sdk, {
+        configId: "456",
+        grant: "token",
+        whatsapp: true,
+      }),
+    ).resolves.toEqual({
+      proof: { accessToken: "user-token" },
+      whatsapp: null,
+    });
+    const options = sdk.login.mock.calls[0]?.[1];
+    expect(options).toMatchObject({ config_id: "456", extras: { setup: {} } });
+    expect(options).not.toHaveProperty("response_type");
+    expect(options).not.toHaveProperty("override_default_response_type");
+  });
+
+  it("takes no code in place of the token", async () => {
+    const sdk = fakeSdk(() => ({ authResponse: { code: "the-code" } }));
+    await expect(
+      loginWithFacebook(sdk, {
+        configId: "456",
+        grant: "token",
+        whatsapp: true,
+      }),
     ).resolves.toBeNull();
   });
 
@@ -124,7 +171,11 @@ describe("loginWithFacebook", () => {
       }),
     };
     await expect(
-      loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
+      loginWithFacebook(sdk, {
+        configId: "456",
+        grant: "code",
+        whatsapp: true,
+      }),
     ).resolves.toBeNull();
     expect(remove).toHaveBeenCalledWith("message", expect.any(Function));
     remove.mockRestore();

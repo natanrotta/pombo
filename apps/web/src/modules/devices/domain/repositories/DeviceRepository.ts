@@ -8,6 +8,7 @@ import type {
   InstagramSignupInput,
   OfficialDevice,
   OfficialSetup,
+  MetaLoginProof,
   OfficialSignupInput,
   SignupInstagramAccounts,
   SignupNumbers,
@@ -67,14 +68,17 @@ export interface DeviceRepository {
   cancelHistorySync(syncId: string): Promise<HistorySync>;
 
   getOfficialSetup(signal?: AbortSignal): Promise<OfficialSetup>;
-  /** The numbers that a login with Facebook reaches: its code is used once,
-   *  and the API keeps the login under `signupId` for the pick. */
-  listSignupNumbers(code: string): Promise<SignupNumbers>;
+  /** The numbers that a login with Facebook reaches: what it gave is used
+   *  once, and the API keeps the login under `signupId` for the pick. */
+  listSignupNumbers(proof: MetaLoginProof): Promise<SignupNumbers>;
   /** A number of a login with Facebook (embedded signup). */
   signupOfficial(input: OfficialSignupInput): Promise<CreatedDevice>;
-  /** The code of a new login with Facebook becomes the token, also for the
+  /** What a new login with Facebook gave becomes the token, also for the
    *  other devices of the same WhatsApp Business Account. */
-  updateOfficialToken(id: string, code: string): Promise<OfficialDevice>;
+  updateOfficialToken(
+    id: string,
+    proof: MetaLoginProof,
+  ): Promise<OfficialDevice>;
   /** Asks Meta now whether the number can send. Nothing checks by the clock. */
   checkOfficialHealth(id: string): Promise<OfficialDevice>;
 

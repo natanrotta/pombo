@@ -52,14 +52,10 @@ export class ListSignupNumbersUseCase {
 
   async execute(
     accountId: string,
-    { code }: ListSignupNumbersDTO,
+    proof: ListSignupNumbersDTO,
   ): Promise<SignupNumbersDTO> {
     this.official.assertEnabled();
-    const token = await this.meta
-      .exchangeLogin(code)
-      .catch((error: unknown): never => {
-        throw this.tokens.translate(error, "exchange");
-      });
+    const token = await this.tokens.fromLogin(proof);
     const info = await this.meta
       .inspectToken(token)
       .catch((error: unknown): never => {

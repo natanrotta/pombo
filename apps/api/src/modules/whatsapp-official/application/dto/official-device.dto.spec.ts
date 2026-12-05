@@ -20,15 +20,18 @@ const valid = {
 describe("UpdateOfficialCredentialsDTOSchema", () => {
   const { token } = valid;
 
-  it("has the code of a new login, and nothing else", () => {
+  it("has what a new login gave, a code or a token, and nothing else", () => {
     expect(UpdateOfficialCredentialsDTOSchema.parse({ code: token })).toEqual({
       code: token,
     });
+    expect(
+      UpdateOfficialCredentialsDTOSchema.parse({ accessToken: token }),
+    ).toEqual({ accessToken: token });
     for (const body of [
       {},
-      // Neither a token typed by hand nor one that the browser holds.
       { token },
-      { accessToken: token },
+      { code: token, accessToken: token },
+      { accessToken: "a b".repeat(10) },
       { code: "short" },
       { code: token, phoneId: "12345" },
       { code: "a b".repeat(10) },
@@ -74,11 +77,15 @@ describe("OfficialSignupDTOSchema", () => {
     ).toBe(false);
   });
 
-  it("the list of numbers needs the login's code, without spaces", () => {
-    expect(ListSignupNumbersDTOSchema.safeParse({ code: grant }).success).toBe(
-      true,
-    );
-    for (const body of [{ code: "a b".repeat(10) }, { accessToken: grant }]) {
+  it("the list of numbers needs what the login gave, without spaces", () => {
+    for (const body of [{ code: grant }, { accessToken: grant }]) {
+      expect(ListSignupNumbersDTOSchema.safeParse(body).success).toBe(true);
+    }
+    for (const body of [
+      { code: "a b".repeat(10) },
+      { code: grant, accessToken: grant },
+      { token: grant },
+    ]) {
       expect(ListSignupNumbersDTOSchema.safeParse(body).success).toBe(false);
     }
   });

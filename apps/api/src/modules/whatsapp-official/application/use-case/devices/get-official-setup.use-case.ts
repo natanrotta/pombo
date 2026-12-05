@@ -21,6 +21,7 @@ export class GetOfficialSetupUseCase {
       META_APP_ID,
       META_WHATSAPP_SIGNUP_CONFIG_ID: configId,
       META_GRAPH_API_VERSION: graphVersion,
+      META_WHATSAPP_SIGNUP_GRANT: grant,
     } = this.config;
     return {
       enabled,
@@ -29,7 +30,7 @@ export class GetOfficialSetupUseCase {
       fields: WEBHOOK_FIELDS,
       login:
         enabled && META_APP_ID && configId
-          ? { appId: META_APP_ID, configId, graphVersion }
+          ? { appId: META_APP_ID, configId, graphVersion, grant }
           : null,
     };
   }

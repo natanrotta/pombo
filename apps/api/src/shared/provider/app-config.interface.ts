@@ -34,6 +34,7 @@ export interface AppConfig {
   META_APP_SECRET?: string | undefined;
   META_WEBHOOK_VERIFY_TOKEN?: string | undefined;
   META_WHATSAPP_SIGNUP_CONFIG_ID?: string | undefined;
+  META_WHATSAPP_SIGNUP_GRANT: "code" | "token";
   META_INSTAGRAM_SIGNUP_CONFIG_ID?: string | undefined;
   META_GRAPH_API_VERSION: string;
   INSTAGRAM_ENABLED: boolean;

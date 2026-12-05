@@ -59,6 +59,20 @@ export class MetaTokenService {
     return info.expiresAt;
   }
 
+  /** The token of a login with Facebook: a code is exchanged for the system
+   *  user's, and a person's short token is extended to the long one. */
+  async fromLogin(
+    proof: { code: string } | { accessToken: string },
+  ): Promise<string> {
+    const asked =
+      "code" in proof
+        ? this.meta.exchangeLogin(proof.code)
+        : this.meta.extendToken(proof.accessToken);
+    return asked.catch((error: unknown): never => {
+      throw this.translate(error, "exchange");
+    });
+  }
+
   /** What an error means while somebody types the credentials. */
   translate(error: unknown, during: TokenCheckStep): unknown {
     if (!(error instanceof MetaApiError)) return error;

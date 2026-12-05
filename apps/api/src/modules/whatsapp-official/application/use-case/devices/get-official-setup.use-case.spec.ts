@@ -26,7 +26,15 @@ describe("GetOfficialSetupUseCase", () => {
       appId: "app-1",
       configId: "1473007388268489",
       graphVersion: "v27.0",
+      grant: "code",
     });
+    // A configuration of user token answers with a token.
+    expect(
+      execute({
+        META_WHATSAPP_SIGNUP_CONFIG_ID: "1473007388268489",
+        META_WHATSAPP_SIGNUP_GRANT: "token",
+      }).login,
+    ).toMatchObject({ grant: "token" });
     expect(
       execute({
         WHATSAPP_OFFICIAL_ENABLED: false,

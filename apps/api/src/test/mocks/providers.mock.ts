@@ -137,6 +137,7 @@ export function mockAppConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     WHATSAPP_OFFICIAL_ENABLED: false,
     INSTAGRAM_ENABLED: true,
     META_GRAPH_API_VERSION: "v27.0",
+    META_WHATSAPP_SIGNUP_GRANT: "code",
     API_PUBLIC_URL: "https://api.test",
     CACHE_ENTITY_TTL_SECONDS: 60,
     CACHE_API_TOKEN_TTL_SECONDS: 60,

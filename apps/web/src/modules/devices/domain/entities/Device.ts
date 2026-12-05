@@ -14,6 +14,7 @@ import type {
   InstagramSetupDTO,
   InstagramSignupRequestDTO,
   MetaLoginDTO,
+  MetaLoginProofDTO,
   OfficialSignupRequestDTO,
   SignupInstagramAccountDTO,
   SignupInstagramAccountsDTO,
@@ -59,6 +60,8 @@ export type OfficialSetup = OfficialSetupDTO;
 export type InstagramSetup = InstagramSetupDTO;
 /** What the Facebook SDK needs to open Meta's login with a configuration. */
 export type MetaLogin = MetaLoginDTO;
+/** What a login with Facebook gave: a code, or a person's short token. */
+export type MetaLoginProof = MetaLoginProofDTO;
 /** A number that a login with Facebook reaches. */
 export type SignupNumber = SignupNumberDTO;
 /** The numbers, and the id of the login that the API keeps for the pick. */

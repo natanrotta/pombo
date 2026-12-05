@@ -3,7 +3,10 @@ import {
   loadedFacebookSdk,
   loginWithFacebook,
 } from "@/shared/lib/facebook-sdk";
-import type { MetaLogin } from "@/modules/devices/domain/entities/Device";
+import type {
+  MetaLogin,
+  MetaLoginProof,
+} from "@/modules/devices/domain/entities/Device";
 import { useFacebookSdk } from "@/modules/devices/presentation/hooks/useFacebookSdk";
 
 interface UseMetaReloginOptions {
@@ -15,8 +18,8 @@ interface UseMetaReloginOptions {
 
 /**
  * A new login with Facebook for a device that is already connected: the way a
- * person gives a new token when Meta stops taking the one it has. Only the
- * login's code comes out, for the caller to send once.
+ * person gives a new token when Meta stops taking the one it has. Only what
+ * the login gave comes out, for the caller to send once.
  */
 export function useMetaRelogin({ login, whatsapp }: UseMetaReloginOptions) {
   const { state: sdkState } = useFacebookSdk(login);
@@ -25,7 +28,7 @@ export function useMetaRelogin({ login, whatsapp }: UseMetaReloginOptions) {
 
   /** Runs in the click. Null when the person closed Meta's window, or when the
    *  SDK is not there. */
-  const start = useCallback(async (): Promise<string | null> => {
+  const start = useCallback(async (): Promise<MetaLoginProof | null> => {
     const sdk = login && loadedFacebookSdk();
     if (!login || !sdk) {
       setIsUnavailable(true);
@@ -36,9 +39,10 @@ export function useMetaRelogin({ login, whatsapp }: UseMetaReloginOptions) {
     try {
       const result = await loginWithFacebook(sdk, {
         configId: login.configId,
+        grant: login.grant,
         whatsapp,
       });
-      return result?.code ?? null;
+      return result?.proof ?? null;
     } finally {
       setIsLoggingIn(false);
     }

@@ -73,13 +73,16 @@ export function DeviceCredentialsPanel({
 
   /** Runs in the click: Meta's window only opens from one. */
   const handleRelogin = async () => {
-    const code = await relogin.start();
-    if (!code) return;
-    update.mutate(code, {
+    const proof = await relogin.start();
+    if (!proof) return;
+    const options = {
       onSuccess: () => showSuccess(t("credentials.renewed")),
       // It also holds the login.
       onSettled: () => update.reset(),
-    });
+    };
+    if (isOfficial) official.mutate(proof, options);
+    // Instagram's configuration is always one of system user's token.
+    else if ("code" in proof) instagram.mutate(proof.code, options);
   };
 
   return (

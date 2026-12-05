@@ -163,6 +163,38 @@ describe("MetaTokenService", () => {
     });
   });
 
+  describe("fromLogin", () => {
+    it("exchanges the code of a system user's configuration", async () => {
+      const { sut, meta } = setup();
+      await expect(sut.fromLogin({ code: "the-code" })).resolves.toBe(
+        "long-lived-token-0123456789",
+      );
+      expect(meta.callsTo("exchangeLogin")).toEqual([["the-code"]]);
+      expect(meta.callsTo("extendToken")).toEqual([]);
+    });
+
+    it("extends the short token of a person's configuration", async () => {
+      const { sut, meta } = setup();
+      await expect(sut.fromLogin({ accessToken: "short" })).resolves.toBe(
+        "long-lived-token-0123456789",
+      );
+      expect(meta.callsTo("extendToken")).toEqual([["short"]]);
+      expect(meta.callsTo("exchangeLogin")).toEqual([]);
+    });
+
+    it.each([{ code: "the-code" }, { accessToken: "short" }])(
+      "says the login is not valid when Meta refuses %j",
+      async (proof) => {
+        const { sut, meta } = setup();
+        meta.answer("exchangeLogin", new MetaApiError(100, null));
+        meta.answer("extendToken", new MetaApiError(190, null));
+        await expect(sut.fromLogin(proof)).rejects.toMatchObject({
+          code: ErrorCodes.OFFICIAL_TOKEN_INVALID,
+        });
+      },
+    );
+  });
+
   describe("translate", () => {
     it.each([
       [190, ErrorCodes.OFFICIAL_TOKEN_INVALID],

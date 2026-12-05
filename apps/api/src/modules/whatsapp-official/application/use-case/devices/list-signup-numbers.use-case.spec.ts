@@ -105,6 +105,22 @@ describe("ListSignupNumbersUseCase", () => {
     expect(result.numbers).toHaveLength(1);
   });
 
+  it("extends the token of a person's login, which names its accounts", async () => {
+    const { sut, meta, sessions } = setup();
+    meta.answer(
+      "inspectToken",
+      token({ whatsapp_business_management: ["100"] }),
+    );
+    const result = await sut.execute("account-1", { accessToken: "short" });
+    expect(meta.callsTo("extendToken")).toEqual([["short"]]);
+    expect(meta.callsTo("exchangeLogin")).toEqual([]);
+    expect(result.numbers).toHaveLength(1);
+    // What is kept is the long token, never the one the browser had.
+    await expect(sessions.read("account-1", result.signupId)).resolves.toBe(
+      "long-lived-token-0123456789",
+    );
+  });
+
   it("does not ask Meta when the token names the accounts", async () => {
     const { sut, meta } = setup();
     meta.answer(

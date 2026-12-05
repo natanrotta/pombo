@@ -45,7 +45,12 @@ const SETUP = {
   fields: ["messages", "account_update"],
   login: null,
 };
-const LOGIN = { appId: "123", configId: "456", graphVersion: "v27.0" };
+const LOGIN = {
+  appId: "123",
+  configId: "456",
+  graphVersion: "v27.0",
+  grant: "code" as const,
+};
 const CREATED = { id: "new-1", webhookSecret: "whs_new" };
 
 const onClose = vi.fn();
@@ -105,7 +110,7 @@ const ACCOUNTS = [
   { instagramId: "17841400000000001", username: "loja", pageName: "Loja" },
   { instagramId: "17841400000000002", username: "atelie", pageName: "Ateliê" },
 ];
-const LISTED = { code: "the-code", whatsapp: null };
+const LISTED = { proof: { code: "the-code" }, whatsapp: null };
 /** The login that the API keeps once it listed what the code reaches. */
 const SIGNUP_ID = "4b0e5c1e-8f9a-4d3b-9c2e-1a2b3c4d5e6f";
 /** A promise the test settles by hand, to see the screen while it waits. */
@@ -123,7 +128,7 @@ const logInWithFacebook = async () => {
   await userEvent.click(login);
 };
 const PICKED = {
-  code: "the-code",
+  proof: { code: "the-code" },
   whatsapp: { businessId: "100100", phoneId: "200200" },
 };
 /** "Gerar QR Code": only a QR number has a form. */
@@ -264,7 +269,7 @@ describe("CreateDeviceModal", () => {
       expect(next.querySelector("p + p")).toBeNull();
       expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
         {},
-        { configId: "456", whatsapp: true },
+        { configId: "456", grant: "code", whatsapp: true },
       );
       expect(devices.signupOfficial).toHaveBeenCalledWith({
         name: "WhatsApp",
@@ -313,7 +318,9 @@ describe("CreateDeviceModal", () => {
 
       await userEvent.click(options[1]!);
       await expectSecret();
-      expect(devices.listSignupNumbers).toHaveBeenCalledWith("the-code");
+      expect(devices.listSignupNumbers).toHaveBeenCalledWith({
+        code: "the-code",
+      });
       expect(devices.signupOfficial).toHaveBeenCalledWith({
         name: "+55 11 2222",
         signupId: SIGNUP_ID,
@@ -391,7 +398,7 @@ describe("CreateDeviceModal", () => {
       ).toHaveLength(3);
       expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
         {},
-        { configId: "456", whatsapp: false },
+        { configId: "456", grant: "code", whatsapp: false },
       );
       expect(devices.signupInstagram).toHaveBeenCalledWith({
         name: "loja",

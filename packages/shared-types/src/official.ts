@@ -25,11 +25,17 @@ export const OFFICIAL_DEVICE_STATUSES = [
 
 export type OfficialDeviceStatus = (typeof OFFICIAL_DEVICE_STATUSES)[number];
 
-/** `PATCH /official/devices/:id/credentials` body: the code of a new login
- *  with Facebook. The devices of one WABA share the token. */
-export interface UpdateOfficialCredentialsRequestDTO {
-  code: string;
-}
+/** What Meta's window answers with, which depends on the configuration of the
+ *  login: a system user's answers with a `code`, a person's with a `token`. */
+export type MetaLoginGrant = "code" | "token";
+
+/** What a login with Facebook gave: the code of a configuration of system-user
+ *  token, or the short token of one of user token (which the API extends). */
+export type MetaLoginProofDTO = { code: string } | { accessToken: string };
+
+/** `PATCH /official/devices/:id/credentials` body: what a new login with
+ *  Facebook gave. The devices of one WABA share the token. */
+export type UpdateOfficialCredentialsRequestDTO = MetaLoginProofDTO;
 
 /** What the Facebook SDK needs to open the login of Meta's app ("Facebook
  *  Login for Business") with one of its configurations. */
@@ -38,6 +44,8 @@ export interface MetaLoginDTO {
   configId: string;
   /** `v27.0`. */
   graphVersion: string;
+  /** What to ask Meta's window for. */
+  grant: MetaLoginGrant;
 }
 
 /** `GET /official/setup`: what to paste in Meta's console. */
@@ -52,11 +60,8 @@ export interface OfficialSetupDTO {
   login: MetaLoginDTO | null;
 }
 
-/** `POST /official/signup/numbers` body: the login's code, of a configuration
- *  of system-user token (which does not expire). */
-export interface ListSignupNumbersRequestDTO {
-  code: string;
-}
+/** `POST /official/signup/numbers` body: what the login gave. */
+export type ListSignupNumbersRequestDTO = MetaLoginProofDTO;
 
 /** `POST /official/signup/numbers`: the numbers, and the login kept by the API
  *  for a few minutes under `signupId`, to connect the one picked. */

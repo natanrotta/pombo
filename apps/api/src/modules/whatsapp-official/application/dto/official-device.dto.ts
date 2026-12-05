@@ -19,18 +19,21 @@ export interface RegisterOfficialDeviceDTO {
  *  token): it can be long, never with a space. */
 const loginCode = z.string().trim().min(20).max(2000).regex(/^\S+$/);
 
+/** What the login gave: the code of a configuration of system-user token, or
+ *  the short token of one of user token. Never both. */
+const loginProof = z.union([
+  z.object({ code: loginCode }).strict(),
+  z.object({ accessToken: loginCode }).strict(),
+]);
+
 /** What a new login with Facebook gave: the only way to replace a token. */
-export const UpdateOfficialCredentialsDTOSchema = z
-  .object({ code: loginCode })
-  .strict();
+export const UpdateOfficialCredentialsDTOSchema = loginProof;
 
 export type UpdateOfficialCredentialsDTO = z.infer<
   typeof UpdateOfficialCredentialsDTOSchema
 >;
 
-export const ListSignupNumbersDTOSchema = z
-  .object({ code: loginCode })
-  .strict();
+export const ListSignupNumbersDTOSchema = loginProof;
 
 export type ListSignupNumbersDTO = z.infer<typeof ListSignupNumbersDTOSchema>;
 

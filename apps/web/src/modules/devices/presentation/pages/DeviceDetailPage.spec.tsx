@@ -1061,7 +1061,12 @@ describe("the credentials", () => {
   });
 
   describe("a new login with Facebook", () => {
-    const LOGIN = { appId: "123", configId: "456", graphVersion: "v27.0" };
+    const LOGIN = {
+      appId: "123",
+      configId: "456",
+      graphVersion: "v27.0",
+      grant: "code" as const,
+    };
     const INSTAGRAM_LOGIN = { ...LOGIN, configId: "789" };
     const SETUP = {
       enabled: true,
@@ -1086,7 +1091,7 @@ describe("the credentials", () => {
     it("renews the token of a number, and keeps nothing of the login", async () => {
       withLogin();
       facebook.loginWithFacebook.mockResolvedValue({
-        code: "the-code",
+        proof: { code: "the-code" },
         whatsapp: null,
       });
       devices.updateOfficialToken.mockResolvedValue(makeOfficialDevice());
@@ -1101,12 +1106,11 @@ describe("the credentials", () => {
       );
       expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
         {},
-        { configId: "456", whatsapp: true },
+        { configId: "456", grant: "code", whatsapp: true },
       );
-      expect(devices.updateOfficialToken).toHaveBeenCalledWith(
-        "o1",
-        "the-code",
-      );
+      expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", {
+        code: "the-code",
+      });
       expect(devices.updateInstagramToken).not.toHaveBeenCalled();
       await waitFor(() =>
         expect(queryClient.getMutationCache().getAll()).toHaveLength(0),
@@ -1116,7 +1120,7 @@ describe("the credentials", () => {
     it("renews the token of an Instagram account with its own login, and no WhatsApp signup", async () => {
       withLogin();
       facebook.loginWithFacebook.mockResolvedValue({
-        code: "the-code",
+        proof: { code: "the-code" },
         whatsapp: null,
       });
       devices.updateInstagramToken.mockResolvedValue(makeInstagramDevice());
@@ -1135,7 +1139,7 @@ describe("the credentials", () => {
       );
       expect(facebook.loginWithFacebook).toHaveBeenCalledWith(
         {},
-        { configId: "789", whatsapp: false },
+        { configId: "789", grant: "code", whatsapp: false },
       );
       expect(devices.updateInstagramToken).toHaveBeenCalledWith(
         "i1",
