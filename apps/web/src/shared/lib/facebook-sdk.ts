@@ -166,7 +166,9 @@ export function loginWithFacebook(
           response_type: "code",
           override_default_response_type: true,
           ...(whatsapp && {
-            extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+            // Exactly what Meta documents: the versions that asked for the
+            // session by number are gone, and an empty feature is not one.
+            extras: { setup: {} },
           }),
         },
       );
