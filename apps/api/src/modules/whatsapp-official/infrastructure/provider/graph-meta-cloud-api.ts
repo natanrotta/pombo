@@ -55,6 +55,7 @@ const id = z.union([z.string(), z.number()]).transform(String);
 const errorSchema = z.object({
   error: z.object({
     code: z.number().nullish(),
+    error_subcode: z.number().nullish(),
     message: z.string().nullish(),
     error_data: z.object({ details: z.string().nullish() }).nullish(),
   }),
@@ -556,6 +557,7 @@ export class GraphMetaCloudApi implements IMetaCloudApi {
       const error = new MetaApiError(
         code,
         error_data?.details ?? message ?? null,
+        parsed.data.error.error_subcode ?? null,
       );
       // A failure of theirs that the catalog does not know is not a refusal.
       if (response.status >= 500 && error.reason === "unknown_error") {

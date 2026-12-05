@@ -51,7 +51,7 @@ export class OfficialSignupUseCase {
         ? await this.meta
             .exchangeLogin(dto.code)
             .catch((error: unknown): never => {
-              throw this.tokens.translate(error, "inspect");
+              throw this.tokens.translate(error, "exchange");
             })
         : await this.sessions.read(accountId, dto.signupId);
     if (!token) {

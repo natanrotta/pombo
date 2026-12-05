@@ -43,7 +43,7 @@ export class UpdateOfficialCredentialsUseCase {
     const token = await this.meta
       .exchangeLogin(code)
       .catch((error: unknown): never => {
-        throw this.tokens.translate(error, "inspect");
+        throw this.tokens.translate(error, "exchange");
       });
     const expiresAt = await this.tokens.verify(token, wabaId);
     // Whoever removed the old token may have removed the app from the account.

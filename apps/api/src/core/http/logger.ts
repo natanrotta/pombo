@@ -46,6 +46,8 @@ const SENSITIVE_BODY_FIELDS = [
   "access_token",
   "accessToken",
   "otp",
+  // What a login with Meta answers: it becomes a token.
+  "code",
   "message",
   "text",
   "notes",

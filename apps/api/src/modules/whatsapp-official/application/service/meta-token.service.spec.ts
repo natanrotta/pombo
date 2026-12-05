@@ -140,6 +140,23 @@ describe("MetaTokenService", () => {
       );
     });
 
+    it("logs Meta's finer code of a login it refuses, for whoever investigates", () => {
+      const { sut, logger } = setup();
+      expect(
+        sut.translate(new MetaApiError(100, "secret", 36009), "exchange"),
+      ).toMatchObject({ code: ErrorCodes.OFFICIAL_TOKEN_INVALID });
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        {
+          why: "meta_refused",
+          during: "exchange",
+          metaCode: 100,
+          metaSubcode: 36009,
+        },
+        "official token refused",
+      );
+      expect(loggedText(logger)).not.toContain("secret");
+    });
+
     it("says when Meta does not answer", async () => {
       const error = new MetaUnreachableError(false);
       await expect(setup(error).sut.verify("token", "100")).rejects.toBe(error);

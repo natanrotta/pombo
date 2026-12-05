@@ -14,8 +14,14 @@ const MAX_DETAILS = 500;
 export class MetaApiError extends AppError {
   readonly metaCode: number | null;
   readonly metaDetails: string | null;
+  /** Meta's finer code, which tells one refusal from another. */
+  readonly metaSubcode: number | null;
 
-  constructor(metaCode: number | null, metaDetails: string | null) {
+  constructor(
+    metaCode: number | null,
+    metaDetails: string | null,
+    metaSubcode: number | null = null,
+  ) {
     super(
       `Meta refused the request (${metaCode ?? "no code"})`,
       422,
@@ -23,6 +29,7 @@ export class MetaApiError extends AppError {
     );
     this.metaCode = metaCode;
     this.metaDetails = metaDetails?.slice(0, MAX_DETAILS) ?? null;
+    this.metaSubcode = metaSubcode;
   }
 
   get reason(): MetaErrorReason {

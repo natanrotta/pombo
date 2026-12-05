@@ -58,7 +58,7 @@ export class ListSignupNumbersUseCase {
     const token = await this.meta
       .exchangeLogin(code)
       .catch((error: unknown): never => {
-        throw this.tokens.translate(error, "inspect");
+        throw this.tokens.translate(error, "exchange");
       });
     const info = await this.meta
       .inspectToken(token)
