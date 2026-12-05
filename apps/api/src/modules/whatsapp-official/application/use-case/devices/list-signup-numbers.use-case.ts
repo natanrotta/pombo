@@ -116,6 +116,19 @@ export class ListSignupNumbersUseCase {
         })),
       );
     }
+    if (numbers.length === 0) {
+      // Counts and permission names only: they tell a login that shared no
+      // account from an account without a number.
+      this.logger.warn(
+        {
+          why: "no_number",
+          granted: info.scopes,
+          namedAccounts: named.length,
+          accounts: granted.length,
+        },
+        "official signup found nothing",
+      );
+    }
     const signupId = await this.sessions.save(accountId, token);
     return { signupId, numbers };
   }

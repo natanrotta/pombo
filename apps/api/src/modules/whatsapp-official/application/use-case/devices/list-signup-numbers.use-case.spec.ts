@@ -116,12 +116,24 @@ describe("ListSignupNumbersUseCase", () => {
   });
 
   it("has nothing when the login shared no account", async () => {
-    const { sut, meta } = setup();
+    const { sut, meta, logger } = setup();
     meta.answer("inspectToken", token({}));
     await expect(
       sut.execute("account-1", { code: "the-code" }),
     ).resolves.toMatchObject({ numbers: [] });
     expect(meta.callsTo("listPhoneNumbers")).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      {
+        why: "no_number",
+        granted: [
+          "whatsapp_business_management",
+          "whatsapp_business_messaging",
+        ],
+        namedAccounts: 0,
+        accounts: 0,
+      },
+      "official signup found nothing",
+    );
   });
 
   it("says so when the login did not give WhatsApp's permissions", async () => {
