@@ -12,6 +12,7 @@ import sandboxPtBR from "./locales/pt-BR/sandbox.json";
 import officialPtBR from "./locales/pt-BR/official.json";
 import templatesPtBR from "./locales/pt-BR/templates.json";
 import instagramPtBR from "./locales/pt-BR/instagram.json";
+import contactsPtBR from "./locales/pt-BR/contacts.json";
 
 const NAMESPACES = [
   "common",
@@ -23,6 +24,7 @@ const NAMESPACES = [
   "official",
   "templates",
   "instagram",
+  "contacts",
 ] as const;
 
 i18n
@@ -43,6 +45,7 @@ i18n
         official: officialPtBR,
         templates: templatesPtBR,
         instagram: instagramPtBR,
+        contacts: contactsPtBR,
       },
     },
     fallbackLng: "pt-BR",

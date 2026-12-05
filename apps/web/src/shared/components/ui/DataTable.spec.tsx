@@ -135,4 +135,20 @@ describe("DataTable", () => {
     second.focus();
     expect(onRowHover).toHaveBeenLastCalledWith(ROWS[1]);
   });
+
+  it("draws a footer after the last row, inside the table", () => {
+    renderWithProviders(
+      <DataTable
+        ariaLabel="Dispositivos"
+        columns={COLUMNS}
+        rows={ROWS}
+        getRowId={(row) => row.id}
+        footer={<span>Carregando mais</span>}
+      />,
+    );
+
+    const rows = within(screen.getByRole("table")).getAllByRole("row");
+    expect(rows).toHaveLength(4);
+    expect(rows[3]).toHaveTextContent("Carregando mais");
+  });
 });

@@ -15,6 +15,7 @@ import { EmojiPicker } from "@/shared/components/ui/EmojiPicker";
 import { AppDrawer } from "@/shared/components/ui/AppDrawer";
 import { CopyField } from "@/shared/components/ui/CopyField";
 import { CountBadge } from "@/shared/components/ui/CountBadge";
+import { DayRangeCalendar } from "@/shared/components/ui/DayRangeCalendar";
 import {
   DataTable,
   type DataTableColumn,
@@ -140,6 +141,9 @@ function HeaderFilters() {
   const [search, setSearch] = useState("");
   const [channel, setChannel] = useState("all");
   const [status, setStatus] = useState("off");
+  const [days, setDays] = useState<{ from: string | null; to: string | null }>(
+    { from: null, to: null },
+  );
   return (
     <Stack gap={3}>
       <StyleguideLabel>Filtros do cabeçalho</StyleguideLabel>
@@ -184,6 +188,21 @@ function HeaderFilters() {
           ]}
         />
       </Flex>
+      <StyleguideLabel>Período (dentro de um menu de filtro)</StyleguideLabel>
+      <Box
+        w="280px"
+        borderWidth="1px"
+        borderColor="border.subtle"
+        borderRadius="lg"
+        pt="2"
+      >
+        <DayRangeCalendar
+          from={days.from}
+          to={days.to}
+          onChange={(from, to) => setDays({ from: from || null, to: to || null })}
+          ariaLabel="Período"
+        />
+      </Box>
     </Stack>
   );
 }
@@ -453,6 +472,16 @@ export function ComponentsSection() {
                 getRowId={(row) => row.id}
                 selectedId={selected}
                 onRowClick={(row) => setSelected(row.id)}
+                footer={
+                  <Text
+                    py="3"
+                    textAlign="center"
+                    fontSize="xs"
+                    color="text.muted"
+                  >
+                    Rodapé: carregar mais ao rolar
+                  </Text>
+                }
               />
             </Panel>
             <Panel title="Carregando">

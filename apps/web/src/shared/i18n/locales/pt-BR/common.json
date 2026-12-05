@@ -20,6 +20,7 @@
     "settings": "Configurações",
     "api": "API e MCP",
     "inbox": "Conversas",
+    "contacts": "Contatos",
     "templates": "Modelos",
     "withUnread": "{{label}}, com mensagens não lidas"
   },

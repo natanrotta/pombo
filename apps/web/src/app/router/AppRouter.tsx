@@ -86,11 +86,17 @@ const loadTemplatesPage = () =>
 const TemplatesPage = lazyWithRetry(() =>
   loadTemplatesPage().then((m) => ({ default: m.TemplatesPage })),
 );
+const loadContactsPage = () =>
+  import("@/modules/contacts/presentation/pages/ContactsPage");
+const ContactsPage = lazyWithRetry(() =>
+  loadContactsPage().then((m) => ({ default: m.ContactsPage })),
+);
 
 // The screens behind the session, loaded once the shell is idle: the first
 // switch to each one then waits on no download.
 const PROTECTED_PAGES = [
   loadInboxPage,
+  loadContactsPage,
   loadDevicesListPage,
   loadDeviceDetailPage,
   loadDeviceSandbox,
@@ -222,6 +228,7 @@ export function AppRouter() {
         />
 
         <Route path={ROUTE_PATHS.inbox} element={<InboxPage />} />
+        <Route path={ROUTE_PATHS.contacts} element={<ContactsPage />} />
         <Route path={ROUTE_PATHS.templates} element={<TemplatesPage />} />
 
         <Route path={ROUTE_PATHS.settings} element={<SettingsPage />} />

@@ -6,6 +6,8 @@ import type { OfficialRepository } from "@/modules/official/domain/repositories/
 import type { TemplateRepository } from "@/modules/templates/domain/repositories/TemplateRepository";
 import type { MessagingRepository } from "@/modules/messaging/domain/repositories/MessagingRepository";
 import type { InstagramRepository } from "@/modules/instagram/domain/repositories/InstagramRepository";
+import type { ContactRepository } from "@/modules/contacts/domain/repositories/ContactRepository";
+import type { TagRepository } from "@/modules/contacts/domain/repositories/TagRepository";
 
 import { HttpAuthRepository } from "@/modules/auth/infrastructure/repositories/HttpAuthRepository";
 import { HttpDeviceRepository } from "@/modules/devices/infrastructure/repositories/HttpDeviceRepository";
@@ -15,6 +17,8 @@ import { HttpOfficialRepository } from "@/modules/official/infrastructure/reposi
 import { HttpTemplateRepository } from "@/modules/templates/infrastructure/repositories/HttpTemplateRepository";
 import { HttpMessagingRepository } from "@/modules/messaging/infrastructure/repositories/HttpMessagingRepository";
 import { HttpInstagramRepository } from "@/modules/instagram/infrastructure/repositories/HttpInstagramRepository";
+import { HttpContactRepository } from "@/modules/contacts/infrastructure/repositories/HttpContactRepository";
+import { HttpTagRepository } from "@/modules/contacts/infrastructure/repositories/HttpTagRepository";
 
 export const repositories = {
   auth: new HttpAuthRepository() as AuthRepository,
@@ -25,4 +29,6 @@ export const repositories = {
   templates: new HttpTemplateRepository() as TemplateRepository,
   messaging: new HttpMessagingRepository() as MessagingRepository,
   instagram: new HttpInstagramRepository() as InstagramRepository,
+  contacts: new HttpContactRepository() as ContactRepository,
+  tags: new HttpTagRepository() as TagRepository,
 } as const;

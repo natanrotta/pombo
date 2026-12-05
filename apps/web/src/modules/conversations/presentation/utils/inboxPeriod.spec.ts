@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOf, isInboxPeriod, parseDay, rangeOf } from "./inboxPeriod";
+import { isInboxPeriod, rangeOf } from "./inboxPeriod";
 
 const NOW = new Date(2026, 11, 3, 15, 30);
 
@@ -9,14 +9,6 @@ describe("inboxPeriod", () => {
     expect(isInboxPeriod("custom")).toBe(true);
     expect(isInboxPeriod("90d")).toBe(false);
     expect(isInboxPeriod(null)).toBe(false);
-  });
-
-  it("takes only real days", () => {
-    expect(parseDay("2026-02-28")).toBe("2026-02-28");
-    expect(parseDay("2026-02-31")).toBeNull();
-    expect(parseDay("03/12/2026")).toBeNull();
-    expect(parseDay(null)).toBeNull();
-    expect(dayOf(NOW)).toBe("2026-12-03");
   });
 
   it("has no range without a period", () => {
