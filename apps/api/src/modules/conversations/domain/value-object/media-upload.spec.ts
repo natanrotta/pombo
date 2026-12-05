@@ -1,7 +1,7 @@
 import {
+  isUploadId,
   isUploadUsable,
   uploadKey,
-  uploadsExpiredBefore,
   uploadUsableUntil,
 } from "./media-upload";
 
@@ -24,9 +24,10 @@ describe("media upload", () => {
     ).toBe(false);
   });
 
-  it("is deleted after 72 hours", () => {
-    expect(
-      uploadsExpiredBefore(new Date("2026-12-05T10:00:00.000Z")).toISOString(),
-    ).toBe(createdAt.toISOString());
+  it("takes only our own ids for one, never a piece of a path", () => {
+    expect(isUploadId("3f2b8c1e-5d4a-4b6f-9a7e-0c1d2e3f4a5b")).toBe(true);
+    expect(isUploadId("../other-account/3f2b8c1e")).toBe(false);
+    expect(isUploadId("3f2b8c1e-5d4a-4b6f-9a7e-0c1d2e3f4a5b/x")).toBe(false);
+    expect(isUploadId("")).toBe(false);
   });
 });

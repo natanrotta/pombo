@@ -75,6 +75,7 @@ describe("WhatsAppChannel", () => {
           media: {
             upload: {
               id: "u-1",
+              key: "media/account-1/device-1/copy-1",
               link: "https://s3.test/u-1?sig",
               mimeType: "application/pdf",
               sizeBytes: 10,
@@ -91,6 +92,12 @@ describe("WhatsAppChannel", () => {
           type: "document",
           media: "https://s3.test/u-1?sig",
           uploadId: "u-1",
+          // The copy of the upload that the message keeps.
+          file: {
+            key: "media/account-1/device-1/copy-1",
+            mimeType: "application/pdf",
+            sizeBytes: 10,
+          },
           caption: undefined,
           fileName: "a.pdf",
           quotedMessageId: "q-1",

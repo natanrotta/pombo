@@ -134,12 +134,15 @@ func insertMessage(
 	m.ID = uuid.NewString()
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO message (id, account_id, device_id, chat_id, wa_message_id, sender_jid, sender_name,
-			type, content_type, has_media, media_mime_type, media_size, is_forwarded,
+			type, content_type, has_media, media_mime_type, media_size, media_status, is_forwarded,
 			content, raw, occurred_at, created_at,
 			reply_to_message_id, source, status, delivered_at, read_at)
 		SELECT $1, $2, $3, $4, $5, $6, $7,
 			(CASE WHEN $8 THEN 'OUTBOUND' ELSE 'INBOUND' END)::message_direction,
-			$9, $10, $11, $12, $13, $14, $15, $16::timestamp(3), clock_timestamp(),
+			$9, $10, $11, $12,
+			-- The API's media loop copies the file to the storage.
+			CASE WHEN $10 THEN 'PENDING'::media_status END,
+			$13, $14, $15, $16::timestamp(3), clock_timestamp(),
 			(SELECT id FROM message WHERE chat_id = $4 AND wa_message_id = $17),
 			CASE WHEN $8 THEN 'phone'::message_source END,
 			CASE
@@ -288,32 +291,26 @@ func mergePhoneChat(ctx context.Context, tx pgx.Tx, deviceID string, chat Chat) 
 		return nil
 	}
 	if lidID == "" {
-		err = renameChat(ctx, tx, phoneID, phoneJID, chat.JID)
+		err = renameChat(ctx, tx, phoneID, chat.JID)
 	} else {
-		err = mergeChats(ctx, tx, phoneID, lidID, phoneJID, chat.JID)
+		err = mergeChats(ctx, tx, phoneID, lidID)
 	}
 	// The sends that wait are messages of the chat: they went with it.
 	return err
 }
 
-// renameChat gives a chat its new JID. In a private chat that JID is also who
-// reacted (Reaction.Reactor), so the reactions follow it.
-func renameChat(ctx context.Context, tx pgx.Tx, chatID, fromJID, toJID string) error {
-	if _, err := tx.Exec(ctx, `UPDATE chat SET jid = $2, updated_at = now() WHERE id = $1`,
-		chatID, toJID); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, `
-		UPDATE message_reaction SET reactor = $3, updated_at = now()
-		WHERE chat_id = $1 AND reactor = $2`, chatID, fromJID, toJID)
+// renameChat gives a chat its new JID.
+func renameChat(ctx context.Context, tx pgx.Tx, chatID, toJID string) error {
+	_, err := tx.Exec(ctx, `UPDATE chat SET jid = $2, updated_at = now() WHERE id = $1`,
+		chatID, toJID)
 	return err
 }
 
-// mergeChats needs both chats locked. A message that both have is kept once,
-// and so is a reaction (the newest). The chat that stays has the last answer
+// mergeChats needs both chats locked. A message that both have is kept once;
+// the reactions are messages, and move with the others. The chat that stays has the last answer
 // of the two and waits since the first message after it, read once the
 // messages have moved (as mergeChatActivity, in the API).
-func mergeChats(ctx context.Context, tx pgx.Tx, fromID, toID, fromJID, toJID string) error {
+func mergeChats(ctx context.Context, tx pgx.Tx, fromID, toID string) error {
 	if _, err := tx.Exec(ctx, `
 		UPDATE message m SET chat_id = $2, updated_at = now()
 		WHERE m.chat_id = $1 AND NOT EXISTS (
@@ -339,9 +336,6 @@ func mergeChats(ctx context.Context, tx pgx.Tx, fromID, toID, fromJID, toJID str
 			dismissed_at = GREATEST(chat.dismissed_at, old.dismissed_at),
 			updated_at = now()
 		FROM chat old WHERE old.id = $1 AND chat.id = $2`, fromID, toID); err != nil {
-		return err
-	}
-	if err := moveReactions(ctx, tx, fromID, toID, fromJID, toJID); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `DELETE FROM chat WHERE id = $1`, fromID)

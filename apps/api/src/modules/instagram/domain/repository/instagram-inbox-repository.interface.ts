@@ -33,9 +33,9 @@ export interface IInstagramInboxRepository {
     target: InstagramTarget,
     edit: { peer: string; mid: string; text: string | null; occurredAt: Date },
   ): Promise<InboxOutcome>;
-  /** Keeps the newest reaction of the person to a message, on that message:
-   *  an older one changes nothing, an unreact deletes it, and it raises
-   *  `message.reaction` when it changed. It is not a message: it moves the
+  /** Stores a reaction of the person as a `reaction` row: the message shows
+   *  the newest one, an unreact is a row without an emoji, and it raises
+   *  `message.reaction` when what shows changed. It is not a message: it moves the
    *  chat up, but neither its preview nor the 24 h window. `unknown` when the
    *  person has no chat yet. */
   saveReaction(
@@ -58,39 +58,6 @@ export interface IInstagramInboxRepository {
       watermark: Date;
     },
   ): Promise<InboxOutcome>;
-  /** The private answer to a comment, which Meta has accepted: it starts the
-   *  chat of the person (`person`, their id in direct messages), or continues
-   *  it, and its echo may come before or after. That chat takes over the one
-   *  of the comment, which only had the commenter's `username`. Without
-   *  `person` (Meta did not say it), it goes to the chat of the comment. */
-  saveSentMessage(
-    target: InstagramTarget,
-    message: {
-      person: string | null;
-      interactionId: string;
-      username: string | null;
-      mid: string;
-      text: string;
-      source: "dashboard" | "api" | "mcp";
-      sentByUserId: string | null;
-      occurredAt: Date;
-    },
-  ): Promise<void>;
-  /** Our public answer to a comment or a mention, which Meta has accepted
-   *  (`commentId` is the new comment): a message of the chat of what it
-   *  answers. Nothing when that one is in no chat. Its echo may have come
-   *  first: then it only says who posted it. */
-  savePublicReply(
-    target: InstagramTarget,
-    reply: {
-      interactionId: string;
-      commentId: string;
-      text: string;
-      source: "dashboard" | "api" | "mcp";
-      sentByUserId: string | null;
-      occurredAt: Date;
-    },
-  ): Promise<void>;
   /** What Meta said about the person. A username joins to the chat the one
    *  that only had that username (their comments and mentions), which goes
    *  away, whether the chat already had a name or not. */

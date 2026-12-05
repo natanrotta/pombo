@@ -1,4 +1,5 @@
 import { inject, injectable } from "tsyringe";
+import type { SentFile } from "@modules/conversations/domain/provider/channel.interface";
 import type {
   MessageSource,
   OfficialMediaSource,
@@ -34,6 +35,7 @@ import {
   MetaUnreachableError,
 } from "@modules/whatsapp-official/domain/value-object/meta-error";
 import {
+  metaMediaIdOf,
   type OfficialOutgoing,
   toOutgoing,
   toReactionOutgoing,
@@ -60,8 +62,6 @@ import {
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { IContentCipher } from "@shared/provider/content-cipher.interface";
 
-/** How long Meta keeps an uploaded file. */
-const MEDIA_DAYS = 30;
 const HOUR_MS = 60 * 60 * 1000;
 /** Meta delivers no reaction to an older message. */
 const REACTION_DAYS = 30;
@@ -85,8 +85,10 @@ export interface SendOfficialMessageInput extends SendOfficialMessageDTO {
    *  the send, because the answer did not take it into account. */
   lastMessageId?: string | undefined;
   /** Set when the media `url` is our own link to this upload (`POST /media`):
-   *  no client chose it, and the message's file is copied from the upload. */
+   *  no client chose it. */
   mediaUploadId?: string | undefined;
+  /** The copy of that upload that the message keeps. */
+  mediaFile?: SentFile | undefined;
 }
 
 type RequestMessage = SendOfficialMessageDTO["message"];
@@ -157,7 +159,7 @@ export class SendOfficialMessageUseCase {
     await this.assertUnchanged(input, chat);
 
     const now = new Date();
-    await this.assertOwnMedia(input, now);
+    this.assertOwnMedia(input);
     const windowClosesAt = chat?.windowClosesAt ?? null;
     const isTemplate = message.type === "template";
     // Every kind but a template, reactions included: nothing leaves outside.
@@ -199,7 +201,7 @@ export class SendOfficialMessageUseCase {
         ...(replyTo && { quotedWaMessageId: replyTo.waMessageId }),
       },
       hasMedia: prepared.content.media !== undefined,
-      mediaUploadId: input.mediaUploadId ?? null,
+      media: input.mediaFile ?? null,
       replyToMessageId: replyTo?.id ?? null,
       now,
     });
@@ -402,15 +404,17 @@ export class SendOfficialMessageUseCase {
     );
   }
 
-  /** Every account uses the same Meta app, and its ids are just numbers. */
-  private async assertOwnMedia(
-    { deviceId, message }: SendOfficialMessageInput,
-    now: Date,
-  ): Promise<void> {
+  /** Every account uses the same Meta app, and its ids are just numbers: a
+   *  file is sent only by the device that uploaded it, which its signature
+   *  says (`officialMediaRef`). Meta refuses one it no longer has. */
+  private assertOwnMedia({
+    deviceId,
+    message,
+  }: SendOfficialMessageInput): void {
     const mediaId = mediaOf(message)?.mediaId;
     if (mediaId === undefined) return;
-    const since = new Date(now.getTime() - MEDIA_DAYS * 24 * HOUR_MS);
-    if (await this.sends.hasMedia(deviceId, mediaId, since)) return;
+    const sign = (value: string): string => this.cipher.fingerprint(value);
+    if (metaMediaIdOf(sign, deviceId, mediaId) !== null) return;
     throw new GoneError(
       "The media is no longer available",
       undefined,

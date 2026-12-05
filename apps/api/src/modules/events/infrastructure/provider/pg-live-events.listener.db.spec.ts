@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { LiveEventDTO } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { reactionContent } from "@core/database/save-message-reaction";
 import { PrismaConversationsRepository } from "@modules/conversations/infrastructure/repository/prisma-conversations.repository";
 import type { LiveStream } from "@modules/events/domain/provider/live-events-listener.interface";
 import { noTestDatabase, seedDevice, type SeededDevice } from "@test/database";
@@ -76,6 +77,9 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
     data: {
       content_type?: "text" | "image" | "reaction";
       type?: "INBOUND" | "OUTBOUND";
+      target_wa_message_id?: string;
+      reply_to_message_id?: string;
+      media_status?: "PENDING";
     } = {},
   ) =>
     prisma.message.create({
@@ -85,10 +89,23 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
         chat_id: chat.id,
         type: data.type ?? "INBOUND",
         content_type: data.content_type ?? "text",
-        content: JSON.stringify({ text: "oi" }),
+        content:
+          data.content_type === "reaction"
+            ? reactionContent("👍")
+            : JSON.stringify({ text: "oi" }),
         raw: "raw",
         wa_message_id: randomUUID(),
         occurred_at: new Date(),
+        ...(data.target_wa_message_id && {
+          target_wa_message_id: data.target_wa_message_id,
+        }),
+        ...(data.reply_to_message_id && {
+          reply_to_message_id: data.reply_to_message_id,
+        }),
+        ...(data.media_status && {
+          has_media: true,
+          media_status: data.media_status,
+        }),
       },
     });
 
@@ -221,25 +238,35 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
     }
   });
 
-  it("tells nothing of the row that carries a reaction we send: the reaction tells", async () => {
+  it("a reaction we send is never told as a message: it is told as a reaction of its target, at each step", async () => {
     const tab = heard();
     replicas[0].subscribe(device.accountId, tab);
     await listening(1);
     const chat = await addChat();
+    const target = await addMessage(chat);
     await settle(tab);
     tab.events = [];
 
-    const carrier = await addMessage(chat, {
+    // Queued, taken by the channel, then removed: what the message shows
+    // may have changed at each one.
+    const reaction = await addMessage(chat, {
       type: "OUTBOUND",
       content_type: "reaction",
+      target_wa_message_id: target.wa_message_id!,
+      reply_to_message_id: target.id,
     });
     await prisma.message.update({
-      where: { id: carrier.id },
+      where: { id: reaction.id },
       data: { status: "SERVER_ACK" },
     });
     await prisma.message.update({
-      where: { id: carrier.id },
-      data: { status: "FAILED", content: "{}" },
+      where: { id: reaction.id },
+      data: { content: reactionContent("") },
+    });
+    // What the read receipts change tells nothing.
+    await prisma.message.update({
+      where: { id: reaction.id },
+      data: { updated_at: new Date() },
     });
     const message = await addMessage(chat, { type: "OUTBOUND" });
     await prisma.message.update({
@@ -248,40 +275,51 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
     });
     await settle(tab);
 
+    const reacted = {
+      type: "message.reaction",
+      deviceId: device.deviceId,
+      chatId: chat.id,
+      messageId: target.id,
+    };
     const told = {
       deviceId: device.deviceId,
       chatId: chat.id,
       messageId: message.id,
     };
     expect(tab.events).toEqual([
+      reacted,
+      reacted,
+      reacted,
       { type: "message.created", ...told, direction: "outbound" },
       { type: "message.updated", ...told },
     ]);
   });
 
-  it("tells a reaction with the message it reacts to, and its removal once per chat", async () => {
+  it("tells a reaction with the message it reacts to, found by the provider's id", async () => {
     const tab = heard();
     replicas[0].subscribe(device.accountId, tab);
     await listening(1);
     const chat = await addChat();
     const message = await addMessage(chat);
-    const reaction = (reactor: string) => ({
-      account_id: device.accountId,
-      device_id: device.deviceId,
-      chat_id: chat.id,
-      target_wa_message_id: message.wa_message_id!,
-      reactor,
-      from_me: false,
-      emoji: "👍",
-      occurred_at: new Date(),
-    });
     await settle(tab);
     tab.events = [];
 
-    await prisma.message_reaction.createMany({
-      data: [reaction("a"), reaction("b")],
+    // The two of one transaction are told once.
+    await prisma.$transaction([
+      addMessage(chat, {
+        content_type: "reaction",
+        target_wa_message_id: message.wa_message_id!,
+      }),
+      addMessage(chat, {
+        content_type: "reaction",
+        target_wa_message_id: message.wa_message_id!,
+      }),
+    ]);
+    // One to a message that is not stored names none.
+    await addMessage(chat, {
+      content_type: "reaction",
+      target_wa_message_id: "not-stored",
     });
-    await prisma.message_reaction.deleteMany({ where: { chat_id: chat.id } });
     await settle(tab);
 
     const reacted = {
@@ -289,35 +327,31 @@ describe.skipIf(noTestDatabase)("PgLiveEventsListener (Postgres)", () => {
       deviceId: device.deviceId,
       chatId: chat.id,
     };
-    // The two of one transaction are told once.
     expect(tab.events).toEqual([
       { ...reacted, messageId: message.id },
       { ...reacted, messageId: null },
     ]);
   });
 
-  it("tells when the file of a message is stored", async () => {
+  it("tells when the file of a message is stored, not each try of the loop", async () => {
     const tab = heard();
     replicas[0].subscribe(device.accountId, tab);
     await listening(1);
     const chat = await addChat();
-    const message = await addMessage(chat, { content_type: "image" });
-    await prisma.message_media.upsert({
-      where: { message_id: message.id },
-      create: {
-        account_id: device.accountId,
-        device_id: device.deviceId,
-        message_id: message.id,
-        status: "PENDING",
-      },
-      update: { status: "PENDING" },
+    const message = await addMessage(chat, {
+      content_type: "image",
+      media_status: "PENDING",
     });
     await settle(tab);
     tab.events = [];
 
-    await prisma.message_media.update({
-      where: { message_id: message.id },
-      data: { status: "STORED", storage_key: "k", stored_at: new Date() },
+    await prisma.message.update({
+      where: { id: message.id },
+      data: { media_attempts: 1, media_next_at: new Date() },
+    });
+    await prisma.message.update({
+      where: { id: message.id },
+      data: { media_status: "STORED", media_key: "k", media_next_at: null },
     });
     await settle(tab);
 

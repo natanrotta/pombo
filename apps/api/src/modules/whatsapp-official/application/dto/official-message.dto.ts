@@ -6,6 +6,7 @@ import {
   sharedContactsField,
   sharedLocationField,
 } from "@modules/conversations/application/dto/channel-content.dto";
+import { OFFICIAL_MEDIA_REF } from "@modules/whatsapp-official/domain/value-object/official-outgoing";
 import {
   OFFICIAL_CAPTION_MAX,
   OFFICIAL_TEXT_MAX,
@@ -25,7 +26,8 @@ const recipient = z.union([
 ]) as z.ZodType<OfficialRecipient, z.ZodTypeDef, OfficialRecipient>;
 
 const media = z.union([
-  z.object({ mediaId: z.string().regex(/^\d{1,40}$/) }).strict(),
+  // As `POST …/media` answered it: Meta's id, signed for the device.
+  z.object({ mediaId: z.string().regex(OFFICIAL_MEDIA_REF) }).strict(),
   // Meta fetches it, and only over https.
   z
     .object({

@@ -19,6 +19,7 @@ import {
   isClientMediaUrl,
   toContent,
   toPreview,
+  sentFileOfOutgoing,
   uploadIdOf,
   type OutgoingMessage,
 } from "@modules/messaging/domain/value-object/outgoing-content";
@@ -176,7 +177,7 @@ export class SendMessageUseCase {
         "quotedMessageId" in input.message
           ? (input.message.quotedMessageId ?? null)
           : null,
-      mediaUploadId: uploadIdOf(input.message),
+      media: sentFileOfOutgoing(input.message),
       expiresAt: new Date(now + this.config.OUTBOX_TTL_HOURS * HOUR_MS),
       firstContact: isFirstContact
         ? {
@@ -294,7 +295,7 @@ export class SendMessageUseCase {
       content,
       stored: original.stored,
       replyToMessageId: original.replyToMessageId,
-      mediaUploadId: original.mediaUploadId,
+      media: original.media,
       expiresAt: new Date(now + this.config.OUTBOX_TTL_HOURS * HOUR_MS),
       firstContact: isFirstContact
         ? {

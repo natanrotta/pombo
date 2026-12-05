@@ -16,6 +16,14 @@ export interface SignedUrlOptions {
   contentType?: string;
 }
 
+/** What the storage knows about a file. */
+export interface StoredFileInfo {
+  /** As it was uploaded with. */
+  mimeType: string;
+  sizeBytes: number;
+  modifiedAt: Date;
+}
+
 export interface IStorageProvider {
   /** Whether a bucket and credentials are set. Without them nothing is kept. */
   isConfigured(): boolean;
@@ -37,6 +45,11 @@ export interface IStorageProvider {
   /** Inside the storage, without the bytes passing through here. */
   copy(fromKey: string, toKey: string): Promise<void>;
   delete(key: string): Promise<void>;
+  /** Null when there is no file with this key. */
+  stat(key: string): Promise<StoredFileInfo | null>;
+  /** Every file under a folder (`prefix` ends with `/`): the files of a
+   *  device, or of an account. Returns how many went. */
+  deletePrefix(prefix: string): Promise<number>;
   getSignedUrl(
     key: string,
     expiresInSeconds?: number,

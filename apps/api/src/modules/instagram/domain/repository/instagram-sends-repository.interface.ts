@@ -5,6 +5,7 @@ import type {
   StoredContent,
   StoredMessageType,
 } from "@pingo/shared-types";
+import type { SentFile } from "@modules/conversations/domain/provider/channel.interface";
 import type { StoredMessageError } from "@modules/conversations/domain/value-object/message-error";
 import type { InstagramOutgoing } from "../provider/instagram-graph-api.interface";
 
@@ -28,8 +29,9 @@ export interface InstagramSendContent {
   /** The type the chat stores it as; a reaction's row is a `reaction`. */
   contentType: StoredMessageType | "reaction";
   content: StoredContent;
-  /** The upload whose file it sends: its `message_media` copies it. */
-  mediaUploadId: string | null;
+  /** Its own copy of the upload it sends, which it keeps; null for a file
+   *  that Meta fetches from a URL, which is not kept. */
+  media: SentFile | null;
   replyToMessageId: string | null;
 }
 

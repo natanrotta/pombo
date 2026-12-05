@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
 import type {
   OfficialMessage,
@@ -7,6 +8,7 @@ import {
   MetaApiError,
   MetaUnreachableError,
 } from "@modules/whatsapp-official/domain/value-object/meta-error";
+import { officialMediaRef } from "@modules/whatsapp-official/domain/value-object/official-outgoing";
 import {
   mockMessageTemplatesRepository,
   mockOfficialSendsRepository,
@@ -30,6 +32,15 @@ const HOUR_MS = 60 * 60 * 1000;
 const PHONE = "5511988887777";
 const inHours = (hours: number): Date =>
   new Date(NOW.getTime() + hours * HOUR_MS);
+const sign = (value: string): string =>
+  createHash("sha256").update(value).digest("hex");
+/** Meta's file 900, as `POST /media` hands it to the device that uploaded. */
+const FILE = officialMediaRef(sign, "device-1", "900");
+const STORED_FILE = {
+  key: "media/account-1/device-1/copy-1",
+  mimeType: "image/png",
+  sizeBytes: 3,
+};
 
 function setup(config: Partial<AppConfig> = {}) {
   const context = makeOfficialContext(config);
@@ -93,7 +104,7 @@ function setup(config: Partial<AppConfig> = {}) {
     outbox,
     templates,
     context.meta,
-    fakeContentCipher(),
+    { ...fakeContentCipher(), fingerprint: sign },
   );
   const execute = (input: Partial<SendOfficialMessageInput> = {}) =>
     sut.execute({
@@ -212,7 +223,7 @@ describe("SendOfficialMessageUseCase", () => {
       content: { text: "oi" },
       hasMedia: false,
       replyToMessageId: null,
-      mediaUploadId: null,
+      media: null,
       now: NOW,
     });
     // To the chat's person, with the message's id as the reference that
@@ -360,7 +371,7 @@ describe("SendOfficialMessageUseCase", () => {
       outgoing: { type: "text", text: { body: "oi", preview_url: true } },
       content: { text: "oi" },
       hasMedia: false,
-      mediaUploadId: null,
+      media: null,
       templateId: null,
       replyToMessageId: "quoted-1",
       ...overrides,
@@ -391,7 +402,7 @@ describe("SendOfficialMessageUseCase", () => {
         outgoing: { type: "text", text: { body: "oi", preview_url: true } },
         content: { text: "oi" },
         hasMedia: false,
-        mediaUploadId: null,
+        media: null,
         templateId: null,
         replyToMessageId: "quoted-1",
         now: NOW,
@@ -468,7 +479,7 @@ describe("SendOfficialMessageUseCase", () => {
       userId: undefined,
       message: {
         type: "document",
-        media: { mediaId: "900" },
+        media: { mediaId: FILE },
         fileName: "a.pdf",
       },
     });
@@ -659,9 +670,10 @@ describe("SendOfficialMessageUseCase", () => {
         source: "api",
         message: messages[0]!,
         mediaUploadId: "upload-1",
+        mediaFile: STORED_FILE,
       });
       expect(enqueued()).toMatchObject({
-        mediaUploadId: "upload-1",
+        media: STORED_FILE,
         hasMedia: true,
       });
     });
@@ -688,7 +700,7 @@ describe("SendOfficialMessageUseCase", () => {
       addChat(inHours(2));
       await execute({
         source: "api",
-        message: { type: "image", media: { mediaId: "900" } },
+        message: { type: "image", media: { mediaId: FILE } },
       });
       expect(outbox.begin).toHaveBeenCalledOnce();
     });
@@ -697,36 +709,40 @@ describe("SendOfficialMessageUseCase", () => {
   describe("an uploaded file", () => {
     const image = {
       type: "image" as const,
-      media: { mediaId: "900" },
+      media: { mediaId: FILE },
     };
 
-    it("is only for the device that uploaded it, for 30 days", async () => {
-      const { execute, addChat, outbox } = setup();
-      addChat(inHours(2));
-      outbox.hasMedia.mockResolvedValue(false);
-      await expect(execute({ message: image })).rejects.toMatchObject({
-        statusCode: 410,
-        code: ErrorCodes.MEDIA_UNAVAILABLE,
-      });
-      expect(outbox.hasMedia).toHaveBeenCalledWith(
-        "device-1",
-        "900",
-        inHours(-30 * 24),
-      );
-      expect(outbox.begin).not.toHaveBeenCalled();
-    });
+    it.each([
+      ["of another device", officialMediaRef(sign, "device-2", "900")],
+      ["with no signature", "900"],
+      ["with the signature of another file", FILE.replace("900.", "901.")],
+    ])(
+      "is only for the device that uploaded it: %s",
+      async (_name, mediaId) => {
+        const { execute, addChat, outbox, meta } = setup();
+        addChat(inHours(2));
+        await expect(
+          execute({ message: { type: "image", media: { mediaId } } }),
+        ).rejects.toMatchObject({
+          statusCode: 410,
+          code: ErrorCodes.MEDIA_UNAVAILABLE,
+        });
+        expect(outbox.begin).not.toHaveBeenCalled();
+        expect(meta.send).not.toHaveBeenCalled();
+      },
+    );
 
-    it("can be gone when the same request is repeated", async () => {
-      const { execute, addChat, outbox } = setup();
+    it("leaves with Meta's id, without the signature", async () => {
+      const { execute, addChat, enqueued } = setup();
       addChat(inHours(2));
-      const first = await execute({ message: image });
-      outbox.hasMedia.mockResolvedValue(false);
-      expect(await execute({ message: image })).toEqual(first);
+      await execute({ message: image });
+      expect(enqueued()).toMatchObject({
+        outgoing: { type: "image", image: { id: "900" } },
+      });
     });
 
     it("is also checked in the header of a template", async () => {
       const { execute, outbox } = setup();
-      outbox.hasMedia.mockResolvedValue(false);
       await expect(
         execute({
           to: { phone: PHONE },
@@ -734,10 +750,11 @@ describe("SendOfficialMessageUseCase", () => {
             type: "template",
             templateId: "template-1",
             variables: {},
-            headerMedia: { mediaId: "900" },
+            headerMedia: { mediaId: officialMediaRef(sign, "device-2", "900") },
           },
         }),
       ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_UNAVAILABLE });
+      expect(outbox.begin).not.toHaveBeenCalled();
     });
   });
 
@@ -783,7 +800,7 @@ describe("SendOfficialMessageUseCase", () => {
   });
 
   describe("every kind but a template, outside of the window", () => {
-    const media = { mediaId: "900" };
+    const media = { mediaId: FILE };
     const kinds: SendOfficialMessageInput["message"][] = [
       { type: "video", media },
       { type: "sticker", media },
@@ -818,7 +835,6 @@ describe("SendOfficialMessageUseCase", () => {
           chatJid: null,
           sentAt: inHours(-2),
         });
-        outbox.hasMedia.mockResolvedValue(true);
         await expect(execute({ message })).rejects.toMatchObject({
           statusCode: 409,
           code: ErrorCodes.WINDOW_CLOSED,
@@ -847,7 +863,7 @@ describe("SendOfficialMessageUseCase", () => {
     it.each<[string, SendOfficialMessageInput["message"], object]>([
       [
         "a video",
-        { type: "video", media: { mediaId: "900" }, caption: "Olha" },
+        { type: "video", media: { mediaId: FILE }, caption: "Olha" },
         {
           outgoing: { type: "video", video: { id: "900", caption: "Olha" } },
           content: { media: {}, text: "Olha" },
@@ -856,7 +872,7 @@ describe("SendOfficialMessageUseCase", () => {
       ],
       [
         "a sticker",
-        { type: "sticker", media: { mediaId: "900" } },
+        { type: "sticker", media: { mediaId: FILE } },
         {
           outgoing: { type: "sticker", sticker: { id: "900" } },
           content: { media: {} },
@@ -905,9 +921,8 @@ describe("SendOfficialMessageUseCase", () => {
         },
       ],
     ])("%s", async (_name, message, expected) => {
-      const { execute, addChat, outbox, enqueued } = setup();
+      const { execute, addChat, enqueued } = setup();
       addChat(inHours(2));
-      outbox.hasMedia.mockResolvedValue(true);
       await execute({ message });
       expect(enqueued()).toMatchObject({ templateId: null, ...expected });
     });

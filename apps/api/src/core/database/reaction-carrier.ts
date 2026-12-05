@@ -1,12 +1,14 @@
 import { Prisma } from "@generated/prisma/client";
 
 /**
- * A reaction that Pingo sends (any channel) and a delete for everyone (QR
- * code) go through the send queue, which is `message`: each has a row of this
- * type, a carrier, which only holds its send and its status. What it did shows
- * on its target (`message_reaction`, or the deleted message) once the channel
- * takes it. A carrier is no message: every read of `message` that shows,
- * counts or tells one leaves it out with these (the triggers of
+ * Two types of row of `message` are never a message of the chat. A `reaction`
+ * row is one reaction, of either direction: one that arrived, or the send of
+ * one of ours (any channel), which goes through the send queue like a message
+ * and counts once the channel takes it. What a message shows is the newest
+ * row of each person (`core/database/save-message-reaction`). A `revoke` row
+ * only carries the send of a delete for everyone (QR code), and shows on the
+ * deleted message. Every read of `message` that shows, counts or tells one
+ * leaves both out with these (the triggers of
  * `20261218100000_message_is_the_send_queue` do the same).
  */
 export const REACTION_CARRIER_TYPE = "reaction" as const;
@@ -36,7 +38,7 @@ export const NOT_A_CARRIER = {
 export const notACarrier = (alias: string): Prisma.Sql =>
   Prisma.sql`${Prisma.raw(alias)}.content_type NOT IN ('reaction', 'revoke')`;
 
-/** What a `message.status` of a reaction's carrier adds: its `outboxId` names
+/** What a `message.status` of a reaction we send adds: its `outboxId` names
  *  no message that can be read. */
 export const carrierStatus = (
   contentType: string,

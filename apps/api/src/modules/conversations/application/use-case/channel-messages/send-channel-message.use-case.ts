@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { inject, injectable } from "tsyringe";
 import type { ApiTokenRecipientRule, MessageSource } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
@@ -13,13 +14,20 @@ import type {
   ChannelMessage,
   ChannelSendResult,
 } from "@modules/conversations/domain/provider/channel.interface";
+import { mediaOf } from "@modules/conversations/domain/provider/channel.interface";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import type { IMediaUploadsRepository } from "@modules/conversations/domain/repository/media-uploads-repository.interface";
-import { isUploadUsable } from "@modules/conversations/domain/value-object/media-upload";
+import type { IMessageMediaRepository } from "@modules/conversations/domain/repository/message-media-repository.interface";
+import { mediaKey } from "@modules/conversations/domain/value-object/media-file";
+import {
+  isUploadId,
+  isUploadUsable,
+  uploadKey,
+} from "@modules/conversations/domain/value-object/media-upload";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import type { AppConfig } from "@shared/provider/app-config.interface";
+import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
 import type { IStorageProvider } from "@shared/provider/storage-provider.interface";
 
 const HOUR_SECONDS = 60 * 60;
@@ -79,8 +87,8 @@ export interface SendChannelMessageInput {
 /**
  * Sends from any device of the account, through its channel: the one send of
  * the API and the MCP. It finds the device, names the chat as its channel does,
- * turns an upload into a link the channel can fetch, and lets the registry
- * refuse what the channel cannot do.
+ * gives the message its own copy of an upload, with a link the channel can
+ * fetch, and lets the registry refuse what the channel cannot do.
  *
  * A token whose rule is `known` sends only where the person already wrote
  * (`Chat.hasWritten`): anyone else is refused before anything is queued.
@@ -92,14 +100,16 @@ export class SendChannelMessageUseCase {
     private readonly devices: IDevicesRepository,
     @inject(DI_TOKENS.ConversationsRepository)
     private readonly conversations: IConversationsRepository,
-    @inject(DI_TOKENS.MediaUploadsRepository)
-    private readonly uploads: IMediaUploadsRepository,
+    @inject(DI_TOKENS.MessageMediaRepository)
+    private readonly media: IMessageMediaRepository,
     @inject(DI_TOKENS.StorageProvider)
     private readonly storage: IStorageProvider,
     @inject(ChannelRegistry)
     private readonly channels: ChannelRegistry,
     @inject(DI_TOKENS.AppConfig)
     private readonly config: AppConfig,
+    @inject(DI_TOKENS.LoggerProvider)
+    private readonly logger: ILoggerProvider,
   ) {}
 
   async execute(
@@ -127,27 +137,57 @@ export class SendChannelMessageUseCase {
       { accountId: input.accountId, device, key: to },
     );
     const message = await this.message(input, now);
-    return this.channels.send(device.type, {
-      accountId: input.accountId,
-      deviceId: device.id,
-      to,
-      message,
-      ...(input.replyToMessageId && {
-        replyToMessageId: input.replyToMessageId,
-      }),
-      idempotencyKey: input.idempotencyKey,
-      source: input.source,
-      allowedRecipients: input.allowedRecipients,
-      allowMediaUrls: input.allowMediaUrls,
-      lastMessageId: input.lastMessageId,
-      ...(input.userId && { userId: input.userId }),
-    });
+    try {
+      return await this.channels.send(device.type, {
+        accountId: input.accountId,
+        deviceId: device.id,
+        to,
+        message,
+        ...(input.replyToMessageId && {
+          replyToMessageId: input.replyToMessageId,
+        }),
+        idempotencyKey: input.idempotencyKey,
+        source: input.source,
+        allowedRecipients: input.allowedRecipients,
+        allowMediaUrls: input.allowMediaUrls,
+        lastMessageId: input.lastMessageId,
+        ...(input.userId && { userId: input.userId }),
+      });
+    } catch (error) {
+      await this.dropUnusedCopy(input.accountId, message);
+      throw error;
+    }
+  }
+
+  /** A send that was refused before it had a message leaves the copy of its
+   *  upload with nobody: it goes. One that failed later keeps it, for its
+   *  message. Never in the way of the error. */
+  private async dropUnusedCopy(
+    accountId: string,
+    message: ChannelMessage,
+  ): Promise<void> {
+    const key = mediaOf(message)?.upload?.key;
+    if (key === undefined) return;
+    try {
+      if (!(await this.media.isKeyUsed(accountId, key))) {
+        await this.storage.delete(key);
+      }
+    } catch (error) {
+      this.logger.warn(
+        {
+          accountId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        "send: could not delete the unused copy of an upload",
+      );
+    }
   }
 
   private async message(
-    { accountId, message }: SendChannelMessageInput,
+    input: SendChannelMessageInput,
     now: Date,
   ): Promise<ChannelMessage> {
+    const { message } = input;
     switch (message.type) {
       case "text":
       case "reaction":
@@ -163,48 +203,62 @@ export class SendChannelMessageUseCase {
         return headerMedia
           ? {
               ...template,
-              headerMedia: await this.source(accountId, headerMedia, now),
+              headerMedia: await this.source(input, headerMedia, now),
             }
           : template;
       }
       default:
         return {
           ...message,
-          media: await this.source(accountId, message.media, now),
+          media: await this.source(input, message.media, now),
         };
     }
   }
 
-  /** A URL as it came; an upload, as a link the channel can fetch. */
+  /**
+   * A URL as it came. An upload becomes the file of the message: its own
+   * copy, under the device, with a link the channel can fetch. The upload is
+   * looked for only under the folder of the account that asks, and the copy
+   * is named after the send, so the same request again writes the same file.
+   */
   private async source(
-    accountId: string,
+    { accountId, deviceId, idempotencyKey }: SendChannelMessageInput,
     media: RequestMedia,
     now: Date,
   ): Promise<ChannelMediaSource> {
     if ("url" in media) return { url: media.url };
-    const upload = await this.uploads.find(accountId, media.id);
-    if (!upload || !isUploadUsable(upload.createdAt, now)) {
+    const from = isUploadId(media.id) ? uploadKey(accountId, media.id) : null;
+    const upload = from === null ? null : await this.storage.stat(from);
+    if (from === null || !upload || !isUploadUsable(upload.modifiedAt, now)) {
       throw new NotFoundError(
         "Upload not found, or too old to send: upload the file again",
         undefined,
         ErrorCodes.MEDIA_NOT_FOUND,
       );
     }
+    const copy = createHash("sha256")
+      .update(`${idempotencyKey}\n${media.id}`)
+      .digest("hex")
+      .slice(0, 32);
+    const key = mediaKey(accountId, deviceId, copy);
+    await this.storage.copy(from, key);
     // It must last as long as the send may wait in its queue.
     const seconds = Math.min(
       (this.config.OUTBOX_TTL_HOURS + 1) * HOUR_SECONDS,
       MAX_LINK_SECONDS,
     );
-    const link = await this.storage.getSignedUrl(upload.storageKey, seconds, {
+    const link = await this.storage.getSignedUrl(key, seconds, {
       contentType: upload.mimeType,
     });
     return {
       upload: {
-        id: upload.id,
+        id: media.id,
+        key,
         link,
         mimeType: upload.mimeType,
         sizeBytes: upload.sizeBytes,
-        fileName: upload.fileName,
+        // The name a client gave the file comes in the send, not here.
+        fileName: null,
       },
     };
   }

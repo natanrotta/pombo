@@ -10,29 +10,26 @@ export function mockMessageMediaRepository(): MockOf<IMessageMediaRepository> {
     find: vi.fn().mockResolvedValue(null),
     findByMessage: vi.fn().mockResolvedValue(null),
     findAvatar: vi.fn().mockResolvedValue(null),
+    isKeyUsed: vi.fn().mockResolvedValue(false),
     claimPendingInternal: vi.fn().mockResolvedValue([]),
     findInternal: vi.fn().mockResolvedValue(null),
     markStoredInternal: vi.fn().mockResolvedValue(true),
     settleInternal: vi.fn().mockResolvedValue(undefined),
-    failInternal: vi.fn().mockResolvedValue(undefined),
-    reopenInternal: vi.fn().mockResolvedValue(true),
-    stateInternal: vi.fn().mockResolvedValue("pending"),
+    releaseDeletedInternal: vi.fn().mockResolvedValue([]),
     claimAvatarChecksInternal: vi.fn().mockResolvedValue([]),
     avatarTargetInternal: vi.fn().mockResolvedValue(null),
-    setAvatarInternal: vi.fn().mockResolvedValue(true),
+    setAvatarInternal: vi
+      .fn()
+      .mockResolvedValue({ saved: true, replaced: null }),
     failAvatarInternal: vi.fn().mockResolvedValue(undefined),
     chatExistsInternal: vi.fn().mockResolvedValue(true),
-    listDeletionsInternal: vi.fn().mockResolvedValue([]),
-    forgetInternal: vi.fn().mockResolvedValue(undefined),
-    markDeletedInternal: vi.fn().mockResolvedValue(undefined),
-    markFailedInternal: vi.fn().mockResolvedValue(undefined),
   };
 }
 
 export const makeMessageMedia = (
   overrides: Partial<MessageMedia> = {},
 ): MessageMedia => ({
-  id: "media-1",
+  id: "message-1",
   accountId: "account-1",
   deviceId: "device-1",
   messageId: "message-1",
@@ -40,6 +37,5 @@ export const makeMessageMedia = (
   status: "pending",
   storageKey: null,
   mimeType: "image/jpeg",
-  uploadId: null,
   ...overrides,
 });

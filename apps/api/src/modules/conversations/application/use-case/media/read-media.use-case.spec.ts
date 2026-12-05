@@ -57,11 +57,11 @@ describe("ReadMediaUseCase", () => {
         mimeType: "application/pdf",
       }),
     );
-    expect(await sut.execute("account-1", "media-1")).toEqual({
+    expect(await sut.execute("account-1", "message-1")).toEqual({
       kind: "link",
       url: "https://storage/signed",
     });
-    expect(media.find).toHaveBeenCalledWith("account-1", "media-1");
+    expect(media.find).toHaveBeenCalledWith("account-1", "message-1");
     expect(storage.getSignedUrl).toHaveBeenCalledWith("media/k", 300, {
       disposition: "attachment",
       contentType: "application/octet-stream",
@@ -79,7 +79,7 @@ describe("ReadMediaUseCase", () => {
         mimeType: "image/jpeg",
       }),
     );
-    await sut.execute("account-1", "media-1");
+    await sut.execute("account-1", "message-1");
     expect(storage.getSignedUrl).toHaveBeenCalledWith(
       "media/k",
       300,
@@ -105,21 +105,21 @@ describe("ReadMediaUseCase", () => {
         storageKey: "media/k",
       }),
     );
-    await expect(sut.execute("account-1", "media-1")).rejects.toMatchObject({
+    await expect(sut.execute("account-1", "message-1")).rejects.toMatchObject({
       code: ErrorCodes.MEDIA_UNAVAILABLE,
     });
     expect(storage.getSignedUrl).not.toHaveBeenCalled();
   });
 
   it("another account's file is not found", async () => {
-    await expect(sut.execute("other", "media-1")).rejects.toMatchObject({
+    await expect(sut.execute("other", "message-1")).rejects.toMatchObject({
       code: ErrorCodes.MEDIA_NOT_FOUND,
     });
   });
 
   it("one not stored yet is read live from its channel", async () => {
     media.find.mockResolvedValue(makeMessageMedia({ messageId }));
-    const read = await sut.execute("account-1", "media-1");
+    const read = await sut.execute("account-1", "message-1");
     expect(read).toMatchObject({
       kind: "file",
       mimeType: "application/pdf",
@@ -132,7 +132,7 @@ describe("ReadMediaUseCase", () => {
     media.find.mockResolvedValue(
       makeMessageMedia({ messageId, status: "unavailable" }),
     );
-    await expect(sut.execute("account-1", "media-1")).rejects.toMatchObject({
+    await expect(sut.execute("account-1", "message-1")).rejects.toMatchObject({
       code: ErrorCodes.MEDIA_UNAVAILABLE,
     });
   });
@@ -142,7 +142,7 @@ describe("ReadMediaUseCase", () => {
     media.find.mockResolvedValue(
       makeMessageMedia({ messageId, status: "stored", storageKey: "media/k" }),
     );
-    expect((await sut.execute("account-1", "media-1")).kind).toBe("file");
+    expect((await sut.execute("account-1", "message-1")).kind).toBe("file");
   });
 
   it("by the message, a stored file comes as bytes from the storage", async () => {

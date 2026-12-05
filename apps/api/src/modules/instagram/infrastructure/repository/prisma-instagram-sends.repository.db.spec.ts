@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { shownReaction } from "@core/database/save-message-reaction";
 import type { InstagramOutgoing } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type { BeginInstagramSend } from "@modules/instagram/domain/repository/instagram-sends-repository.interface";
 import {
@@ -39,7 +40,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramSendsRepository", () => {
       outgoing: TEXT,
       contentType: "text",
       content: { text: "olá" },
-      mediaUploadId: null,
+      media: null,
       replyToMessageId: null,
       now: new Date(),
       ...overrides,
@@ -146,15 +147,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramSendsRepository", () => {
     }
   });
 
-  it("an image sent from an upload has a file, linked to the upload", async () => {
-    const upload = await prisma.media_upload.create({
-      data: {
-        account_id: target.accountId,
-        storage_key: randomUUID(),
-        mime_type: "image/png",
-        size_bytes: 1,
-      },
-    });
+  it("an image sent from an upload has its copy as its file; one from a URL has none of ours", async () => {
     const image = {
       outgoing: {
         kind: "file" as const,
@@ -164,33 +157,33 @@ describe.skipIf(noTestDatabase)("PrismaInstagramSendsRepository", () => {
       contentType: "image" as const,
       content: { media: {} },
     };
-    const { message } = await begin({ ...image, mediaUploadId: upload.id });
+    const file = {
+      key: `media/${target.accountId}/${target.deviceId}/${randomUUID()}`,
+      mimeType: "image/png",
+      sizeBytes: 5,
+    };
+    const { message } = await begin({ ...image, media: file });
     expect(await stored(message.id)).toMatchObject({
       has_media: true,
-      media_upload_id: upload.id,
+      media_status: "STORED",
+      media_key: file.key,
+      media_mime_type: "image/png",
+      media_size: 5,
     });
     expect(
-      await prisma.message_media.findUniqueOrThrow({
-        where: { message_id: message.id },
-      }),
-    ).toMatchObject({ upload_id: upload.id, status: "PENDING" });
+      await sut.findSent(target.accountId, target.deviceId, message.id),
+    ).toMatchObject({ media: file });
 
-    // Sent again after its upload was purged: saved, with no file of ours.
-    const gone = await begin({
-      ...image,
-      idempotencyKey: "key-2",
-      mediaUploadId: randomUUID(),
-    });
-    expect(await stored(gone.message.id)).toMatchObject({
+    const fromUrl = await begin({ ...image, idempotencyKey: "key-2" });
+    expect(await stored(fromUrl.message.id)).toMatchObject({
       status: "PENDING",
       has_media: false,
-      media_upload_id: null,
+      media_status: null,
+      media_key: null,
     });
     expect(
-      await prisma.message_media.findUnique({
-        where: { message_id: gone.message.id },
-      }),
-    ).toBeNull();
+      await sut.findSent(target.accountId, target.deviceId, fromUrl.message.id),
+    ).toMatchObject({ media: null });
   });
 
   describe("findSent (what sending it again needs)", () => {
@@ -211,7 +204,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramSendsRepository", () => {
           contentType: "text",
           outgoing: TEXT,
           content: { text: "olá" },
-          mediaUploadId: null,
+          media: null,
           replyToMessageId: first.message.id,
         });
         expect(
@@ -407,16 +400,20 @@ describe.skipIf(noTestDatabase)("PrismaInstagramSendsRepository", () => {
         contentType: "reaction",
         content: {},
       });
+    /** What the message `m1` shows as ours: the newest of our reactions that
+     *  Meta took. */
     const ours = () =>
-      prisma.message_reaction.findUnique({
-        where: {
-          chat_id_target_wa_message_id_reactor: {
-            chat_id: chatId,
-            target_wa_message_id: "m1",
-            reactor: "me",
-          },
-        },
-      });
+      prisma.$transaction((tx) =>
+        shownReaction(tx, {
+          deviceId: target.deviceId,
+          chatId,
+          chatJid: null,
+          targetWaMessageId: "m1",
+          fromMe: true,
+          sender: null,
+          senderName: null,
+        }),
+      );
 
     it("is saved as a row no chat shows, and its key is never used twice", async () => {
       const before = await chat();
@@ -433,6 +430,9 @@ describe.skipIf(noTestDatabase)("PrismaInstagramSendsRepository", () => {
       });
       expect(await stored(first.message.id)).toMatchObject({
         content_type: "reaction",
+        // What its target will show once Meta takes it, and which one it is.
+        content: JSON.stringify({ reaction: { emoji: "❤️" } }),
+        target_wa_message_id: "m1",
         status: "PENDING",
         outgoing: JSON.stringify(reactionOf(true)),
       });
@@ -457,9 +457,9 @@ describe.skipIf(noTestDatabase)("PrismaInstagramSendsRepository", () => {
 
     it("once Meta takes it, its target shows ❤ as ours; taking it back empties it", async () => {
       const { message } = await beginReaction();
-      expect(await ours()).toBeNull();
+      expect(await ours()).toBe("");
       await sut.complete(sendOf(message.id, reactionOf(true)), null);
-      expect(await ours()).toMatchObject({ emoji: "❤️", from_me: true });
+      expect(await ours()).toBe("❤️");
       expect(await stored(message.id)).toMatchObject({
         status: "SERVER_ACK",
         wa_message_id: null,
@@ -469,38 +469,41 @@ describe.skipIf(noTestDatabase)("PrismaInstagramSendsRepository", () => {
       );
 
       const back = await beginReaction(false, "react-2");
+      expect(await stored(back.message.id)).toMatchObject({
+        content: JSON.stringify({ reaction: { emoji: "" } }),
+      });
+      // Still shown while Meta did not take the removal.
+      expect(await ours()).toBe("❤️");
       await sut.complete(sendOf(back.message.id, reactionOf(false)), null);
-      expect(await ours()).toMatchObject({ emoji: "" });
+      expect(await ours()).toBe("");
       expect(await payloadsOf("message.sent")).toEqual([]);
+      expect(await payloadsOf("message.reaction")).toMatchObject([
+        { targetWaMessageId: "m1", emoji: "❤️", fromMe: true },
+        { targetWaMessageId: "m1", emoji: "", fromMe: true },
+      ]);
     });
 
-    it("one already settled writes nothing on its target", async () => {
+    it("one already settled changes nothing on its target, and tells nothing again", async () => {
       const { message } = await beginReaction();
       const send = sendOf(message.id, reactionOf(true));
       await sut.complete(send, null);
-      // The person's ❤ was taken back meanwhile, by a later send.
-      await prisma.message_reaction.update({
-        where: {
-          chat_id_target_wa_message_id_reactor: {
-            chat_id: chatId,
-            target_wa_message_id: "m1",
-            reactor: "me",
-          },
-        },
-        data: { emoji: "" },
-      });
+      // The ❤ was taken back meanwhile, by a later send.
+      const back = await beginReaction(false, "react-2");
+      await sut.complete(sendOf(back.message.id, reactionOf(false)), null);
       await sut.complete(send, null);
-      expect(await ours()).toMatchObject({ emoji: "" });
+      expect(await ours()).toBe("");
+      expect(await payloadsOf("message.reaction")).toHaveLength(2);
 
-      const failed = await beginReaction(true, "react-2");
+      const failed = await beginReaction(true, "react-3");
       await sut.fail(
         { id: failed.message.id, deviceId: target.deviceId },
         { code: 100, reason: "invalid_request", details: null },
         new Date(),
       );
       await sut.complete(sendOf(failed.message.id, reactionOf(true)), null);
-      expect(await ours()).toMatchObject({ emoji: "" });
+      expect(await ours()).toBe("");
       expect((await stored(failed.message.id)).status).toBe("FAILED");
+      expect(await payloadsOf("message.reaction")).toHaveLength(2);
     });
 
     it("a refusal is kept on its row, and says it was a reaction", async () => {
@@ -515,7 +518,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramSendsRepository", () => {
         status: "FAILED",
         error: { code: 100, reason: "invalid_request" },
       });
-      expect(await ours()).toBeNull();
+      expect(await ours()).toBe("");
       expect(await payloadsOf("message.status")).toEqual([
         expect.objectContaining({
           outboxId: message.id,

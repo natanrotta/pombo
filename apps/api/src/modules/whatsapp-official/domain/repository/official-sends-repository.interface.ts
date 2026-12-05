@@ -1,3 +1,4 @@
+import type { SentFile } from "@modules/conversations/domain/provider/channel.interface";
 import type {
   MessageErrorDTO,
   MessageSource,
@@ -27,8 +28,9 @@ export interface OfficialSendContent {
   outgoing: OfficialOutgoing;
   content: StoredContent;
   hasMedia: boolean;
-  /** The upload whose file it sends: its `message_media` copies it. */
-  mediaUploadId: string | null;
+  /** Its own copy of the upload it sends, which it keeps. Without one, a
+   *  message with media has its file copied from Meta by the media loop. */
+  media: SentFile | null;
   templateId: string | null;
   replyToMessageId: string | null;
 }
@@ -116,10 +118,4 @@ export interface IOfficialSendsRepository {
     deviceId: string;
     phone: string;
   }): Promise<string>;
-
-  // ── The files a device uploaded, which only it can send ─────────────────
-  saveMedia(deviceId: string, mediaId: string, now: Date): Promise<void>;
-  hasMedia(deviceId: string, mediaId: string, since: Date): Promise<boolean>;
-  /** System-triggered: the nightly purge. */
-  purgeMedia(before: Date): Promise<number>;
 }

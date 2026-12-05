@@ -22,6 +22,11 @@ import {
 } from "./send-instagram-message.use-case";
 
 const IGSID = "igsid-1";
+const FILE = {
+  key: "media/account-1/device-1/copy-1",
+  mimeType: "image/png",
+  sizeBytes: 3,
+};
 
 const saved: InstagramSentMessage = {
   id: "message-1",
@@ -248,7 +253,7 @@ describe("SendInstagramMessageUseCase", () => {
       outgoing: { kind: "text", text: "oi", replyToMid: "mid-7" },
       contentType: "text",
       content: { text: "oi", quotedWaMessageId: "mid-7" },
-      mediaUploadId: null,
+      media: null,
       replyToMessageId: "quoted-1",
       ...overrides,
     });
@@ -286,7 +291,7 @@ describe("SendInstagramMessageUseCase", () => {
         outgoing: { kind: "text", text: "oi", replyToMid: "mid-7" },
         contentType: "text",
         content: { text: "oi", quotedWaMessageId: "mid-7" },
-        mediaUploadId: null,
+        media: null,
         replyToMessageId: "quoted-1",
         now: expect.any(Date) as Date,
       });
@@ -363,7 +368,7 @@ describe("SendInstagramMessageUseCase", () => {
           },
           contentType: "image",
           content: { media: {} },
-          mediaUploadId: "upload-1",
+          media: FILE,
           replyToMessageId: null,
         }),
       );
@@ -375,7 +380,7 @@ describe("SendInstagramMessageUseCase", () => {
         null,
       );
       expect(outbox.begin).toHaveBeenCalledWith(
-        expect.objectContaining({ mediaUploadId: "upload-1" }),
+        expect.objectContaining({ media: FILE }),
       );
     });
   });
@@ -426,10 +431,11 @@ describe("SendInstagramMessageUseCase", () => {
       input({
         message: { type: "image", media: { url: "https://s3.test/a?sig=1" } },
         mediaUploadId: "upload-1",
+        mediaFile: FILE,
       }),
     );
     expect(outbox.begin).toHaveBeenCalledWith(
-      expect.objectContaining({ mediaUploadId: "upload-1" }),
+      expect.objectContaining({ media: FILE }),
     );
   });
 
@@ -454,9 +460,9 @@ describe("SendInstagramMessageUseCase", () => {
 
   it("a text is never linked to an upload", async () => {
     const { sut, outbox } = setup();
-    await sut.execute(input({ mediaUploadId: "upload-1" }));
+    await sut.execute(input({ mediaUploadId: "upload-1", mediaFile: FILE }));
     expect(outbox.begin).toHaveBeenCalledWith(
-      expect.objectContaining({ mediaUploadId: null }),
+      expect.objectContaining({ media: null }),
     );
   });
 

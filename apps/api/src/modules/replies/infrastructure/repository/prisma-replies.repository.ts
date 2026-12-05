@@ -124,6 +124,8 @@ const waitingMessages =
     WHERE chat_id = answered.chat_id
       AND occurred_at >= GREATEST(answered.from_at, answered.typed_at)
       AND type = 'INBOUND'
+      -- A reaction of the person is a row too, and waits for nothing.
+      AND ${notACarrier("w")}
       ${skipNotices ? Prisma.sql`AND content_type <> 'system'` : Prisma.empty}
       AND NOT ${isPostMessage("w")}
       AND (answered.at IS NULL OR created_at > answered.at)

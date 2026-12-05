@@ -1,4 +1,5 @@
 import { startBackgroundJobs } from "./background-jobs";
+import { runMediaStore } from "@modules/conversations/infrastructure/job/media.job";
 import { runInterruptedSends } from "./interrupted-sends";
 import { startRepeating } from "./start-repeating";
 
@@ -16,6 +17,10 @@ vi.mock("@modules/alerts/infrastructure/job/alerts.job", () => ({
 vi.mock("./interrupted-sends", () => ({
   INTERRUPTED_SENDS_INTERVAL_MS: 60_000,
   runInterruptedSends: vi.fn(),
+}));
+vi.mock("@modules/conversations/infrastructure/job/media.job", () => ({
+  MEDIA_STORE_INTERVAL_MS: 5_000,
+  runMediaStore: vi.fn(),
 }));
 vi.mock("@modules/queues/infrastructure/job/queues.job", () => ({
   runQueueMaintenance: vi.fn(),
@@ -55,9 +60,22 @@ describe("startBackgroundJobs", () => {
       "alerts",
       "interrupted-sends",
       "replies",
+      "media-store",
       "queues",
       "template-auto-sync",
     ]);
+  });
+
+  it("only a worker copies the files of the messages, every 5 seconds", () => {
+    startBackgroundJobs("web");
+    expect(started()).not.toContain("media-store");
+    startBackgroundJobs("all");
+    expect(startRepeating).toHaveBeenCalledWith(
+      "media-store",
+      5_000,
+      runMediaStore,
+      expect.anything(),
+    );
   });
 
   it("every role fails the sends that a process that died left open, every minute", () => {
@@ -85,7 +103,7 @@ describe("startBackgroundJobs", () => {
 
   it("stops every job it started, then writes the last API counts", async () => {
     await startBackgroundJobs("all")();
-    expect(stop).toHaveBeenCalledTimes(6);
+    expect(stop).toHaveBeenCalledTimes(7);
     expect(flushApiUsage).toHaveBeenCalledTimes(1);
     expect(flushApiUsage.mock.invocationCallOrder[0]).toBeGreaterThan(
       Math.max(...stop.mock.invocationCallOrder),

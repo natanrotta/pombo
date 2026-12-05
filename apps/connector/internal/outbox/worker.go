@@ -205,7 +205,7 @@ func (w *Worker) record(
 	}
 	kind, content, _ := wa.Extract(message)
 	if content.Reaction != nil {
-		reaction := ReactionOf(chat, *content.Reaction, true, "", "", "", response.Timestamp)
+		reaction := ReactionOf(chat, "", *content.Reaction, true, "", "", "", response.Timestamp)
 		return &sent{reaction: &reaction}, nil
 	}
 	raw, err := proto.Marshal(message)
@@ -235,10 +235,11 @@ func (w *Worker) record(
 // was not known yet the first time is a second reactor once it is: whatsmeow
 // learns the mapping later, and nothing rewrites the rows it already has.
 func ReactionOf(
-	chat db.Chat, reaction wa.Reaction, fromMe bool, senderJID, member, senderName string, at time.Time,
+	chat db.Chat, waID string, reaction wa.Reaction, fromMe bool,
+	senderJID, member, senderName string, at time.Time,
 ) db.Reaction {
 	r := db.Reaction{
-		Chat: chat, TargetWaID: reaction.TargetWaMessageID, FromMe: fromMe,
+		Chat: chat, WaID: waID, TargetWaID: reaction.TargetWaMessageID, FromMe: fromMe,
 		Emoji: reaction.Emoji, At: at,
 	}
 	switch {

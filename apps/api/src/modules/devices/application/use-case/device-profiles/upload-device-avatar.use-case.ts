@@ -19,7 +19,7 @@ const UPLOAD_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 /**
  * "Imagem do dispositivo": the user's own photo for a device of any type. It
  * gets a new key, so its `avatarUrl` changes and no browser shows the old one;
- * the old file is deleted by the trigger `device_avatar_forget_replaced`. From
+ * the old file is deleted here. From
  * then on a profile refresh never replaces it. Scoped by account (R1). Without
  * a storage the upload fails as the user's own photo does (FILE_UPLOAD_FAILED).
  */
@@ -68,6 +68,7 @@ export class UploadDeviceAvatarUseCase {
       throw notFound();
     }
 
+    const replaced = await this.profiles.findAvatarKey(accountId, deviceId);
     const key = deviceAvatarKey(accountId, deviceId, randomUUID());
     await this.storage.upload(file.buffer, key, file.mimetype);
     const saved = await this.profiles.saveUploadedAvatar(
@@ -83,6 +84,13 @@ export class UploadDeviceAvatarUseCase {
         deviceId,
       });
       throw notFound();
+    }
+    // Nothing names the photo it took the place of any more.
+    if (replaced !== null) {
+      await safeS3DeleteByKey(replaced, this.storage, this.logger, {
+        accountId,
+        deviceId,
+      });
     }
     this.logger.info({ accountId, deviceId }, "device avatar uploaded");
 

@@ -31,6 +31,7 @@ describe("FetchAvatarUseCase", () => {
   beforeEach(() => {
     media = mockMessageMediaRepository();
     storage = mockStorageProvider();
+    storage.delete.mockResolvedValue(undefined);
     fetchAvatar = vi.fn();
     const channels = new ChannelRegistry([
       { type: "INSTAGRAM", fetchAvatar } as unknown as IChannel,
@@ -52,19 +53,51 @@ describe("FetchAvatarUseCase", () => {
       key,
       expect.any(Date),
     );
-    expect(media.forgetInternal).not.toHaveBeenCalled();
+    expect(storage.delete).not.toHaveBeenCalled();
+  });
+
+  it("deletes the photo it replaced, after the chat has the new one", async () => {
+    fetchAvatar.mockResolvedValue(photo("image/jpeg"));
+    media.setAvatarInternal.mockResolvedValueOnce({
+      saved: true,
+      replaced: "avatars/a/d/c/old",
+    });
+    await sut.execute("c");
+    expect(storage.delete).toHaveBeenCalledExactlyOnceWith("avatars/a/d/c/old");
+    expect(storage.delete.mock.invocationCallOrder[0]).toBeGreaterThan(
+      media.setAvatarInternal.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("a photo that was removed takes its file with it", async () => {
+    fetchAvatar.mockResolvedValue(null);
+    media.setAvatarInternal.mockResolvedValueOnce({
+      saved: true,
+      replaced: "avatars/a/d/c/old",
+    });
+    await sut.execute("c");
+    expect(storage.delete).toHaveBeenCalledExactlyOnceWith("avatars/a/d/c/old");
+  });
+
+  it("a file that cannot be deleted does not fail the check", async () => {
+    fetchAvatar.mockResolvedValue(null);
+    media.setAvatarInternal.mockResolvedValueOnce({
+      saved: true,
+      replaced: "avatars/a/d/c/old",
+    });
+    storage.delete.mockRejectedValue(new Error("s3 down"));
+    await expect(sut.execute("c")).resolves.toBeUndefined();
   });
 
   it("a photo with nowhere to be kept is let go", async () => {
     fetchAvatar.mockResolvedValue(photo("image/jpeg"));
-    media.setAvatarInternal.mockResolvedValueOnce(false);
+    media.setAvatarInternal.mockResolvedValueOnce({
+      saved: false,
+      replaced: null,
+    });
     await sut.execute("c");
     const key = storage.upload.mock.calls[0]![1];
-    expect(media.forgetInternal).toHaveBeenCalledWith({
-      storageKey: key,
-      accountId: "a",
-      source: "chat",
-    });
+    expect(storage.delete).toHaveBeenCalledExactlyOnceWith(key);
   });
 
   it("no photo, or one that is not an image, clears it", async () => {

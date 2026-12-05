@@ -119,20 +119,25 @@ what official devices had stored encrypted.
    new, or when a send of ours is filled (`fillOwn`): `db.trackChat` here (`SaveMessage`,
    `CompleteSend`, `SaveHistory`), and
    `core/database/chat-activity.ts` in the API, with the same statement: change both together.
-9. **A reaction is not a message.** It is a row of `message_reaction`, one per person and message
-   it reacts to (by WhatsApp's id, so it may come before that message): the newest one wins, an
-   older one that arrives late changes nothing. An empty emoji (a removal) keeps the row as a
-   tombstone, so a late older reaction cannot bring it back; every read skips tombstones, and
-   they are kept like the messages. On the same second (WhatsApp counts in seconds) a removal wins, and
-   between two emojis the last to arrive does; a tombstone loses no tie. It is saved like a
-   received message (with its chat, acknowledged after the commit), moves the chat up as a
-   message did, but never becomes its preview. Only a change of the emoji people see adds the
-   event `message.reaction` (not a redelivery, nor the removal of a reaction nobody saw).
-   Who reacted is `me` for ours, the chat's JID in a private chat, the member's canonical JID in a
-   group (`wa.CanonicalChat`: the LID when known; a member first seen by phone with no known LID
-   becomes a second reactor once it is known); a chat that changes its JID or merges takes its
-   reactions along. `db.SaveReaction` and the API's `saveMessageReaction` follow the same rules
-   (one SQL statement, the same in both): change both together.
+9. **A reaction is not a message of the chat, and it is a row of `message`.** `content_type` is
+   `reaction`, `content` is `{"reaction":{"emoji"}}` (empty for a removal), `wa_message_id` is the
+   reaction's own id (`e.Info.ID`), and `target_wa_message_id` is WhatsApp's id of the message it
+   reacts to, so it may come before that message (`reply_to_message_id` is set when it is stored).
+   Nothing is replaced or deleted: a redelivery is the same `(chat_id, wa_message_id)` and stores
+   nothing, and what a message shows is the newest row of each person (`occurred_at`, then
+   `created_at`, then `id`), so an older reaction that arrives late changes nothing and, on the same
+   second (WhatsApp counts in seconds), the last to arrive is the one shown. Who reacted is the
+   direction of the row for ours and, in a private chat, for theirs; in a group it is
+   `sender_jid`, the member's canonical JID (`wa.CanonicalChat`: the LID when known; a member first
+   seen by phone with no known LID counts as a second person once it is known). One that Pingo
+   sends counts only once WhatsApp took it (status not PENDING, SENDING, FAILED or UNCERTAIN):
+   `db.CompleteReaction` settles its row. It is saved like a received message (with its chat,
+   acknowledged after the commit), moves the chat up as a message did, but never becomes its
+   preview nor counts as unread: every read of `message` leaves these rows out. Only a change of
+   the emoji people see adds the event `message.reaction` (`tellReactionChange`: not a redelivery,
+   nor the removal of a reaction nobody saw). A chat that changes its JID or merges takes its
+   reactions along, as rows of `message`. `db.SaveReaction` / `shownReaction` and the API's
+   `saveMessageReaction` / `shownReaction` follow the same rules: change both together.
 10. **A chat is its `id`.** `message.chat_id` and the events point to it; the JID is only how
    WhatsApp finds it, unique per device. `account_id` comes from `device`, when the chat is saved. A
    device that is gone gives no row there (`db.ErrNotFound`), which is ignored and is not the same

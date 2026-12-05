@@ -154,31 +154,6 @@ describe.skipIf(noTestDatabase)(
       expect(await sut.stateInternal("gone")).toBe("gone");
     });
 
-    it("a replaced photo is recorded for deletion", async () => {
-      await prisma.device.update({
-        where: { id: device.deviceId },
-        data: { avatar_key: `avatars/${device.deviceId}/v1` },
-      });
-      await sut.saveInternal(
-        device.deviceId,
-        {
-          name: null,
-          about: null,
-          handle: null,
-          avatarKey: `avatars/${device.deviceId}/v2`,
-        },
-        new Date(),
-      );
-      expect(
-        await prisma.stored_file_deletion.findUnique({
-          where: { storage_key: `avatars/${device.deviceId}/v1` },
-        }),
-      ).toMatchObject({ source: "device", account_id: device.accountId });
-      await prisma.stored_file_deletion.deleteMany({
-        where: { storage_key: { startsWith: `avatars/${device.deviceId}/` } },
-      });
-    });
-
     it("stores an uploaded photo, scoped by account, that no refresh replaces", async () => {
       const now = new Date();
       expect(

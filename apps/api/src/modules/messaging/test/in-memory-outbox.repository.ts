@@ -49,7 +49,7 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
   /** What each send carried besides its row, by its id. */
   readonly extras = new Map<
     string,
-    Pick<QueuedSend, "stored" | "replyToMessageId" | "mediaUploadId">
+    Pick<QueuedSend, "stored" | "replyToMessageId" | "media">
   >();
 
   async findQueued(
@@ -63,7 +63,7 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
       message: new OutboxMessage(row),
       stored: { type: "text", content: {} },
       replyToMessageId: null,
-      mediaUploadId: null,
+      media: null,
       ...this.extras.get(id),
     };
   }
@@ -101,7 +101,7 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
       firstContact,
       stored,
       replyToMessageId = null,
-      mediaUploadId = null,
+      media = null,
       // The phone only opens the chat (Prisma's repository); a row has none.
       phone: _phone,
       ...props
@@ -113,7 +113,7 @@ export class InMemoryOutboxRepository implements IOutboxRepository {
       isFirstContact: firstContact !== null,
       createdAt: new Date(),
     });
-    this.extras.set(message.id, { stored, replyToMessageId, mediaUploadId });
+    this.extras.set(message.id, { stored, replyToMessageId, media });
     return { kind: "created", message };
   }
 

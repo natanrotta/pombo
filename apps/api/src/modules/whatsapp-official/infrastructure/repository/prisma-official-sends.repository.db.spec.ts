@@ -5,6 +5,7 @@ import type { OfficialOutgoing } from "@modules/whatsapp-official/domain/value-o
 import { seedOfficial } from "@modules/whatsapp-official/test/official.seed";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { noTestDatabase, seedDevice } from "@test/database";
+import { PrismaConversationsRepository } from "@modules/conversations/infrastructure/repository/prisma-conversations.repository";
 import { PrismaOfficialSendsRepository } from "./prisma-official-sends.repository";
 
 const at = (time: string): Date => new Date(`2026-01-01T${time}.000Z`);
@@ -34,7 +35,7 @@ describe.skipIf(noTestDatabase)("PrismaOfficialSendsRepository", () => {
       outgoing: TEXT,
       content: { text: "oi" },
       hasMedia: false,
-      mediaUploadId: null,
+      media: null,
       templateId: null,
       replyToMessageId: null,
       now: NOW,
@@ -162,15 +163,7 @@ describe.skipIf(noTestDatabase)("PrismaOfficialSendsRepository", () => {
     expect(next.to).toEqual({ phone: "5511", bsuid: "BR.1" });
   });
 
-  it("a file sent from an upload is linked to its message's media", async () => {
-    const upload = await prisma.media_upload.create({
-      data: {
-        account_id: device.accountId,
-        storage_key: randomUUID(),
-        mime_type: "image/png",
-        size_bytes: 1,
-      },
-    });
+  it("a file sent from an upload has its copy from the start; any other waits for the media loop", async () => {
     const image = {
       outgoing: {
         type: "image" as const,
@@ -179,25 +172,39 @@ describe.skipIf(noTestDatabase)("PrismaOfficialSendsRepository", () => {
       content: { media: {} },
       hasMedia: true,
     };
-    const { message } = await begin({ ...image, mediaUploadId: upload.id });
+    const file = {
+      key: `media/${device.accountId}/${device.deviceId}/${randomUUID()}`,
+      mimeType: "image/png",
+      sizeBytes: 7,
+    };
+    const { message } = await begin({ ...image, media: file });
     const plain = await begin(image);
-    // Sent again after its upload was purged: it is saved, with no upload.
-    const gone = await begin({ ...image, mediaUploadId: randomUUID() });
-    const uploadOf = async (messageId: string) =>
-      (
-        await prisma.message_media.findUniqueOrThrow({
-          where: { message_id: messageId },
-        })
-      ).upload_id;
-    expect((await stored(message.id)).media_upload_id).toBe(upload.id);
-    expect(await uploadOf(message.id)).toBe(upload.id);
-    expect(await uploadOf(plain.message.id)).toBeNull();
-    expect(await stored(gone.message.id)).toMatchObject({
+    const text = await begin();
+    expect(await stored(message.id)).toMatchObject({
       status: "PENDING",
       has_media: true,
-      media_upload_id: null,
+      media_status: "STORED",
+      media_key: file.key,
+      media_mime_type: "image/png",
+      media_size: 7,
     });
-    expect(await uploadOf(gone.message.id)).toBeNull();
+    expect(await stored(plain.message.id)).toMatchObject({
+      has_media: true,
+      media_status: "PENDING",
+      media_key: null,
+    });
+    expect(await stored(text.message.id)).toMatchObject({
+      has_media: false,
+      media_status: null,
+      media_key: null,
+    });
+    // Sending it again finds the same file.
+    expect(
+      await sut.findSent(device.accountId, device.deviceId, message.id),
+    ).toMatchObject({ hasMedia: true, media: file });
+    expect(
+      await sut.findSent(device.accountId, device.deviceId, plain.message.id),
+    ).toMatchObject({ hasMedia: true, media: null });
   });
 
   it("one key is one message, even with requests at the same time", async () => {
@@ -270,7 +277,7 @@ describe.skipIf(noTestDatabase)("PrismaOfficialSendsRepository", () => {
         outgoing: TEXT,
         content: { text: "oi" },
         hasMedia: false,
-        mediaUploadId: null,
+        media: null,
         templateId: null,
         replyToMessageId: first.message.id,
       });
@@ -341,7 +348,7 @@ describe.skipIf(noTestDatabase)("PrismaOfficialSendsRepository", () => {
         outgoing: TEXT,
         content: {},
         hasMedia: false,
-        mediaUploadId: null,
+        media: null,
         templateId: null,
         replyToMessageId: null,
         now: NOW,
@@ -471,10 +478,14 @@ describe.skipIf(noTestDatabase)("PrismaOfficialSendsRepository", () => {
     await sut.complete(sendOf(first.id), accepted("wamid.target"));
     const later = at("13:00:00");
     const { message } = await beginReaction({ to: { chatId }, now: later });
+    // The row says what its target will show, and which one it is.
     expect(await stored(message.id)).toMatchObject({
       content_type: "reaction",
-      content: "{}",
+      content: JSON.stringify({ reaction: { emoji: "👍" } }),
+      target_wa_message_id: "wamid.target",
       status: "PENDING",
+      has_media: false,
+      media_status: null,
     });
     // It does not move the chat up, nor show in its line.
     expect(await chatOf(chatId)).toMatchObject({
@@ -482,27 +493,52 @@ describe.skipIf(noTestDatabase)("PrismaOfficialSendsRepository", () => {
       last_message: { id: first.id },
     });
     // Nothing is on the target while Meta did not take it.
-    expect(
-      await prisma.message_reaction.findMany({ where: { chat_id: chatId } }),
-    ).toEqual([]);
+    const shown = async () =>
+      (
+        await new PrismaConversationsRepository().findMessage(
+          device.accountId,
+          device.deviceId,
+          first.id,
+        )
+      )
+        ?.toJSON()
+        .reactions.map(({ emoji, fromMe }) => ({ emoji, fromMe }));
+    expect(await shown()).toEqual([]);
+    expect(await eventTypes()).toEqual(["message.sent"]);
 
     await sut.complete(sendOf(message.id, REACTION), accepted("wamid.2"));
     expect(await stored(message.id)).toMatchObject({
       status: "SERVER_ACK",
       wa_message_id: "wamid.2",
     });
-    expect(
-      await prisma.message_reaction.findMany({ where: { chat_id: chatId } }),
-    ).toEqual([
-      expect.objectContaining({
-        target_wa_message_id: "wamid.target",
-        reactor: "me",
-        from_me: true,
-        emoji: "👍",
-      }),
-    ]);
+    expect(await shown()).toEqual([{ emoji: "👍", fromMe: true }]);
     // The reaction tells itself; no `message.sent` says a message left.
     expect(await eventTypes()).toEqual(["message.sent", "message.reaction"]);
+    expect((await events()).at(-1)?.payload).toMatchObject({
+      chatId,
+      messageId: first.id,
+      targetWaMessageId: "wamid.target",
+      emoji: "👍",
+      fromMe: true,
+    });
+  });
+
+  it("a reaction Meta refused is never shown, and tells no reaction", async () => {
+    const { message: first } = await begin();
+    await sut.complete(sendOf(first.id), accepted("wamid.target"));
+    const { message } = await beginReaction({ to: { chatId: first.chatId } });
+    await sut.fail(
+      { id: message.id, deviceId: device.deviceId },
+      { code: null, reason: "expired", details: null },
+      NOW,
+    );
+    const found = await new PrismaConversationsRepository().findMessage(
+      device.accountId,
+      device.deviceId,
+      first.id,
+    );
+    expect(found?.toJSON().reactions).toEqual([]);
+    expect(await eventTypes()).not.toContain("message.reaction");
   });
 
   it("the status of a reaction we sent says it was one: no message has its id", async () => {
@@ -650,25 +686,6 @@ describe.skipIf(noTestDatabase)("PrismaOfficialSendsRepository", () => {
           reason: { code: "P2003" },
         });
       }
-    } finally {
-      await other.remove();
-    }
-  });
-
-  it("knows which device uploaded a file, and when", async () => {
-    const other = await seedOfficial();
-    try {
-      await sut.saveMedia(device.deviceId, "900", at("10:00:00"));
-      const has = (id: string, since: Date) => sut.hasMedia(id, "900", since);
-      expect(await has(device.deviceId, at("10:00:00"))).toBe(true);
-      expect(await has(device.deviceId, at("10:00:01"))).toBe(false);
-      expect(await has(other.deviceId, at("10:00:00"))).toBe(false);
-
-      await sut.saveMedia(device.deviceId, "900", at("11:00:00"));
-      await sut.purgeMedia(at("11:00:00"));
-      expect(await has(device.deviceId, at("11:00:00"))).toBe(true);
-      await sut.purgeMedia(at("11:00:01"));
-      expect(await has(device.deviceId, at("10:00:00"))).toBe(false);
     } finally {
       await other.remove();
     }

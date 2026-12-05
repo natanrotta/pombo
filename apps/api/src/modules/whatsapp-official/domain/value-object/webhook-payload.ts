@@ -374,6 +374,7 @@ function readMessage(
         phoneNumberId,
         reaction: {
           from,
+          waMessageId: message.id,
           targetWaMessageId: message.reaction.message_id,
           emoji: message.reaction.emoji ?? "",
           occurredAt: message.timestamp,

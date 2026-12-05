@@ -127,8 +127,13 @@ describe("SendMessageUseCase", () => {
       expect(outbox.all()).toHaveLength(1);
     });
 
+    const FILE = {
+      key: "media/account-1/device-1/copy-1",
+      mimeType: "image/png",
+      sizeBytes: 3,
+    };
     const upload = (link: string, uploadId: string) =>
-      ({ type: "image", media: link, uploadId }) as const;
+      ({ type: "image", media: link, uploadId, file: FILE }) as const;
 
     it("our link to an upload of the account needs no permission, and is linked", async () => {
       const enqueue = vi.spyOn(outbox, "enqueue");
@@ -137,11 +142,11 @@ describe("SendMessageUseCase", () => {
         message: upload("https://s3.test/a?sig=1", "upload-1"),
       });
       expect(enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({ mediaUploadId: "upload-1" }),
+        expect.objectContaining({ media: FILE }),
       );
       await send({ source: "api" });
       expect(enqueue).toHaveBeenLastCalledWith(
-        expect.objectContaining({ mediaUploadId: null }),
+        expect.objectContaining({ media: null }),
       );
     });
 
@@ -585,7 +590,11 @@ describe("SendMessageUseCase", () => {
       outbox.extras.set(failedId, {
         stored: { type: "text", content: { text: "de novo" } },
         replyToMessageId: "quoted-1",
-        mediaUploadId: "upload-1",
+        media: {
+          key: "media/account-1/device-1/copy-1",
+          mimeType: "image/png",
+          sizeBytes: 3,
+        },
       });
       const before = Date.now();
 
@@ -616,7 +625,11 @@ describe("SendMessageUseCase", () => {
       expect(outbox.extras.get(result.messageId)).toEqual({
         stored: { type: "text", content: { text: "de novo" } },
         replyToMessageId: "quoted-1",
-        mediaUploadId: "upload-1",
+        media: {
+          key: "media/account-1/device-1/copy-1",
+          mimeType: "image/png",
+          sizeBytes: 3,
+        },
       });
     });
 

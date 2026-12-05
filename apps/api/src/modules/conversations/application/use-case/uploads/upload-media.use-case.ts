@@ -8,12 +8,9 @@ import {
   UPLOAD_MIME_TYPES,
 } from "@pingo/shared-types";
 import { DI_TOKENS } from "@core/container/tokens";
-import type { IMediaUploadsRepository } from "@modules/conversations/domain/repository/media-uploads-repository.interface";
 import { baseMimeType } from "@modules/conversations/domain/value-object/media-file";
 import {
-  UPLOAD_BYTES_PER_DAY,
   uploadKey,
-  uploadQuotaSince,
   UPLOADS_PER_DAY,
   uploadUsableUntil,
 } from "@modules/conversations/domain/value-object/media-upload";
@@ -23,6 +20,7 @@ import {
   TooManyRequestsError,
 } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
+import type { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import type { IStorageProvider } from "@shared/provider/storage-provider.interface";
 import { LimitPerKey } from "@shared/util/limit-per-key";
 import { matchesMimeType, SNIFF_BYTES } from "@shared/util/sniff-mime-type";
@@ -62,18 +60,25 @@ const wrongSize = (): BadRequestError =>
     ErrorCodes.FILE_REQUIRED,
   );
 
+const DAY_SECONDS = 24 * 60 * 60;
+
 /**
  * Keeps a file that any channel of the account can then send, for 24 h
  * (`media: { id }` in a send). It goes to the storage as it arrives, without
  * being held in memory; its first bytes must match the declared type.
+ *
+ * There is no row for it: the file is at `uploads/{accountId}/{id}`, so the
+ * path is what says whose it is, and the storage says its type and size
+ * (`stat`). The storage expires it by itself (a lifecycle rule of the bucket).
+ * An account uploads a limited number of files a day, counted in the cache.
  */
 @injectable()
 export class UploadMediaUseCase {
   constructor(
-    @inject(DI_TOKENS.MediaUploadsRepository)
-    private readonly uploads: IMediaUploadsRepository,
     @inject(DI_TOKENS.StorageProvider)
     private readonly storage: IStorageProvider,
+    @inject(DI_TOKENS.CacheProvider)
+    private readonly cache: ICacheProvider,
   ) {}
 
   async execute(
@@ -107,17 +112,7 @@ export class UploadMediaUseCase {
       );
     }
 
-    const used = await this.uploads.usage(accountId, uploadQuotaSince(now));
-    if (
-      used.count >= UPLOADS_PER_DAY ||
-      used.bytes + sizeBytes > UPLOAD_BYTES_PER_DAY
-    ) {
-      throw new TooManyRequestsError(
-        "The account has reached today's limit of uploaded files",
-        undefined,
-        ErrorCodes.UPLOAD_QUOTA_EXCEEDED,
-      );
-    }
+    await this.count(accountId);
 
     const id = randomUUID();
     const storageKey = uploadKey(accountId, id);
@@ -147,24 +142,6 @@ export class UploadMediaUseCase {
       }),
     );
 
-    try {
-      await this.uploads.create(
-        {
-          id,
-          accountId,
-          storageKey,
-          mimeType,
-          sizeBytes,
-          fileName: input.fileName,
-        },
-        now,
-      );
-    } catch (error) {
-      // Without its row, nothing would ever delete the file.
-      await this.storage.delete(storageKey).catch(() => undefined);
-      throw error;
-    }
-
     return {
       id,
       kind,
@@ -173,6 +150,27 @@ export class UploadMediaUseCase {
       fileName: input.fileName,
       usableUntil: uploadUsableUntil(now).toISOString(),
     };
+  }
+
+  /** Refuses the upload that passes the day's limit. Without the cache the
+   *  limit is not kept: an upload is never refused for that. */
+  private async count(accountId: string): Promise<void> {
+    let used: number;
+    try {
+      used = await this.cache.increment(
+        `media-uploads:${accountId}`,
+        DAY_SECONDS,
+      );
+    } catch {
+      return;
+    }
+    if (used > UPLOADS_PER_DAY) {
+      throw new TooManyRequestsError(
+        "The account has reached today's limit of uploaded files",
+        undefined,
+        ErrorCodes.UPLOAD_QUOTA_EXCEEDED,
+      );
+    }
   }
 }
 

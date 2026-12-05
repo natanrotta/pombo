@@ -37,6 +37,8 @@ export interface InboundMessage {
  *  it reacts to. */
 export interface InboundReaction {
   from: OfficialIdentity;
+  /** Meta's id of the reaction itself. */
+  waMessageId: string;
   /** Meta's id of the message it reacts to. */
   targetWaMessageId: string;
   /** Empty when the person removed it. */

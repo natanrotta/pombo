@@ -119,6 +119,10 @@ func fillOwn(
 			content = $5, content_type = $6, raw = $7,
 			sender_jid = $8, sender_name = $9,
 			has_media = $10, media_mime_type = $11, media_size = $12,
+			-- A file the API did not keep a copy of (it came from a URL) is
+			-- copied to the storage by its media loop.
+			media_status = CASE WHEN $10 AND media_status IS NULL
+				THEN 'PENDING'::media_status ELSE media_status END,
 			is_forwarded = $13, occurred_at = $14,
 			reply_to_message_id = COALESCE(
 				(SELECT q.id FROM message q WHERE q.chat_id = $2 AND q.wa_message_id = $15),

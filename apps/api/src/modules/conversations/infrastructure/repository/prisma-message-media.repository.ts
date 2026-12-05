@@ -3,43 +3,47 @@ import type { DeviceType, MediaStatus } from "@pingo/shared-types";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { recordDeadLetter } from "@core/database/record-dead-letter";
-import type {
-  media_status as PrismaMediaStatus,
-  Prisma,
-} from "@generated/prisma/client";
+import type { Prisma } from "@generated/prisma/client";
 import type { AvatarTarget } from "@modules/conversations/domain/provider/channel.interface";
 import type {
+  ClaimedMedia,
   IMessageMediaRepository,
   MessageMedia,
   StoredAvatar,
-  StoredFileDeletion,
 } from "@modules/conversations/domain/repository/message-media-repository.interface";
-import type {
-  AvatarWork,
-  MediaStoreWork,
-} from "@modules/conversations/domain/value-object/media-queues";
-import type {
-  QueueFailure,
-  WorkState,
-} from "@shared/provider/queue-provider.interface";
+import type { AvatarWork } from "@modules/conversations/domain/value-object/media-queues";
+import type { QueueFailure } from "@shared/provider/queue-provider.interface";
 
-const WITH_TYPE = {
-  message: { select: { chat: { select: { type: true } } } },
-} as const;
+const MEDIA = {
+  id: true,
+  account_id: true,
+  device_id: true,
+  media_status: true,
+  media_key: true,
+  media_mime_type: true,
+  deleted_at: true,
+  chat: { select: { type: true } },
+} as const satisfies Prisma.messageSelect;
 
-type MediaRow = Prisma.message_mediaGetPayload<{ include: typeof WITH_TYPE }>;
+type MediaRow = Prisma.messageGetPayload<{ select: typeof MEDIA }>;
 
-const toMedia = (row: MediaRow): MessageMedia => ({
-  id: row.id,
-  accountId: row.account_id,
-  deviceId: row.device_id,
-  messageId: row.message_id,
-  deviceType: row.message.chat.type,
-  status: row.status.toLowerCase() as MediaStatus,
-  storageKey: row.storage_key,
-  mimeType: row.mime_type,
-  uploadId: row.upload_id,
-});
+/** A message without media has none. One that was deleted lost its file, even
+ *  before the loop cleared the row. */
+const toMedia = (row: MediaRow): MessageMedia | null =>
+  row.media_status === null
+    ? null
+    : {
+        id: row.id,
+        accountId: row.account_id,
+        deviceId: row.device_id,
+        messageId: row.id,
+        deviceType: row.chat.type,
+        status: (row.deleted_at === null
+          ? row.media_status.toLowerCase()
+          : "unavailable") as MediaStatus,
+        storageKey: row.deleted_at === null ? row.media_key : null,
+        mimeType: row.media_mime_type,
+      };
 
 const run = async <T>(work: () => Promise<T>): Promise<T> => {
   try {
@@ -51,11 +55,11 @@ const run = async <T>(work: () => Promise<T>): Promise<T> => {
 
 @injectable()
 export class PrismaMessageMediaRepository implements IMessageMediaRepository {
-  find(accountId: string, mediaId: string): Promise<MessageMedia | null> {
+  find(accountId: string, messageId: string): Promise<MessageMedia | null> {
     return run(async () => {
-      const row = await prisma.message_media.findFirst({
-        include: WITH_TYPE,
-        where: { id: mediaId, account_id: accountId },
+      const row = await prisma.message.findFirst({
+        select: MEDIA,
+        where: { id: messageId, account_id: accountId },
       });
       return row ? toMedia(row) : null;
     });
@@ -67,13 +71,9 @@ export class PrismaMessageMediaRepository implements IMessageMediaRepository {
     messageId: string,
   ): Promise<MessageMedia | null> {
     return run(async () => {
-      const row = await prisma.message_media.findFirst({
-        include: WITH_TYPE,
-        where: {
-          message_id: messageId,
-          device_id: deviceId,
-          account_id: accountId,
-        },
+      const row = await prisma.message.findFirst({
+        select: MEDIA,
+        where: { id: messageId, device_id: deviceId, account_id: accountId },
       });
       return row ? toMedia(row) : null;
     });
@@ -91,108 +91,116 @@ export class PrismaMessageMediaRepository implements IMessageMediaRepository {
     });
   }
 
-  claimPendingInternal(
-    before: Date,
-    now: Date,
-    limit: number,
-  ): Promise<{ mediaId: string; since: Date }[]> {
-    return run(async () => {
-      const rows = await prisma.$queryRaw<{ id: string; created_at: Date }[]>`
-        UPDATE message_media SET claimed_at = ${now}
-        WHERE id IN (
-          SELECT id FROM message_media
-          WHERE status = 'PENDING'
-            AND (claimed_at IS NULL OR claimed_at < ${before})
-          ORDER BY created_at
-          LIMIT ${limit}
-          FOR UPDATE SKIP LOCKED)
-        RETURNING id, created_at`;
-      return rows.map((row) => ({ mediaId: row.id, since: row.created_at }));
-    });
+  isKeyUsed(accountId: string, storageKey: string): Promise<boolean> {
+    return run(
+      async () =>
+        (await prisma.message.count({
+          where: { account_id: accountId, media_key: storageKey },
+          take: 1,
+        })) > 0,
+    );
   }
 
-  findInternal(mediaId: string): Promise<MessageMedia | null> {
+  claimPendingInternal(
+    now: Date,
+    limit: number,
+    retryAt: (attempts: number) => Date,
+  ): Promise<ClaimedMedia[]> {
+    return run(() =>
+      prisma.$transaction(async (tx) => {
+        // Never waits for a row in use: whoever holds it is storing it, or
+        // another process took it in this same round.
+        const due = await tx.$queryRaw<
+          { id: string; media_attempts: number }[]
+        >`
+          SELECT id, media_attempts FROM message
+          WHERE media_status = 'PENDING'
+            AND (media_next_at IS NULL OR media_next_at <= ${now})
+          ORDER BY media_next_at NULLS FIRST
+          LIMIT ${limit}
+          FOR UPDATE SKIP LOCKED`;
+        const claimed: ClaimedMedia[] = [];
+        for (const row of due) {
+          const attempts = row.media_attempts + 1;
+          // `updated_at` stays: it can be the time of a receipt.
+          await tx.$executeRaw`
+            UPDATE message
+            SET media_attempts = ${attempts}, media_next_at = ${retryAt(attempts)}
+            WHERE id = ${row.id}`;
+          claimed.push({ messageId: row.id, attempts });
+        }
+        return claimed;
+      }),
+    );
+  }
+
+  findInternal(messageId: string): Promise<MessageMedia | null> {
     return run(async () => {
-      const row = await prisma.message_media.findUnique({
-        include: WITH_TYPE,
-        where: { id: mediaId },
+      const row = await prisma.message.findUnique({
+        select: MEDIA,
+        where: { id: messageId },
       });
       return row ? toMedia(row) : null;
     });
   }
 
   markStoredInternal(
-    mediaId: string,
+    messageId: string,
     stored: { storageKey: string; sizeBytes: number; mimeType: string },
-    now: Date,
   ): Promise<boolean> {
     return run(async () => {
-      const { count } = await prisma.message_media.updateMany({
-        where: { id: mediaId, status: "PENDING" },
-        data: {
-          status: "STORED",
-          storage_key: stored.storageKey,
-          size_bytes: stored.sizeBytes,
-          mime_type: stored.mimeType,
-          stored_at: now,
-        },
-      });
+      const count = await prisma.$executeRaw`
+        UPDATE message SET
+          media_status = 'STORED', media_key = ${stored.storageKey},
+          media_size = ${stored.sizeBytes}, media_mime_type = ${stored.mimeType},
+          media_next_at = NULL
+        WHERE id = ${messageId} AND media_status = 'PENDING'
+          AND deleted_at IS NULL`;
       return count > 0;
     });
   }
 
   async settleInternal(
-    mediaId: string,
-    status: Extract<PrismaMediaStatus, "UNAVAILABLE" | "NOT_STORED">,
+    messageId: string,
+    status: "UNAVAILABLE" | "NOT_STORED" | "FAILED",
   ): Promise<void> {
-    await run(() =>
-      prisma.message_media.updateMany({
-        where: { id: mediaId, status: "PENDING" },
-        data: { status },
-      }),
+    await run(
+      () => prisma.$executeRaw`
+        UPDATE message
+        SET media_status = ${status}::media_status, media_next_at = NULL
+        WHERE id = ${messageId} AND media_status = 'PENDING'`,
     );
   }
 
-  async failInternal(failure: QueueFailure<MediaStoreWork>): Promise<void> {
-    await run(() =>
+  releaseDeletedInternal(limit: number): Promise<string[]> {
+    return run(() =>
       prisma.$transaction(async (tx) => {
-        const isNew = await recordDeadLetter(tx, failure);
-        if (!isNew || !failure.work) return;
-        await tx.message_media.updateMany({
-          where: { id: failure.work.mediaId, status: "PENDING" },
-          data: { status: "FAILED" },
+        await tx.$executeRaw`
+          UPDATE message SET media_status = 'UNAVAILABLE', media_next_at = NULL
+          WHERE media_status = 'PENDING' AND deleted_at IS NOT NULL`;
+        const freed = await tx.$queryRaw<{ media_key: string }[]>`
+          WITH gone AS (
+            SELECT id, media_key FROM message
+            WHERE deleted_at IS NOT NULL AND media_key IS NOT NULL
+            ORDER BY id
+            LIMIT ${limit}
+            FOR UPDATE SKIP LOCKED)
+          UPDATE message m
+          SET media_key = NULL, media_status = 'UNAVAILABLE', media_next_at = NULL
+          FROM gone WHERE m.id = gone.id
+          RETURNING gone.media_key`;
+        const keys = [...new Set(freed.map((row) => row.media_key))];
+        if (keys.length === 0) return [];
+        // A message sent again has the file of the one that failed.
+        const kept = await tx.message.findMany({
+          where: { media_key: { in: keys } },
+          select: { media_key: true },
+          distinct: ["media_key"],
         });
+        const inUse = new Set(kept.map((row) => row.media_key));
+        return keys.filter((key) => !inUse.has(key));
       }),
     );
-  }
-
-  reopenInternal(mediaId: string): Promise<boolean> {
-    return run(async () => {
-      const { count } = await prisma.message_media.updateMany({
-        where: { id: mediaId, status: { in: ["PENDING", "FAILED"] } },
-        data: { status: "PENDING", claimed_at: null },
-      });
-      return count > 0;
-    });
-  }
-
-  stateInternal(mediaId: string): Promise<WorkState> {
-    return run(async () => {
-      const row = await prisma.message_media.findUnique({
-        where: { id: mediaId },
-        select: { status: true },
-      });
-      switch (row?.status) {
-        case undefined:
-          return "gone";
-        case "PENDING":
-          return "pending";
-        case "FAILED":
-          return "failed";
-        default:
-          return "done";
-      }
-    });
   }
 
   claimAvatarChecksInternal(
@@ -256,13 +264,19 @@ export class PrismaMessageMediaRepository implements IMessageMediaRepository {
     chatId: string,
     storageKey: string | null,
     now: Date,
-  ): Promise<boolean> {
+  ): Promise<{ saved: boolean; replaced: string | null }> {
     return run(async () => {
-      const { count } = await prisma.chat.updateMany({
-        where: { id: chatId },
-        data: { avatar_key: storageKey, avatar_checked_at: now },
-      });
-      return count > 0;
+      const [row] = await prisma.$queryRaw<{ replaced: string | null }[]>`
+        UPDATE chat c
+        SET avatar_key = ${storageKey}, avatar_checked_at = ${now}
+        FROM (SELECT id, avatar_key FROM chat WHERE id = ${chatId} FOR UPDATE) old
+        WHERE c.id = old.id
+        RETURNING old.avatar_key AS replaced`;
+      if (!row) return { saved: false, replaced: null };
+      return {
+        saved: true,
+        replaced: row.replaced === storageKey ? null : row.replaced,
+      };
     });
   }
 
@@ -273,63 +287,6 @@ export class PrismaMessageMediaRepository implements IMessageMediaRepository {
   chatExistsInternal(chatId: string): Promise<boolean> {
     return run(
       async () => (await prisma.chat.count({ where: { id: chatId } })) > 0,
-    );
-  }
-
-  async forgetInternal(file: {
-    storageKey: string;
-    accountId: string;
-    source: string;
-  }): Promise<void> {
-    await run(() =>
-      prisma.stored_file_deletion.createMany({
-        data: [
-          {
-            storage_key: file.storageKey,
-            account_id: file.accountId,
-            source: file.source,
-          },
-        ],
-        skipDuplicates: true,
-      }),
-    );
-  }
-
-  listDeletionsInternal(
-    limit: number,
-    failedSince: Date,
-  ): Promise<StoredFileDeletion[]> {
-    return run(async () => {
-      const rows = await prisma.stored_file_deletion.findMany({
-        where: {
-          deleted_at: null,
-          OR: [{ failed_at: null }, { failed_at: { lt: failedSince } }],
-        },
-        orderBy: { requested_at: "asc" },
-        take: limit,
-        select: { id: true, storage_key: true },
-      });
-      return rows.map((row) => ({ id: row.id, storageKey: row.storage_key }));
-    });
-  }
-
-  async markDeletedInternal(ids: string[], now: Date): Promise<void> {
-    if (ids.length === 0) return;
-    await run(() =>
-      prisma.stored_file_deletion.updateMany({
-        where: { id: { in: ids }, deleted_at: null },
-        data: { deleted_at: now },
-      }),
-    );
-  }
-
-  async markFailedInternal(ids: string[], now: Date): Promise<void> {
-    if (ids.length === 0) return;
-    await run(() =>
-      prisma.stored_file_deletion.updateMany({
-        where: { id: { in: ids }, deleted_at: null },
-        data: { failed_at: now },
-      }),
     );
   }
 }

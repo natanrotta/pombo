@@ -3,6 +3,7 @@ import type {
   StoredContent,
   StoredMessageType,
 } from "@pingo/shared-types";
+import type { SentFile } from "@modules/conversations/domain/provider/channel.interface";
 import { OutboxMessage } from "../entity/outbox-message.entity";
 import { type MessageType } from "../value-object/message-type";
 import type {
@@ -26,8 +27,9 @@ export interface EnqueueData {
   stored: { type: StoredMessageType | CarrierType; content: StoredContent };
   /** The message it quotes, of the same chat. */
   replyToMessageId?: string | null | undefined;
-  /** The upload whose file it sends (`content.media` is a link to it). */
-  mediaUploadId?: string | null | undefined;
+  /** The message's own copy of the upload it sends (`content.media` is a
+   *  link to it): the row has its file from the start. */
+  media?: SentFile | null | undefined;
   expiresAt: Date;
   /** Set when the recipient never wrote to this number: the send is refused if
    *  it would exceed this many different people since `since`. */
@@ -39,7 +41,8 @@ export interface QueuedSend {
   message: OutboxMessage;
   stored: EnqueueData["stored"];
   replyToMessageId: string | null;
-  mediaUploadId: string | null;
+  /** The file it was sent with: one sent again shares it. */
+  media: SentFile | null;
 }
 
 export type EnqueueResult =

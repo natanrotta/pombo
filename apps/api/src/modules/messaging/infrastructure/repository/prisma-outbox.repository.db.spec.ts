@@ -72,7 +72,8 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
       attempts: 0,
       is_first_contact: false,
       has_media: false,
-      media_upload_id: null,
+      media_status: null,
+      media_key: null,
       expires_at: inAnHour,
     });
     expect(row.send_after!.getTime()).toBeGreaterThanOrEqual(before - 1000);
@@ -102,38 +103,69 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
 
   it("marks a first contact, and the quote and the upload of a send", async () => {
     const quoted = await created();
-    const upload = await prisma.media_upload.create({
-      data: {
-        account_id: device.accountId,
-        mime_type: "image/jpeg",
-        size_bytes: 3,
-        storage_key: `uploads/${randomUUID()}`,
-      },
-    });
+    const file = {
+      key: `media/${device.accountId}/${device.deviceId}/${randomUUID()}`,
+      mimeType: "image/jpeg",
+      sizeBytes: 3,
+    };
     const { id } = await created({
       type: "image",
       content: { media: "https://files.test/a.jpg" } as never,
       stored: { type: "image", content: { media: {} } },
       replyToMessageId: quoted.id,
-      mediaUploadId: upload.id,
+      media: file,
       firstContact: { limit: 5, since: new Date(Date.now() - 86_400_000) },
     });
+    // The copy of the upload is the message's file from the start: nothing
+    // is left for the media loop.
     expect(await rowOf(id)).toMatchObject({
       is_first_contact: true,
       reply_to_message_id: quoted.id,
       has_media: true,
-      media_upload_id: upload.id,
       content_type: "image",
+      media_status: "STORED",
+      media_key: file.key,
+      media_mime_type: "image/jpeg",
+      media_size: 3,
     });
-    // The trigger made the file's row, from the upload.
+    expect(await rowOf(quoted.id)).toMatchObject({
+      has_media: false,
+      media_status: null,
+      media_key: null,
+    });
+  });
+
+  it("a file sent from a URL has no file yet: the connector says it when it leaves", async () => {
+    const { id } = await created({
+      type: "image",
+      content: { media: "https://files.test/a.jpg" } as never,
+      stored: { type: "image", content: { media: {} } },
+    });
+    expect(await rowOf(id)).toMatchObject({
+      has_media: false,
+      media_status: null,
+      media_key: null,
+    });
     expect(
-      await prisma.message_media.findUniqueOrThrow({
-        where: { message_id: id },
-      }),
-    ).toMatchObject({ upload_id: upload.id });
+      (await sut.findQueued(device.accountId, device.deviceId, id))?.media,
+    ).toBeNull();
+  });
+
+  it("finds the file of a send, for the one that sends it again", async () => {
+    const file = {
+      key: `media/${device.accountId}/${device.deviceId}/${randomUUID()}`,
+      mimeType: "application/pdf",
+      sizeBytes: 9,
+    };
+    const { id } = await created({
+      type: "document",
+      content: { media: "https://files.test/a.pdf" } as never,
+      stored: { type: "document", content: { media: {} } },
+      media: file,
+    });
     expect(
-      await prisma.message_media.count({ where: { message_id: quoted.id } }),
-    ).toBe(0);
+      (await sut.findQueued(device.accountId, device.deviceId, id))?.media,
+    ).toEqual(file);
   });
 
   it("simultaneous first contacts never pass the limit", async () => {
@@ -248,7 +280,7 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
       expect(found).toMatchObject({
         stored: { type: "text", content: { text: "oi" } },
         replyToMessageId: quoted.id,
-        mediaUploadId: null,
+        media: null,
       });
       expect(found?.message).toMatchObject({
         id,
@@ -355,6 +387,77 @@ describe.skipIf(noTestDatabase)("PrismaOutboxRepository (Postgres)", () => {
         expect(await chatOf("bia@lid")).toBeNull();
       },
     );
+
+    it.each([
+      ["👍", "👍"],
+      ["", ""],
+    ])(
+      "a reaction %j is a row that names its target, and says what it will show",
+      async (emoji, shown) => {
+        const target = await created();
+        await prisma.message.update({
+          where: { id: target.id },
+          data: { wa_message_id: "WA-1", status: "SERVER_ACK" },
+        });
+        const result = await sut.enqueue(
+          data({
+            type: "reaction",
+            content: { emoji, targetMessageId: target.id },
+            stored: { type: "reaction", content: {} },
+          }),
+        );
+        if (result.kind !== "created") throw new Error("not enqueued");
+        expect(await rowOf(result.message.id)).toMatchObject({
+          content_type: "reaction",
+          content: JSON.stringify({ reaction: { emoji: shown } }),
+          target_wa_message_id: "WA-1",
+          reply_to_message_id: target.id,
+          status: "PENDING",
+          has_media: false,
+          media_status: null,
+        });
+      },
+    );
+
+    it("a reaction to a message of another device names no target", async () => {
+      const other = await seedDevice();
+      try {
+        const chat = await prisma.chat.create({
+          data: {
+            account_id: other.accountId,
+            device_id: other.deviceId,
+            jid: "ana@lid",
+          },
+        });
+        const theirs = await prisma.message.create({
+          data: {
+            account_id: other.accountId,
+            device_id: other.deviceId,
+            chat_id: chat.id,
+            type: "INBOUND",
+            content_type: "text",
+            content: "{}",
+            wa_message_id: "THEIRS",
+            occurred_at: new Date(),
+          },
+        });
+        await created();
+        const result = await sut.enqueue(
+          data({
+            type: "reaction",
+            content: { emoji: "👍", targetMessageId: theirs.id },
+            stored: { type: "reaction", content: {} },
+          }),
+        );
+        if (result.kind !== "created") throw new Error("not enqueued");
+        expect(await rowOf(result.message.id)).toMatchObject({
+          target_wa_message_id: null,
+          reply_to_message_id: null,
+        });
+      } finally {
+        await other.remove();
+      }
+    });
 
     it.each(["reaction", "revoke"] as const)(
       "a %s neither moves its chat, nor brings it back, nor is its preview",

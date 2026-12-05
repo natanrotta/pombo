@@ -3,13 +3,10 @@ import { injectable } from "tsyringe";
 import { toMessageError } from "@modules/conversations/domain/value-object/message-error";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { recordChatActivity } from "@core/database/chat-activity";
-import { carrierStatus } from "@core/database/reaction-carrier";
+import { carrierStatus, NOT_A_CARRIER } from "@core/database/reaction-carrier";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
-import {
-  saveMessageReaction,
-  settlePersonReactor,
-} from "@core/database/save-message-reaction";
+import { saveMessageReaction } from "@core/database/save-message-reaction";
 import type { Prisma } from "@generated/prisma/client";
 import {
   canMoveStatus,
@@ -75,13 +72,15 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
         const [saved] = await tx.$queryRaw<{ id: string; chat_id: string }[]>`
           INSERT INTO message
             (id, account_id, device_id, chat_id, type, content_type,
-             content, raw, has_media, media_mime_type,
+             content, raw, has_media, media_mime_type, media_status,
              wa_message_id, sender_name, reply_to_message_id, is_forwarded,
              occurred_at, error_code, error_reason, error_details, created_at)
           VALUES
             (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId}, 'INBOUND',
              ${message.type}::message_content_type, ${content}, ${raw},
              ${message.media !== null}, ${message.media?.mimeType ?? null},
+             -- The media loop copies the file from Meta.
+             ${message.media === null ? null : "PENDING"}::media_status,
              ${message.waMessageId}, ${message.from.name ?? null},
              (SELECT id FROM message
               WHERE chat_id = ${chatId}
@@ -127,21 +126,15 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
         // As before it stopped being a message: it is something the person did,
         // so it opens the window and moves the chat up, but it is no preview.
         await touchChat(tx, chatId, occurredAt, true);
-        // The chat is one person, whichever id Meta gave this time: who
-        // reacted is the id the chat has now (as the migration that moved the
-        // old reactions took it), and the rows of an id it had before follow.
-        const [chat] = await tx.$queryRaw<{ person: string }[]>`
-          SELECT COALESCE(bsuid, phone, id) AS person FROM chat
-          WHERE id = ${chatId}`;
-        const reactor = chat?.person ?? chatId;
-        await settlePersonReactor(tx, chatId, reactor);
+        // A row of its own, never a message of the chat: what its target shows
+        // is the newest one of the person.
         await saveMessageReaction(tx, {
           accountId: target.accountId,
           deviceId: target.deviceId,
           chatId,
           chatJid: null,
+          waMessageId: reaction.waMessageId,
           targetWaMessageId: reaction.targetWaMessageId,
-          reactor,
           fromMe: false,
           sender: from.bsuid ?? from.phone,
           senderName: from.name ?? null,
@@ -258,6 +251,8 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
           device_id: deviceId,
           type: "INBOUND",
           read_at: null,
+          // A reaction is nothing to read.
+          ...NOT_A_CARRIER,
         },
         orderBy: [{ occurred_at: "desc" }, { id: "desc" }],
         select: { wa_message_id: true, occurred_at: true },
@@ -287,6 +282,7 @@ export class PrismaOfficialInboxRepository implements IOfficialInboxRepository {
             chat_id: chatId,
             type: "INBOUND",
             read_at: null,
+            ...NOT_A_CARRIER,
             occurred_at: { lte: until },
           },
           data: { read_at: now },

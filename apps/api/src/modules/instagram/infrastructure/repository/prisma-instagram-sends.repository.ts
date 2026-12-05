@@ -12,8 +12,8 @@ import {
   shownType,
 } from "@core/database/reaction-carrier";
 import {
-  OWN_REACTOR,
-  saveMessageReaction,
+  reactionContent,
+  tellReactionChange,
 } from "@core/database/save-message-reaction";
 import { isKeyInUse, KeyInUseError } from "@core/database/send-key";
 import type { Prisma } from "@generated/prisma/client";
@@ -97,7 +97,14 @@ export class PrismaInstagramSendsRepository implements IInstagramSendsRepository
             ? null
             : parseJson<InstagramOutgoing>(row.outgoing),
         content: parseJson(row.content) ?? {},
-        mediaUploadId: row.media_upload_id,
+        media:
+          row.media_key === null
+            ? null
+            : {
+                key: row.media_key,
+                mimeType: row.media_mime_type ?? "application/octet-stream",
+                sizeBytes: row.media_size ?? 0,
+              },
         replyToMessageId: row.reply_to_message_id,
       };
     } catch (error) {
@@ -127,13 +134,6 @@ export class PrismaInstagramSendsRepository implements IInstagramSendsRepository
           where: { device_id: deviceId, idempotency_key: idempotencyKey },
         });
         if (used > 0) throw new KeyInUseError();
-        // The upload may be gone by the time a message is sent again.
-        const upload = data.mediaUploadId
-          ? await tx.media_upload.findUnique({
-              where: { id: data.mediaUploadId },
-              select: { id: true },
-            })
-          : null;
         await tx.message.create({
           data: {
             id,
@@ -142,13 +142,24 @@ export class PrismaInstagramSendsRepository implements IInstagramSendsRepository
             chat_id: chatId,
             type: "OUTBOUND",
             content_type: data.contentType,
-            content: JSON.stringify(data.content),
+            // A reaction row says what its target will show once Meta takes it.
+            ...(data.outgoing.kind === "reaction"
+              ? {
+                  content: reactionContent(data.outgoing.react ? HEART : ""),
+                  target_wa_message_id: data.outgoing.mid,
+                }
+              : { content: JSON.stringify(data.content) }),
             outgoing: JSON.stringify(data.outgoing),
             idempotency_key: idempotencyKey,
             request_hash: data.requestHash,
-            // Only an upload's file is kept: it is copied from the upload.
-            has_media: upload !== null,
-            media_upload_id: upload?.id ?? null,
+            // Only an upload's file is kept: the message has its copy.
+            has_media: data.media !== null,
+            ...(data.media && {
+              media_status: "STORED",
+              media_key: data.media.key,
+              media_mime_type: data.media.mimeType,
+              media_size: data.media.sizeBytes,
+            }),
             source: data.source,
             sent_by_user_id: data.sentByUserId,
             reply_to_message_id: data.replyToMessageId,
@@ -204,32 +215,26 @@ export class PrismaInstagramSendsRepository implements IInstagramSendsRepository
         if (!chatId) return;
         const now = new Date();
         if (outgoing.kind === "reaction") {
-          // Already settled (it failed meanwhile): an older reaction must not
-          // overwrite what came after it.
-          const { count } = await tx.message.updateMany({
-            where: { id, status: "PENDING" },
-            data: { status: "SERVER_ACK" },
-          });
-          if (count === 0) return;
-          const { account_id: accountId } = await tx.message.findUniqueOrThrow({
-            where: { id },
-            select: { account_id: true },
-          });
-          // Meta has it: from now on the target shows it, as ours. Meta tells
-          // no time, so it is now.
-          await saveMessageReaction(tx, {
-            accountId,
-            deviceId,
-            chatId,
-            chatJid: null,
-            targetWaMessageId: outgoing.mid,
-            reactor: OWN_REACTOR,
-            fromMe: true,
-            sender: null,
-            senderName: null,
-            emoji: outgoing.react ? HEART : "",
-            occurredAt: now,
-          });
+          // Meta has it: from now on the target shows it, as ours. One that
+          // failed meanwhile stays failed, and shows nothing.
+          await tellReactionChange(
+            tx,
+            {
+              deviceId,
+              chatId,
+              chatJid: null,
+              targetWaMessageId: outgoing.mid,
+              fromMe: true,
+              sender: null,
+              senderName: null,
+            },
+            async () => {
+              await tx.message.updateMany({
+                where: { id, status: "PENDING" },
+                data: { status: "SERVER_ACK" },
+              });
+            },
+          );
           return;
         }
         const before = await tx.message.findUniqueOrThrow({

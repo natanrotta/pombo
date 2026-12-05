@@ -57,6 +57,50 @@ describe("UploadDeviceAvatarUseCase", () => {
     expect(result).toMatchObject({ id: device.id, type: "WHATSAPP_OFFICIAL" });
   });
 
+  it("deletes the file of the photo it took the place of, once the new one is saved", async () => {
+    const { devices, profiles, storage, sut } = setup();
+    storage.delete.mockResolvedValue(undefined);
+    const device = devices.seed({ accountId: "a" });
+    profiles.findAvatarKey.mockResolvedValue("avatars/a/d/device/old");
+
+    await sut.execute("a", device.id, image());
+
+    expect(profiles.findAvatarKey).toHaveBeenCalledWith("a", device.id);
+    expect(storage.delete).toHaveBeenCalledExactlyOnceWith(
+      "avatars/a/d/device/old",
+    );
+    expect(storage.delete.mock.invocationCallOrder[0]).toBeGreaterThan(
+      profiles.saveUploadedAvatar.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("a first photo replaces none, and an old file that cannot be deleted does not fail the upload", async () => {
+    const { devices, profiles, storage, sut } = setup();
+    const device = devices.seed({ accountId: "a" });
+    await sut.execute("a", device.id, image());
+    expect(storage.delete).not.toHaveBeenCalled();
+
+    profiles.findAvatarKey.mockResolvedValue("avatars/a/d/device/old");
+    storage.delete.mockRejectedValue(new Error("s3 down"));
+    await expect(sut.execute("a", device.id, image())).resolves.toMatchObject({
+      id: device.id,
+    });
+  });
+
+  it("keeps the old photo's file when the new one was not saved", async () => {
+    const { devices, profiles, storage, sut } = setup();
+    storage.delete.mockResolvedValue(undefined);
+    const device = devices.seed({ accountId: "a" });
+    profiles.findAvatarKey.mockResolvedValue("avatars/a/d/device/old");
+    profiles.saveUploadedAvatar.mockResolvedValue(false);
+
+    await expect(sut.execute("a", device.id, image())).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    const [, key] = storage.upload.mock.calls[0]!;
+    expect(storage.delete.mock.calls).toEqual([[key]]);
+  });
+
   it("gives every upload its own key, so the address of the photo changes", async () => {
     const { devices, storage, sut } = setup();
     const device = devices.seed({ accountId: "a" });

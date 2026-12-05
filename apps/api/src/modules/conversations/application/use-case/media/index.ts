@@ -1,5 +1,4 @@
 export { FetchAvatarUseCase } from "./fetch-avatar.use-case";
-export { PurgeStoredFilesUseCase } from "./purge-stored-files.use-case";
 export {
   type MediaFile,
   type MediaRead,

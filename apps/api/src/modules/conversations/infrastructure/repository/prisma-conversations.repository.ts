@@ -13,13 +13,14 @@ import {
   carrierStatus,
   NOT_A_CARRIER,
   notACarrier,
+  REACTION_CARRIER_TYPE,
   shownType,
 } from "@core/database/reaction-carrier";
+import { reactionEmojiOf } from "@core/database/save-message-reaction";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { Prisma } from "@generated/prisma/client";
 import type {
   chat as PrismaChat,
-  media_status as PrismaMediaStatus,
   message as PrismaMessage,
 } from "@generated/prisma/client";
 import { Chat } from "@modules/conversations/domain/entity/chat.entity";
@@ -51,13 +52,11 @@ const WITHOUT_RAW = { raw: true, outgoing: true } as const;
 const WITHOUT_LAST = { last_message: true } as const;
 const WITH_JID = {
   chat: { select: { jid: true } },
-  media: { select: { id: true, status: true } },
 } as const;
 
 type ChatRow = Omit<PrismaChat, keyof typeof WITHOUT_LAST>;
 type MessageRow = Omit<PrismaMessage, keyof typeof WITHOUT_RAW> & {
   chat: { jid: string | null };
-  media: { id: string; status: PrismaMediaStatus } | null;
 };
 
 /** `chat.last_message`, as the trigger `message_sync_chat` writes it. */
@@ -216,16 +215,25 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         (row.wa_message_id !== null &&
           reactions.get(reactionKey(row.chat_id, row.wa_message_id))) ||
         [],
-      media: row.media && {
-        id: row.media.id,
-        status: row.media.status.toLowerCase() as MediaStatus,
+      // The file of a deleted message is gone, or about to be.
+      media: row.media_status && {
+        id: row.id,
+        status: (row.deleted_at
+          ? "unavailable"
+          : row.media_status.toLowerCase()) as MediaStatus,
       },
     });
   }
 
-  /** The messages with their reactions, read for the whole page at once. A
-   *  reaction points to the provider's id of its message, and not to our row:
-   *  it can come before the message. */
+  /**
+   * The messages with their reactions, read for the whole page at once. A
+   * reaction is a `reaction` row that names the provider's id of its message,
+   * and not our row: it can come before the message. What a message shows is
+   * the newest row of each person (ours, the member of a group, or the person
+   * of the chat), unless that one removed it; one that Pingo sends counts
+   * once the channel took it. As `shownReaction`
+   * (`core/database/save-message-reaction`) and the connector decide.
+   */
   private async toMessages(rows: MessageRow[]): Promise<ChatMessage[]> {
     const targets = rows.flatMap((row) =>
       row.wa_message_id === null ? [] : [row.wa_message_id],
@@ -233,26 +241,67 @@ export class PrismaConversationsRepository implements IConversationsRepository {
     const found =
       targets.length === 0
         ? []
-        : await prisma.message_reaction.findMany({
+        : await prisma.message.findMany({
             where: {
               chat_id: { in: [...new Set(rows.map((row) => row.chat_id))] },
+              content_type: REACTION_CARRIER_TYPE,
               target_wa_message_id: { in: targets },
-              // A removed one is a tombstone that only keeps the order.
-              emoji: { not: "" },
+              OR: [
+                { status: null },
+                {
+                  status: {
+                    notIn: ["PENDING", "SENDING", "FAILED", "UNCERTAIN"],
+                  },
+                },
+              ],
             },
-            orderBy: [{ occurred_at: "asc" }, { id: "asc" }],
+            select: {
+              chat_id: true,
+              target_wa_message_id: true,
+              type: true,
+              sender_jid: true,
+              sender_name: true,
+              content: true,
+              occurred_at: true,
+              chat: { select: { is_group: true } },
+            },
+            orderBy: [
+              { occurred_at: "asc" },
+              { created_at: "asc" },
+              { id: "asc" },
+            ],
           });
-    const reactions = new Map<string, MessageReaction[]>();
+    // The newest of each person replaces the older ones.
+    const newest = new Map<string, Map<string, MessageReaction>>();
     for (const reaction of found) {
-      const key = reactionKey(reaction.chat_id, reaction.target_wa_message_id);
-      const list = reactions.get(key) ?? [];
-      list.push({
-        emoji: reaction.emoji,
-        fromMe: reaction.from_me,
+      const key = reactionKey(
+        reaction.chat_id,
+        reaction.target_wa_message_id ?? "",
+      );
+      const reactor =
+        reaction.type === "OUTBOUND"
+          ? "me"
+          : reaction.chat.is_group
+            ? `jid:${reaction.sender_jid ?? ""}`
+            : "them";
+      const ofMessage = newest.get(key) ?? new Map<string, MessageReaction>();
+      // Deleted first, so that it takes the place of the newest in the order.
+      ofMessage.delete(reactor);
+      ofMessage.set(reactor, {
+        emoji: reactionEmojiOf(reaction.content),
+        fromMe: reaction.type === "OUTBOUND",
         senderName: reaction.sender_name,
         reactedAt: reaction.occurred_at,
       });
-      reactions.set(key, list);
+      newest.set(key, ofMessage);
+    }
+    const reactions = new Map<string, MessageReaction[]>();
+    for (const [key, ofMessage] of newest) {
+      reactions.set(
+        key,
+        // One without an emoji removed the reaction.
+        [...ofMessage.values()].filter(({ emoji }) => emoji !== ""),
+      );
     }
     return rows.map((row) => this.toMessage(row, reactions));
   }
@@ -479,7 +528,12 @@ export class PrismaConversationsRepository implements IConversationsRepository {
         // Pingo: no receipt goes to the person (`readReceiptTargetInternal`
         // reads the rows of one mark, by its time).
         await tx.message.updateMany({
-          where: { chat_id: chatId, type: "INBOUND", read_at: null },
+          where: {
+            chat_id: chatId,
+            type: "INBOUND",
+            read_at: null,
+            ...NOT_A_CARRIER,
+          },
           data: { read_at: now },
         });
         return true;
@@ -620,6 +674,8 @@ export class PrismaConversationsRepository implements IConversationsRepository {
             chat_id: chatId,
             type: "INBOUND",
             read_at: null,
+            // A reaction is nothing to read.
+            ...NOT_A_CARRIER,
           },
           data: { read_at: now },
         });
@@ -680,13 +736,12 @@ export class PrismaConversationsRepository implements IConversationsRepository {
           UPDATE message SET raw = NULL
           WHERE id IN (
             SELECT m.id FROM message m
-            LEFT JOIN message_media mm ON mm.message_id = m.id
             WHERE m.raw IS NOT NULL
               AND m.created_at < ${before}
               -- A file too large to store is read live, from what raw says.
               AND (NOT m.has_media
-                OR mm.status IN ('STORED', 'UNAVAILABLE')
-                OR (mm.status = 'NOT_STORED' AND m.content_type = 'mention'))
+                OR m.media_status IN ('STORED', 'UNAVAILABLE')
+                OR (m.media_status = 'NOT_STORED' AND m.content_type = 'mention'))
             LIMIT ${RAW_BATCH}
             FOR UPDATE OF m SKIP LOCKED)`;
         total += cleared;

@@ -16,6 +16,7 @@ import type {
 import {
   mediaLinkOf,
   mediaOf,
+  sentFileOf,
 } from "@modules/conversations/domain/provider/channel.interface";
 import { SendInstagramMessageDTOSchema } from "@modules/instagram/application/dto/instagram.dto";
 import { DownloadInstagramMediaUseCase } from "@modules/instagram/application/use-case/messages/download-instagram-media.use-case";
@@ -165,6 +166,7 @@ export class InstagramChannel implements IChannel {
       allowMediaUrls: input.allowMediaUrls,
       lastMessageId: input.lastMessageId,
       mediaUploadId: upload?.id,
+      mediaFile: sentFileOf(mediaOf(input.message)) ?? undefined,
       userId: input.userId,
     });
   }

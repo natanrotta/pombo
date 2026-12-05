@@ -6,12 +6,16 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   CopyObjectCommand,
+  ListObjectsV2Command,
+  DeleteObjectsCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
   IStorageProvider,
   SignedUrlOptions,
+  StoredFileInfo,
   UploadResult,
   ExternalDependencyHealth,
 } from "@shared/provider";
@@ -155,6 +159,58 @@ export class S3StorageProvider implements IStorageProvider {
       );
     } catch (error) {
       throw new InternalError("Failed to delete file", error);
+    }
+  }
+
+  async stat(key: string): Promise<StoredFileInfo | null> {
+    try {
+      const head = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+      return {
+        mimeType: head.ContentType ?? "application/octet-stream",
+        sizeBytes: head.ContentLength ?? 0,
+        modifiedAt: head.LastModified ?? new Date(0),
+      };
+    } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } })
+        .$metadata?.httpStatusCode;
+      if (status === 404) return null;
+      throw new InternalError("Failed to read file", error);
+    }
+  }
+
+  async deletePrefix(prefix: string): Promise<number> {
+    // Never the whole bucket, and never half a folder's name.
+    if (!prefix.endsWith("/") || prefix.length < 2) {
+      throw new InternalError("A prefix to delete must be a folder");
+    }
+    let deleted = 0;
+    try {
+      for (;;) {
+        // Always the first page: what was listed is gone by the next call.
+        const page = await this.client.send(
+          new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix }),
+        );
+        const keys = (page.Contents ?? []).flatMap(({ Key }) =>
+          Key ? [{ Key }] : [],
+        );
+        if (keys.length === 0) return deleted;
+        const result = await this.client.send(
+          new DeleteObjectsCommand({
+            Bucket: this.bucket,
+            Delete: { Objects: keys, Quiet: true },
+          }),
+        );
+        const failed = result.Errors?.length ?? 0;
+        deleted += keys.length - failed;
+        // Something stays: asking again would list it forever.
+        if (failed > 0) {
+          throw new Error(`${failed} files could not be deleted`);
+        }
+      }
+    } catch (error) {
+      throw new InternalError("Failed to delete files", error);
     }
   }
 

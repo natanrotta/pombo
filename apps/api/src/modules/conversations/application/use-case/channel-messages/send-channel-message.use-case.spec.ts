@@ -1,12 +1,14 @@
-import { mockAppConfig, mockStorageProvider } from "@test/mocks";
+import { createHash } from "node:crypto";
+import {
+  mockAppConfig,
+  mockLoggerProvider,
+  mockStorageProvider,
+} from "@test/mocks";
 import { ChannelRegistry } from "@modules/conversations/application/service/channel-registry.service";
 import { chatIdOf } from "@modules/conversations/test/chat.factory";
 import { fakeChannel } from "@modules/conversations/test/fake-channel";
 import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
-import {
-  makeMediaUpload,
-  mockMediaUploadsRepository,
-} from "@modules/conversations/test/mock-media-uploads.repository";
+import { mockMessageMediaRepository } from "@modules/conversations/test/mock-message-media.repository";
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { ErrorCodes } from "@shared/error/error-codes";
 import {
@@ -15,11 +17,24 @@ import {
 } from "./send-channel-message.use-case";
 
 const NOW = new Date("2026-12-02T12:00:00.000Z");
+const UPLOAD = "11111111-2222-4333-8444-555555555555";
+const UPLOAD_KEY = `uploads/account-1/${UPLOAD}`;
+/** The message's own copy: named by the request's key and the upload. */
+const copyKey = (deviceId: string, idempotencyKey = "12345678"): string =>
+  `media/account-1/${deviceId}/${createHash("sha256")
+    .update(`${idempotencyKey}\n${UPLOAD}`)
+    .digest("hex")
+    .slice(0, 32)}`;
+const uploaded = (modifiedAt = new Date("2026-12-02T09:00:00.000Z")) => ({
+  mimeType: "image/jpeg",
+  sizeBytes: 1024,
+  modifiedAt,
+});
 
 describe("SendChannelMessageUseCase", () => {
   let devices: InMemoryDevicesRepository;
   let conversations: InMemoryConversationsRepository;
-  let uploads: ReturnType<typeof mockMediaUploadsRepository>;
+  let media: ReturnType<typeof mockMessageMediaRepository>;
   let storage: ReturnType<typeof mockStorageProvider>;
   let whatsapp: ReturnType<typeof fakeChannel>;
   let instagram: ReturnType<typeof fakeChannel>;
@@ -46,7 +61,7 @@ describe("SendChannelMessageUseCase", () => {
     devices.seedInstagram({ id: "ig-1", accountId: "account-1" });
     conversations = new InMemoryConversationsRepository();
     conversations.addChat({ deviceId: "qr-1", jid: "ana@lid" });
-    uploads = mockMediaUploadsRepository();
+    media = mockMessageMediaRepository();
     storage = mockStorageProvider();
     storage.getSignedUrl.mockResolvedValue("https://s3.example/signed");
     whatsapp = fakeChannel("WHATSAPP");
@@ -54,10 +69,11 @@ describe("SendChannelMessageUseCase", () => {
     useCase = new SendChannelMessageUseCase(
       devices,
       conversations,
-      uploads,
+      media,
       storage,
       new ChannelRegistry([whatsapp, instagram]),
       mockAppConfig({ OUTBOX_TTL_HOURS: 24 }),
+      mockLoggerProvider(),
     );
   });
 
@@ -108,26 +124,28 @@ describe("SendChannelMessageUseCase", () => {
     expect(whatsapp.send).toHaveBeenCalledWith(
       expect.objectContaining({ message, allowMediaUrls: true }),
     );
-    expect(uploads.find).not.toHaveBeenCalled();
+    expect(storage.stat).not.toHaveBeenCalled();
+    expect(storage.copy).not.toHaveBeenCalled();
   });
 
-  it("turns an upload into a signed link that outlives the queue", async () => {
-    const upload = makeMediaUpload({
-      accountId: "account-1",
-      createdAt: new Date("2026-12-02T09:00:00.000Z"),
-    });
-    uploads.find.mockResolvedValue(upload);
+  it("gives the message its own copy of an upload, with a signed link that outlives the queue", async () => {
+    storage.stat.mockResolvedValue(uploaded());
     await useCase.execute(
       input({
         deviceId: "ig-1",
         to: { chatId: "chat-9" },
-        message: { type: "image", media: { id: upload.id }, caption: "c" },
+        message: { type: "image", media: { id: UPLOAD }, caption: "c" },
       }),
       NOW,
     );
-    expect(uploads.find).toHaveBeenCalledWith("account-1", upload.id);
+    // Only ever under the folder of the account that asks.
+    expect(storage.stat).toHaveBeenCalledExactlyOnceWith(UPLOAD_KEY);
+    expect(storage.copy).toHaveBeenCalledExactlyOnceWith(
+      UPLOAD_KEY,
+      copyKey("ig-1"),
+    );
     expect(storage.getSignedUrl).toHaveBeenCalledWith(
-      upload.storageKey,
+      copyKey("ig-1"),
       25 * 60 * 60,
       { contentType: "image/jpeg" },
     );
@@ -139,16 +157,38 @@ describe("SendChannelMessageUseCase", () => {
           caption: "c",
           media: {
             upload: {
-              id: upload.id,
+              id: UPLOAD,
+              key: copyKey("ig-1"),
               link: "https://s3.example/signed",
               mimeType: "image/jpeg",
               sizeBytes: 1024,
-              fileName: "photo.jpg",
+              fileName: null,
             },
           },
         },
       }),
     );
+    expect(storage.delete).not.toHaveBeenCalled();
+  });
+
+  it("the same request copies to the same place, and another one to its own", async () => {
+    storage.stat.mockResolvedValue(uploaded());
+    const send = (idempotencyKey: string) =>
+      useCase.execute(
+        input({
+          idempotencyKey,
+          message: { type: "image", media: { id: UPLOAD } },
+        }),
+        NOW,
+      );
+    await send("12345678");
+    await send("12345678");
+    await send("87654321");
+    expect(storage.copy.mock.calls.map(([, to]) => to as string)).toEqual([
+      copyKey("qr-1"),
+      copyKey("qr-1"),
+      copyKey("qr-1", "87654321"),
+    ]);
   });
 
   it("turns a template's header upload into a link too", async () => {
@@ -157,12 +197,13 @@ describe("SendChannelMessageUseCase", () => {
     useCase = new SendChannelMessageUseCase(
       devices,
       conversations,
-      uploads,
+      media,
       storage,
       new ChannelRegistry([official]),
       mockAppConfig({ OUTBOX_TTL_HOURS: 24 }),
+      mockLoggerProvider(),
     );
-    uploads.find.mockResolvedValue(makeMediaUpload({ createdAt: NOW }));
+    storage.stat.mockResolvedValue(uploaded(NOW));
     await useCase.execute(
       input({
         deviceId: "off-1",
@@ -171,7 +212,7 @@ describe("SendChannelMessageUseCase", () => {
           type: "template",
           templateId: "t-1",
           variables: { "body.1": "Ana" },
-          headerMedia: { id: "u" },
+          headerMedia: { id: UPLOAD },
         },
       }),
       NOW,
@@ -184,6 +225,7 @@ describe("SendChannelMessageUseCase", () => {
           variables: { "body.1": "Ana" },
           headerMedia: {
             upload: expect.objectContaining({
+              key: copyKey("off-1"),
               link: "https://s3.example/signed",
             }),
           },
@@ -196,14 +238,15 @@ describe("SendChannelMessageUseCase", () => {
     useCase = new SendChannelMessageUseCase(
       devices,
       conversations,
-      uploads,
+      media,
       storage,
       new ChannelRegistry([whatsapp]),
       mockAppConfig({ OUTBOX_TTL_HOURS: 24 * 30 }),
+      mockLoggerProvider(),
     );
-    uploads.find.mockResolvedValue(makeMediaUpload({ createdAt: NOW }));
+    storage.stat.mockResolvedValue(uploaded(NOW));
     await useCase.execute(
-      input({ message: { type: "image", media: { id: "u" } } }),
+      input({ message: { type: "image", media: { id: UPLOAD } } }),
       NOW,
     );
     expect(storage.getSignedUrl).toHaveBeenCalledWith(
@@ -215,20 +258,72 @@ describe("SendChannelMessageUseCase", () => {
 
   it.each([
     ["unknown", null],
-    [
-      "too old",
-      makeMediaUpload({ createdAt: new Date("2026-12-01T11:59:00.000Z") }),
-    ],
+    ["too old", uploaded(new Date("2026-12-01T11:59:00.000Z"))],
   ])("refuses an upload that is %s", async (_, upload) => {
-    uploads.find.mockResolvedValue(upload);
+    storage.stat.mockResolvedValue(upload);
     await expect(
       useCase.execute(
-        input({ message: { type: "document", media: { id: "u" } } }),
+        input({ message: { type: "document", media: { id: UPLOAD } } }),
         NOW,
       ),
     ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_NOT_FOUND });
+    expect(storage.copy).not.toHaveBeenCalled();
     expect(storage.getSignedUrl).not.toHaveBeenCalled();
     expect(whatsapp.send).not.toHaveBeenCalled();
+  });
+
+  it.each(["u", "../account-2/x", `${UPLOAD}/../x`, `account-2/${UPLOAD}`])(
+    "an id that is not an upload's never reaches the storage: %s",
+    async (id) => {
+      await expect(
+        useCase.execute(
+          input({ message: { type: "image", media: { id } } }),
+          NOW,
+        ),
+      ).rejects.toMatchObject({ code: ErrorCodes.MEDIA_NOT_FOUND });
+      expect(storage.stat).not.toHaveBeenCalled();
+      expect(storage.copy).not.toHaveBeenCalled();
+    },
+  );
+
+  describe("a send that the channel refuses", () => {
+    const refused = new Error("refused");
+    const send = () =>
+      useCase.execute(
+        input({ message: { type: "image", media: { id: UPLOAD } } }),
+        NOW,
+      );
+
+    beforeEach(() => {
+      storage.stat.mockResolvedValue(uploaded());
+      whatsapp.send.mockRejectedValue(refused);
+    });
+
+    it("deletes the copy that no message kept", async () => {
+      await expect(send()).rejects.toBe(refused);
+      expect(media.isKeyUsed).toHaveBeenCalledExactlyOnceWith(
+        "account-1",
+        copyKey("qr-1"),
+      );
+      expect(storage.delete).toHaveBeenCalledExactlyOnceWith(copyKey("qr-1"));
+    });
+
+    it("keeps the copy of a message that was saved before it failed", async () => {
+      media.isKeyUsed.mockResolvedValue(true);
+      await expect(send()).rejects.toBe(refused);
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+
+    it("says the channel's error even when the copy cannot be deleted", async () => {
+      storage.delete.mockRejectedValue(new Error("s3 down"));
+      await expect(send()).rejects.toBe(refused);
+    });
+
+    it("has nothing to delete without an upload", async () => {
+      await expect(useCase.execute(input(), NOW)).rejects.toBe(refused);
+      expect(media.isKeyUsed).not.toHaveBeenCalled();
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
   });
 
   describe("a token that sends only to who already wrote", () => {

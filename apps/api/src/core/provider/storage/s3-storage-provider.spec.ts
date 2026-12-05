@@ -28,6 +28,18 @@ vi.mock("@aws-sdk/client-s3", () => ({
     __type: "CopyObjectCommand",
     ...input,
   })),
+  HeadObjectCommand: vi.fn((input: any) => ({
+    __type: "HeadObjectCommand",
+    ...input,
+  })),
+  ListObjectsV2Command: vi.fn((input: any) => ({
+    __type: "ListObjectsV2Command",
+    ...input,
+  })),
+  DeleteObjectsCommand: vi.fn((input: any) => ({
+    __type: "DeleteObjectsCommand",
+    ...input,
+  })),
 }));
 
 vi.mock("@aws-sdk/s3-request-presigner", () => ({
@@ -170,6 +182,85 @@ describe("S3StorageProvider", () => {
       mockSend.mockRejectedValue(new Error("S3 error"));
 
       await expect(sut.delete("key")).rejects.toThrow(InternalError);
+    });
+  });
+
+  describe("stat", () => {
+    it("says the type, the size and the date of a file", async () => {
+      const modifiedAt = new Date("2026-12-01T10:00:00Z");
+      mockSend.mockResolvedValueOnce({
+        ContentType: "image/png",
+        ContentLength: 42,
+        LastModified: modifiedAt,
+      });
+
+      await expect(sut.stat("uploads/acc/u1")).resolves.toEqual({
+        mimeType: "image/png",
+        sizeBytes: 42,
+        modifiedAt,
+      });
+      expect(mockSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          __type: "HeadObjectCommand",
+          Bucket: "test-bucket",
+          Key: "uploads/acc/u1",
+        }),
+      );
+    });
+
+    it("answers null for a file that is not there", async () => {
+      mockSend.mockRejectedValueOnce({ $metadata: { httpStatusCode: 404 } });
+
+      await expect(sut.stat("uploads/acc/none")).resolves.toBeNull();
+    });
+
+    it("throws InternalError on any other failure", async () => {
+      mockSend.mockRejectedValueOnce(new Error("S3 down"));
+
+      await expect(sut.stat("k")).rejects.toThrow(InternalError);
+    });
+  });
+
+  describe("deletePrefix", () => {
+    it("deletes every page of a folder", async () => {
+      mockSend
+        .mockResolvedValueOnce({ Contents: [{ Key: "media/a/d/1" }] })
+        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({ Contents: [{ Key: "media/a/d/2" }] })
+        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({ Contents: [] });
+
+      await expect(sut.deletePrefix("media/a/d/")).resolves.toBe(2);
+      expect(mockSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          __type: "ListObjectsV2Command",
+          Prefix: "media/a/d/",
+        }),
+      );
+      expect(mockSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          __type: "DeleteObjectsCommand",
+          Delete: { Objects: [{ Key: "media/a/d/1" }], Quiet: true },
+        }),
+      );
+    });
+
+    it("refuses what is not a folder", async () => {
+      await expect(sut.deletePrefix("media/a/d")).rejects.toThrow(
+        InternalError,
+      );
+      await expect(sut.deletePrefix("/")).rejects.toThrow(InternalError);
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it("stops when a file cannot be deleted", async () => {
+      mockSend
+        .mockResolvedValueOnce({ Contents: [{ Key: "media/a/d/1" }] })
+        .mockResolvedValueOnce({ Errors: [{ Key: "media/a/d/1" }] });
+
+      await expect(sut.deletePrefix("media/a/d/")).rejects.toThrow(
+        InternalError,
+      );
     });
   });
 

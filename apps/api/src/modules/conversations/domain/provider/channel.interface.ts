@@ -13,10 +13,20 @@ import type {
   SharedLocation,
 } from "@pingo/shared-types";
 
+/** The file a message is sent with, in the storage: the message's own copy
+ *  of an upload, which it keeps for good (`message.media_key`). */
+export interface SentFile {
+  key: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 /** A file of `POST /media`, with a link the channel fetches it by. The link
- *  is ours: no client chose it, so it needs no permission for URLs. */
+ *  is ours: no client chose it, so it needs no permission for URLs. It is to
+ *  the copy the message keeps (`key`), never to the upload, which expires. */
 export interface SentUpload {
   id: string;
+  key: string;
   link: string;
   mimeType: string;
   sizeBytes: number;
@@ -31,6 +41,18 @@ export type ChannelMediaSource =
 /** The URL a channel fetches the file from. */
 export const mediaLinkOf = (media: ChannelMediaSource): string =>
   media.upload ? media.upload.link : media.url;
+
+/** The copy that the message of an upload keeps; null for a URL. */
+export const sentFileOf = (
+  media: ChannelMediaSource | undefined,
+): SentFile | null =>
+  media?.upload
+    ? {
+        key: media.upload.key,
+        mimeType: media.upload.mimeType,
+        sizeBytes: media.upload.sizeBytes,
+      }
+    : null;
 
 /** The kinds of message that carry a file. */
 export type ChannelFileType =

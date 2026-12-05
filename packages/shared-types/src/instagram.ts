@@ -23,7 +23,7 @@ export const INSTAGRAM_CONTEXTS = [
 
 export type InstagramContext = (typeof INSTAGRAM_CONTEXTS)[number];
 
-/** Mirrors the Prisma `instagram_interaction_kind` enum. */
+/** What an interaction is (`InstagramPostRef.kind`). */
 export const INSTAGRAM_INTERACTION_KINDS = [
   "COMMENT",
   "LIVE_COMMENT",
@@ -37,9 +37,15 @@ export type InstagramInteractionKind =
  *  when the message arrived. What can still be done about a comment or a
  *  mention is in its interaction (`interactionId`). */
 export interface InstagramPostRef {
-  /** Absent in what came in a direct message (a share, a story mention). */
+  /** The interaction: the id of the message of the comment or the mention
+   *  itself and, in our public answer, of the one it answers. Absent in what
+   *  came in a direct message (a share, a story mention). */
   interactionId?: string;
   kind?: InstagramInteractionKind;
+  /** Meta's id of the comment; absent for a mention in a caption. */
+  commentId?: string;
+  /** Meta's id of the comment it answers. */
+  parentId?: string;
   /** Meta's id of the post: its picture is
    *  `GET /instagram/devices/:id/posts/:mediaId/preview`. */
   mediaId?: string;
@@ -165,8 +171,8 @@ export interface InstagramReplyDTO {
   kind: "PUBLIC" | "PRIVATE";
   text: string;
   source: MessageSource;
-  /** `UNCERTAIN`: nobody knows whether it was posted. It is never posted again
-   *  by itself. */
+  /** `PENDING` while Meta is asked. `FAILED`: Meta refused it, or nobody
+   *  knows whether it was posted; it is never posted again by itself. */
   status: MessageStatus;
   /** A `MetaErrorReason`, when it failed. */
   errorReason: string | null;

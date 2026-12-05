@@ -114,7 +114,7 @@ func target(ctx context.Context, tx pgx.Tx, deviceID string, c MessageChange, ex
 		WHERE c.device_id = $1 AND c.jid = $2
 		  AND m.wa_message_id = $3 AND m.type = $4::message_direction
 		  AND (coalesce(cardinality($5::text[]), 0) = 0 OR m.sender_jid = ANY($5))
-		  AND m.deleted_at IS NULL `+extra+`
+		  AND m.deleted_at IS NULL AND m.content_type NOT IN ('reaction', 'revoke') `+extra+`
 		FOR UPDATE OF m`,
 		deviceID, c.ChatJID, c.WaID, direction(c.Outbound), c.Authors, utc(c.At)).
 		Scan(&ref.ID, &ref.ChatID, &ref.Type, &content)
@@ -125,7 +125,8 @@ func target(ctx context.Context, tx pgx.Tx, deviceID string, c MessageChange, ex
 }
 
 // deleteForEveryone keeps the message in its place, without what it said; its
-// file goes with it (the trigger `message_media_revoke`).
+// file goes with it (the API's media loop deletes the file of a deleted
+// message).
 func deleteForEveryone(ctx context.Context, tx pgx.Tx, deviceID string, c MessageChange) (changed, bool, error) {
 	ref, _, ok, err := target(ctx, tx, deviceID, c, "AND $6::timestamptz IS NOT NULL")
 	if err != nil || !ok {

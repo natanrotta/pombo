@@ -3,9 +3,9 @@ import {
   mergeChatActivity,
   recordChatActivity,
 } from "@core/database/chat-activity";
-import { moveMessageReactions } from "@core/database/save-message-reaction";
 import type { StoredContent, StoredMessageSource } from "@pingo/shared-types";
 import type { Prisma } from "@generated/prisma/client";
+import { parseJson } from "@shared/util/parse-json";
 import type { InstagramTarget } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
 
 type Tx = Prisma.TransactionClient;
@@ -160,13 +160,17 @@ async function usernameOfAuthor(
   deviceId: string,
   authorId: string,
 ): Promise<string | null> {
-  const [row] = await tx.$queryRaw<{ username: string }[]>`
-    SELECT username FROM instagram_interaction
-    WHERE device_id = ${deviceId} AND author_id = ${authorId}
-      AND username IS NOT NULL AND NOT is_ours
+  const [row] = await tx.$queryRaw<{ content: string }[]>`
+    SELECT content FROM message
+    WHERE device_id = ${deviceId} AND sender_jid = ${authorId}
+      AND type = 'INBOUND' AND content_type IN ('comment', 'mention')
+      AND deleted_at IS NULL
     ORDER BY occurred_at DESC, id
     LIMIT 1`;
-  return row?.username ?? null;
+  return (
+    parseJson<StoredContent>(row?.content ?? "{}")?.instagram?.post?.username ??
+    null
+  );
 }
 
 /**
@@ -265,16 +269,14 @@ async function mergeChat(tx: Tx, from: string, into: string): Promise<void> {
     FROM chat old
     WHERE c.id = ${into} AND old.id = ${from}`;
   await mergeChatActivity(tx, from, into);
-  // A comment that both have keeps its link, to the copy that stays.
+  // A comment that both have keeps its answers, on the copy that stays.
   await tx.$executeRaw`
-    UPDATE instagram_interaction i SET message_id = kept.id
+    UPDATE message r SET reply_to_message_id = kept.id
     FROM message gone
     JOIN message kept
       ON kept.chat_id = ${into} AND kept.wa_message_id = gone.wa_message_id
-    WHERE gone.chat_id = ${from} AND i.message_id = gone.id
-      AND NOT EXISTS (
-        SELECT 1 FROM instagram_interaction o WHERE o.message_id = kept.id)`;
-  await moveMessageReactions(tx, from, into);
+    WHERE gone.chat_id = ${from} AND r.chat_id = ${into}
+      AND r.reply_to_message_id = gone.id`;
   await tx.$executeRaw`DELETE FROM chat WHERE id = ${from}`;
 }
 
@@ -297,9 +299,15 @@ export async function savePostMessage(
   { accountId, deviceId }: Pick<InstagramTarget, "accountId" | "deviceId">,
   chatId: string,
   message: {
+    /** Chosen by the caller when what it says names it. */
+    id?: string;
     type: "comment" | "mention";
     waMessageId: string;
     content: StoredContent;
+    /** The id Meta gave who wrote it, when it is not ours. */
+    senderId?: string | null;
+    /** The comment that one of ours answers. */
+    replyToMessageId?: string | null;
     /** Null for one of the person's. */
     source: StoredMessageSource | null;
     sentByUserId: string | null;
@@ -310,12 +318,14 @@ export async function savePostMessage(
   const [saved] = await tx.$queryRaw<{ id: string; is_new: boolean }[]>`
     INSERT INTO message
       (id, account_id, device_id, chat_id, type, content_type, content,
-       wa_message_id, source, sent_by_user_id, status, occurred_at, created_at)
+       wa_message_id, sender_jid, reply_to_message_id, source, sent_by_user_id,
+       status, occurred_at, created_at)
     VALUES
-      (${randomUUID()}, ${accountId}, ${deviceId}, ${chatId},
+      (${message.id ?? randomUUID()}, ${accountId}, ${deviceId}, ${chatId},
        ${isOurs ? "OUTBOUND" : "INBOUND"}::message_direction,
        ${message.type}::message_content_type, ${JSON.stringify(message.content)},
-       ${message.waMessageId}, ${message.source}::message_source,
+       ${message.waMessageId}, ${message.senderId ?? null},
+       ${message.replyToMessageId ?? null}, ${message.source}::message_source,
        ${message.sentByUserId}, ${isOurs ? "SERVER_ACK" : null}::message_status,
        ${message.occurredAt}, clock_timestamp())
     ON CONFLICT (chat_id, wa_message_id) DO UPDATE SET

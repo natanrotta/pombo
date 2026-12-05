@@ -41,7 +41,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       outgoing,
       contentType: "text",
       content: { text },
-      mediaUploadId: null,
+      media: null,
       replyToMessageId: null,
       now: new Date(),
     });
@@ -236,7 +236,16 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       const chat = await prisma.chat.findUniqueOrThrow({
         where: { id: chatId },
       });
-      expect(await messagesOf(chatId)).toHaveLength(2);
+      // Its row is in `message`, and no read of the chat shows it as one.
+      expect((await messagesOf(chatId)).map((row) => row.content_type)).toEqual(
+        ["image", "image", "reaction"],
+      );
+      expect(
+        await conversations.listMessages(target.accountId, target.deviceId, {
+          chatId,
+          limit: 10,
+        }),
+      ).toHaveLength(2);
       expect(chat).toMatchObject({
         last_message: before.last_message,
         unread_count: 2,
@@ -301,14 +310,34 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       });
 
       await react("", 4);
-      // A tombstone keeps the order (a late ❤️ stays removed); no read shows it.
+      // The removal is a row too, newer than the ❤️: delivered again late, the
+      // ❤️ is the same row and stays removed. No read shows it.
       await react("❤️", 3);
       expect(
-        await prisma.message_reaction.findMany({
-          where: { chat_id: chatId },
-          select: { emoji: true },
-        }),
-      ).toEqual([{ emoji: "" }]);
+        (
+          await prisma.message.findMany({
+            where: { chat_id: chatId, content_type: "reaction" },
+            orderBy: [{ occurred_at: "asc" }, { created_at: "asc" }],
+            select: { content: true, wa_message_id: true, type: true },
+          })
+        ).map((row) => [row.wa_message_id, row.content, row.type]),
+      ).toEqual([
+        [
+          `reaction:m2:${at(2).getTime()}`,
+          JSON.stringify({ reaction: { emoji: "👍" } }),
+          "INBOUND",
+        ],
+        [
+          `reaction:m2:${at(3).getTime()}`,
+          JSON.stringify({ reaction: { emoji: "❤️" } }),
+          "INBOUND",
+        ],
+        [
+          `reaction:m2:${at(4).getTime()}`,
+          JSON.stringify({ reaction: { emoji: "" } }),
+          "INBOUND",
+        ],
+      ]);
       expect(
         (
           await conversations.listMessages(target.accountId, target.deviceId, {
@@ -631,7 +660,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
       outgoing: { kind: "reaction", mid: "m1", react: true },
       contentType: "reaction",
       content: {},
-      mediaUploadId: null,
+      media: null,
       replyToMessageId: null,
       now: new Date(),
     });
@@ -741,49 +770,6 @@ describe.skipIf(noTestDatabase)("PrismaInstagramInboxRepository", () => {
         watermark: at(40),
       }),
     ).toBe("done");
-  });
-
-  it("a private answer starts the chat once, without opening the window, in either order", async () => {
-    await sut.saveSentMessage(target, {
-      person: "555",
-      interactionId: "no-interaction",
-      username: null,
-      mid: "pr-1",
-      text: "oi",
-      source: "dashboard",
-      sentByUserId: null,
-      occurredAt: new Date(),
-    });
-    await sut.saveMessage(
-      target,
-      instagramMessage({ mid: "pr-1", peer: "555", isEcho: true }),
-    );
-    const chat = await prisma.chat.findFirstOrThrow({
-      where: { device_id: target.deviceId, igsid: "555" },
-    });
-    expect(chat.close_window_at).toBeNull();
-    expect(await messagesOf(chat.id)).toEqual([
-      expect.objectContaining({ source: "dashboard" }),
-    ]);
-
-    await sut.saveMessage(
-      target,
-      instagramMessage({ mid: "pr-2", peer: "556", isEcho: true }),
-    );
-    await sut.saveSentMessage(target, {
-      person: "556",
-      interactionId: "no-interaction",
-      username: null,
-      mid: "pr-2",
-      text: "oi",
-      source: "mcp",
-      sentByUserId: null,
-      occurredAt: new Date(),
-    });
-    const late = await prisma.message.findMany({
-      where: { wa_message_id: "pr-2" },
-    });
-    expect(late).toEqual([expect.objectContaining({ source: "mcp" })]);
   });
 
   it("the inbox lists them and finds them by username", async () => {

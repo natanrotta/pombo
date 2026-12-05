@@ -95,8 +95,39 @@ export interface MetaTemplateComponent {
   parameters: Record<string, unknown>[];
 }
 
+/**
+ * Every account uses the same Meta app, and Meta's ids of the files uploaded
+ * to it are just numbers: the id that an upload answers with (`mediaId`) is
+ * Meta's id and a signature of it for the device that uploaded it,
+ * `<id>.<signature>`, so no device sends the file of another one.
+ */
+export const OFFICIAL_MEDIA_REF = /^(\d{1,40})\.([0-9a-f]{64})$/;
+
+/** What is signed. `sign` is a keyed hash (`IContentCipher.fingerprint`). */
+export const officialMediaRef = (
+  sign: (value: string) => string,
+  deviceId: string,
+  metaMediaId: string,
+): string =>
+  `${metaMediaId}.${sign(`official-media:${deviceId}:${metaMediaId}`)}`;
+
+/** Meta's id of a `mediaId` of ours; null when the device did not upload it. */
+export const metaMediaIdOf = (
+  sign: (value: string) => string,
+  deviceId: string,
+  mediaId: string,
+): string | null => {
+  const id = OFFICIAL_MEDIA_REF.exec(mediaId)?.[1];
+  return id !== undefined && officialMediaRef(sign, deviceId, id) === mediaId
+    ? id
+    : null;
+};
+
+/** Meta gets its own id, without our signature. */
 export const toMetaMedia = (media: OfficialMediaSource): MetaMedia =>
-  media.mediaId === undefined ? { link: media.url } : { id: media.mediaId };
+  media.mediaId === undefined
+    ? { link: media.url }
+    : { id: media.mediaId.split(".")[0]! };
 
 /** Everything but a template and a reaction, which need to be looked up
  *  first. */

@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -13,14 +14,19 @@ import (
 // through Pingo.
 const OwnReactor = "me"
 
-// Reaction is a reaction to a message. It is not a message: it is kept on the
-// message it reacts to, one per person (`message_reaction`).
+// Reaction is a reaction to a message. It is not a message of the chat: it is
+// a `reaction` row of `message` that names the message it reacts to, and what
+// that message shows is the newest row of each person.
 type Reaction struct {
 	Chat Chat
+	// WaID is WhatsApp's id of the reaction itself: a redelivery stores
+	// nothing. Empty for one that Pingo sent, whose row the API created.
+	WaID string
 	// TargetWaID is WhatsApp's id of the message it reacts to.
 	TargetWaID string
 	// Reactor is who reacted, the same for one person in a chat: OwnReactor,
-	// the sender's JID in a group, or the chat's JID in a private chat.
+	// the member's canonical JID in a group, or the chat's JID in a private
+	// chat. In a group it is what the row keeps as its sender.
 	Reactor string
 	FromMe  bool
 	// SenderJID is the address as it arrived; empty for ours.
@@ -43,6 +49,26 @@ type messageReaction struct {
 	OutboxID          string  `json:"outboxId,omitempty"`
 }
 
+// reactionContent is what a reaction row has in `message.content`, as the API
+// writes it (`reactionContent`, in core/database/save-message-reaction.ts).
+func reactionContent(emoji string) (string, error) {
+	body, err := json.Marshal(map[string]map[string]string{"reaction": {"emoji": emoji}})
+	return string(body), err
+}
+
+// reactionEmoji reads it back; empty when it removed the reaction.
+func reactionEmoji(content string) string {
+	var parsed struct {
+		Reaction struct {
+			Emoji string `json:"emoji"`
+		} `json:"reaction"`
+	}
+	if json.Unmarshal([]byte(content), &parsed) != nil {
+		return ""
+	}
+	return parsed.Reaction.Emoji
+}
+
 // SaveReaction stores a reaction that came from WhatsApp, received or typed on
 // the phone, in one transaction with its chat and its event. As with a
 // message, WhatsApp gets its ack only after this succeeds, and a redelivery
@@ -50,86 +76,130 @@ type messageReaction struct {
 func (d *DB) SaveReaction(ctx context.Context, deviceID string, r Reaction) error {
 	return ignoreGone(d.inTx(ctx, func(tx pgx.Tx) error {
 		// It still moves the chat up, and counts as the person writing, as when
-		// it was a message. The preview only follows `message`.
+		// it was a message. The preview only follows the messages of the chat.
 		chat, err := upsertChat(ctx, tx, deviceID, r.Chat, r.At, r.FromMe)
 		if err != nil {
 			return err
 		}
-		return saveReaction(ctx, tx, deviceID, chat, r, "")
+		return tellReactionChange(ctx, tx, deviceID, chat, r, "", func() error {
+			return insertReaction(ctx, tx, deviceID, chat, r)
+		})
 	}))
 }
 
-// CompleteReaction records a reaction of ours that WhatsApp accepted.
+// CompleteReaction records that WhatsApp accepted a reaction of ours: its row,
+// which the API created with the send, counts from now on.
 func (d *DB) CompleteReaction(ctx context.Context, deviceID, outboxID string, r Reaction) error {
 	return ignoreGone(d.inTx(ctx, func(tx pgx.Tx) error {
-		if err := markSent(ctx, tx, deviceID, outboxID); err != nil {
-			return err
-		}
 		chat, err := upsertChat(ctx, tx, deviceID, r.Chat, r.At, true)
 		if err != nil {
 			return err
 		}
-		return saveReaction(ctx, tx, deviceID, chat, r, outboxID)
+		content, err := reactionContent(r.Emoji)
+		if err != nil {
+			return err
+		}
+		return tellReactionChange(ctx, tx, deviceID, chat, r, outboxID, func() error {
+			if err := markSent(ctx, tx, deviceID, outboxID); err != nil {
+				return err
+			}
+			// What it says, and when WhatsApp took it, which is its place
+			// among the other reactions to the same message.
+			_, err := tx.Exec(ctx, `
+				UPDATE message SET
+					chat_id = $3, content = $4, target_wa_message_id = $5,
+					occurred_at = $6::timestamp(3),
+					reply_to_message_id = COALESCE(
+						(SELECT q.id FROM message q WHERE q.chat_id = $3 AND q.wa_message_id = $5),
+						reply_to_message_id),
+					updated_at = now()
+				WHERE id = $1 AND device_id = $2 AND content_type = 'reaction'`,
+				outboxID, deviceID, chat.ID, content, r.TargetWaID, utc(r.At))
+			return err
+		})
 	}))
 }
 
-// saveReaction keeps the newest reaction of a person to a message. A reaction
-// to a message that is not stored is kept too: the API finds it by WhatsApp's
-// id.
-//
-// A removal is kept as a tombstone (a row with an empty emoji, which no read
-// shows and the purge deletes), so an older reaction that arrives late still
-// finds something newer and changes nothing. The incoming one wins when it is
-// newer, or on the same instant (WhatsApp counts in seconds) when the stored
-// one is a live reaction it changes: a removal wins a tie, and between two
-// emojis the last to arrive does. A tombstone loses no tie.
-//
-// The event is added only when the emoji that people see changed (not on a
-// redelivery, nor for the removal of a reaction nobody saw), and it is the
-// last statement. `stored` reads the row as it was before the statement (one
-// snapshot for all of it); the chat, locked by upsertChat, keeps other writers
-// out. The API does the same (`saveMessageReaction`, in
-// apps/api/src/core/database): change both together.
-func saveReaction(
-	ctx context.Context, tx pgx.Tx, deviceID string, chat storedChat, r Reaction, outboxID string,
-) error {
-	var before *string
-	var after string
-	err := tx.QueryRow(ctx, `
-		WITH stored AS (
-			SELECT emoji FROM message_reaction
-			WHERE chat_id = $4 AND target_wa_message_id = $5 AND reactor = $6
-		), saved AS (
-			INSERT INTO message_reaction (id, account_id, device_id, chat_id, target_wa_message_id,
-				reactor, from_me, sender_name, emoji, occurred_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
-			ON CONFLICT (chat_id, target_wa_message_id, reactor) DO UPDATE SET
-				emoji = EXCLUDED.emoji,
-				from_me = EXCLUDED.from_me,
-				sender_name = COALESCE(EXCLUDED.sender_name, message_reaction.sender_name),
-				occurred_at = EXCLUDED.occurred_at,
-				updated_at = now()
-			WHERE message_reaction.occurred_at < EXCLUDED.occurred_at
-				OR (message_reaction.occurred_at = EXCLUDED.occurred_at
-					AND message_reaction.emoji <> ''
-					AND message_reaction.emoji <> EXCLUDED.emoji)
-			RETURNING emoji
-		)
-		SELECT (SELECT emoji FROM stored), emoji FROM saved`,
-		uuid.NewString(), chat.AccountID, deviceID, chat.ID, r.TargetWaID,
-		r.Reactor, r.FromMe, nullable(r.SenderName), r.Emoji, utc(r.At)).Scan(&before, &after)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil // older than what is stored
-	}
+// insertReaction stores a reaction as a row of its own. Nothing is replaced:
+// a removal is a row with an empty emoji, and an older reaction that arrives
+// late is older than what the message already shows. A reaction to a message
+// that is not stored is kept too: the read finds it by WhatsApp's id. The
+// chat is locked by upsertChat, and created_at is the clock at the insert (see
+// insertMessage). It neither waits for an answer nor answers (trackChat).
+func insertReaction(ctx context.Context, tx pgx.Tx, deviceID string, chat storedChat, r Reaction) error {
+	content, err := reactionContent(r.Emoji)
 	if err != nil {
 		return err
 	}
-	seen := ""
-	if before != nil {
-		seen = *before
+	sender := r.SenderJID
+	if r.Chat.IsGroup && !r.FromMe {
+		sender = r.Reactor
 	}
-	if seen == after {
-		return nil // the same emoji again, or nothing seen to remove
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO message (id, account_id, device_id, chat_id, wa_message_id, sender_jid, sender_name,
+			type, content_type, content, target_wa_message_id, reply_to_message_id,
+			occurred_at, created_at, source, status)
+		SELECT $1, $2, $3, $4, $5, $6, $7,
+			(CASE WHEN $8 THEN 'OUTBOUND' ELSE 'INBOUND' END)::message_direction,
+			'reaction', $9, $10,
+			(SELECT id FROM message WHERE chat_id = $4 AND wa_message_id = $10),
+			$11::timestamp(3), clock_timestamp(),
+			CASE WHEN $8 THEN 'phone'::message_source END,
+			CASE WHEN $8 THEN 'SERVER_ACK'::message_status END
+		ON CONFLICT (chat_id, wa_message_id) DO NOTHING`,
+		uuid.NewString(), chat.AccountID, deviceID, chat.ID, r.WaID, nullable(sender),
+		nullable(r.SenderName), r.FromMe, content, r.TargetWaID, utc(r.At))
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	return trackChat(ctx, tx, chat.ID, Message{Type: "reaction", FromMe: r.FromMe, SentAt: r.At}, true)
+}
+
+// shownReaction is the emoji that a message shows from one person: the one of
+// their newest reaction row, empty when there is none or it was removed. Ours
+// is every outbound row, and counts once WhatsApp took it; in a group a
+// person is the sender of the row, and in a private chat every inbound row is
+// of the person of the chat. The API decides the same way (`shownReaction`,
+// in core/database/save-message-reaction.ts, and the read of a conversation):
+// change them together.
+func shownReaction(ctx context.Context, tx pgx.Tx, chatID string, r Reaction) (string, error) {
+	var content string
+	err := tx.QueryRow(ctx, `
+		SELECT content FROM message
+		WHERE chat_id = $1 AND content_type = 'reaction' AND target_wa_message_id = $2
+		  AND type = (CASE WHEN $3 THEN 'OUTBOUND' ELSE 'INBOUND' END)::message_direction
+		  AND ($3 OR NOT $4 OR sender_jid = $5)
+		  AND (status IS NULL OR status NOT IN ('PENDING', 'SENDING', 'FAILED', 'UNCERTAIN'))
+		ORDER BY occurred_at DESC, created_at DESC, id DESC
+		LIMIT 1`,
+		chatID, r.TargetWaID, r.FromMe, r.Chat.IsGroup, r.Reactor).Scan(&content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return reactionEmoji(content), err
+}
+
+// tellReactionChange runs change, which stores a reaction row or settles the
+// send of one, and adds the event only when the emoji that people see changed
+// (not on a redelivery, nor for an older reaction that arrives late, nor for
+// the removal of one nobody saw). The event is the last statement. The chat,
+// locked by upsertChat, keeps other writers out. The API does the same
+// (`tellReactionChange`, in core/database/save-message-reaction.ts): change
+// both together.
+func tellReactionChange(
+	ctx context.Context, tx pgx.Tx, deviceID string, chat storedChat, r Reaction, outboxID string,
+	change func() error,
+) error {
+	before, err := shownReaction(ctx, tx, chat.ID, r)
+	if err != nil {
+		return err
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	after, err := shownReaction(ctx, tx, chat.ID, r)
+	if err != nil || before == after {
+		return err
 	}
 
 	var messageID *string
@@ -141,35 +211,8 @@ func saveReaction(
 	}
 	return appendEvent(ctx, tx, deviceID, EventMessageReaction, messageReaction{
 		ChatID: chat.ID, ChatJID: r.Chat.JID, MessageID: messageID,
-		TargetWaMessageID: r.TargetWaID, Emoji: r.Emoji, FromMe: r.FromMe,
+		TargetWaMessageID: r.TargetWaID, Emoji: after, FromMe: r.FromMe,
 		Sender: nullable(r.SenderJID), SenderName: nullable(r.SenderName),
 		OutboxID: outboxID,
 	})
-}
-
-// moveReactions joins the reactions of a chat that goes away to the one that
-// stays, before the first is deleted (that would delete them). The person's
-// own address in the old chat becomes the new one. Where both have one, the
-// newest stays (a tombstone too). Both chats must be locked.
-func moveReactions(ctx context.Context, tx pgx.Tx, fromID, toID, fromJID, toJID string) error {
-	_, err := tx.Exec(ctx, `
-		INSERT INTO message_reaction (id, account_id, device_id, chat_id, target_wa_message_id,
-			reactor, from_me, sender_name, emoji, occurred_at, created_at, updated_at)
-		SELECT DISTINCT ON (r.target_wa_message_id, who.reactor) gen_random_uuid()::text,
-			r.account_id, r.device_id, $2, r.target_wa_message_id, who.reactor, r.from_me,
-			r.sender_name, r.emoji, r.occurred_at, r.created_at, now()
-		FROM message_reaction r
-		CROSS JOIN LATERAL (
-			SELECT CASE WHEN r.reactor = $3::text THEN $4::text ELSE r.reactor END AS reactor) who
-		WHERE r.chat_id = $1
-		ORDER BY r.target_wa_message_id, who.reactor, r.occurred_at DESC
-		ON CONFLICT (chat_id, target_wa_message_id, reactor) DO UPDATE SET
-			emoji = EXCLUDED.emoji,
-			from_me = EXCLUDED.from_me,
-			sender_name = COALESCE(EXCLUDED.sender_name, message_reaction.sender_name),
-			occurred_at = EXCLUDED.occurred_at,
-			updated_at = now()
-		WHERE message_reaction.occurred_at < EXCLUDED.occurred_at`,
-		fromID, toID, fromJID, toJID)
-	return err
 }

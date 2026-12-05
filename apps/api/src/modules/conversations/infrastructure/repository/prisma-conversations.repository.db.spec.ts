@@ -5,6 +5,7 @@ import {
   recordChatActivity,
 } from "@core/database/chat-activity";
 import { prisma } from "@core/database/prisma/prisma-client";
+import { reactionContent } from "@core/database/save-message-reaction";
 import type { chat as PrismaChat, Prisma } from "@generated/prisma/client";
 import { seedInstagram } from "@modules/instagram/test/instagram.seed";
 import {
@@ -579,39 +580,32 @@ describe.skipIf(noTestDatabase)(
     });
 
     describe("reactions", () => {
+      /** A reaction as every channel stores it: a row of `message` that
+       *  names its target by the provider's id. From `me` it is one we sent. */
       const react = (
         chat: PrismaChat,
         target: string,
         reactor: string,
         emoji: string,
         minute: number,
-        data: Partial<Prisma.message_reactionUncheckedCreateInput> = {},
+        data: MessageData = {},
       ) =>
-        prisma.message_reaction.create({
-          data: {
-            account_id: chat.account_id,
-            device_id: chat.device_id,
-            chat_id: chat.id,
-            target_wa_message_id: target,
-            reactor,
-            from_me: reactor === "me",
-            sender_name: reactor === "me" ? null : reactor,
-            emoji,
-            occurred_at: at(minute),
-            ...data,
-          },
+        add(chat, "", minute, {
+          type: reactor === "me" ? "OUTBOUND" : "INBOUND",
+          status: reactor === "me" ? "SERVER_ACK" : null,
+          content_type: "reaction",
+          content: reactionContent(emoji),
+          raw: null,
+          target_wa_message_id: target,
+          sender_jid: reactor === "me" ? null : reactor,
+          sender_name: reactor === "me" ? null : reactor,
+          ...data,
         });
 
-      it("the row that carries one an official number sends is never shown", async () => {
+      it("the row of a reaction is never shown as a message: only on its target", async () => {
         const chat = await addChat(device, "a@lid");
         const target = await add(chat, "oi", 1, { wa_message_id: "W1" });
-        const carrier = await add(chat, "", 2, {
-          type: "OUTBOUND",
-          status: "SERVER_ACK",
-          content_type: "reaction",
-          content: "{}",
-        });
-        await react(chat, "W1", "me", "👍", 2);
+        const carrier = await react(chat, "W1", "me", "👍", 2);
         const read = (id: string) =>
           sut.findMessage(device.accountId, device.deviceId, id);
 
@@ -630,6 +624,67 @@ describe.skipIf(noTestDatabase)(
           last_message: { id: target.id },
           waiting_since: at(1),
         });
+      });
+
+      it.each(["PENDING", "SENDING", "FAILED", "UNCERTAIN"] as const)(
+        "one of ours that is %s is not shown: the channel did not take it",
+        async (status) => {
+          const chat = await addChat(device, "a@lid");
+          await add(chat, "oi", 1, { wa_message_id: "W1" });
+          await react(chat, "W1", "me", "👍", 2);
+          await react(chat, "W1", "me", "🔥", 3, {
+            status,
+            error_reason: status === "FAILED" ? "x" : null,
+          });
+          const [message] = await sut.listMessages(
+            device.accountId,
+            device.deviceId,
+            { chatId: chat.id, limit: 10 },
+          );
+          expect(message?.toJSON().reactions.map(({ emoji }) => emoji)).toEqual(
+            ["👍"],
+          );
+        },
+      );
+
+      it("in a chat of one person, each side has one: the newest, and none once removed", async () => {
+        const chat = await addChat(device, "a@lid");
+        await add(chat, "first", 1, { wa_message_id: "W1" });
+        await add(chat, "second", 2, { wa_message_id: "W2" });
+        await react(chat, "W1", "a@lid", "❤️", 3);
+        await react(chat, "W1", "a@lid", "🔥", 4);
+        await react(chat, "W1", "me", "👍", 5);
+        await react(chat, "W2", "a@lid", "😂", 6);
+        await react(chat, "W2", "a@lid", "", 7);
+
+        const page = await sut.listMessages(device.accountId, device.deviceId, {
+          chatId: chat.id,
+          limit: 10,
+        });
+        expect(
+          page.map((message) => [
+            message.toJSON().content?.text,
+            message.toJSON().reactions.map(({ emoji }) => emoji),
+          ]),
+        ).toEqual([
+          ["second", []],
+          ["first", ["🔥", "👍"]],
+        ]);
+      });
+
+      it("two that happened in the same second: the last to arrive is the one shown", async () => {
+        const chat = await addChat(device, "a@lid");
+        await add(chat, "oi", 1, { wa_message_id: "W1" });
+        await react(chat, "W1", "a@lid", "❤️", 3);
+        await react(chat, "W1", "a@lid", "🔥", 3);
+        const [message] = await sut.listMessages(
+          device.accountId,
+          device.deviceId,
+          { chatId: chat.id, limit: 10 },
+        );
+        expect(message?.toJSON().reactions.map(({ emoji }) => emoji)).toEqual([
+          "🔥",
+        ]);
       });
 
       const addCarrier = (chat: PrismaChat, minute: number, text = "") =>
@@ -780,14 +835,24 @@ describe.skipIf(noTestDatabase)(
       );
 
       it("come with the message they react to, oldest first, in one page", async () => {
-        const chat = await addChat(device, "a@lid");
+        // A group: each member has their own.
+        const chat = await prisma.chat.create({
+          data: {
+            account_id: device.accountId,
+            device_id: device.deviceId,
+            jid: "1-2@g.us",
+            is_group: true,
+            last_message_at: at(0),
+          },
+        });
         const elsewhere = await addChat(device, "b@lid");
         // Before the message is stored: it is found by the provider's id.
         await react(chat, "W1", "ana@lid", "❤️", 3);
         await react(chat, "W1", "me", "👍", 2);
-        await react(elsewhere, "W1", "bia@lid", "😂", 4);
+        await react(elsewhere, "W1", "b@lid", "😂", 4);
         await react(chat, "W2", "ana@lid", "🔥", 5);
-        // A removed one is a tombstone: never shown.
+        // One without an emoji removed it: never shown.
+        await react(chat, "W2", "bia@lid", "👍", 5);
         await react(chat, "W2", "bia@lid", "", 6);
         await add(chat, "first", 1, { wa_message_id: "W1" });
         await add(chat, "second", 2, { wa_message_id: "W2" });
@@ -839,7 +904,7 @@ describe.skipIf(noTestDatabase)(
           [
             (
               await prisma.message.findFirstOrThrow({
-                where: { chat_id: elsewhere.id },
+                where: { chat_id: elsewhere.id, content_type: "text" },
               })
             ).id,
           ],
@@ -1319,25 +1384,20 @@ describe.skipIf(noTestDatabase)(
       it("does not come back for a reaction", async () => {
         const chat = await addChat(device, "back@lid", 1);
         await sut.deleteChat(device.accountId, chat.id, NOW);
-        await prisma.message_reaction.create({
-          data: {
-            account_id: chat.account_id,
-            device_id: chat.device_id,
-            chat_id: chat.id,
-            target_wa_message_id: "x",
-            reactor: "back@lid",
-            emoji: "👍",
-            from_me: false,
-            occurred_at: at(5),
-          },
+        // One that the person sent.
+        await add(chat, "", 5, {
+          content_type: "reaction",
+          content: reactionContent("👍"),
+          target_wa_message_id: "x",
         });
         expect((await chatRow(chat)).deleted_at).toEqual(NOW);
-        // Nor for the row that carries one we send.
+        // Nor for one that we send.
         await add(chat, "", 6, {
           type: "OUTBOUND",
           status: "SERVER_ACK",
           content_type: "reaction",
-          content: "{}",
+          content: reactionContent("👍"),
+          target_wa_message_id: "x",
         });
         expect((await chatRow(chat)).deleted_at).toEqual(NOW);
       });

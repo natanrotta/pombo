@@ -2,24 +2,25 @@ const HOUR_MS = 60 * 60 * 1000;
 
 /** An upload can be sent for this long after it arrives. */
 export const UPLOAD_USABLE_HOURS = 24;
-/**
- * It is kept this long, then deleted by the nightly `mediaUploads` task: a send
- * accepted at its last usable hour may wait in a queue (`OUTBOX_TTL_HOURS`)
- * before its message copies the file.
- */
-export const UPLOAD_KEPT_HOURS = 72;
+// Nothing here deletes an upload: the bucket's own lifecycle rule on
+// `uploads/` does, days later (infra/README.md, "Media in S3"). Each message
+// sent with it has its own copy from the moment it is accepted, so nothing
+// reads the upload after that.
 
-/** What an account may upload in 24 h. The files stay up to 72 h, so it
- *  holds at most three times this in the storage. */
+/** How many files an account may upload in 24 h. */
 export const UPLOADS_PER_DAY = 1000;
-export const UPLOAD_BYTES_PER_DAY = 10 * 1024 * 1024 * 1024;
 
-/** Uploads created from this count in the day's quota. */
-export const uploadQuotaSince = (now: Date): Date =>
-  new Date(now.getTime() - 24 * HOUR_MS);
+/** What `POST /media` gives an upload as its id. */
+const UPLOAD_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether a client's `media.id` can name an upload at all: anything else
+ *  never reaches a path of the storage. */
+export const isUploadId = (id: string): boolean => UPLOAD_ID.test(id);
 
 /** Built from the account and our own id only, never from what the client
- *  named the file. */
+ *  named the file. The account in the path is what makes an upload its own:
+ *  a send only ever looks under the folder of the account that asks. */
 export const uploadKey = (accountId: string, uploadId: string): string =>
   `uploads/${accountId}/${uploadId}`;
 
@@ -28,7 +29,3 @@ export const uploadUsableUntil = (createdAt: Date): Date =>
 
 export const isUploadUsable = (createdAt: Date, now: Date): boolean =>
   now.getTime() < uploadUsableUntil(createdAt).getTime();
-
-/** Uploads created before this are deleted. */
-export const uploadsExpiredBefore = (now: Date): Date =>
-  new Date(now.getTime() - UPLOAD_KEPT_HOURS * HOUR_MS);

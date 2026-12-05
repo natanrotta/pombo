@@ -26,8 +26,8 @@ export const whatsAppSchema = z.object({
     .string()
     .regex(ENCRYPTION_KEY, "MESSAGE_ENCRYPTION_KEY must be 32 bytes in base64"),
   // A message not sent within this time fails instead of arriving late. At
-  // most 46: an upload sent at its last usable hour (24) must outlive the
-  // queue, and uploads are deleted after 72 (`UPLOAD_KEPT_HOURS`).
+  // most 46, as it always was: the link to the file of a send is signed for
+  // this long plus an hour.
   OUTBOX_TTL_HOURS: z.coerce.number().int().positive().max(46).default(24),
   // How many people who never wrote to a number it may message per day. It is
   // the main protection against a ban; 0 allows replies only.

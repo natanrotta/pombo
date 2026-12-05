@@ -16,6 +16,7 @@ import type {
 import {
   mediaLinkOf,
   mediaOf,
+  sentFileOf,
 } from "@modules/conversations/domain/provider/channel.interface";
 import { SendOfficialMessageDTOSchema } from "@modules/whatsapp-official/application/dto/official-message.dto";
 import { DownloadOfficialMediaUseCase } from "@modules/whatsapp-official/application/use-case/messages/download-official-media.use-case";
@@ -158,6 +159,7 @@ export class OfficialChannel implements IChannel {
       allowMediaUrls: input.allowMediaUrls,
       lastMessageId: input.lastMessageId,
       mediaUploadId: uploadOf(input.message),
+      mediaFile: sentFileOf(mediaOf(input.message)) ?? undefined,
       userId: input.userId,
     });
   }

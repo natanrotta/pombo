@@ -1,4 +1,5 @@
 import { inject, injectable } from "tsyringe";
+import type { SentFile } from "@modules/conversations/domain/provider/channel.interface";
 import {
   INSTAGRAM_REACTION_EMOJIS,
   type MessageSource,
@@ -66,8 +67,10 @@ export interface SendInstagramMessageInput extends SendInstagramMessageDTO {
    *  the send, because the answer did not take it into account. */
   lastMessageId?: string | undefined;
   /** Set when the file's `url` is our own link to this upload (`POST /media`):
-   *  no client chose it, and the message's file is copied from the upload. */
+   *  no client chose it. */
   mediaUploadId?: string | undefined;
+  /** The copy of that upload that the message keeps. */
+  mediaFile?: SentFile | undefined;
 }
 
 type RequestMessage = SendInstagramMessageDTO["message"];
@@ -319,7 +322,7 @@ export class SendInstagramMessageUseCase {
       content: replyTo
         ? { ...content, quotedWaMessageId: replyTo.mid }
         : content,
-      mediaUploadId: "media" in message ? (input.mediaUploadId ?? null) : null,
+      media: "media" in message ? (input.mediaFile ?? null) : null,
       replyToMessageId: replyTo?.id ?? null,
     };
   }
@@ -372,7 +375,7 @@ export class SendInstagramMessageUseCase {
       // takes it.
       contentType: "reaction",
       content: {},
-      mediaUploadId: null,
+      media: null,
       replyToMessageId: null,
     };
   }

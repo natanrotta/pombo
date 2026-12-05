@@ -93,7 +93,11 @@ enum message_content_type {
   revoke
 }
 
-/// Where the file of a message is (see `message_media`).
+/// Where the file of a message is (`message.media_status`). PENDING: the API
+/// still copies it to the storage. STORED: `message.media_key` has it.
+/// UNAVAILABLE: the channel no longer has it, or the message was deleted.
+/// FAILED: it was tried and gave up. NOT_STORED: too large, or a story
+/// mention of Instagram, which Meta asks not to keep; it is read live.
 enum media_status {
   PENDING
   STORED
@@ -147,17 +151,6 @@ enum official_device_status {
   BLOCKED
 }
 
-enum instagram_interaction_kind {
-  COMMENT
-  LIVE_COMMENT
-  MENTION
-}
-
-enum instagram_reply_kind {
-  PUBLIC
-  PRIVATE
-}
-
 enum template_sync_status {
   RUNNING
   DONE
@@ -202,7 +195,6 @@ model account {
   api_tokens         api_token[]
   api_request_counts api_request_count[]
   official_accounts  whatsapp_official_account[]
-  media_uploads      media_upload[]
 
   @@map("account")
 }
@@ -390,13 +382,11 @@ model device {
   instagram          device_instagram?
   webhooks           device_webhook[]
   connection_logs    device_connection_log[]
-  official_media     whatsapp_official_media[]
   chats              chat[]
   event_stream       device_event_stream?
   events             device_event[]
   webhook_deliveries webhook_delivery[]
   alerts             alert[]
-  interactions       instagram_interaction[]
   history_syncs      history_sync[]
 
   // Device names are unique per account, not globally (multi-tenancy).
@@ -555,8 +545,8 @@ model chat {
   is_group Boolean @default(false)
 
   /// The photo of the person or of the group, in the storage, and when the
-  /// channel was last asked for it. The `avatar-fetch` queue writes them; a key
-  /// that is replaced or dropped goes to `stored_file_deletion`.
+  /// channel was last asked for it. The `avatar-fetch` queue writes them, and
+  /// deletes the file of a key it replaces or drops.
   avatar_key        String?
   avatar_checked_at DateTime?
 
@@ -605,9 +595,8 @@ model chat {
   created_at DateTime @default(now())
   updated_at DateTime @default(now()) @updatedAt
 
-  device    device             @relation(fields: [device_id, type, account_id], references: [id, type, account_id], onDelete: Cascade)
-  messages  message[]
-  reactions message_reaction[]
+  device   device    @relation(fields: [device_id, type, account_id], references: [id, type, account_id], onDelete: Cascade)
+  messages message[]
 
   // For the foreign keys that keep a row in the device and the account of its
   // chat.
@@ -641,12 +630,26 @@ model chat {
 /// against a double send by the caller; `request_hash` tells a replay from a
 /// reused key. A received message has neither (NULLs are distinct).
 ///
-/// A `reaction` or a `revoke` row only carries the send of one: it is never
-/// listed, counted or the preview of its chat (`core/database/reaction-carrier`).
+/// A `reaction` row is one reaction event, of either direction, and never a
+/// message of the chat: `content` is `{"reaction":{"emoji":…}}` (empty: it was
+/// removed) and `target_wa_message_id` names its message. What a message shows
+/// is the newest row of each person (ours, the member of a group by
+/// `sender_jid`, or the person of the chat); one that Pingo sends counts once
+/// the channel took it. A `revoke` row only carries the send of a delete for
+/// everyone. Neither is listed, counted or the preview of its chat
+/// (`core/database/reaction-carrier`).
+///
+/// A `comment` or a `mention` of Instagram (`wa_message_id` is `comment:<id>`
+/// or `mention:<id>`) is the interaction itself: `content.instagram.post` has
+/// what it is about, `sender_jid` the id Meta gave its author, and an answer
+/// is an outbound row whose `reply_to_message_id` is this one (a `comment` in
+/// public, a `text` in private).
 ///
 /// Not modeled by Prisma: `message_outbound_chk`, `message_error_chk`,
-/// `message_template_chk` and the partial index `message_open_idx` (the sends
-/// that still wait, by chat).
+/// `message_template_chk` and the partial indexes `message_open_idx` (the sends
+/// that still wait, by chat), `message_media_pending_idx` and
+/// `message_media_gone_idx` (the media loop), `message_media_key_idx`,
+/// `message_reaction_idx` and `message_post_idx`.
 model message {
   id         String @id @default(dbgenerated("(gen_random_uuid())::text"))
   account_id String
@@ -674,7 +677,8 @@ model message {
   /// connector claims it (BEFORE the send: a receipt can then settle a send
   /// whose outcome was lost).
   wa_message_id   String?
-  /// Unofficial only: the address as it arrived.
+  /// Unofficial: the address as it arrived. In a comment or a mention of
+  /// Instagram, the id Meta gave its author (opaque).
   sender_jid      String?
   sender_name     String?
   /// Null in a received one.
@@ -701,9 +705,22 @@ model message {
   /// QR code only: the recipient had never written to this number when this
   /// was accepted.
   is_first_contact Boolean   @default(false)
-  /// The `media_upload` whose file it sends: its `message_media` copies the
-  /// file from it (the trigger `message_media_create`).
-  media_upload_id  String?
+
+  /// The file of a message with media (`has_media`). Whoever inserts the row
+  /// says PENDING (NOT_STORED for a story mention), and the API's media loop
+  /// copies the file from the channel to the storage: `media_next_at` is when
+  /// it may be tried (again), `media_attempts` how many times it was, and after
+  /// five it is FAILED. A send of an upload is STORED from the start, with its
+  /// own copy. `media_key` is set while the file is in the storage: the loop
+  /// deletes the file of a deleted message and clears it.
+  media_status   media_status?
+  media_key      String?
+  media_attempts Int           @default(0)
+  media_next_at  DateTime?
+
+  /// Only in a `reaction` row: the provider's id of the message it reacts to
+  /// (`reply_to_message_id` has ours, when that message is stored).
+  target_wa_message_id String?
 
   /// How far a message we sent got, and only forward. Null for a received one,
   /// and when nobody knows.
@@ -735,10 +752,6 @@ model message {
 
   chat chat @relation(fields: [chat_id, device_id, account_id], references: [id, device_id, account_id], onDelete: Cascade)
 
-  instagram_interaction instagram_interaction?
-
-  media message_media?
-
   // The dedupe key: the provider redelivers whatever was not acknowledged.
   @@unique([chat_id, wa_message_id])
   @@unique([device_id, idempotency_key])
@@ -749,43 +762,6 @@ model message {
   // `message_raw_created_at_idx` (partial, for the payload cleanup) and
   // `message_template_sends_idx` (partial, the sends of each template).
   @@map("message")
-}
-
-/// The reaction of one person to one message: an event on that message, never a
-/// message of its own. One row per person and message, and the newest reaction
-/// wins: an older one that arrives late changes nothing. A removal keeps the
-/// row as a tombstone (an empty emoji) so that a late older reaction cannot
-/// bring it back: every read skips those, and the purge deletes them with the
-/// rest. It is found by the provider's id of the message it reacts to, so a
-/// reaction to a message that is not stored (yet, or any more) is kept too.
-/// The connector, `whatsapp-official` and `instagram` write it.
-model message_reaction {
-  id                   String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  account_id           String
-  device_id            String
-  chat_id              String
-  /// The provider's id of the message it reacts to (`message.wa_message_id`).
-  target_wa_message_id String
-  /// Who reacted, the same for one person in a chat: the member's canonical
-  /// JID in a group (the LID when known), the chat's JID in a private chat,
-  /// the id the official chat has now (BSUID, else phone, else its id), the
-  /// IGSID. `me` for the reactions of the number or account itself.
-  reactor              String
-  from_me              Boolean
-  sender_name          String?
-  /// Empty: removed (a tombstone, see above).
-  emoji                String
-  /// By the provider's clock: the order in which the reactions happened.
-  occurred_at          DateTime
-
-  created_at DateTime @default(now())
-  updated_at DateTime @default(now()) @updatedAt
-
-  chat chat @relation(fields: [chat_id, device_id, account_id], references: [id, device_id, account_id], onDelete: Cascade)
-
-  @@unique([chat_id, target_wa_message_id, reactor])
-  @@index([updated_at])
-  @@map("message_reaction")
 }
 
 // ============================================================
@@ -916,20 +892,6 @@ model device_whatsapp_official {
   @@map("device_whatsapp_official")
 }
 
-/// The files that a device uploaded. Meta keeps them for 30 days, and its ids are
-/// not ours: this is what keeps a device from using the file of another one.
-model whatsapp_official_media {
-  device_id  String
-  media_id   String
-  created_at DateTime @default(now())
-
-  device device @relation(fields: [device_id], references: [id], onDelete: Cascade)
-
-  @@id([device_id, media_id])
-  @@index([created_at])
-  @@map("whatsapp_official_media")
-}
-
 /// A template of a WABA, as Meta has it.
 model message_template {
   id                  String    @id @default(uuid())
@@ -1050,83 +1012,6 @@ model history_sync {
   @@map("history_sync")
 }
 
-/// Where the file of a message is. The trigger `message_media_create` makes one
-/// row per message with media, PENDING (NOT_STORED for an Instagram story
-/// mention, which Meta asks not to keep), and the `media-store` queue copies
-/// the file to the storage, where it stays for good. UNAVAILABLE: the channel
-/// no longer has it. FAILED: it was tried and gave up (the dead letter can
-/// redrive it). The account and the device are copies of the message's, for
-/// the scoped reads.
-model message_media {
-  id          String       @id @default(uuid())
-  account_id  String
-  device_id   String
-  message_id  String       @unique
-  status      media_status @default(PENDING)
-  /// Set once it is STORED.
-  storage_key String?
-  /// As the channel described it; only `storage_key` is trusted to exist.
-  mime_type   String?
-  size_bytes  Int?
-  /// The `media_upload` it was sent with: its file is copied from there instead
-  /// of from the channel. No foreign key, so an upload that goes away never
-  /// takes the message with it.
-  upload_id   String?
-  /// A worker was told about it then; null when none was.
-  claimed_at  DateTime?
-  stored_at   DateTime?
-  created_at  DateTime     @default(now())
-  updated_at  DateTime     @default(now()) @updatedAt
-
-  message message @relation(fields: [message_id], references: [id], onDelete: Cascade)
-
-  @@index([status, claimed_at])
-  @@index([account_id])
-  @@map("message_media")
-}
-
-/// A file sent through `POST /media`, kept for the sends that use it. It can be
-/// sent for 24 h and is deleted by the nightly `mediaUploads` task after 72 h,
-/// when a queued send has had its time; each message sent with it gets its own
-/// copy (`message_media`). The key is ours, never the client's.
-model media_upload {
-  id          String   @id @default(uuid())
-  account_id  String
-  storage_key String   @unique
-  /// Checked against the first bytes of the file.
-  mime_type   String
-  size_bytes  Int
-  /// As the client named it; shown, never used in a path.
-  file_name   String?
-  created_at  DateTime @default(now())
-
-  account account @relation(fields: [account_id], references: [id], onDelete: Cascade)
-
-  /// The day's quota of each account.
-  @@index([account_id, created_at])
-  @@index([created_at])
-  @@map("media_upload")
-}
-
-/// A file of the storage whose row went away: a message, a chat or a device
-/// deleted (with its device or account), or a photo that was replaced. The
-/// triggers write it; the nightly `storedFiles` task deletes the file and sets
-/// `deleted_at`, and the row stays as the record of it.
-model stored_file_deletion {
-  id           String    @id @default(uuid())
-  storage_key  String    @unique
-  account_id   String
-  /// What owned it: `message_media`, `chat` or `device` (`contact`, in old rows).
-  source       String
-  requested_at DateTime  @default(now())
-  deleted_at   DateTime?
-  /// The last run that could not delete it: the rest of that run goes on.
-  failed_at    DateTime?
-
-  @@index([deleted_at, requested_at])
-  @@map("stored_file_deletion")
-}
-
 /// One nightly cleanup task (the `maintenance` queue). `ran_on` is the day, in
 /// São Paulo, of its last run: a worker claims the task once a day, after
 /// 03:00, by moving it forward. A task that the code no longer has is ignored.
@@ -1170,80 +1055,7 @@ model device_instagram {
 
   device device @relation(fields: [device_id, type, account_id], references: [id, type, account_id], onDelete: Cascade)
 
-  interactions instagram_interaction[]
-
   @@unique([device_id, type, account_id])
   @@index([health_checked_at])
   @@map("device_instagram")
-}
-
-/// A comment or a mention, and what can still be done about it. It is also a
-/// message (`comment`, `mention`) of the chat of who wrote it: `message_id`.
-/// Kept for good, like the message.
-model instagram_interaction {
-  id          String                     @id @default(uuid())
-  device_id   String
-  kind        instagram_interaction_kind
-  /// The id of the comment or, for a mention in a caption, of the post.
-  external_id String
-  /// Null for a mention in a caption.
-  comment_id  String?
-  media_id    String?
-  /// The comment it answers.
-  parent_id   String?
-  /// Who wrote it, when Meta says. Opaque, and not known to be an `igsid`.
-  author_id   String?
-  username    String?
-  text        String?
-  permalink   String?
-  /// The account itself wrote it: nobody is told about it.
-  is_ours     Boolean                    @default(false)
-  /// Its message in the chat; null when Meta did not say who wrote it, and
-  /// after the message is purged.
-  message_id  String?                    @unique
-  occurred_at DateTime
-  created_at  DateTime                   @default(now())
-  updated_at  DateTime                   @updatedAt
-
-  message   message?                      @relation(fields: [message_id], references: [id], onDelete: SetNull)
-  device    device                        @relation(fields: [device_id], references: [id], onDelete: Cascade)
-  // Only an Instagram device has one.
-  instagram device_instagram              @relation(fields: [device_id], references: [device_id], onDelete: Cascade, map: "instagram_interaction_instagram_fkey")
-  replies   instagram_interaction_reply[]
-
-  @@unique([device_id, kind, external_id])
-  // For the foreign key that keeps an answer on the device of what it answers.
-  @@unique([id, device_id])
-  @@index([device_id, occurred_at, id])
-  @@index([device_id, media_id])
-  @@index([created_at])
-  @@map("instagram_interaction")
-}
-
-/// An answer to a comment or a mention. The row exists, as SENDING, before Meta
-/// is asked, so a repeated request never posts twice.
-/// `instagram_interaction_reply_private_key` (a partial unique index that Prisma
-/// does not model) keeps a single private one, which is all that Meta allows.
-model instagram_interaction_reply {
-  id              String               @id @default(uuid())
-  device_id       String
-  interaction_id  String
-  kind            instagram_reply_kind
-  idempotency_key String
-  request_hash    String
-  text            String
-  source          message_source
-  sent_by_user_id String?
-  status          message_status       @default(SENDING)
-  /// Meta's id of the new comment or message.
-  external_id     String?
-  error_reason    String?
-  created_at      DateTime             @default(now())
-  updated_at      DateTime             @updatedAt
-
-  interaction instagram_interaction @relation(fields: [interaction_id, device_id], references: [id, device_id], onDelete: Cascade)
-
-  @@unique([device_id, idempotency_key])
-  @@index([interaction_id, created_at])
-  @@map("instagram_interaction_reply")
 }

@@ -25,8 +25,8 @@ const photoType = (photo: ProfilePhoto): string | null => {
 
 /**
  * The job of `device-profile-refresh`: reads the device's own profile from the
- * provider of its type and saves it. A new photo gets a new key; the old file
- * is deleted by the trigger `device_avatar_forget_replaced`. No photo, or one
+ * provider of its type and saves it. A new photo gets a new key, and the file
+ * it took the place of is deleted here. No photo, or one
  * that is not an image, clears it. A photo the user uploaded is kept, and so is
  * the photo without a storage; the rest is saved.
  */
@@ -80,5 +80,11 @@ export class RefreshDeviceProfileUseCase {
     // The device went away, or the user uploaded a photo meanwhile: this one
     // has no row to be found by.
     if (!saved && avatarKey) await this.storage.delete(avatarKey);
+    // Saved: nothing names the photo it had before any more. A file that
+    // stays is only unreachable, so a failure here is not the job's.
+    const replaced = device.profile.avatarKey;
+    if (saved && avatarKey !== undefined && replaced) {
+      await this.storage.delete(replaced).catch(() => undefined);
+    }
   }
 }

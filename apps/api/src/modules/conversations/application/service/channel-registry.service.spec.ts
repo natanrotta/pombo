@@ -151,6 +151,7 @@ describe("ChannelRegistry", () => {
         media: {
           upload: {
             id: "u1",
+            key: "media/account-1/device-1/copy-1",
             link: "https://bucket.s3/u1",
             mimeType,
             sizeBytes,
@@ -193,6 +194,7 @@ describe("ChannelRegistry", () => {
           headerMedia: {
             upload: {
               id: "u1",
+              key: "media/account-1/device-1/copy-1",
               link: "https://bucket.s3/u1",
               mimeType,
               sizeBytes,
@@ -224,6 +226,7 @@ describe("ChannelRegistry", () => {
         media: {
           upload: {
             id: "u1",
+            key: "media/account-1/device-1/copy-1",
             link: "https://bucket.s3/u1",
             mimeType,
             sizeBytes,
@@ -264,6 +267,7 @@ describe("ChannelRegistry", () => {
           media: {
             upload: {
               id: "u1",
+              key: "media/account-1/device-1/copy-1",
               link: "https://bucket.s3/u1",
               mimeType,
               sizeBytes: 1024,

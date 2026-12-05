@@ -2,7 +2,6 @@ import { container } from "tsyringe";
 import { DI_TOKENS } from "@core/container/tokens";
 import { logger } from "@core/http/logger";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import type { IInstagramInteractionsRepository } from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
 
 export const INTERRUPTED_SENDS_INTERVAL_MS = 60_000;
 /** Far past the longest call to Meta: a send still open lost its result. It
@@ -22,12 +21,7 @@ export async function runInterruptedSends(): Promise<void> {
   const failed = await container
     .resolve<IConversationsRepository>(DI_TOKENS.ConversationsRepository)
     .failInterruptedSendsInternal(before, now);
-  const replies = await container
-    .resolve<IInstagramInteractionsRepository>(
-      DI_TOKENS.InstagramInteractionsRepository,
-    )
-    .settleStaleRepliesInternal(before);
-  if (failed + replies > 0) {
-    logger.warn({ failed, replies }, "interrupted sends settled");
+  if (failed > 0) {
+    logger.warn({ failed }, "interrupted sends settled");
   }
 }

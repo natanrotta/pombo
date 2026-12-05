@@ -52,7 +52,7 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 		chat.Name = e.Info.PushName
 	}
 	if content.Reaction != nil {
-		// Not a message: it is kept on the message it reacts to. In a group the
+		// Not a message of the chat: a row that names the message it reacts to. In a group the
 		// member may come by phone or by LID: one canonical JID, as for a chat.
 		var member string
 		if chat.IsGroup && !e.Info.IsFromMe {
@@ -64,7 +64,7 @@ func (s *Session) onMessage(client *whatsmeow.Client, e *events.Message) bool {
 			member = who.JID
 		}
 		return s.saveReaction(ctx, outbox.ReactionOf(
-			chat, *content.Reaction, e.Info.IsFromMe,
+			chat, e.Info.ID, *content.Reaction, e.Info.IsFromMe,
 			e.Info.Sender.ToNonAD().String(), member, e.Info.PushName, e.Info.Timestamp))
 	}
 	raw, err := proto.Marshal(e.Message)

@@ -154,17 +154,22 @@ describe.skipIf(noTestDatabase)("PrismaRepliesRepository (Postgres)", () => {
     it("not because of a reaction: it is not a message", async () => {
       const chat = await addChat("ana@lid");
       const answer = await addMessage("ana@lid", 20, { type: "OUTBOUND" });
-      await prisma.message_reaction.create({
+      // As every channel stores it: a row of `message`, which no read of
+      // the chat counts as one.
+      await prisma.message.create({
         data: {
           account_id: device.accountId,
           device_id: device.deviceId,
           chat_id: chat.id,
+          type: "INBOUND",
+          content_type: "reaction",
+          content: JSON.stringify({ reaction: { emoji: "👍" } }),
+          wa_message_id: "reaction-1",
           target_wa_message_id: (
             await prisma.message.findUniqueOrThrow({ where: { id: answer } })
           ).wa_message_id!,
-          reactor: "ana@lid",
-          from_me: false,
-          emoji: "👍",
+          reply_to_message_id: answer,
+          sender_jid: "ana@lid",
           occurred_at: ago(10),
         },
       });

@@ -58,8 +58,9 @@ export class ReadMediaUseCase {
     private readonly cache: ICacheProvider,
   ) {}
 
-  async execute(accountId: string, mediaId: string): Promise<MediaRead> {
-    const media = await this.media.find(accountId, mediaId);
+  /** `messageId`: the file of a message has the message's id. */
+  async execute(accountId: string, messageId: string): Promise<MediaRead> {
+    const media = await this.media.find(accountId, messageId);
     if (!media) throw notFound();
     return this.read(media, "link");
   }
@@ -76,7 +77,6 @@ export class ReadMediaUseCase {
       deviceId,
       messageId,
     );
-    // Every message with media has a row (`message_media_create`).
     if (!media) throw notFound();
     const read = await this.read(media, "file");
     if (read.kind !== "file")
@@ -109,7 +109,7 @@ export class ReadMediaUseCase {
     );
     if (!message) throw notFound();
     const json = message.toJSON();
-    // Its file goes with it (`message_media_revoke`); this covers the moment between.
+    // Its file goes with it.
     if (json.deletedAt) throw unavailable();
     const fileName = json.content?.media?.fileName ?? null;
     if (

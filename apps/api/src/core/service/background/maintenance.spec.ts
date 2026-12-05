@@ -1,7 +1,6 @@
 import type { InjectionToken } from "tsyringe";
 import type { Mock } from "vitest";
 import { DI_TOKENS } from "@core/container/tokens";
-import { PurgeStoredFilesUseCase } from "@modules/conversations/application/use-case/media";
 import { mockDeadLettersRepository } from "@modules/queues/test/mock-dead-letters.repository";
 import { RenewInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
 import { RenewOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
@@ -101,17 +100,18 @@ describe("maintenanceTasks", () => {
     ]);
   });
 
-  it("empties the payloads of a month ago, and deletes the files let go", () => {
+  it("empties the payloads of a month ago", () => {
     expect(
       called(DI_TOKENS.ConversationsRepository, "clearRawInternal"),
     ).toEqual([daysAgo(30)]);
-    expect(repositories.get(PurgeStoredFilesUseCase)).toBeDefined();
   });
 
-  it("deletes the uploads three days old, once every send had its time", () => {
-    expect(called(DI_TOKENS.MediaUploadsRepository, "purgeInternal")).toEqual([
-      daysAgo(3),
-    ]);
+  it("deletes no file: the media loop and the storage's own rule do", () => {
+    for (const name of ["storedFiles", "mediaUploads"]) {
+      expect(MAINTENANCE_TASK_NAMES).not.toContain(name);
+    }
+    expect(repositories.has(DI_TOKENS.MessageMediaRepository)).toBe(false);
+    expect(repositories.has(DI_TOKENS.StorageProvider)).toBe(false);
   });
 
   it("keeps the API request counts two days, a day past what the screen shows", () => {

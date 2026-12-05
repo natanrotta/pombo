@@ -123,6 +123,68 @@ describe("RefreshDeviceProfileUseCase", () => {
     expect(storage.delete).not.toHaveBeenCalled();
   });
 
+  describe("a device that already had a photo from its provider", () => {
+    const OLD = "avatars/a/d/device/old";
+    const withPhoto = (devices: InMemoryDevicesRepository) =>
+      devices.seed({
+        accountId: "a",
+        profile: {
+          avatarKey: OLD,
+          avatarUploadedAt: null,
+          name: null,
+          about: null,
+          requestedAt: new Date(),
+          checkedAt: null,
+        },
+      });
+
+    it("deletes the file that the new photo took the place of, after it is saved", async () => {
+      const { devices, profiles, storage, sut } = setup();
+      storage.delete.mockResolvedValue(undefined);
+      const device = withPhoto(devices);
+      await sut.execute({ deviceId: device.id });
+      expect(storage.delete).toHaveBeenCalledExactlyOnceWith(OLD);
+      expect(storage.delete.mock.invocationCallOrder[0]).toBeGreaterThan(
+        profiles.saveInternal.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it("deletes it when the provider has no photo any more", async () => {
+      const { devices, storage, sut } = setup({ ...PROFILE, photo: null });
+      storage.delete.mockResolvedValue(undefined);
+      const device = withPhoto(devices);
+      await sut.execute({ deviceId: device.id });
+      expect(storage.delete).toHaveBeenCalledExactlyOnceWith(OLD);
+    });
+
+    it("keeps it when nothing was saved: only the new file goes", async () => {
+      const { devices, profiles, storage, sut } = setup();
+      storage.delete.mockResolvedValue(undefined);
+      const device = withPhoto(devices);
+      profiles.saveInternal.mockResolvedValue(false);
+      await sut.execute({ deviceId: device.id });
+      const [, key] = storage.upload.mock.calls[0]!;
+      expect(storage.delete.mock.calls).toEqual([[key]]);
+    });
+
+    it("keeps it without a storage, which leaves the photo as it was", async () => {
+      const { devices, storage, sut } = setup();
+      storage.isConfigured.mockReturnValue(false);
+      const device = withPhoto(devices);
+      await sut.execute({ deviceId: device.id });
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+
+    it("a file that cannot be deleted does not fail the refresh", async () => {
+      const { devices, storage, sut } = setup();
+      storage.delete.mockRejectedValue(new Error("s3 down"));
+      const device = withPhoto(devices);
+      await expect(
+        sut.execute({ deviceId: device.id }),
+      ).resolves.toBeUndefined();
+    });
+  });
+
   it("only ends the refresh when the provider has nothing to say now", async () => {
     const { devices, profiles, storage, sut } = setup(null);
     const device = devices.seed({ accountId: "a" });

@@ -72,8 +72,8 @@ export interface WebhookData {
     change: "edited" | "deleted";
   };
   /** Instagram only. Read it with the interactions of the device: it is public,
-   *  and only its ids come here. It is also a message of the chat of who wrote
-   *  it (`chatId`, `messageId`); `null` when Meta did not say who. */
+   *  and only its ids come here. It is a message of the chat of who wrote it
+   *  (`chatId`, and `messageId`, which is also its `interactionId`). */
   "comment.received": {
     interactionId: string;
     kind: Exclude<InstagramInteractionKind, "MENTION">;

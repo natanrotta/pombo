@@ -369,7 +369,7 @@ It uses the same Meta app, secret and verify token as the official WhatsApp, and
 | A comment answer "not confirmed" | Meta did not answer. Pingo never posts it again: look at the post before you answer again. |
 | Where are the comments and mentions? | In the inbox, in the chat of who wrote them (there is no comments page): it is found by @username. Somebody who never wrote in a direct message has a chat with only the @username, which cannot be sent to; it joins their direct-message chat as soon as Pingo learns the username there (their first message, or our private answer). |
 | A comment or a share shows "Meta no longer shows this picture" | Normal for a story that expired, or a post Meta does not show to the account. The text and the link to the post stay. |
-| A comment with no chat | Meta did not say who wrote it (no `from.username`), or a mention whose details Meta refused. It is still in the API and MCP (`instagram_interactions`), with `chatId: null`. |
+| A comment or a mention that is nowhere | Meta did not say who wrote it (no `from.username`), or refused the details of a mention. Without an author there is no chat to show it in and nothing to answer, so it is not kept: every interaction of the API and MCP (`instagram_interactions`) is a message of a chat. If Meta tells it again with the author, it is kept then. |
 
 **Roll back** below the version that added Instagram only with no Instagram device left: the older code cannot read
 a device or a chat of that type. Delete them in the dashboard first, or roll forward instead.

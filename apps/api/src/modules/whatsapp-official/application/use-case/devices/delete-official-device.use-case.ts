@@ -6,6 +6,8 @@ import type { IOfficialAccountsRepository } from "@modules/whatsapp-official/dom
 import { deviceRefCacheKey } from "@modules/devices/application/service/device-ref-cache";
 import type { ICacheProvider } from "@shared/provider/cache-provider.interface";
 import type { ILoggerProvider } from "@shared/provider/logger-provider.interface";
+import type { IStorageProvider } from "@shared/provider/storage-provider.interface";
+import { deleteDeviceFiles } from "@shared/util/stored-folders";
 import { invalidateCache } from "@shared/util/with-cache";
 
 /** Deletes the device and everything it owns. With the last one of its WABA,
@@ -23,6 +25,8 @@ export class DeleteOfficialDeviceUseCase {
     private readonly logger: ILoggerProvider,
     @inject(DI_TOKENS.CacheProvider)
     private readonly cache: ICacheProvider,
+    @inject(DI_TOKENS.StorageProvider)
+    private readonly storage: IStorageProvider,
   ) {}
 
   async execute(
@@ -33,6 +37,8 @@ export class DeleteOfficialDeviceUseCase {
     const { token, wabaId } = await this.official.find(accountId, deviceId);
     const isLast = await this.accounts.delete(accountId, deviceId);
     await invalidateCache(this.cache, deviceRefCacheKey(deviceId));
+    // Its files in the storage go with its rows.
+    await deleteDeviceFiles(this.storage, this.logger, accountId, deviceId);
     this.logger.info(
       { accountId, userId, deviceId },
       "official device deleted",

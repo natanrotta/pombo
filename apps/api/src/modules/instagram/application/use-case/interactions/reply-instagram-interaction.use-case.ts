@@ -15,8 +15,10 @@ import type {
   InstagramAccess,
 } from "@modules/instagram/domain/provider/instagram-graph-api.interface";
 import type { InstagramCredentials } from "@modules/instagram/domain/repository/instagram-accounts-repository.interface";
-import type { IInstagramInboxRepository } from "@modules/instagram/domain/repository/instagram-inbox-repository.interface";
-import type { IInstagramInteractionsRepository } from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
+import type {
+  IInstagramInteractionsRepository,
+  SentReply,
+} from "@modules/instagram/domain/repository/instagram-interactions-repository.interface";
 import {
   InstagramApiError,
   InstagramReplyRefusedError,
@@ -49,9 +51,11 @@ export interface ReplyInstagramInteractionInput {
 }
 
 /**
- * Answers a comment or a mention, in the post or, once, in private. Meta has no
- * idempotency key: the answer is saved as SENDING before Meta is asked, and one
- * whose result is lost stays UNCERTAIN, never posted again by itself.
+ * Answers a comment or a mention, in the post or, once, in private. The answer
+ * is a message of the chat of what it answers, saved as PENDING before Meta is
+ * asked. Meta has no idempotency key, so nothing is tried twice: any outcome
+ * but Meta taking it is FAILED, and a request that dies in between leaves it
+ * PENDING, which the next boot fails as interrupted.
  */
 @injectable()
 export class ReplyInstagramInteractionUseCase {
@@ -60,8 +64,6 @@ export class ReplyInstagramInteractionUseCase {
     private readonly instagram: InstagramApiService,
     @inject(DI_TOKENS.InstagramInteractionsRepository)
     private readonly interactions: IInstagramInteractionsRepository,
-    @inject(DI_TOKENS.InstagramInboxRepository)
-    private readonly inbox: IInstagramInboxRepository,
     @inject(DI_TOKENS.InstagramGraphApi)
     private readonly graph: IInstagramGraphApi,
     @inject(DI_TOKENS.SecretCipher)
@@ -109,7 +111,7 @@ export class ReplyInstagramInteractionUseCase {
         ? interaction.canReplyInPublic
         : interaction.canReplyInPrivate(now);
     if (!isAllowed) throw unavailable();
-    const { reply: started, isNew } = await this.interactions.startReply({
+    const begun = await this.interactions.startReply(credentials, {
       deviceId,
       interactionId,
       kind: reply.kind,
@@ -118,28 +120,27 @@ export class ReplyInstagramInteractionUseCase {
       text: reply.text,
       source: input.source,
       sentByUserId: input.userId ?? null,
+      now,
     });
-    if (!isNew) {
-      return this.replay(
-        { ...started, interactionId },
-        { deviceId, interactionId, requestHash },
-      );
+    if (!begun) throw notFound();
+    if (!begun.isNew) {
+      return this.replay(begun.reply, { deviceId, interactionId, requestHash });
     }
-    await this.post(credentials, interaction, started.id, input, now);
+    await this.post(credentials, interaction, begun.reply.id, input, now);
     return (await this.find(deviceId, interactionId)).toJSON(new Date());
   }
 
   /**
    * The same request again changes nothing, and answers as the first one did:
-   * a refusal stays a refusal (a new key tries again), and an answer whose
-   * result is unknown, or still on its way, is never reported as posted.
+   * a failure stays a failure (a new key tries again), and an answer still on
+   * its way is never reported as posted.
    */
   private async replay(
     previous: Pick<
       InstagramReplyProps,
       "requestHash" | "status" | "errorReason"
     > & {
-      interactionId: string;
+      interactionId: string | null;
     },
     request: { deviceId: string; interactionId: string; requestHash: string },
   ): Promise<InstagramInteractionDTO> {
@@ -155,7 +156,7 @@ export class ReplyInstagramInteractionUseCase {
     }
     if (previous.status === "FAILED")
       throw new InstagramReplyRefusedError(previous.errorReason);
-    if (previous.status === "SENDING" || previous.status === "UNCERTAIN") {
+    if (previous.status === "PENDING") {
       throw new InstagramUnreachableError(true);
     }
     const interaction = await this.find(
@@ -169,42 +170,21 @@ export class ReplyInstagramInteractionUseCase {
     credentials: InstagramCredentials,
     interaction: InstagramInteraction,
     replyId: string,
-    { reply, source, userId }: ReplyInstagramInteractionInput,
+    { reply }: ReplyInstagramInteractionInput,
     now: Date,
   ): Promise<void> {
-    let externalId: string;
+    let sent: SentReply;
     try {
-      externalId = await this.instagram.call(credentials, (access) =>
-        reply.kind === "PRIVATE"
-          ? this.privateReply(access, credentials, interaction, {
-              text: reply.text,
-              source,
-              userId: userId ?? null,
-              now,
-            })
-          : interaction.kind === "MENTION"
-            ? this.graph.replyToMention(
-                access,
-                interaction.mediaId!,
-                interaction.commentId,
-                reply.text,
-              )
-            : this.graph.replyToComment(
-                access,
-                interaction.commentId!,
-                reply.text,
-              ),
+      sent = await this.instagram.call(credentials, (access) =>
+        this.ask(access, interaction, reply),
       );
     } catch (error) {
-      const isRefusal =
-        error instanceof InstagramApiError && !error.mayHaveArrived;
-      const didNotLeave =
-        error instanceof InstagramUnreachableError && !error.mayHaveArrived;
-      await this.interactions.finishReply(replyId, {
-        status: isRefusal || didNotLeave ? "FAILED" : "UNCERTAIN",
-        externalId: null,
-        errorReason: error instanceof InstagramApiError ? error.reason : null,
-      });
+      await this.interactions.failReply(
+        credentials.deviceId,
+        replyId,
+        error instanceof InstagramApiError ? error.reason : null,
+        now,
+      );
       if (
         error instanceof InstagramApiError &&
         error.reason === "private_reply_unavailable"
@@ -213,53 +193,40 @@ export class ReplyInstagramInteractionUseCase {
       }
       throw error;
     }
-    await this.interactions.finishReply(replyId, {
-      status: "SERVER_ACK",
-      externalId,
-      errorReason: null,
-    });
-    // The answer in public is also ours in the chat of what it answers.
-    if (reply.kind === "PUBLIC") {
-      await this.inbox.savePublicReply(credentials, {
-        interactionId: interaction.id,
-        commentId: externalId,
-        text: reply.text,
-        source,
-        sentByUserId: userId ?? null,
-        occurredAt: now,
-      });
-    }
+    // Outside of the try: Meta has it, so a failure to save that must not
+    // look like a failure to send.
+    await this.interactions.completeReply(credentials, replyId, sent, now);
   }
 
-  /** The message starts the chat with who commented, or continues it: the
-   *  one of the comment, which joins it. */
-  private async privateReply(
+  /** In private, the message starts the chat with who commented, or continues
+   *  it. */
+  private async ask(
     access: InstagramAccess,
-    credentials: InstagramCredentials,
     interaction: InstagramInteraction,
-    message: {
-      text: string;
-      source: MessageSource;
-      userId: string | null;
-      now: Date;
-    },
-  ): Promise<string> {
-    const sent = await this.graph.privateReply(
-      access,
-      interaction.commentId!,
-      message.text,
-    );
-    await this.inbox.saveSentMessage(credentials, {
-      person: sent.person,
-      interactionId: interaction.id,
-      username: interaction.username,
-      mid: sent.mid,
-      text: message.text,
-      source: message.source,
-      sentByUserId: message.userId,
-      occurredAt: message.now,
-    });
-    return sent.mid;
+    reply: ReplyInstagramInteractionDTO,
+  ): Promise<SentReply> {
+    if (reply.kind === "PRIVATE") {
+      const sent = await this.graph.privateReply(
+        access,
+        interaction.commentId!,
+        reply.text,
+      );
+      return { kind: "PRIVATE", mid: sent.mid, person: sent.person };
+    }
+    const commentId =
+      interaction.kind === "MENTION"
+        ? await this.graph.replyToMention(
+            access,
+            interaction.mediaId!,
+            interaction.commentId,
+            reply.text,
+          )
+        : await this.graph.replyToComment(
+            access,
+            interaction.commentId!,
+            reply.text,
+          );
+    return { kind: "PUBLIC", commentId };
   }
 
   private async find(
@@ -268,13 +235,12 @@ export class ReplyInstagramInteractionUseCase {
   ): Promise<InstagramInteraction> {
     const interaction = await this.interactions.find(deviceId, id);
     if (interaction) return interaction;
-    throw new NotFoundError(
-      "Interaction not found",
-      undefined,
-      ErrorCodes.NOT_FOUND,
-    );
+    throw notFound();
   }
 }
+
+const notFound = (): NotFoundError =>
+  new NotFoundError("Interaction not found", undefined, ErrorCodes.NOT_FOUND);
 
 const unavailable = (): ConflictError =>
   new ConflictError(

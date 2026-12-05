@@ -64,12 +64,6 @@ export const mockInstagramInboxRepository = () => ({
   saveReceipt: vi
     .fn<IInstagramInboxRepository["saveReceipt"]>()
     .mockResolvedValue("done"),
-  saveSentMessage: vi
-    .fn<IInstagramInboxRepository["saveSentMessage"]>()
-    .mockResolvedValue(undefined),
-  savePublicReply: vi
-    .fn<IInstagramInboxRepository["savePublicReply"]>()
-    .mockResolvedValue(undefined),
   saveProfile: vi
     .fn<IInstagramInboxRepository["saveProfile"]>()
     .mockResolvedValue(undefined),
@@ -106,8 +100,11 @@ export const mockInstagramInteractionsRepository = () => ({
     .fn<IInstagramInteractionsRepository["findReplyByKey"]>()
     .mockResolvedValue(null),
   startReply: vi.fn<IInstagramInteractionsRepository["startReply"]>(),
-  finishReply: vi
-    .fn<IInstagramInteractionsRepository["finishReply"]>()
+  completeReply: vi
+    .fn<IInstagramInteractionsRepository["completeReply"]>()
+    .mockResolvedValue(undefined),
+  failReply: vi
+    .fn<IInstagramInteractionsRepository["failReply"]>()
     .mockResolvedValue(undefined),
   save: vi
     .fn<IInstagramInteractionsRepository["save"]>()
@@ -121,9 +118,6 @@ export const mockInstagramInteractionsRepository = () => ({
   isOurReplyInternal: vi
     .fn<IInstagramInteractionsRepository["isOurReplyInternal"]>()
     .mockResolvedValue(false),
-  settleStaleRepliesInternal: vi
-    .fn<IInstagramInteractionsRepository["settleStaleRepliesInternal"]>()
-    .mockResolvedValue(0),
 });
 
 /** Meta, scripted. Each call answers what the spec says, or a sensible default. */

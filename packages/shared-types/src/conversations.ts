@@ -47,8 +47,8 @@ export const STORED_MESSAGE_SOURCES = [
 
 export type StoredMessageSource = (typeof STORED_MESSAGE_SOURCES)[number];
 
-/** A file of a message, as the provider described it. The file itself is in
- *  `message_media` once it is stored. */
+/** A file of a message, as the provider described it. Where the file itself
+ *  is, once stored, is in the message (`MessageMediaDTO`). */
 export interface StoredMedia {
   mimeType?: string;
   fileName?: string;

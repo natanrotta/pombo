@@ -14,8 +14,9 @@ import { readLimited } from "@shared/util/read-limited";
 
 /**
  * Copies the photo of a chat from its channel to the storage. A new photo gets
- * a new key, so its address changes; the old file is deleted by the trigger
- * `stored_file_forget`. No photo, or one that is not an image, clears it.
+ * a new key, so its address changes, and the file it replaces is deleted
+ * here, after the chat has the new one. No photo, or one that is not an image,
+ * clears it.
  */
 @injectable()
 export class FetchAvatarUseCase {
@@ -42,7 +43,12 @@ export class FetchAvatarUseCase {
       photo && isImage ? await readLimited(photo.body, MAX_AVATAR_BYTES) : null;
     if (photo && data === null) photo.body.destroy();
     if (!photo || data === null) {
-      await this.media.setAvatarInternal(chatId, null, new Date());
+      const { replaced } = await this.media.setAvatarInternal(
+        chatId,
+        null,
+        new Date(),
+      );
+      await this.forget(replaced);
       return;
     }
     const key = avatarKey(
@@ -52,13 +58,18 @@ export class FetchAvatarUseCase {
       randomUUID(),
     );
     await this.storage.upload(data, key, photo.mimeType);
-    // The chat went away meanwhile, or has no one to keep it on.
-    if (!(await this.media.setAvatarInternal(chatId, key, new Date()))) {
-      await this.media.forgetInternal({
-        storageKey: key,
-        accountId: target.accountId,
-        source: "chat",
-      });
-    }
+    const { saved, replaced } = await this.media.setAvatarInternal(
+      chatId,
+      key,
+      new Date(),
+    );
+    // The chat went away meanwhile: the new file has no row to be found by.
+    await this.forget(saved ? replaced : key);
+  }
+
+  /** Best-effort: a file that stays is only unreachable. */
+  private async forget(key: string | null): Promise<void> {
+    if (key === null || !this.storage.isConfigured()) return;
+    await this.storage.delete(key).catch(() => undefined);
   }
 }

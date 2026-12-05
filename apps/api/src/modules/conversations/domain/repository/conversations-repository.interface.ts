@@ -72,7 +72,7 @@ export interface SearchMessagesFilter {
  * The inbox of every type of device. The connector, `whatsapp-official` and
  * `instagram` write it: nothing here creates a message, and only Pingo's own
  * state of one (deleted for me, read by us) changes here. A message
- * comes with its reactions (`message_reaction`), read for the whole page in one
+ * comes with its reactions (its `reaction` rows), read for the whole page in one
  * query.
  *
  * The tenant of a row is its account. Every method takes the account id and
@@ -146,7 +146,7 @@ export interface IConversationsRepository {
   ): Promise<ChatMessage[]>;
   /**
    * "Delete for me" (D9): the message keeps its place in the chat without what
-   * it said, and its file goes (`message_media_revoke`). Only in Pingo: the
+   * it said, and its file goes (the media loop deletes it). Only in Pingo: the
    * other person still has it.
    */
   deleteForMe(

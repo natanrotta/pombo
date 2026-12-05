@@ -7,10 +7,13 @@ import {
 import { DI_TOKENS } from "@core/container/tokens";
 import { OfficialMetaService } from "@modules/whatsapp-official/application/service/official-meta.service";
 import type { IMetaCloudApi } from "@modules/whatsapp-official/domain/provider/meta-cloud-api.interface";
-import type { IOfficialSendsRepository } from "@modules/whatsapp-official/domain/repository/official-sends-repository.interface";
-import { mediaTypeOf } from "@modules/whatsapp-official/domain/value-object/official-outgoing";
+import {
+  mediaTypeOf,
+  officialMediaRef,
+} from "@modules/whatsapp-official/domain/value-object/official-outgoing";
 import { BadRequestError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
+import type { IContentCipher } from "@shared/provider/content-cipher.interface";
 import { LimitPerKey } from "@shared/util/limit-per-key";
 
 export interface UploadOfficialMediaInput {
@@ -26,7 +29,8 @@ const MAX_UPLOADS = 3;
 const uploads = new LimitPerKey(MAX_UPLOADS, "Too many uploads at once");
 
 /** Hands a file to Meta, which keeps it for 30 days. It passes through, and
- *  Pingo never stores it. */
+ *  Pingo never stores it, nor a row about it: the id it answers with is
+ *  Meta's, signed for this device, which is what lets only it send the file. */
 @injectable()
 export class UploadOfficialMediaUseCase {
   constructor(
@@ -34,8 +38,8 @@ export class UploadOfficialMediaUseCase {
     private readonly official: OfficialMetaService,
     @inject(DI_TOKENS.MetaCloudApi)
     private readonly meta: IMetaCloudApi,
-    @inject(DI_TOKENS.OfficialSendsRepository)
-    private readonly sends: IOfficialSendsRepository,
+    @inject(DI_TOKENS.SecretCipher)
+    private readonly cipher: IContentCipher,
   ) {}
 
   async execute(
@@ -77,7 +81,16 @@ export class UploadOfficialMediaUseCase {
         }),
       ),
     );
-    await this.sends.saveMedia(deviceId, mediaId, new Date());
-    return { mediaId, type, mimeType, fileName, sizeBytes };
+    return {
+      mediaId: officialMediaRef(
+        (value) => this.cipher.fingerprint(value),
+        deviceId,
+        mediaId,
+      ),
+      type,
+      mimeType,
+      fileName,
+      sizeBytes,
+    };
   }
 }

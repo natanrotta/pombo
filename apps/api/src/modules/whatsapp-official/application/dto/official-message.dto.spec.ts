@@ -8,7 +8,9 @@ import {
 const ID = "3f1d6c1e-8a55-4c58-9b6e-0d1f6f2f7a10";
 const to = { phone: "5511988887777" };
 const text = { type: "text", text: "oi" };
-const media = { mediaId: "900" };
+/** As `POST /media` answers: Meta's id and its signature for the device. */
+const SIGNATURE = "a".repeat(64);
+const media = { mediaId: `900.${SIGNATURE}` };
 
 const parse = (body: object) =>
   SendOfficialMessageDTOSchema.safeParse({ to, message: text, ...body });
@@ -115,17 +117,20 @@ describe("SendOfficialMessageDTOSchema", () => {
 
   describe("files", () => {
     it.each([
-      [{ mediaId: "1".repeat(40) }, true],
-      [{ mediaId: "1".repeat(41) }, false],
+      [{ mediaId: `${"1".repeat(40)}.${SIGNATURE}` }, true],
+      [{ mediaId: `${"1".repeat(41)}.${SIGNATURE}` }, false],
+      [{ mediaId: "900" }, false],
+      [{ mediaId: `900.${SIGNATURE.slice(1)}` }, false],
+      [{ mediaId: `900.${"A".repeat(64)}` }, false],
       [{ mediaId: "" }, false],
-      [{ mediaId: "900/../me" }, false],
+      [{ mediaId: `900/../me.${SIGNATURE}` }, false],
       [{ url: "https://x.test/a.png" }, true],
       [{ url: "HTTPS://x.test/a.png" }, true],
       [{ url: "http://x.test/a.png" }, false],
       [{ url: "file:///etc/passwd" }, false],
       [{ url: "not a url" }, false],
       [{ url: `https://x.test/${"a".repeat(2048)}` }, false],
-      [{ url: "https://x.test/a.png", mediaId: "900" }, false],
+      [{ url: "https://x.test/a.png", ...media }, false],
       [{}, false],
       [undefined, false],
     ])("%j: %s", (source, isOk) => {

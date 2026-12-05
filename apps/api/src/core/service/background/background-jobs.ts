@@ -5,6 +5,10 @@ import {
   flushApiUsage,
 } from "@modules/account/infrastructure/job/api-usage.job";
 import { runAlerts } from "@modules/alerts/infrastructure/job/alerts.job";
+import {
+  MEDIA_STORE_INTERVAL_MS,
+  runMediaStore,
+} from "@modules/conversations/infrastructure/job/media.job";
 import { runQueueMaintenance } from "@modules/queues/infrastructure/job/queues.job";
 import { runReplies } from "@modules/replies/infrastructure/job/replies.job";
 import {
@@ -58,6 +62,14 @@ export function startBackgroundJobs(
   if (role !== "web") {
     jobs.push(
       startRepeating("replies", REPLIES_INTERVAL_MS, runReplies, logger),
+      // The files of the messages: copied to the storage, and deleted with
+      // their messages.
+      startRepeating(
+        "media-store",
+        MEDIA_STORE_INTERVAL_MS,
+        runMediaStore,
+        logger,
+      ),
       startRepeating("queues", QUEUES_INTERVAL_MS, runQueueMaintenance, logger),
       startRepeating(
         "template-auto-sync",

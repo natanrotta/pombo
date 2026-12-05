@@ -402,8 +402,8 @@ func TestReactionOfKeepsOneReactorPerPerson(t *testing.T) {
 			Chat: group, Reactor: "2@lid", SenderJID: "552@s.whatsapp.net", SenderName: "Ana",
 		}},
 	} {
-		got := ReactionOf(tc.chat, reaction, tc.fromMe, tc.sender, tc.member, "Ana", at)
-		tc.want.TargetWaID, tc.want.Emoji, tc.want.At = "T", "👍", at
+		got := ReactionOf(tc.chat, "R1", reaction, tc.fromMe, tc.sender, tc.member, "Ana", at)
+		tc.want.WaID, tc.want.TargetWaID, tc.want.Emoji, tc.want.At = "R1", "T", "👍", at
 		if got != tc.want {
 			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
 		}

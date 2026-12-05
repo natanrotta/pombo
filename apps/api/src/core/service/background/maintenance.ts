@@ -5,19 +5,15 @@ import { logger } from "@core/http/logger";
 import type { IApiUsageRepository } from "@modules/account/domain/repository/api-usage-repository.interface";
 import type { IEmailVerificationPinRepository } from "@modules/auth/domain/repository/email-verification-pin-repository.interface";
 import type { IPasswordResetTokenRepository } from "@modules/auth/domain/repository/password-reset-token-repository.interface";
-import { PurgeStoredFilesUseCase } from "@modules/conversations/application/use-case/media";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import type { IDeviceEventsRepository } from "@modules/events/domain/repository/device-events-repository.interface";
 import { RenewInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
 import type { IDeadLettersRepository } from "@modules/queues/domain/repository/dead-letters-repository.interface";
-import type { IMediaUploadsRepository } from "@modules/conversations/domain/repository/media-uploads-repository.interface";
-import { uploadsExpiredBefore } from "@modules/conversations/domain/value-object/media-upload";
 import type { IMaintenanceTasksRepository } from "@modules/queues/domain/repository/maintenance-tasks-repository.interface";
 import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
 import { RenewOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
 import type { IMessageTemplatesRepository } from "@modules/whatsapp-official/domain/repository/message-templates-repository.interface";
-import type { IOfficialSendsRepository } from "@modules/whatsapp-official/domain/repository/official-sends-repository.interface";
 import type {
   IQueueProvider,
   QueueDefinition,
@@ -42,16 +38,16 @@ export const maintenanceDay = (now: Date): string =>
   DAY_FORMAT.format(new Date(now.getTime() - MAINTENANCE_HOUR * HOUR_MS));
 
 /**
- * How long each kind of row is kept. Messages, their reactions, chats and
- * Instagram comments are kept for good: nothing here deletes them.
+ * How long each kind of row is kept. Messages (with their reactions and the
+ * Instagram comments, which are messages) and chats are kept for good: nothing
+ * here deletes them. The files of `POST /media` expire in the storage itself
+ * (a lifecycle rule of the bucket, see DEPLOY.md).
  */
 export const RETENTION_DAYS = {
   /** Work that is over: events, deliveries. */
   done: 7,
   /** Long enough to redrive a failure, and to look back on a month. */
   failed: 30,
-  /** As long as Meta keeps an uploaded file. */
-  officialMedia: 30,
   /** A month of connection history, looked back on. */
   connectionLog: 90,
   /** A code or a link past its expiry is useless; a day keeps the trail. */
@@ -89,10 +85,6 @@ export function maintenanceTasks(
       resolve<IDevicesRepository>(
         DI_TOKENS.DevicesRepository,
       ).purgeConnectionLog(daysAgo(RETENTION_DAYS.connectionLog)),
-    officialMedia: () =>
-      resolve<IOfficialSendsRepository>(
-        DI_TOKENS.OfficialSendsRepository,
-      ).purgeMedia(daysAgo(RETENTION_DAYS.officialMedia)),
     templateSyncs: () =>
       resolve<IMessageTemplatesRepository>(
         DI_TOKENS.MessageTemplatesRepository,
@@ -117,13 +109,6 @@ export function maintenanceTasks(
       resolve<IApiUsageRepository>(DI_TOKENS.ApiUsageRepository).purgeInternal(
         daysAgo(RETENTION_DAYS.apiRequests),
       ),
-    // Uploads that every send had its time to copy.
-    mediaUploads: () =>
-      resolve<IMediaUploadsRepository>(
-        DI_TOKENS.MediaUploadsRepository,
-      ).purgeInternal(uploadsExpiredBefore(now)),
-    // The files of what was deleted: a device, an account, a replaced photo.
-    storedFiles: () => resolve(PurgeStoredFilesUseCase).execute(),
     // Only the tokens that end within days are read, and renewed at Meta.
     officialTokens: () => resolve(RenewOfficialTokensUseCase).execute(now),
     instagramTokens: () => resolve(RenewInstagramTokensUseCase).execute(now),

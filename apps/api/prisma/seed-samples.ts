@@ -86,6 +86,10 @@ async function main(): Promise<void> {
         content_type: sample.type,
         content: JSON.stringify(sample.content),
         has_media: sample.content.media !== undefined,
+        // A sample has no file anywhere: the dashboard shows it as gone.
+        ...(sample.content.media !== undefined && {
+          media_status: "UNAVAILABLE" as const,
+        }),
         media_mime_type: sample.content.media?.mimeType ?? null,
         wa_message_id: `SAMPLE-${sample.key}`,
         sender_name: sample.fromMe ? null : "Ana Exemplo",

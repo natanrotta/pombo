@@ -106,13 +106,6 @@ export const mockOfficialSendsRepository = () => ({
     .mockResolvedValue(undefined),
   fail: vi.fn<IOfficialSendsRepository["fail"]>().mockResolvedValue(undefined),
   openChat: vi.fn<IOfficialSendsRepository["openChat"]>(),
-  saveMedia: vi
-    .fn<IOfficialSendsRepository["saveMedia"]>()
-    .mockResolvedValue(undefined),
-  hasMedia: vi
-    .fn<IOfficialSendsRepository["hasMedia"]>()
-    .mockResolvedValue(true),
-  purgeMedia: vi.fn<IOfficialSendsRepository["purgeMedia"]>(),
 });
 
 export const mockMessageTemplatesRepository = () => ({

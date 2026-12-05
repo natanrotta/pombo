@@ -4,6 +4,7 @@ import { openWhatsAppChat } from "@core/database/open-whatsapp-chat";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { mapPrismaError } from "@core/database/prisma/prisma-error-mapper";
 import { isCarrier } from "@core/database/reaction-carrier";
+import { reactionContent } from "@core/database/save-message-reaction";
 import { storedAt } from "@core/database/stored-at";
 import type { Prisma } from "@generated/prisma/client";
 import { OutboxMessage } from "@modules/messaging/domain/entity/outbox-message.entity";
@@ -92,7 +93,14 @@ export class PrismaOutboxRepository implements IOutboxRepository {
           content: parseJson(row.content) ?? {},
         },
         replyToMessageId: row.reply_to_message_id,
-        mediaUploadId: row.media_upload_id,
+        media:
+          row.media_key === null
+            ? null
+            : {
+                key: row.media_key,
+                mimeType: row.media_mime_type ?? "application/octet-stream",
+                sizeBytes: row.media_size ?? 0,
+              },
       };
     } catch (error) {
       throw mapPrismaError(error);
@@ -146,6 +154,18 @@ export class PrismaOutboxRepository implements IOutboxRepository {
         const now = new Date();
         const chat = await this.chatFor(tx, data, now);
         const outgoing: QueuedOutgoing = { type: data.type, ...data.content };
+        // A reaction row says what its target will show once WhatsApp takes
+        // it, which the connector confirms then (`CompleteReaction`).
+        const reaction =
+          data.type === "reaction" && "emoji" in data.content
+            ? data.content
+            : null;
+        const target =
+          reaction &&
+          (await tx.message.findFirst({
+            where: { id: reaction.targetMessageId, device_id: data.deviceId },
+            select: { id: true, wa_message_id: true },
+          }));
         const created = await tx.message.create({
           data: {
             id: randomUUID(),
@@ -154,15 +174,24 @@ export class PrismaOutboxRepository implements IOutboxRepository {
             chat_id: chat.id,
             type: "OUTBOUND",
             content_type: data.stored.type,
-            content: JSON.stringify(data.stored.content),
+            content: reaction
+              ? reactionContent(reaction.emoji ?? "")
+              : JSON.stringify(data.stored.content),
+            ...(target && { target_wa_message_id: target.wa_message_id }),
             outgoing: JSON.stringify(outgoing),
             // Only an upload's file is known before WhatsApp takes the send:
-            // it is copied from the upload. The connector says the rest.
-            has_media: Boolean(data.mediaUploadId),
-            media_upload_id: data.mediaUploadId ?? null,
+            // the message has its copy already. For any other file, the
+            // connector says it when it completes the send (`fillOwn`).
+            has_media: Boolean(data.media),
+            ...(data.media && {
+              media_status: "STORED",
+              media_key: data.media.key,
+              media_mime_type: data.media.mimeType,
+              media_size: data.media.sizeBytes,
+            }),
             source: data.source,
             sent_by_user_id: data.sentByUserId,
-            reply_to_message_id: data.replyToMessageId ?? null,
+            reply_to_message_id: target?.id ?? data.replyToMessageId ?? null,
             idempotency_key: data.idempotencyKey,
             request_hash: data.requestHash,
             is_first_contact: data.firstContact !== null,

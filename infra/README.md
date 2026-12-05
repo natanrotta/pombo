@@ -149,12 +149,12 @@ lifecycle rule below. The prefixes the API writes:
 
 | Prefix | What | Who deletes it |
 |---|---|---|
-| `uploads/<accountId>/<uploadId>` | a file of `POST /media` (dashboard, `/api/v1`, MCP), usable for 24 h | the nightly `mediaUploads` task after 72 h; **lifecycle rule: delete `uploads/` after 7 days**, as a net for what the API could not delete |
-| `media/<accountId>/<deviceId>/<mediaId>` | a copy of a message's media | the nightly `storedFiles` task, when its message, device or account goes |
-| `avatars/<accountId>/<deviceId>/<chatId>/<version>` | a chat's photo, fetched again every 7 days | the same task, when replaced or deleted |
+| `uploads/<accountId>/<uploadId>` | a file of `POST /media` (dashboard, `/api/v1`, MCP), usable for 24 h. It has no row in the database: a message sent with it gets its own copy under `media/` | **only the lifecycle rule: delete `uploads/` after 7 days**. The API never deletes one, so without the rule they stay for good |
+| `media/<accountId>/<deviceId>/<id>` | the file of a message: copied from its channel, or from the upload it was sent with | the API: the media loop when its message is deleted, and the deletion of its device (the whole folder) |
+| `avatars/<accountId>/<deviceId>/…` | the photo of a chat (fetched again every 7 days) and of the device | the API: when a photo is replaced, and the deletion of the device (the whole folder) |
 | `avatars/<userId>.<random>.<ext>` | a user's photo: a **new key per upload**, so a cache never shows the old one | the API, on a change or a removal (only keys that start with `avatars/<userId>.`) |
 
-No rule on `media/` or `avatars/`: the database points at them. The old `instagram/` prefix is gone; delete what is
+No rule on `media/` or `avatars/`: the database points at them. The API deletes those best-effort, with no list of what is left to delete: a file it could not delete (the storage was down) stays, unreachable, until somebody removes it by hand. The old `instagram/` prefix is gone; delete what is
 left of it, if any.
 
 ## Operator decisions / secrets

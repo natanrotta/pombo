@@ -24,10 +24,7 @@ import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway
 import { WhatsAppChannel } from "@modules/messaging/application/service/whatsapp-channel.service";
 import { OfficialChannel } from "@modules/whatsapp-official/application/service/official-channel.service";
 import { InMemoryConversationsRepository } from "@modules/conversations/test/in-memory-conversations.repository";
-import {
-  makeMediaUpload,
-  mockMediaUploadsRepository,
-} from "@modules/conversations/test/mock-media-uploads.repository";
+import { mockMessageMediaRepository } from "@modules/conversations/test/mock-message-media.repository";
 import { ListDevicesUseCase } from "@modules/devices/application/use-case/devices";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import {
@@ -48,7 +45,11 @@ import {
   StartOfficialChatUseCase,
 } from "@modules/whatsapp-official/application/use-case/messages";
 import { ErrorCodes } from "@shared/error/error-codes";
-import { mockAppConfig, mockStorageProvider } from "@test/mocks";
+import {
+  mockAppConfig,
+  mockLoggerProvider,
+  mockStorageProvider,
+} from "@test/mocks";
 import { WHATSAPP_TOOLS, type ToolContent } from "./whatsapp-tools.service";
 
 const executes = vi.hoisted(() => new Map<unknown, ReturnType<typeof vi.fn>>());
@@ -133,7 +134,7 @@ describe("WHATSAPP_TOOLS", () => {
 
   const byMessage = vi.fn();
   let conversations: InMemoryConversationsRepository;
-  const uploads = mockMediaUploadsRepository();
+  const media = mockMessageMediaRepository();
   const storage = mockStorageProvider();
 
   beforeEach(() => {
@@ -163,10 +164,11 @@ describe("WHATSAPP_TOOLS", () => {
         new SendChannelMessageUseCase(
           devices,
           conversations,
-          uploads,
+          media,
           storage,
           registry,
           mockAppConfig({ OUTBOX_TTL_HOURS: 24 }),
+          mockLoggerProvider(),
         ),
       )
       .set(
@@ -429,8 +431,12 @@ describe("WHATSAPP_TOOLS", () => {
   });
 
   it("sends an upload as its link, with no permission for URLs", async () => {
-    const upload = makeMediaUpload({ accountId: "a", createdAt: new Date() });
-    uploads.find.mockResolvedValue(upload);
+    const upload = { id: "11111111-2222-4333-8444-555555555555" };
+    storage.stat.mockResolvedValue({
+      mimeType: "image/jpeg",
+      sizeBytes: 1024,
+      modifiedAt: new Date(),
+    });
     storage.getSignedUrl.mockResolvedValue("https://s3.test/u?sig");
     await call("whatsapp_send", {
       to: "9@lid",
@@ -438,7 +444,7 @@ describe("WHATSAPP_TOOLS", () => {
       mediaId: upload.id,
       idempotencyKey: "12345678",
     });
-    expect(uploads.find).toHaveBeenCalledWith("a", upload.id);
+    expect(storage.stat).toHaveBeenCalledWith(`uploads/a/${upload.id}`);
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
         allowMediaUrls: false,
@@ -446,6 +452,11 @@ describe("WHATSAPP_TOOLS", () => {
           type: "image",
           media: "https://s3.test/u?sig",
           uploadId: upload.id,
+          file: {
+            key: expect.stringMatching(/^media\/a\/[^/]+\/[0-9a-f]{32}$/),
+            mimeType: "image/jpeg",
+            sizeBytes: 1024,
+          },
         }),
       }),
     );

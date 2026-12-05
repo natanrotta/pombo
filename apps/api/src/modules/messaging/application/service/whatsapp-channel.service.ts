@@ -24,7 +24,10 @@ import type {
   ReadReceiptTarget,
   StartChatInput,
 } from "@modules/conversations/domain/provider/channel.interface";
-import { mediaLinkOf } from "@modules/conversations/domain/provider/channel.interface";
+import {
+  mediaLinkOf,
+  sentFileOf,
+} from "@modules/conversations/domain/provider/channel.interface";
 import type { IWhatsAppGateway } from "@modules/devices/domain/provider/whatsapp-gateway.interface";
 import { GetMessageStatusUseCase } from "@modules/messaging/application/use-case/messages/get-message-status.use-case";
 import { StartWhatsAppChatUseCase } from "@modules/messaging/application/use-case/messages/start-whatsapp-chat.use-case";
@@ -69,6 +72,7 @@ const toOutgoing = (
         type: message.type,
         media: mediaLinkOf(message.media),
         uploadId: message.media.upload?.id,
+        file: sentFileOf(message.media) ?? undefined,
         caption: message.caption,
         fileName:
           message.fileName ?? message.media.upload?.fileName ?? undefined,

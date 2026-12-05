@@ -4,10 +4,7 @@ import {
 } from "@modules/instagram/domain/value-object/instagram-error";
 import { makeInteraction } from "@modules/instagram/test/instagram.factory";
 import { makeInstagramContext } from "@modules/instagram/test/instagram.sut";
-import {
-  mockInstagramInboxRepository,
-  mockInstagramInteractionsRepository,
-} from "@modules/instagram/test/mock-instagram.repositories";
+import { mockInstagramInteractionsRepository } from "@modules/instagram/test/mock-instagram.repositories";
 import { ConflictError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
 import { fakeContentCipher } from "@test/mocks";
@@ -20,28 +17,27 @@ function setup(interaction = makeInteraction()) {
   const context = makeInstagramContext();
   const interactions = mockInstagramInteractionsRepository();
   interactions.find.mockResolvedValue(interaction);
-  interactions.startReply.mockImplementation(async (data) => ({
+  interactions.startReply.mockImplementation(async (_target, data) => ({
     reply: {
       id: "reply-1",
+      interactionId: data.interactionId,
       kind: data.kind,
       text: data.text,
       source: data.source,
-      status: "SENDING",
+      status: "PENDING",
       requestHash: data.requestHash,
       errorReason: null,
       createdAt: new Date(),
     },
     isNew: true,
   }));
-  const inbox = mockInstagramInboxRepository();
   const sut = new ReplyInstagramInteractionUseCase(
     context.instagram,
     interactions,
-    inbox,
     context.graph,
     fakeContentCipher(),
   );
-  return { ...context, interactions, inbox, interaction, sut };
+  return { ...context, interactions, interaction, sut };
 }
 
 const input = (
@@ -63,9 +59,12 @@ describe("ReplyInstagramInteractionUseCase", () => {
     const { sut, graph, interactions, interaction } = setup();
     await sut.execute(input(interaction.id));
     expect(interactions.startReply).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: "device-1" }),
       expect.objectContaining({
+        interactionId: interaction.id,
         kind: "PUBLIC",
         text: "Obrigado!",
+        source: "dashboard",
         sentByUserId: "user-1",
       }),
     );
@@ -74,27 +73,24 @@ describe("ReplyInstagramInteractionUseCase", () => {
       interaction.commentId,
       "Obrigado!",
     );
-    expect(interactions.finishReply).toHaveBeenCalledWith("reply-1", {
-      status: "SERVER_ACK",
-      externalId: "comment-2",
-      errorReason: null,
-    });
+    // The answer is a message of the chat of what it answers from the start
+    // (`startReply`); Meta's id of the new comment settles it.
+    expect(interactions.completeReply).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: "device-1" }),
+      "reply-1",
+      { kind: "PUBLIC", commentId: "comment-2" },
+      expect.any(Date),
+    );
+    expect(interactions.failReply).not.toHaveBeenCalled();
   });
 
-  it("an answer in public is ours in the chat of what it answers", async () => {
-    const { sut, inbox, interaction } = setup();
-    await sut.execute(input(interaction.id));
-    expect(inbox.savePublicReply).toHaveBeenCalledWith(
-      expect.objectContaining({ deviceId: "device-1" }),
-      expect.objectContaining({
-        interactionId: interaction.id,
-        commentId: "comment-2",
-        text: "Obrigado!",
-        source: "dashboard",
-        sentByUserId: "user-1",
-      }),
-    );
-    expect(inbox.saveSentMessage).not.toHaveBeenCalled();
+  it("an interaction that went away while it was answered is not found", async () => {
+    const { sut, graph, interactions, interaction } = setup();
+    interactions.startReply.mockResolvedValue(null);
+    await expect(sut.execute(input(interaction.id))).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    expect(graph.replyToComment).not.toHaveBeenCalled();
   });
 
   it("answers a mention in the post where it was made", async () => {
@@ -114,7 +110,7 @@ describe("ReplyInstagramInteractionUseCase", () => {
   });
 
   it("a private answer starts the chat with who commented", async () => {
-    const { sut, graph, inbox, interaction } = setup();
+    const { sut, graph, interactions, interaction } = setup();
     await sut.execute(
       input(interaction.id, { reply: { kind: "PRIVATE", text: "Te chamei" } }),
     );
@@ -123,17 +119,21 @@ describe("ReplyInstagramInteractionUseCase", () => {
       interaction.commentId,
       "Te chamei",
     );
-    expect(inbox.saveSentMessage).toHaveBeenCalledWith(
+    expect(interactions.startReply).toHaveBeenCalledWith(
       expect.objectContaining({ deviceId: "device-1" }),
       expect.objectContaining({
-        person: "998877",
         interactionId: interaction.id,
-        username: "ana",
-        mid: "mid-private",
+        kind: "PRIVATE",
         source: "dashboard",
       }),
     );
-    expect(inbox.savePublicReply).not.toHaveBeenCalled();
+    // Who got it is what moves the answer to the chat of the person.
+    expect(interactions.completeReply).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceId: "device-1" }),
+      "reply-1",
+      { kind: "PRIVATE", mid: "mid-private", person: "998877" },
+      expect.any(Date),
+    );
   });
 
   it("refuses what Meta no longer allows, before asking", async () => {
@@ -149,7 +149,7 @@ describe("ReplyInstagramInteractionUseCase", () => {
   });
 
   const privateReply = (
-    status: "SERVER_ACK" | "UNCERTAIN" | "SENDING" | "FAILED",
+    status: "SERVER_ACK" | "DELIVERY_ACK" | "PENDING" | "FAILED",
   ) => ({
     id: `reply-${status}`,
     kind: "PRIVATE" as const,
@@ -161,7 +161,7 @@ describe("ReplyInstagramInteractionUseCase", () => {
     createdAt: new Date(),
   });
 
-  it.each(["SERVER_ACK", "UNCERTAIN", "SENDING"] as const)(
+  it.each(["SERVER_ACK", "DELIVERY_ACK", "PENDING"] as const)(
     "a second private answer, after one %s, is refused before anything leaves",
     async (status) => {
       const answered = makeInteraction({ replies: [privateReply(status)] });
@@ -207,7 +207,8 @@ describe("ReplyInstagramInteractionUseCase", () => {
       ),
     ).rejects.toMatchObject({ code: ErrorCodes.INSTAGRAM_REPLY_UNAVAILABLE });
     expect(graph.privateReply).not.toHaveBeenCalled();
-    expect(interactions.finishReply).not.toHaveBeenCalled();
+    expect(interactions.completeReply).not.toHaveBeenCalled();
+    expect(interactions.failReply).not.toHaveBeenCalled();
   });
 
   it("a token limited to some recipients answers nothing", async () => {
@@ -245,8 +246,7 @@ describe("ReplyInstagramInteractionUseCase", () => {
 
   it.each([
     ["FAILED", ErrorCodes.META_REQUEST_FAILED, 422],
-    ["UNCERTAIN", ErrorCodes.META_UNAVAILABLE, 503],
-    ["SENDING", ErrorCodes.META_UNAVAILABLE, 503],
+    ["PENDING", ErrorCodes.META_UNAVAILABLE, 503],
   ] as const)(
     "the same request after a %s answer says so again, and asks Meta nothing",
     async (status, code, statusCode) => {
@@ -272,7 +272,26 @@ describe("ReplyInstagramInteractionUseCase", () => {
     },
   );
 
-  it("a refusal fails the answer; a lost answer stays uncertain", async () => {
+  it("a key that another kind of send used is refused", async () => {
+    const { sut, graph, interactions, interaction } = setup();
+    interactions.findReplyByKey.mockResolvedValue({
+      id: "message-9",
+      interactionId: null,
+      kind: "PRIVATE",
+      text: "Obrigado!",
+      source: "dashboard",
+      status: "DELIVERY_ACK",
+      requestHash: "another",
+      errorReason: null,
+      createdAt: new Date(),
+    });
+    await expect(sut.execute(input(interaction.id))).rejects.toMatchObject({
+      code: ErrorCodes.IDEMPOTENCY_KEY_CONFLICT,
+    });
+    expect(graph.replyToComment).not.toHaveBeenCalled();
+  });
+
+  it("a refusal fails the answer, and so does an answer that was lost", async () => {
     const refused = setup();
     refused.graph.replyToComment.mockRejectedValue(
       new InstagramApiError(100, null, null),
@@ -280,13 +299,16 @@ describe("ReplyInstagramInteractionUseCase", () => {
     await expect(
       refused.sut.execute(input(refused.interaction.id)),
     ).rejects.toBeInstanceOf(InstagramApiError);
-    expect(refused.inbox.savePublicReply).not.toHaveBeenCalled();
-    expect(refused.interactions.finishReply).toHaveBeenCalledWith("reply-1", {
-      status: "FAILED",
-      externalId: null,
-      errorReason: "invalid_request",
-    });
+    expect(refused.interactions.completeReply).not.toHaveBeenCalled();
+    expect(refused.interactions.failReply).toHaveBeenCalledWith(
+      "device-1",
+      "reply-1",
+      "invalid_request",
+      expect.any(Date),
+    );
 
+    // Nobody knows whether Meta posted it: Meta has no idempotency key, so
+    // nothing tries it again, and the message says it failed.
     const lost = setup();
     lost.graph.replyToComment.mockRejectedValue(
       new InstagramUnreachableError(true),
@@ -294,11 +316,13 @@ describe("ReplyInstagramInteractionUseCase", () => {
     await expect(
       lost.sut.execute(input(lost.interaction.id)),
     ).rejects.toBeInstanceOf(InstagramUnreachableError);
-    expect(lost.interactions.finishReply).toHaveBeenCalledWith("reply-1", {
-      status: "UNCERTAIN",
-      externalId: null,
-      errorReason: null,
-    });
+    expect(lost.interactions.completeReply).not.toHaveBeenCalled();
+    expect(lost.interactions.failReply).toHaveBeenCalledWith(
+      "device-1",
+      "reply-1",
+      null,
+      expect.any(Date),
+    );
   });
 
   it("Meta saying the private answer is over is told as such", async () => {

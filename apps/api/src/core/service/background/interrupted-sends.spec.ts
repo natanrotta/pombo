@@ -17,19 +17,14 @@ const TWO_MINUTES_AGO = new Date(NOW.getTime() - 2 * 60_000);
 
 describe("runInterruptedSends", () => {
   const failInterruptedSendsInternal = vi.fn();
-  const settleStaleRepliesInternal = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     failInterruptedSendsInternal.mockResolvedValue(0);
-    settleStaleRepliesInternal.mockResolvedValue(0);
     registry.set(DI_TOKENS.ConversationsRepository, {
       failInterruptedSendsInternal,
-    });
-    registry.set(DI_TOKENS.InstagramInteractionsRepository, {
-      settleStaleRepliesInternal,
     });
   });
   afterEach(() => vi.useRealTimers());
@@ -44,9 +39,6 @@ describe("runInterruptedSends", () => {
       TWO_MINUTES_AGO,
       NOW,
     );
-    expect(settleStaleRepliesInternal).toHaveBeenCalledExactlyOnceWith(
-      TWO_MINUTES_AGO,
-    );
   });
 
   it("says nothing when there was nothing", async () => {
@@ -56,10 +48,9 @@ describe("runInterruptedSends", () => {
 
   it("warns with how many it settled, and nothing of them", async () => {
     failInterruptedSendsInternal.mockResolvedValue(2);
-    settleStaleRepliesInternal.mockResolvedValue(1);
     await runInterruptedSends();
     expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-      { failed: 2, replies: 1 },
+      { failed: 2 },
       "interrupted sends settled",
     );
   });

@@ -4,6 +4,7 @@ import type {
   StoredContent,
   StoredMessageType,
 } from "@pingo/shared-types";
+import type { SentFile } from "@modules/conversations/domain/provider/channel.interface";
 import type { MediaMessageType, MessageType } from "./message-type";
 
 interface Quotable {
@@ -20,6 +21,8 @@ export type OutgoingMessage =
       media: string;
       /** Set when `media` is our own link to an upload (`POST /media`). */
       uploadId?: string | undefined;
+      /** The copy of that upload that the message keeps. */
+      file?: SentFile | undefined;
       caption?: string | undefined;
       fileName?: string | undefined;
     } & Quotable)
@@ -56,6 +59,10 @@ export const isClientMediaUrl = (message: OutgoingMessage): boolean =>
 /** The upload the message sends; null when it sends none. */
 export const uploadIdOf = (message: OutgoingMessage): string | null =>
   ("uploadId" in message && message.uploadId) || null;
+
+/** The message's own copy of the upload it sends; null when it sends none. */
+export const sentFileOfOutgoing = (message: OutgoingMessage): SentFile | null =>
+  ("file" in message && message.file) || null;
 
 export const toContent = (message: OutgoingMessage): OutgoingContent => {
   switch (message.type) {

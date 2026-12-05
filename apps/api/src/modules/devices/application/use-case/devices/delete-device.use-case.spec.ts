@@ -3,18 +3,22 @@ import { FakeWhatsAppGateway } from "@modules/devices/test/fake-whatsapp.gateway
 import { InMemoryDevicesRepository } from "@modules/devices/test/in-memory-devices.repository";
 import { ServiceUnavailableError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
-import { mockLoggerProvider } from "@test/mocks";
+import { mockLoggerProvider, mockStorageProvider } from "@test/mocks";
 
 describe("DeleteDeviceUseCase", () => {
   const logger = mockLoggerProvider();
   let devices: InMemoryDevicesRepository;
   let gateway: FakeWhatsAppGateway;
+  let storage: ReturnType<typeof mockStorageProvider>;
   let sut: DeleteDeviceUseCase;
 
   beforeEach(() => {
     devices = new InMemoryDevicesRepository();
     gateway = new FakeWhatsAppGateway();
-    sut = new DeleteDeviceUseCase(devices, gateway, logger);
+    storage = mockStorageProvider();
+    storage.deletePrefix.mockResolvedValue(0);
+    logger.warn.mockClear();
+    sut = new DeleteDeviceUseCase(devices, gateway, logger, storage);
   });
 
   it("unlinks before it deletes", async () => {
@@ -36,7 +40,33 @@ describe("DeleteDeviceUseCase", () => {
     expect(await devices.findById("a", device.id)).toBeNull();
   });
 
-  it("keeps the device when the number could not be unlinked", async () => {
+  it("deletes its files from the storage, after its rows", async () => {
+    const device = devices.seed({ accountId: "a" });
+    let existedOnDelete = true;
+    storage.deletePrefix.mockImplementation(async () => {
+      existedOnDelete = devices["devices"].has(device.id);
+      return 0;
+    });
+
+    await sut.execute("a", device.id, "u");
+
+    expect(storage.deletePrefix.mock.calls).toEqual([
+      [`media/a/${device.id}/`],
+      [`avatars/a/${device.id}/`],
+    ]);
+    expect(existedOnDelete).toBe(false);
+  });
+
+  it("is deleted even when its files cannot be", async () => {
+    const device = devices.seed({ accountId: "a" });
+    storage.deletePrefix.mockRejectedValue(new Error("s3 down"));
+
+    await expect(sut.execute("a", device.id, "u")).resolves.toBeUndefined();
+    expect(await devices.findById("a", device.id)).toBeNull();
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the device, and its files, when the number could not be unlinked", async () => {
     const device = devices.seed({ accountId: "a" });
     gateway.failure = new ServiceUnavailableError("down");
 
@@ -44,6 +74,7 @@ describe("DeleteDeviceUseCase", () => {
       gateway.failure,
     );
     expect(await devices.findById("a", device.id)).not.toBeNull();
+    expect(storage.deletePrefix).not.toHaveBeenCalled();
   });
 
   it("is only for an unofficial device", async () => {

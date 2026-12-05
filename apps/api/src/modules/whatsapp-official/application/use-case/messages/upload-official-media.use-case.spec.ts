@@ -1,23 +1,26 @@
+import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { OFFICIAL_MEDIA } from "@pingo/shared-types";
 import { MetaApiError } from "@modules/whatsapp-official/domain/value-object/meta-error";
-import { mockOfficialSendsRepository } from "@modules/whatsapp-official/test/mock-official.repositories";
+import { officialMediaRef } from "@modules/whatsapp-official/domain/value-object/official-outgoing";
 import { makeOfficialContext } from "@modules/whatsapp-official/test/official.sut";
 import { ErrorCodes } from "@shared/error/error-codes";
+import { fakeContentCipher } from "@test/mocks";
 import {
   type UploadOfficialMediaInput,
   UploadOfficialMediaUseCase,
 } from "./upload-official-media.use-case";
 
+const sign = (value: string): string =>
+  createHash("sha256").update(value).digest("hex");
+
 function setup() {
   const context = makeOfficialContext();
   const body = Readable.from([Buffer.from("x")]);
-  const outbox = mockOfficialSendsRepository();
-  const sut = new UploadOfficialMediaUseCase(
-    context.official,
-    context.meta,
-    outbox,
-  );
+  const sut = new UploadOfficialMediaUseCase(context.official, context.meta, {
+    ...fakeContentCipher(),
+    fingerprint: sign,
+  });
   const execute = (input: Partial<UploadOfficialMediaInput> = {}) =>
     sut.execute("account-1", "device-1", {
       body,
@@ -26,7 +29,7 @@ function setup() {
       sizeBytes: 1,
       ...input,
     });
-  return { ...context, outbox, body, execute, sut };
+  return { ...context, body, execute, sut };
 }
 
 describe("UploadOfficialMediaUseCase", () => {
@@ -35,7 +38,7 @@ describe("UploadOfficialMediaUseCase", () => {
     await expect(
       execute({ contentType: "Audio/OGG; codecs=opus", fileName: "a.ogg" }),
     ).resolves.toEqual({
-      mediaId: "900",
+      mediaId: officialMediaRef(sign, "device-1", "900"),
       type: "audio",
       mimeType: "audio/ogg",
       fileName: "a.ogg",
@@ -52,14 +55,18 @@ describe("UploadOfficialMediaUseCase", () => {
     expect(body.readableDidRead).toBe(false);
   });
 
-  it("remembers which device uploaded it", async () => {
-    const { execute, outbox } = setup();
-    await execute();
-    expect(outbox.saveMedia).toHaveBeenCalledExactlyOnceWith(
-      "device-1",
-      "900",
-      expect.any(Date),
-    );
+  it("answers with Meta's id signed for the device that uploaded it", async () => {
+    const { execute, sut, body } = setup();
+    const { mediaId } = await execute();
+    const other = await sut.execute("account-1", "device-2", {
+      body,
+      contentType: "image/png",
+      fileName: "a.png",
+      sizeBytes: 1,
+    });
+    expect(mediaId).toMatch(/^900\.[0-9a-f]{64}$/);
+    expect(other.mediaId).toMatch(/^900\.[0-9a-f]{64}$/);
+    expect(other.mediaId).not.toBe(mediaId);
   });
 
   it("one account has 3 at once, and a failed one frees its place", async () => {

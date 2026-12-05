@@ -1,7 +1,6 @@
 import "reflect-metadata";
 import { PassThrough, Readable } from "node:stream";
-import { mockStorageProvider } from "@test/mocks";
-import { mockMediaUploadsRepository } from "@modules/conversations/test/mock-media-uploads.repository";
+import { mockCacheProvider, mockStorageProvider } from "@test/mocks";
 import {
   BadRequestError,
   ServiceUnavailableError,
@@ -26,20 +25,21 @@ const consume = async (stream: Readable): Promise<Buffer> => {
 };
 
 describe("UploadMediaUseCase", () => {
-  let uploads: ReturnType<typeof mockMediaUploadsRepository>;
+  let cache: ReturnType<typeof mockCacheProvider>;
   let storage: ReturnType<typeof mockStorageProvider>;
   let sut: UploadMediaUseCase;
   let stored: Buffer | null;
 
   beforeEach(() => {
-    uploads = mockMediaUploadsRepository();
+    cache = mockCacheProvider();
+    cache.increment.mockResolvedValue(1);
     storage = mockStorageProvider();
     stored = null;
     storage.uploadStream.mockImplementation(async (stream: Readable) => {
       stored = await consume(stream);
     });
     storage.delete.mockResolvedValue(undefined);
-    sut = new UploadMediaUseCase(uploads as never, storage as never);
+    sut = new UploadMediaUseCase(storage, cache);
   });
 
   const upload = (
@@ -57,7 +57,7 @@ describe("UploadMediaUseCase", () => {
       NOW,
     );
 
-  it("stores the file under the account, with our id, and saves its row", async () => {
+  it("stores the file under the account, with our id, and no row", async () => {
     const result = await upload();
 
     expect(result).toEqual({
@@ -75,16 +75,8 @@ describe("UploadMediaUseCase", () => {
       PNG.length,
     );
     expect(stored?.equals(PNG)).toBe(true);
-    expect(uploads.create).toHaveBeenCalledWith(
-      {
-        id: result.id,
-        accountId: "acc-1",
-        storageKey: `uploads/acc-1/${result.id}`,
-        mimeType: "image/png",
-        sizeBytes: PNG.length,
-        fileName: "photo.png",
-      },
-      NOW,
+    expect(result.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     );
   });
 
@@ -127,22 +119,12 @@ describe("UploadMediaUseCase", () => {
     await expect(upload({ sizeBytes: PNG.length + 1 })).rejects.toMatchObject({
       code: "FILE_REQUIRED",
     });
-    expect(uploads.create).not.toHaveBeenCalled();
   });
 
   it("answers 503 without a storage", async () => {
     storage.isConfigured.mockReturnValue(false);
 
     await expect(upload()).rejects.toBeInstanceOf(ServiceUnavailableError);
-  });
-
-  it("deletes the file when its row cannot be saved", async () => {
-    uploads.create.mockRejectedValueOnce(new Error("db down"));
-
-    await expect(upload()).rejects.toThrow("db down");
-    expect(storage.delete).toHaveBeenCalledWith(
-      expect.stringMatching(/^uploads\/acc-1\//),
-    );
   });
 
   it("lets an account upload only three at once", async () => {
@@ -161,24 +143,38 @@ describe("UploadMediaUseCase", () => {
   });
 
   describe("the day's quota of the account", () => {
-    it("counts the uploads of the last 24 hours", async () => {
+    it("counts each upload of the account for 24 hours", async () => {
       await upload();
-      expect(uploads.usage).toHaveBeenCalledWith(
-        "acc-1",
-        new Date("2026-12-01T10:00:00.000Z"),
+      expect(cache.increment).toHaveBeenCalledExactlyOnceWith(
+        "media-uploads:acc-1",
+        24 * 60 * 60,
       );
     });
 
-    it.each([
-      [{ count: 1000, bytes: 0 }],
-      [{ count: 1, bytes: 10 * 1024 * 1024 * 1024 - 100 }],
-    ])("refuses past it, before reading: %j", async (used) => {
-      uploads.usage.mockResolvedValue(used);
+    it("the thousandth of the day still goes", async () => {
+      cache.increment.mockResolvedValue(1000);
+      await expect(upload()).resolves.toMatchObject({ sizeBytes: PNG.length });
+    });
+
+    it("refuses past it, before reading", async () => {
+      cache.increment.mockResolvedValue(1001);
       await expect(upload()).rejects.toMatchObject({
         statusCode: 429,
         code: ErrorCodes.UPLOAD_QUOTA_EXCEEDED,
       });
       expect(storage.uploadStream).not.toHaveBeenCalled();
+    });
+
+    it("a file that is refused for what it is does not count", async () => {
+      await expect(
+        upload({ contentType: "image/svg+xml" }),
+      ).rejects.toMatchObject({ code: "FILE_INVALID_TYPE" });
+      expect(cache.increment).not.toHaveBeenCalled();
+    });
+
+    it("never refuses an upload because the cache is down", async () => {
+      cache.increment.mockRejectedValue(new Error("redis down"));
+      await expect(upload()).resolves.toMatchObject({ sizeBytes: PNG.length });
     });
   });
 
@@ -214,7 +210,6 @@ describe("UploadMediaUseCase", () => {
         code: ErrorCodes.UPLOAD_TOO_SLOW,
       });
       expect(stream.destroyed).toBe(true);
-      expect(uploads.create).not.toHaveBeenCalled();
     });
 
     it("is cut when it drips the bytes", async () => {

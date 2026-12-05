@@ -22,23 +22,23 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
       })
     ).id;
   });
-  afterEach(async () => {
-    const keys = await prisma.stored_file_deletion.findMany({
-      where: { account_id: device.accountId },
-    });
-    await device.remove();
-    await prisma.stored_file_deletion.deleteMany({
-      where: { id: { in: keys.map(({ id }) => id) } },
-    });
-  });
+  afterEach(() => device.remove());
 
-  const addMessage = (data: {
-    hasMedia?: boolean;
-    contentType?: "image" | "mention" | "text";
-    content?: object;
-    createdAt?: Date;
-  }) =>
-    prisma.message.create({
+  /** As every writer of `message` does: a row with a file says that the file
+   *  is pending. */
+  const addMessage = (
+    data: {
+      hasMedia?: boolean;
+      contentType?: "image" | "mention" | "text";
+      content?: object;
+      createdAt?: Date;
+      mediaStatus?: "PENDING" | "NOT_STORED" | "STORED" | null;
+      mediaKey?: string;
+      mediaNextAt?: Date;
+    } = {},
+  ) => {
+    const hasMedia = data.hasMedia ?? true;
+    return prisma.message.create({
       data: {
         account_id: device.accountId,
         device_id: device.deviceId,
@@ -47,122 +47,345 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
         content_type: data.contentType ?? "image",
         content: JSON.stringify(data.content ?? { media: {} }),
         raw: "{}",
-        has_media: data.hasMedia ?? true,
-        media_mime_type: "image/jpeg",
+        has_media: hasMedia,
+        media_mime_type: hasMedia ? "image/jpeg" : null,
+        media_status:
+          data.mediaStatus === undefined
+            ? hasMedia
+              ? "PENDING"
+              : null
+            : data.mediaStatus,
+        media_key: data.mediaKey ?? null,
+        media_next_at: data.mediaNextAt ?? null,
         wa_message_id: randomUUID(),
         occurred_at: new Date(),
         ...(data.createdAt && { created_at: data.createdAt }),
       },
     });
+  };
 
-  const mediaOf = (messageId: string) =>
-    prisma.message_media.findUniqueOrThrow({
-      where: { message_id: messageId },
-    });
+  const row = (id: string) =>
+    prisma.message.findUniqueOrThrow({ where: { id } });
+  const stored = (key = `media/${randomUUID()}`) => ({
+    storageKey: key,
+    sizeBytes: 1,
+    mimeType: "image/jpeg",
+  });
+  const NOW = new Date("2026-12-03T12:00:00.000Z");
+  const inMinutes = (minutes: number) =>
+    new Date(NOW.getTime() + minutes * 60_000);
+  /** Only the messages of this spec: the database may have others pending. */
+  const claimMine = async (
+    now: Date,
+    retryAt: (attempts: number) => Date = () => inMinutes(1),
+  ) => {
+    const mine = new Set(
+      (
+        await prisma.message.findMany({
+          where: { device_id: device.deviceId },
+          select: { id: true },
+        })
+      ).map(({ id }) => id),
+    );
+    return (await sut.claimPendingInternal(now, 10_000, retryAt)).filter(
+      ({ messageId }) => mine.has(messageId),
+    );
+  };
 
-  it("every message with a file gets its row, pending", async () => {
-    const message = await addMessage({});
+  it("the file of a message is the message's: read by its id, only by its account", async () => {
+    const message = await addMessage();
     const text = await addMessage({ hasMedia: false, contentType: "text" });
-    expect(await mediaOf(message.id)).toMatchObject({
-      account_id: device.accountId,
-      device_id: device.deviceId,
-      status: "PENDING",
-      mime_type: "image/jpeg",
-    });
+
+    expect(await sut.find("another-account", message.id)).toBeNull();
     expect(
-      await prisma.message_media.count({ where: { message_id: text.id } }),
-    ).toBe(0);
-  });
-
-  it("a story mention is never kept", async () => {
-    const message = await addMessage({
-      contentType: "mention",
-      content: { media: {}, instagram: { context: "story_mention" } },
-    });
-    expect((await mediaOf(message.id)).status).toBe("NOT_STORED");
-  });
-
-  it("is read only by its account, and goes through its states", async () => {
-    const message = await addMessage({});
-    const { id } = await mediaOf(message.id);
-    expect(await sut.find("another-account", id)).toBeNull();
-    expect(await sut.find(device.accountId, id)).toMatchObject({
+      await sut.findByMessage(device.accountId, randomUUID(), message.id),
+    ).toBeNull();
+    expect(
+      await sut.findByMessage("another-account", device.deviceId, message.id),
+    ).toBeNull();
+    const expected = {
+      id: message.id,
+      accountId: device.accountId,
+      deviceId: device.deviceId,
+      messageId: message.id,
       deviceType: "WHATSAPP",
       status: "pending",
-    });
+      storageKey: null,
+      mimeType: "image/jpeg",
+    };
+    expect(await sut.find(device.accountId, message.id)).toEqual(expected);
     expect(
       await sut.findByMessage(device.accountId, device.deviceId, message.id),
-    ).toMatchObject({ id });
+    ).toEqual(expected);
+    expect(await sut.findInternal(message.id)).toEqual(expected);
+    // A message without media has none.
+    expect(await sut.find(device.accountId, text.id)).toBeNull();
+    expect(await sut.findInternal(text.id)).toBeNull();
+    expect(await sut.findInternal(randomUUID())).toBeNull();
+  });
 
-    const now = new Date();
-    const claimed = await sut.claimPendingInternal(now, now, 1000);
-    expect(claimed.map(({ mediaId }) => mediaId)).toContain(id);
-    expect(
-      (await sut.claimPendingInternal(now, now, 1000)).map((c) => c.mediaId),
-    ).not.toContain(id);
-
-    expect(await sut.stateInternal(id)).toBe("pending");
-    await sut.markStoredInternal(
-      id,
-      { storageKey: `media/${id}`, sizeBytes: 4, mimeType: "image/png" },
-      now,
-    );
-    expect(await sut.find(device.accountId, id)).toMatchObject({
+  it("goes from pending to stored once, and a settled one never changes", async () => {
+    const message = await addMessage();
+    const file = stored();
+    expect(await sut.markStoredInternal(message.id, file)).toBe(true);
+    expect(await row(message.id)).toMatchObject({
+      media_status: "STORED",
+      media_key: file.storageKey,
+      media_size: 1,
+      media_mime_type: "image/jpeg",
+      media_next_at: null,
+    });
+    expect(await sut.find(device.accountId, message.id)).toMatchObject({
       status: "stored",
-      storageKey: `media/${id}`,
-      mimeType: "image/png",
+      storageKey: file.storageKey,
     });
-    expect(await sut.stateInternal(id)).toBe("done");
-    // A settled one never moves back.
-    await sut.settleInternal(id, "UNAVAILABLE");
-    expect((await sut.findInternal(id))?.status).toBe("stored");
-    expect(await sut.reopenInternal(id)).toBe(false);
-  });
-
-  it("a failure is a dead letter, and can be tried again", async () => {
-    const message = await addMessage({});
-    const { id } = await mediaOf(message.id);
-    await sut.failInternal({
-      queue: "media-store",
-      jobId: id,
-      key: id,
-      data: { mediaId: id },
-      work: { mediaId: id },
-      errorKind: "Error",
-      errorMessage: "offline",
-      attempts: 5,
-      failedAt: new Date(),
-    });
-    expect(await sut.stateInternal(id)).toBe("failed");
-    expect(await sut.reopenInternal(id)).toBe(true);
-    expect(await sut.stateInternal(id)).toBe("pending");
-    await prisma.queue_dead_letter.deleteMany({
-      where: { queue: "media-store", job_id: id },
+    // A second copy of the same file is nobody's.
+    expect(await sut.markStoredInternal(message.id, stored())).toBe(false);
+    await sut.settleInternal(message.id, "FAILED");
+    expect(await row(message.id)).toMatchObject({
+      media_status: "STORED",
+      media_key: file.storageKey,
     });
   });
 
-  it("deleting the device records every stored file to delete", async () => {
-    const message = await addMessage({});
-    const { id } = await mediaOf(message.id);
+  it.each(["UNAVAILABLE", "NOT_STORED", "FAILED"] as const)(
+    "a pending one settles as %s, and is not taken again",
+    async (status) => {
+      const message = await addMessage({ mediaNextAt: inMinutes(-1) });
+      await sut.settleInternal(message.id, status);
+      expect(await row(message.id)).toMatchObject({
+        media_status: status,
+        media_key: null,
+        media_next_at: null,
+      });
+      expect(await claimMine(NOW)).toEqual([]);
+      expect(await sut.markStoredInternal(message.id, stored())).toBe(false);
+    },
+  );
+
+  describe("the media loop taking the files that wait", () => {
+    it("takes each pending one once, counting the attempt and setting its next try", async () => {
+      const fresh = await addMessage();
+      const again = await addMessage({ mediaNextAt: inMinutes(-1) });
+      const later = await addMessage({ mediaNextAt: inMinutes(5) });
+      await addMessage({ hasMedia: false, contentType: "text" });
+      await addMessage({ mediaStatus: "STORED", mediaKey: "media/kept" });
+      await addMessage({ mediaStatus: "NOT_STORED" });
+      const before = await row(fresh.id);
+
+      const claimed = await claimMine(NOW, (attempts) => inMinutes(attempts));
+      expect(claimed).toHaveLength(2);
+      expect(claimed).toEqual(
+        expect.arrayContaining([
+          { messageId: fresh.id, attempts: 1 },
+          { messageId: again.id, attempts: 1 },
+        ]),
+      );
+      const after = await row(fresh.id);
+      expect(after).toMatchObject({
+        media_status: "PENDING",
+        media_attempts: 1,
+        media_next_at: inMinutes(1),
+      });
+      // The time of a receipt is not the loop's to change.
+      expect(after.updated_at).toEqual(before.updated_at);
+
+      // Its next try is its lease: nobody takes it before.
+      expect(await claimMine(NOW)).toEqual([]);
+      expect(
+        await claimMine(inMinutes(1), (attempts) => inMinutes(attempts * 2)),
+      ).toEqual(
+        expect.arrayContaining([
+          { messageId: fresh.id, attempts: 2 },
+          { messageId: again.id, attempts: 2 },
+        ]),
+      );
+      expect((await row(later.id)).media_attempts).toBe(0);
+    });
+
+    it("two processes at once never take the same file", async () => {
+      const messages = [];
+      for (let index = 0; index < 6; index += 1) {
+        messages.push(await addMessage());
+      }
+      const rounds = await Promise.all([
+        claimMine(NOW),
+        claimMine(NOW),
+        claimMine(NOW),
+      ]);
+      const taken = rounds.flat().map(({ messageId }) => messageId);
+      expect(taken.sort()).toEqual(messages.map(({ id }) => id).sort());
+    });
+
+    it("takes no more than it was asked for, the ones never tried first", async () => {
+      // Alone in the round: other pending rows of the database would take
+      // the places.
+      const tried = await addMessage({
+        mediaNextAt: new Date(Date.UTC(2000, 0, 1)),
+      });
+      const fresh = await addMessage();
+      const others = await prisma.message.count({
+        where: {
+          media_status: "PENDING",
+          media_next_at: null,
+          device_id: { not: device.deviceId },
+        },
+      });
+      const claimed = await sut.claimPendingInternal(NOW, others + 1, () =>
+        inMinutes(1),
+      );
+      expect(claimed).toHaveLength(others + 1);
+      const ids = claimed.map(({ messageId }) => messageId);
+      expect(ids).toContain(fresh.id);
+      expect(ids).not.toContain(tried.id);
+    });
+  });
+
+  describe("a message that was deleted", () => {
+    const deleted = { deleted_at: NOW, deleted_scope: "EVERYONE" } as const;
+    /** Only the keys of this spec. */
+    const release = async (keys: string[]) =>
+      (await sut.releaseDeletedInternal(10_000)).filter((key) =>
+        keys.includes(key),
+      );
+
+    it("has no file from then on, even before the loop cleared it", async () => {
+      const message = await addMessage();
+      const file = stored();
+      await sut.markStoredInternal(message.id, file);
+      await prisma.message.update({
+        where: { id: message.id },
+        data: deleted,
+      });
+      expect(await sut.findInternal(message.id)).toMatchObject({
+        status: "unavailable",
+        storageKey: null,
+      });
+      expect(await sut.find(device.accountId, message.id)).toMatchObject({
+        status: "unavailable",
+        storageKey: null,
+      });
+    });
+
+    it("gives its file to be deleted, once, and its row no longer names it", async () => {
+      const message = await addMessage();
+      const kept = await addMessage();
+      const [file, other] = [stored(), stored()];
+      await sut.markStoredInternal(message.id, file);
+      await sut.markStoredInternal(kept.id, other);
+      await prisma.message.update({
+        where: { id: message.id },
+        data: deleted,
+      });
+
+      const keys = [file.storageKey, other.storageKey];
+      expect(await release(keys)).toEqual([file.storageKey]);
+      expect(await row(message.id)).toMatchObject({
+        media_status: "UNAVAILABLE",
+        media_key: null,
+        media_next_at: null,
+      });
+      expect(await release(keys)).toEqual([]);
+      expect(await row(kept.id)).toMatchObject({
+        media_status: "STORED",
+        media_key: other.storageKey,
+      });
+    });
+
+    it("deleted only in Pingo goes the same way", async () => {
+      const conversations = new PrismaConversationsRepository();
+      const message = await addMessage({ content: { text: "segredo" } });
+      const file = stored();
+      await sut.markStoredInternal(message.id, file);
+      const deleteForMe = (
+        accountId = device.accountId,
+        deviceId = device.deviceId,
+      ) => conversations.deleteForMe(accountId, deviceId, message.id, NOW);
+
+      expect(await deleteForMe("another-account")).toBe("missing");
+      expect(await deleteForMe(device.accountId, "another-device")).toBe(
+        "missing",
+      );
+      expect(await deleteForMe()).toBe("deleted");
+      expect(await deleteForMe()).toBe("already");
+
+      expect(await row(message.id)).toMatchObject({
+        content: "{}",
+        content_type: "system",
+        has_media: false,
+        media_mime_type: null,
+        raw: null,
+        deleted_at: NOW,
+        deleted_scope: "ME",
+      });
+      expect(await sut.findInternal(message.id)).toMatchObject({
+        storageKey: null,
+      });
+      expect(await release([file.storageKey])).toEqual([file.storageKey]);
+      expect((await row(message.id)).media_key).toBeNull();
+    });
+
+    it("keeps the file that another message still has: one sent again", async () => {
+      const key = `media/${randomUUID()}`;
+      const failed = await addMessage({ mediaStatus: "STORED", mediaKey: key });
+      const again = await addMessage({ mediaStatus: "STORED", mediaKey: key });
+      await prisma.message.update({ where: { id: failed.id }, data: deleted });
+
+      expect(await release([key])).toEqual([]);
+      expect((await row(failed.id)).media_key).toBeNull();
+      expect((await row(again.id)).media_key).toBe(key);
+
+      // The last one to go takes the file.
+      await prisma.message.update({ where: { id: again.id }, data: deleted });
+      expect(await release([key])).toEqual([key]);
+    });
+
+    it("two deleted at once with the same file give it once", async () => {
+      const key = `media/${randomUUID()}`;
+      for (let index = 0; index < 2; index += 1) {
+        const message = await addMessage({
+          mediaStatus: "STORED",
+          mediaKey: key,
+        });
+        await prisma.message.update({
+          where: { id: message.id },
+          data: deleted,
+        });
+      }
+      expect(await release([key])).toEqual([key]);
+    });
+
+    it("whose file still waited is settled, and never copied", async () => {
+      const message = await addMessage();
+      await prisma.message.update({
+        where: { id: message.id },
+        data: deleted,
+      });
+      expect(await sut.markStoredInternal(message.id, stored())).toBe(false);
+      await sut.releaseDeletedInternal(10_000);
+      expect(await row(message.id)).toMatchObject({
+        media_status: "UNAVAILABLE",
+        media_key: null,
+      });
+      expect(await claimMine(NOW)).toEqual([]);
+    });
+  });
+
+  it("says whether a message of the account has a file", async () => {
     const key = `media/${randomUUID()}`;
-    await sut.markStoredInternal(
-      id,
-      { storageKey: key, sizeBytes: 1, mimeType: "image/jpeg" },
-      new Date(),
-    );
-    await prisma.device.delete({ where: { id: device.deviceId } });
-    const pending = await sut.listDeletionsInternal(10_000, new Date());
-    const mine = pending.find(({ storageKey }) => storageKey === key);
-    expect(mine).toBeDefined();
-    await sut.markDeletedInternal([mine!.id], new Date());
-    expect(
-      await prisma.stored_file_deletion.findUniqueOrThrow({
-        where: { storage_key: key },
-      }),
-    ).toMatchObject({ source: "message_media", deleted_at: expect.any(Date) });
+    expect(await sut.isKeyUsed(device.accountId, key)).toBe(false);
+    await addMessage({ mediaStatus: "STORED", mediaKey: key });
+    expect(await sut.isKeyUsed(device.accountId, key)).toBe(true);
+    expect(await sut.isKeyUsed("another-account", key)).toBe(false);
   });
 
-  it("the photo goes on the chat, and a new one lets the old file go", async () => {
+  it("a file stored after its message went is nobody's", async () => {
+    const message = await addMessage();
+    await prisma.message.delete({ where: { id: message.id } });
+    expect(await sut.markStoredInternal(message.id, stored())).toBe(false);
+  });
+
+  it("the photo goes on the chat, and a new one says which file it replaced", async () => {
     const now = new Date();
     expect(
       await sut.claimAvatarChecksInternal(["WHATSAPP"], now, now, 10_000),
@@ -173,22 +396,36 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
     expect(await sut.claimAvatarChecksInternal([], now, now, 10)).toEqual([]);
 
     const first = `avatars/${randomUUID()}`;
-    await sut.setAvatarInternal(chatId, first, now);
+    expect(await sut.setAvatarInternal(chatId, first, now)).toEqual({
+      saved: true,
+      replaced: null,
+    });
     expect(await sut.findAvatar("another-account", chatId)).toBeNull();
     expect(await sut.findAvatar(device.accountId, chatId)).toMatchObject({
       storageKey: first,
     });
-    await sut.setAvatarInternal(chatId, `avatars/${randomUUID()}`, now);
-    expect(
-      await prisma.stored_file_deletion.findUnique({
-        where: { storage_key: first },
-      }),
-    ).toMatchObject({ source: "chat", deleted_at: null });
+    // The same key again replaced nothing.
+    expect(await sut.setAvatarInternal(chatId, first, now)).toEqual({
+      saved: true,
+      replaced: null,
+    });
+    const second = `avatars/${randomUUID()}`;
+    expect(await sut.setAvatarInternal(chatId, second, now)).toEqual({
+      saved: true,
+      replaced: first,
+    });
+    expect(await sut.setAvatarInternal(chatId, null, now)).toEqual({
+      saved: true,
+      replaced: second,
+    });
+    expect(await sut.findAvatar(device.accountId, chatId)).toBeNull();
     expect(await sut.avatarTargetInternal(chatId)).toMatchObject({
       accountId: device.accountId,
       deviceType: "WHATSAPP",
       isGroup: false,
     });
+    expect(await sut.chatExistsInternal(chatId)).toBe(true);
+    expect(await sut.chatExistsInternal(randomUUID())).toBe(false);
   });
 
   it("empties the payload of an old message whose file is settled", async () => {
@@ -201,16 +438,11 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
       createdAt: old,
     });
     const recent = await addMessage({ hasMedia: false, contentType: "text" });
-    await sut.markStoredInternal(
-      (await mediaOf(settled.id)).id,
-      { storageKey: `media/${randomUUID()}`, sizeBytes: 1, mimeType: "x/y" },
-      new Date(),
-    );
+    await sut.markStoredInternal(settled.id, stored());
     await new PrismaConversationsRepository().clearRawInternal(
       new Date(Date.UTC(2000, 0, 2)),
     );
-    const raw = async (id: string) =>
-      (await prisma.message.findUniqueOrThrow({ where: { id } })).raw;
+    const raw = async (id: string) => (await row(id)).raw;
     expect(await raw(settled.id)).toBeNull();
     expect(await raw(text.id)).toBeNull();
     expect(await raw(pending.id)).toBe("{}");
@@ -220,126 +452,11 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
   it("keeps the payload of a file too large to store: it is read live", async () => {
     const old = new Date(Date.UTC(2000, 0, 1));
     const large = await addMessage({ createdAt: old });
-    await sut.settleInternal((await mediaOf(large.id)).id, "NOT_STORED");
+    await sut.settleInternal(large.id, "NOT_STORED");
     await new PrismaConversationsRepository().clearRawInternal(
       new Date(Date.UTC(2000, 0, 2)),
     );
-    expect(
-      (await prisma.message.findUniqueOrThrow({ where: { id: large.id } })).raw,
-    ).toBe("{}");
-  });
-
-  it("a message deleted lets its file go, and its media is gone", async () => {
-    const message = await addMessage({});
-    const { id } = await mediaOf(message.id);
-    const key = `media/${randomUUID()}`;
-    await sut.markStoredInternal(
-      id,
-      { storageKey: key, sizeBytes: 1, mimeType: "image/jpeg" },
-      new Date(),
-    );
-    await prisma.message.update({
-      where: { id: message.id },
-      data: { deleted_at: new Date(), deleted_scope: "EVERYONE" },
-    });
-    expect(await sut.findInternal(id)).toMatchObject({
-      status: "unavailable",
-      storageKey: null,
-    });
-    expect(
-      await prisma.stored_file_deletion.findUnique({
-        where: { storage_key: key },
-      }),
-    ).toMatchObject({ source: "message_media", deleted_at: null });
-  });
-
-  it("deleting for me empties the message, keeps its place and lets its file go", async () => {
-    const conversations = new PrismaConversationsRepository();
-    const message = await addMessage({ content: { text: "segredo" } });
-    const { id } = await mediaOf(message.id);
-    const key = `media/${randomUUID()}`;
-    await sut.markStoredInternal(
-      id,
-      { storageKey: key, sizeBytes: 1, mimeType: "image/jpeg" },
-      new Date(),
-    );
-    const now = new Date("2026-12-02T12:00:00.000Z");
-    const deleteForMe = (
-      accountId = device.accountId,
-      deviceId = device.deviceId,
-    ) => conversations.deleteForMe(accountId, deviceId, message.id, now);
-
-    expect(await deleteForMe("another-account")).toBe("missing");
-    expect(await deleteForMe(device.accountId, "another-device")).toBe(
-      "missing",
-    );
-    expect(await deleteForMe()).toBe("deleted");
-    expect(await deleteForMe()).toBe("already");
-
-    expect(
-      await prisma.message.findUniqueOrThrow({ where: { id: message.id } }),
-    ).toMatchObject({
-      content: "{}",
-      content_type: "system",
-      has_media: false,
-      media_mime_type: null,
-      raw: null,
-      deleted_at: now,
-      deleted_scope: "ME",
-    });
-    expect(await sut.findInternal(id)).toMatchObject({ storageKey: null });
-    expect(
-      await prisma.stored_file_deletion.findUnique({
-        where: { storage_key: key },
-      }),
-    ).toMatchObject({ source: "message_media", deleted_at: null });
-  });
-
-  it("a file stored after its message went is nobody's, and is let go", async () => {
-    const message = await addMessage({});
-    const { id } = await mediaOf(message.id);
-    await prisma.message.delete({ where: { id: message.id } });
-    const key = `media/${randomUUID()}`;
-    expect(
-      await sut.markStoredInternal(
-        id,
-        { storageKey: key, sizeBytes: 1, mimeType: "image/jpeg" },
-        new Date(),
-      ),
-    ).toBe(false);
-    await sut.forgetInternal({
-      storageKey: key,
-      accountId: device.accountId,
-      source: "message_media",
-    });
-    await sut.forgetInternal({
-      storageKey: key,
-      accountId: device.accountId,
-      source: "message_media",
-    });
-    expect(
-      await prisma.stored_file_deletion.count({ where: { storage_key: key } }),
-    ).toBe(1);
-  });
-
-  it("a file that failed is not listed again in the same run", async () => {
-    const key = `media/${randomUUID()}`;
-    await sut.forgetInternal({
-      storageKey: key,
-      accountId: device.accountId,
-      source: "chat",
-    });
-    const startedAt = new Date();
-    const mine = async (since: Date) =>
-      (await sut.listDeletionsInternal(10_000, since)).find(
-        ({ storageKey }) => storageKey === key,
-      );
-    const row = await mine(startedAt);
-    expect(row).toBeDefined();
-    await sut.markFailedInternal([row!.id], new Date(startedAt.getTime() + 1));
-    expect(await mine(startedAt)).toBeUndefined();
-    // The next run tries it again.
-    expect(await mine(new Date(startedAt.getTime() + 60_000))).toBeDefined();
+    expect((await row(large.id)).raw).toBe("{}");
   });
 
   it("a group and a private chat keep their photo the same way", async () => {
@@ -361,8 +478,14 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
       },
     });
     const now = new Date();
-    expect(await sut.setAvatarInternal(group.id, "avatars/g", now)).toBe(true);
-    expect(await sut.setAvatarInternal(lone.id, "avatars/l", now)).toBe(true);
+    expect(await sut.setAvatarInternal(group.id, "avatars/g", now)).toEqual({
+      saved: true,
+      replaced: null,
+    });
+    expect(await sut.setAvatarInternal(lone.id, "avatars/l", now)).toEqual({
+      saved: true,
+      replaced: null,
+    });
     for (const [chat, key] of [
       [group, "avatars/g"],
       [lone, "avatars/l"],
@@ -372,8 +495,8 @@ describe.skipIf(noTestDatabase)("PrismaMessageMediaRepository", () => {
         checkedAt: now,
       });
     }
-    expect(await sut.setAvatarInternal(randomUUID(), "avatars/x", now)).toBe(
-      false,
+    expect(await sut.setAvatarInternal(randomUUID(), "avatars/x", now)).toEqual(
+      { saved: false, replaced: null },
     );
   });
 });

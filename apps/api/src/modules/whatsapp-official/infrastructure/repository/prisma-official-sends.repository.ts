@@ -3,10 +3,9 @@ import { injectable } from "tsyringe";
 import type { StoredMessageType } from "@pingo/shared-types";
 import { appendDeviceEvent } from "@core/database/append-device-event";
 import { recordChatActivity } from "@core/database/chat-activity";
-import { deleteInBatches } from "@core/database/delete-in-batches";
 import {
-  OWN_REACTOR,
-  saveMessageReaction,
+  reactionContent,
+  tellReactionChange,
 } from "@core/database/save-message-reaction";
 import { prisma } from "@core/database/prisma/prisma-client";
 import { carrierStatus, shownType } from "@core/database/reaction-carrier";
@@ -98,7 +97,14 @@ export class PrismaOfficialSendsRepository implements IOfficialSendsRepository {
             : parseJson<OfficialOutgoing>(row.outgoing),
         content: parseJson(row.content) ?? {},
         hasMedia: row.has_media,
-        mediaUploadId: row.media_upload_id,
+        media:
+          row.media_key === null
+            ? null
+            : {
+                key: row.media_key,
+                mimeType: row.media_mime_type ?? "application/octet-stream",
+                sizeBytes: row.media_size ?? 0,
+              },
         templateId: row.template_id,
         replyToMessageId: row.reply_to_message_id,
       };
@@ -115,6 +121,8 @@ export class PrismaOfficialSendsRepository implements IOfficialSendsRepository {
     const { accountId, deviceId, idempotencyKey, now } = data;
     const id = randomUUID();
     const contentType = storedTypeOf(data.outgoing.type);
+    const reaction =
+      data.outgoing.type === "reaction" ? data.outgoing.reaction : undefined;
     let to: OfficialIdentity | null = null;
     try {
       to = await prisma.$transaction(async (tx) => {
@@ -124,13 +132,6 @@ export class PrismaOfficialSendsRepository implements IOfficialSendsRepository {
           where: { device_id: deviceId, idempotency_key: idempotencyKey },
         });
         if (used > 0) throw new KeyInUseError();
-        // The upload may be gone by the time a message is sent again.
-        const upload = data.mediaUploadId
-          ? await tx.media_upload.findUnique({
-              where: { id: data.mediaUploadId },
-              select: { id: true },
-            })
-          : null;
         await tx.message.create({
           data: {
             id,
@@ -139,12 +140,29 @@ export class PrismaOfficialSendsRepository implements IOfficialSendsRepository {
             chat_id: chatId,
             type: "OUTBOUND",
             content_type: contentType,
-            content: JSON.stringify(data.content),
+            // A reaction row says what its target will show once Meta takes it.
+            ...(reaction
+              ? {
+                  content: reactionContent(reaction.emoji),
+                  target_wa_message_id: reaction.message_id,
+                }
+              : { content: JSON.stringify(data.content) }),
             outgoing: JSON.stringify(data.outgoing),
             idempotency_key: idempotencyKey,
             request_hash: data.requestHash,
             has_media: data.hasMedia,
-            media_upload_id: upload?.id ?? null,
+            // Its own copy of an upload is kept from the start; any other
+            // file is copied from Meta by the media loop.
+            ...(data.media
+              ? {
+                  media_status: "STORED",
+                  media_key: data.media.key,
+                  media_mime_type: data.media.mimeType,
+                  media_size: data.media.sizeBytes,
+                }
+              : data.hasMedia
+                ? { media_status: "PENDING" }
+                : {}),
             source: data.source,
             sent_by_user_id: data.sentByUserId,
             reply_to_message_id: data.replyToMessageId,
@@ -215,37 +233,39 @@ export class PrismaOfficialSendsRepository implements IOfficialSendsRepository {
         }
         const chatId = await lockChatOf(tx, deviceId, id);
         if (!chatId) return;
-        const row = await tx.message.update({
-          where: { id },
-          data: { wa_message_id: waMessageId },
-        });
-        // A status that came first already took it further.
-        if (row.status === "PENDING") {
-          await tx.message.update({
+        const settle = async () => {
+          const row = await tx.message.update({
             where: { id },
-            data: { status: "SERVER_ACK" },
+            data: { wa_message_id: waMessageId },
           });
-        }
+          // A status that came first already took it further.
+          if (row.status === "PENDING") {
+            await tx.message.update({
+              where: { id },
+              data: { status: "SERVER_ACK" },
+            });
+          }
+          return row;
+        };
         // Meta has it: from now on the target shows it, as one of ours. Its
-        // own row is never shown. Meta tells no time, so it is now.
-        const reaction =
-          outgoing.type === "reaction" ? outgoing.reaction : null;
-        if (reaction) {
-          await saveMessageReaction(tx, {
-            accountId,
-            deviceId,
-            chatId,
-            chatJid: null,
-            targetWaMessageId: reaction.message_id,
-            reactor: OWN_REACTOR,
-            fromMe: true,
-            sender: null,
-            senderName: null,
-            emoji: reaction.emoji,
-            occurredAt: new Date(),
-          });
+        // own row is never shown as a message.
+        if (outgoing.type === "reaction" && outgoing.reaction) {
+          await tellReactionChange(
+            tx,
+            {
+              deviceId,
+              chatId,
+              chatJid: null,
+              targetWaMessageId: outgoing.reaction.message_id,
+              fromMe: true,
+              sender: null,
+              senderName: null,
+            },
+            async () => void (await settle()),
+          );
           return;
         }
+        const row = await settle();
         await appendDeviceEvent(tx, deviceId, "message.sent", {
           messageId: id,
           chatId,
@@ -325,51 +345,6 @@ export class PrismaOfficialSendsRepository implements IOfficialSendsRepository {
           SELECT live_event(${accountId}, 'chat.updated', ${deviceId}, ${chatId}, NULL)`;
         return chatId;
       });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async saveMedia(deviceId: string, mediaId: string, now: Date): Promise<void> {
-    const key = { device_id: deviceId, media_id: mediaId };
-    try {
-      await prisma.whatsapp_official_media.upsert({
-        where: { device_id_media_id: key },
-        create: { ...key, created_at: now },
-        update: { created_at: now },
-      });
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async hasMedia(
-    deviceId: string,
-    mediaId: string,
-    since: Date,
-  ): Promise<boolean> {
-    try {
-      const count = await prisma.whatsapp_official_media.count({
-        where: {
-          device_id: deviceId,
-          media_id: mediaId,
-          created_at: { gte: since },
-        },
-      });
-      return count > 0;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async purgeMedia(before: Date): Promise<number> {
-    try {
-      return await deleteInBatches((limit) =>
-        prisma.whatsapp_official_media.deleteMany({
-          where: { created_at: { lt: before } },
-          limit,
-        }),
-      );
     } catch (error) {
       throw mapPrismaError(error);
     }

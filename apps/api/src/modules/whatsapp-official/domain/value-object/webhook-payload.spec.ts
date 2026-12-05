@@ -327,6 +327,8 @@ describe("readWebhook", () => {
           phoneNumberId: expect.any(String),
           reaction: {
             from: expect.objectContaining({ bsuid: BSUID, phone: PHONE }),
+            // Meta's id of the reaction itself: what a redelivery repeats.
+            waMessageId: "wamid.in",
             targetWaMessageId: "wamid.old",
             emoji,
             occurredAt: new Date(AT * 1000),

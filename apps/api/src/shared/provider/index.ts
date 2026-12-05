@@ -22,6 +22,7 @@ export {
 export {
   IStorageProvider,
   SignedUrlOptions,
+  StoredFileInfo,
   UploadResult,
 } from "./storage-provider.interface";
 export { ExternalDependencyHealth } from "./health.interface";
