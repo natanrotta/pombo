@@ -3,8 +3,19 @@ import { useTranslation } from "react-i18next";
 import { Notice } from "@/shared/components/ui/Notice";
 import { formatDateTime } from "@/shared/utils/date";
 import { accountErrorText } from "@/modules/official";
-import { deviceAlerts } from "@/modules/devices/presentation/utils/deviceAlerts";
+import { ReconnectButton } from "@/modules/devices/presentation/components/ReconnectButton";
+import {
+  deviceAlerts,
+  type DeviceAlert,
+} from "@/modules/devices/presentation/utils/deviceAlerts";
 import type { Device } from "@/modules/devices/domain/entities/Device";
+
+/** The alerts that a new login with Facebook fixes. */
+const RECONNECT_FIXES: ReadonlySet<DeviceAlert["key"]> = new Set([
+  "CREDENTIALS_INVALID",
+  "instagramCredentials",
+  "tokenExpiring",
+]);
 
 interface DeviceAlertsProps {
   device: Device;
@@ -27,6 +38,11 @@ export function DeviceAlerts({ device }: DeviceAlertsProps) {
             key={key}
             tone={tone}
             title={t(`alerts.${key}.title`, { date })}
+            action={
+              device.type !== "WHATSAPP" && RECONNECT_FIXES.has(key) ? (
+                <ReconnectButton device={device} />
+              ) : undefined
+            }
           >
             {[
               accountErrorText(reason, tOfficial),

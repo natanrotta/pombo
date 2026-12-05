@@ -161,39 +161,6 @@ describe("GraphInstagramApi", () => {
       facebook.answer(200, { data: {} });
       expect(await sut.loginScopes("system-fb")).toEqual([]);
     });
-
-    it("a token that still works becomes a new one, with its end", async () => {
-      facebook.answer(200, { access_token: "next-fb" });
-      facebook.answer(200, {
-        data: { is_valid: true, app_id: "1234567890", expires_at: 1900000000 },
-      });
-      expect(await sut.refreshToken("old-fb")).toEqual({
-        token: "next-fb",
-        expiresAt: new Date(1900000000 * 1000),
-      });
-      expect(facebook.received[0]!.path).toBe("/v27.0/oauth/access_token");
-      expect(facebook.received[0]!.query.get("grant_type")).toBe(
-        "fb_exchange_token",
-      );
-      expect(facebook.received[0]!.query.get("fb_exchange_token")).toBe(
-        "old-fb",
-      );
-      expect(facebook.received[1]!.query.get("input_token")).toBe("next-fb");
-    });
-
-    it.each([
-      ["cannot be inspected", 400, { error: { code: 100, message: "no" } }],
-      ["is of another app", 200, { data: { is_valid: true, app_id: "9" } }],
-    ])(
-      "a new token that %s is refused, not saved as one that never ends",
-      async (_name, status, body) => {
-        facebook.answer(200, { access_token: "next-fb" });
-        facebook.answer(status, body);
-        await expect(sut.refreshToken("old-fb")).rejects.toBeInstanceOf(
-          InstagramApiError,
-        );
-      },
-    );
   });
 
   describe("inspect", () => {

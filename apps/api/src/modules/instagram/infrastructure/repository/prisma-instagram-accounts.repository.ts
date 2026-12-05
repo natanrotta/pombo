@@ -257,41 +257,21 @@ export class PrismaInstagramAccountsRepository implements IInstagramAccountsRepo
     }
   }
 
-  async refreshTokenInternal(
-    deviceId: string,
-    token: { token: string; expiresAt: Date | null },
-    readAt: Date,
-  ): Promise<boolean> {
-    try {
-      const { count } = await prisma.device_instagram.updateMany({
-        where: { device_id: deviceId, token_changed_at: readAt },
-        data: {
-          token_encrypted: this.cipher.seal(
-            tokenContext(deviceId),
-            token.token,
-          ),
-          token_expires_at: token.expiresAt,
-          token_changed_at: new Date(),
-        },
-      });
-      return count > 0;
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async listExpiringTokensInternal(
-    after: Date,
-    before: Date,
+  async listExpiredTokenDevicesInternal(
+    now: Date,
     limit: number,
-  ): Promise<InstagramCredentials[]> {
+  ): Promise<string[]> {
     try {
       const rows = await prisma.device_instagram.findMany({
-        where: { token_expires_at: { gt: after, lte: before } },
-        orderBy: { token_expires_at: "asc" },
+        where: {
+          status: { not: "CREDENTIALS_INVALID" },
+          token_expires_at: { lte: now },
+        },
+        select: { device_id: true },
+        orderBy: { device_id: "asc" },
         take: limit,
       });
-      return rows.map((row) => this.toCredentials(row));
+      return rows.map(({ device_id }) => device_id);
     } catch (error) {
       throw mapPrismaError(error);
     }

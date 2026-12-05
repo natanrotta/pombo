@@ -1,8 +1,8 @@
 import type { InjectionToken } from "tsyringe";
 import type { Mock } from "vitest";
 import { DI_TOKENS } from "@core/container/tokens";
-import { RenewInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
-import { RenewOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
+import { ExpireInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
+import { ExpireOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
 import { dailyTasks, msUntilDaily, runDailyTasks, startDaily } from "./daily";
 
 const registry = vi.hoisted(() => new Map<unknown, unknown>());
@@ -94,9 +94,9 @@ describe("dailyTasks", () => {
     expect(repositories.has(DI_TOKENS.StorageProvider)).toBe(false);
   });
 
-  it("renews the tokens of Meta that are about to expire, as of this night", () => {
-    expect(called(RenewOfficialTokensUseCase, "execute")).toEqual([now]);
-    expect(called(RenewInstagramTokensUseCase, "execute")).toEqual([now]);
+  it("marks the devices whose token of Meta ended, as of this night", () => {
+    expect(called(ExpireOfficialTokensUseCase, "execute")).toEqual([now]);
+    expect(called(ExpireInstagramTokensUseCase, "execute")).toEqual([now]);
   });
 
   it("deletes the codes and links that expired a day ago", () => {
@@ -118,8 +118,8 @@ describe("runDailyTasks", () => {
     DI_TOKENS.EmailVerificationPinRepository,
     DI_TOKENS.PasswordResetTokenRepository,
     DI_TOKENS.ConversationsRepository,
-    RenewOfficialTokensUseCase,
-    RenewInstagramTokensUseCase,
+    ExpireOfficialTokensUseCase,
+    ExpireInstagramTokensUseCase,
   ];
 
   beforeEach(() => {
@@ -143,11 +143,11 @@ describe("runDailyTasks", () => {
       { task: "deliveries", count: 3 },
       expect.any(String),
     );
-    const renew = registry.get(RenewInstagramTokensUseCase) as Record<
+    const expire = registry.get(ExpireInstagramTokensUseCase) as Record<
       string,
       Mock
     >;
-    expect(renew["execute"]).toHaveBeenCalledWith(now);
+    expect(expire["execute"]).toHaveBeenCalledWith(now);
   });
 
   it("does nothing while another process has them", async () => {

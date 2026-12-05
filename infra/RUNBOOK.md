@@ -361,7 +361,7 @@ It uses the same Meta app, secret and verify token as the official WhatsApp, and
 
 | What you see | What to do |
 |---|---|
-| "The Instagram token does not work any more" | Log in with Facebook again on the device page. Pingo renews the token every night from 10 days before its end; its access to data ends about 90 days after the login, and only a new login extends that. |
+| "The Instagram token does not work any more" | Click **Reconectar** on the device page and log in with the same Facebook account. Meta ends a token's access to data about 90 days after the login and only a new login extends it, so the device warns 14 days before and is marked disconnected on the date. |
 | "The login does not reach the Facebook Page" | The account has no Page, or the Page was not ticked in Meta's window. Link one (or tick it) and log in again: without the Page, Meta never calls about the account. |
 | "Instagram blocked the messages of this account" | Usually "Allow access to messages" was turned off on the account. Turn it on; the next send that works brings the device back. |
 | Comments and DMs from the team arrive, the customers' do not | The app is not live, or it has no Advanced Access yet (step 5). |

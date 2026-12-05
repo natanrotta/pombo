@@ -33,7 +33,7 @@
 - Proxy: `app.set("trust proxy", 1)`; Caddy sets `X-Forwarded-For` = `CF-Connecting-IP`.
 - Bodies: `express.json({ limit: "10kb" })` (64 KB on `/api/v1`, `/api/mcp`, `/api/official` and the dashboard's single send); the inbound webhooks of Meta verify their raw body, so nothing on the way may re-encode it.
 - SSE: `GET /api/events/live` (dashboard, cookie session, cross-origin with credentials). Named `ping` every 25 s (`LIVE_HEARTBEAT_MS`), stream closed after ~5 min, 20 streams per account and 5000 per replica (`429` above). Caddy `flush_interval -1`; no `encode` on it; HTTP/2 to the browser; watch `pg_notification_queue_usage()`. Detail: `infra/README.md` › "Live stream (SSE)".
-- Background work: loops in every API process (`core/service/background/background-jobs.ts`), safe with several replicas because each round claims its rows in Postgres; the daily tasks (retention purges, Meta token renewal) run at 03:00 São Paulo under a Postgres advisory lock (`daily.ts`). No queue, no worker, no cron container. Table: `infra/README.md` › "Background work".
+- Background work: loops in every API process (`core/service/background/background-jobs.ts`), safe with several replicas because each round claims its rows in Postgres; the daily tasks (retention purges, marking the devices whose Meta token ended) run at 03:00 São Paulo under a Postgres advisory lock (`daily.ts`). No queue, no worker, no cron container. Table: `infra/README.md` › "Background work".
 - Outbound webhooks are customer URLs (HMAC-signed) → an SSRF surface owned by `/security`.
 
 ## CI/CD

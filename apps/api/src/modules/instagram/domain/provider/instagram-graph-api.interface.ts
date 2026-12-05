@@ -145,11 +145,6 @@ export interface IInstagramGraphApi {
    *  `InstagramPageAccessError` when it may not subscribe it. */
   subscribe(access: InstagramAccess, fields: string[]): Promise<void>;
   unsubscribe(access: InstagramAccess): Promise<void>;
-  /** A token of 60 days that still works, for a new one, and when that one
-   *  expires. */
-  refreshToken(
-    token: string,
-  ): Promise<{ token: string; expiresAt: Date | null }>;
 
   /** `to` is the person's id. Returns Meta's id of the message. */
   send(

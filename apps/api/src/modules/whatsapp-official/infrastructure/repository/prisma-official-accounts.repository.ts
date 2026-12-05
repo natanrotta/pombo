@@ -9,7 +9,6 @@ import type { MetaHealth } from "@modules/whatsapp-official/domain/provider/meta
 import type {
   IOfficialAccountsRepository,
   OfficialAccountSummary,
-  ExpiringOfficialToken,
   OfficialCredentials,
   OfficialTarget,
   RegisterOfficialDeviceData,
@@ -295,55 +294,21 @@ export class PrismaOfficialAccountsRepository implements IOfficialAccountsReposi
     }
   }
 
-  async listExpiringTokensInternal(
-    after: Date,
-    before: Date,
+  async listExpiredTokenDevicesInternal(
+    now: Date,
     limit: number,
-  ): Promise<ExpiringOfficialToken[]> {
+  ): Promise<string[]> {
     try {
-      const rows = await prisma.whatsapp_official_account.findMany({
-        where: { token_expires_at: { gt: after, lte: before } },
-        orderBy: { token_expires_at: "asc" },
+      const rows = await prisma.device_whatsapp_official.findMany({
+        where: {
+          status: { not: "CREDENTIALS_INVALID" },
+          official_account: { token_expires_at: { lte: now } },
+        },
+        select: { device_id: true },
+        orderBy: { device_id: "asc" },
         take: limit,
       });
-      return rows.flatMap((row) =>
-        row.token_expires_at
-          ? [
-              {
-                officialAccountId: row.id,
-                token: this.cipher.open(
-                  tokenContext(row.id),
-                  row.token_encrypted,
-                ),
-                expiresAt: row.token_expires_at,
-                savedAt: row.token_checked_at,
-              },
-            ]
-          : [],
-      );
-    } catch (error) {
-      throw mapPrismaError(error);
-    }
-  }
-
-  async renewTokenInternal(
-    officialAccountId: string,
-    renewed: { token: string; expiresAt: Date | null },
-    savedAt: Date,
-  ): Promise<boolean> {
-    try {
-      const { count } = await prisma.whatsapp_official_account.updateMany({
-        where: { id: officialAccountId, token_checked_at: savedAt },
-        data: {
-          token_encrypted: this.cipher.seal(
-            tokenContext(officialAccountId),
-            renewed.token,
-          ),
-          token_expires_at: renewed.expiresAt,
-          token_checked_at: new Date(),
-        },
-      });
-      return count > 0;
+      return rows.map(({ device_id }) => device_id);
     } catch (error) {
       throw mapPrismaError(error);
     }

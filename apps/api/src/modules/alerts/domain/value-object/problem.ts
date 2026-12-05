@@ -138,8 +138,8 @@ export function officialProblem({
   }
 }
 
-/** The token still works, and soon it will not: Pingo could not renew it. One
- *  that is already refused is another problem, told by itself. */
+/** The token still works, and soon it will not: only a new login renews it.
+ *  One that is already refused is another problem, told by itself. */
 export const isTokenExpiring = (
   {
     status,

@@ -103,7 +103,7 @@ describe("a token of Meta that expires", () => {
   });
 
   it("is silent with time left, or for one that never expires", () => {
-    expect(keysOf({ tokenExpiresAt: daysAhead(8) })).toEqual([]);
+    expect(keysOf({ tokenExpiresAt: daysAhead(15) })).toEqual([]);
     expect(keysOf({ tokenExpiresAt: null })).toEqual([]);
   });
 

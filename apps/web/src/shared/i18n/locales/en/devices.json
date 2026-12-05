@@ -460,11 +460,11 @@
     },
     "CREDENTIALS_INVALID": {
       "title": "Pingo lost its access to Meta",
-      "description": "In Credentials, on this page, click Log in again with Facebook. Until then, nothing is sent."
+      "description": "Click Reconnect and log in with the same Facebook account that connected the device. Until then, nothing is sent."
     },
     "tokenExpiring": {
       "title": "Meta's token expires on {{date}}",
-      "description": "Pingo could not renew this token. In Credentials, on this page, click Log in again with Facebook before that date: after it, nothing is sent or received."
+      "description": "Meta only renews the access with a new login. Click Reconnect before that date: after it, nothing is sent or received."
     },
     "BLOCKED": {
       "title": "Meta blocked this number from sending",
@@ -472,12 +472,13 @@
     },
     "instagramCredentials": {
       "title": "Pingo lost access to Instagram",
-      "description": "In Credentials, on this page, click Log in again with Facebook. Until then, nothing is sent."
+      "description": "Click Reconnect and log in with the same Facebook account that connected the device. Until then, nothing is sent."
     },
     "instagramBlocked": {
       "title": "Meta blocked the messages of this account",
       "description": "Check in the Instagram app that \"Allow access to messages\" is on and that the account has no restrictions. Then press \"Check now\" in Credentials."
-    }
+    },
+    "reconnect": "Reconnect"
   },
   "pairingCode": {
     "phone": "WhatsApp number",

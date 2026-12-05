@@ -1055,9 +1055,13 @@ describe("the credentials", () => {
     ).toEqual(["Verificar agora", "Entrar de novo com Facebook"]);
     expect(
       await screen.findByText(
-        /O token não tem as permissões necessárias\. Em Credenciais, nesta página, clique em Entrar de novo com Facebook\./,
+        /O token não tem as permissões necessárias\. Clique em Reconectar/,
       ),
     ).toBeVisible();
+    // The alert reconnects too, where it says what is wrong.
+    expect(
+      document.querySelector('[data-cy="alert-reconnect"]'),
+    ).not.toBeNull();
   });
 
   describe("a new login with Facebook", () => {
@@ -1115,6 +1119,32 @@ describe("the credentials", () => {
       await waitFor(() =>
         expect(queryClient.getMutationCache().getAll()).toHaveLength(0),
       );
+    });
+
+    it("reconnects from the alert of a token about to end", async () => {
+      withLogin();
+      facebook.loginWithFacebook.mockResolvedValue({
+        proof: { accessToken: "short" },
+        whatsapp: null,
+      });
+      devices.updateOfficialToken.mockResolvedValue(makeOfficialDevice());
+      render(
+        makeOfficialDevice({
+          tokenExpiresAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
+        }),
+      );
+      const reconnect = await screen.findByRole("button", {
+        name: "Reconectar",
+      });
+      await waitFor(() => expect(reconnect).toBeEnabled());
+
+      await userEvent.click(reconnect);
+      await waitFor(() =>
+        expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", {
+          accessToken: "short",
+        }),
+      );
+      expect(showSuccess).toHaveBeenCalledWith("Token renovado.");
     });
 
     it("renews the token of an Instagram account with its own login, and no WhatsApp signup", async () => {

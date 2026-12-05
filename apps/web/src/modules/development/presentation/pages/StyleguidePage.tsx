@@ -368,6 +368,17 @@ function StateSection() {
         <Notice tone="error" title="Erro">
           Algo que parou de funcionar.
         </Notice>
+        <Notice
+          tone="error"
+          title="Com ação"
+          action={
+            <Button size="sm" flexShrink={0}>
+              Reconectar
+            </Button>
+          }
+        >
+          Algo que um clique resolve.
+        </Notice>
         <Notice tone="info">Uma informação útil.</Notice>
       </Stack>
       <SimpleGrid columns={{ base: 1, md: 2 }} gap={6}>

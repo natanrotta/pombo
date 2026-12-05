@@ -231,57 +231,27 @@ describe.skipIf(noTestDatabase)("PrismaOfficialAccountsRepository", () => {
     expect((await official(blocked)).status).toBe("BLOCKED");
   });
 
-  it("lists the tokens that end in the window, and saves a renewed one once", async () => {
+  it("lists the devices whose token ended, until they are marked", async () => {
     const now = new Date();
     const days = (count: number) =>
       new Date(now.getTime() + count * 24 * 60 * 60 * 1000);
-    const accountOf = async (tokenExpiresAt: Date | null) => {
+    const deviceOf = async (tokenExpiresAt: Date | null) => {
       wabaId = randomUUID();
-      const deviceId = await register({ tokenExpiresAt });
-      return (await sut.findCredentialsInternal(deviceId))!.officialAccountId;
+      return register({ tokenExpiresAt });
     };
-    const soon = await accountOf(days(5));
-    const far = await accountOf(days(40));
-    const expired = await accountOf(days(-1));
-    const forever = await accountOf(null);
+    const ended = await deviceOf(days(-1));
+    const soon = await deviceOf(days(5));
+    const forever = await deviceOf(null);
 
-    const expiring = await sut.listExpiringTokensInternal(
-      now,
-      days(10),
-      10_000,
-    );
-    const listed = expiring.map(({ officialAccountId }) => officialAccountId);
-    expect(listed).toContain(soon);
-    for (const other of [far, expired, forever]) {
-      expect(listed).not.toContain(other);
-    }
+    const listed = await sut.listExpiredTokenDevicesInternal(now, 10_000);
+    expect(listed).toContain(ended);
+    expect(listed).not.toContain(soon);
+    expect(listed).not.toContain(forever);
 
-    const read = expiring.find((token) => token.officialAccountId === soon)!;
-    expect(read).toMatchObject({ token: "token-1", expiresAt: days(5) });
+    await sut.setStatusInternal([ended], "CREDENTIALS_INVALID", "auth_invalid");
     expect(
-      await sut.renewTokenInternal(
-        soon,
-        { token: "renewed", expiresAt: days(60) },
-        read.savedAt,
-      ),
-    ).toBe(true);
-    // Whoever read the old one lost the race: nothing is overwritten.
-    expect(
-      await sut.renewTokenInternal(
-        soon,
-        { token: "late", expiresAt: null },
-        read.savedAt,
-      ),
-    ).toBe(false);
-    const row = await prisma.whatsapp_official_account.findUniqueOrThrow({
-      where: { id: soon },
-    });
-    expect(row.token_expires_at).toEqual(days(60));
-    expect(
-      (await sut.listExpiringTokensInternal(now, days(10), 10_000)).map(
-        ({ officialAccountId }) => officialAccountId,
-      ),
-    ).not.toContain(soon);
+      await sut.listExpiredTokenDevicesInternal(now, 10_000),
+    ).not.toContain(ended);
   });
 
   it("a device is checked only when Meta's webhook asks, and once", async () => {

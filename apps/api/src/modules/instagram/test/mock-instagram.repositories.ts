@@ -39,11 +39,8 @@ export const mockInstagramAccountsRepository = () => ({
   saveHealthInternal: vi
     .fn<IInstagramAccountsRepository["saveHealthInternal"]>()
     .mockResolvedValue(undefined),
-  refreshTokenInternal: vi
-    .fn<IInstagramAccountsRepository["refreshTokenInternal"]>()
-    .mockResolvedValue(true),
-  listExpiringTokensInternal: vi
-    .fn<IInstagramAccountsRepository["listExpiringTokensInternal"]>()
+  listExpiredTokenDevicesInternal: vi
+    .fn<IInstagramAccountsRepository["listExpiredTokenDevicesInternal"]>()
     .mockResolvedValue([]),
 });
 
@@ -151,9 +148,6 @@ export const mockInstagramGraphApi = () => ({
   unsubscribe: vi
     .fn<IInstagramGraphApi["unsubscribe"]>()
     .mockResolvedValue(undefined),
-  refreshToken: vi
-    .fn<IInstagramGraphApi["refreshToken"]>()
-    .mockResolvedValue({ token: "new-token", expiresAt: null }),
   send: vi.fn<IInstagramGraphApi["send"]>().mockResolvedValue("mid-1"),
   react: vi.fn<IInstagramGraphApi["react"]>().mockResolvedValue(undefined),
   markSeen: vi

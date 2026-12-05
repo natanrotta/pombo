@@ -1,7 +1,7 @@
 import type { Mock } from "vitest";
 import { DI_TOKENS } from "@core/container/tokens";
-import { RenewInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
-import { RenewOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
+import { ExpireInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
+import { ExpireOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
 import { noTestDatabase } from "@test/database";
 import { runDailyTasks } from "./daily";
 
@@ -25,8 +25,8 @@ describe.skipIf(noTestDatabase)("runDailyTasks (Postgres)", () => {
       DI_TOKENS.EmailVerificationPinRepository,
       DI_TOKENS.PasswordResetTokenRepository,
       DI_TOKENS.ConversationsRepository,
-      RenewOfficialTokensUseCase,
-      RenewInstagramTokensUseCase,
+      ExpireOfficialTokensUseCase,
+      ExpireInstagramTokensUseCase,
     ]) {
       registry.set(token, quick());
     }

@@ -22,6 +22,8 @@ interface NoticeProps {
   tone?: NoticeTone;
   title?: string;
   children: ReactNode;
+  /** What fixes it, when it is one click (a button). */
+  action?: ReactNode;
 }
 
 /** A tinted box for something the user must know where they are. */
@@ -29,6 +31,7 @@ export const Notice = memo(function Notice({
   tone = "warning",
   title,
   children,
+  action,
 }: NoticeProps) {
   const { bg, color, icon: ToneIcon } = TONES[tone];
   return (
@@ -44,10 +47,19 @@ export const Notice = memo(function Notice({
       <Icon color={color} mt={0.5}>
         <ToneIcon />
       </Icon>
-      <Stack gap={0.5} minW={0} fontSize="sm" color="text.primary">
-        {title && <Text fontWeight="600">{title}</Text>}
-        <Text as="div">{children}</Text>
-      </Stack>
+      <Flex
+        flex="1"
+        minW={0}
+        gap={3}
+        direction={{ base: "column", md: "row" }}
+        align={{ base: "flex-start", md: "center" }}
+      >
+        <Stack gap={0.5} flex="1" minW={0} fontSize="sm" color="text.primary">
+          {title && <Text fontWeight="600">{title}</Text>}
+          <Text as="div">{children}</Text>
+        </Stack>
+        {action}
+      </Flex>
     </Flex>
   );
 });

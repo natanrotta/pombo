@@ -76,7 +76,7 @@ const COPY: Record<
     title: "O token da Meta não funciona mais",
     what: "A Meta recusou o token da API oficial, porque ele expirou, foi revogado ou perdeu permissões. O número não envia mensagens.",
     action:
-      'Abra o dispositivo e, em Credenciais, clique em "Entrar de novo com a Meta" com a mesma conta que o conectou. Também vale colar um token novo.',
+      'Abra o dispositivo e clique em "Reconectar", com a mesma conta do Facebook que o conectou.',
   },
   official_blocked: {
     title: "A Meta bloqueou os envios deste número",
@@ -94,7 +94,7 @@ const COPY: Record<
     title: "O token do Instagram não funciona mais",
     what: "A Meta recusou o token desta conta do Instagram, porque ele expirou, foi revogado ou perdeu permissões. A conta não recebe nem envia mensagens.",
     action:
-      "Gere um novo token no aplicativo do Pingo, no console da Meta, e atualize-o na tela do dispositivo.",
+      'Abra o dispositivo e clique em "Reconectar", com a mesma conta do Facebook que o conectou.',
   },
   instagram_blocked: {
     title: "O Instagram bloqueou as mensagens desta conta",
@@ -104,9 +104,9 @@ const COPY: Record<
   },
   token_expiring: {
     title: "O token da Meta está perto de vencer",
-    what: "O Pingo não conseguiu renovar este token com a Meta. Quando ele vencer, o dispositivo para de enviar e de receber mensagens.",
+    what: "A Meta só renova o acesso com um novo login. Quando o token vencer, o dispositivo para de enviar e de receber mensagens.",
     action:
-      'Abra o dispositivo e troque o token em Credenciais. Um número da API oficial tem o botão "Entrar de novo com a Meta", para a mesma conta que o conectou; uma conta do Instagram recebe um token novo colado.',
+      'Abra o dispositivo e clique em "Reconectar", com a mesma conta do Facebook que o conectou, antes dessa data.',
   },
   connector_down: {
     title: "O conector do WhatsApp está fora do ar",

@@ -96,7 +96,7 @@ describe("the early signs", () => {
     ]);
   });
 
-  it("a token is expiring 7 days before its end, while Meta still takes it", () => {
+  it("a token is expiring 14 days before its end, while Meta still takes it", () => {
     const expiring = (
       tokenExpiresAt: Date | null,
       status: "ACTIVE" | "CREDENTIALS_INVALID" = "ACTIVE",
@@ -106,8 +106,8 @@ describe("the early signs", () => {
         now,
       );
     expect([
-      expiring(at(8)),
-      expiring(at(6)),
+      expiring(at(15)),
+      expiring(at(13)),
       expiring(at(-1)),
       expiring(null),
       expiring(at(6), "CREDENTIALS_INVALID"),

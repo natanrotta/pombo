@@ -460,11 +460,11 @@
     },
     "CREDENTIALS_INVALID": {
       "title": "Pingo perdió el acceso a Meta",
-      "description": "En Credenciales, en esta página, haz clic en Entrar de nuevo con Facebook. Hasta entonces, no se envía nada."
+      "description": "Haz clic en Reconectar y entra con la misma cuenta de Facebook que conectó el dispositivo. Hasta entonces, no se envía nada."
     },
     "tokenExpiring": {
       "title": "El token de Meta vence el {{date}}",
-      "description": "Pingo no pudo renovar este token. En Credenciales, en esta página, haz clic en Entrar de nuevo con Facebook antes de esa fecha: después, no se envía ni se recibe nada."
+      "description": "Meta solo renueva el acceso con un nuevo inicio de sesión. Haz clic en Reconectar antes de esa fecha: después, no se envía ni se recibe nada."
     },
     "BLOCKED": {
       "title": "Meta bloqueó los envíos de este número",
@@ -472,12 +472,13 @@
     },
     "instagramCredentials": {
       "title": "Pingo perdió el acceso a Instagram",
-      "description": "En Credenciales, en esta página, haz clic en Entrar de nuevo con Facebook. Hasta entonces, no se envía nada."
+      "description": "Haz clic en Reconectar y entra con la misma cuenta de Facebook que conectó el dispositivo. Hasta entonces, no se envía nada."
     },
     "instagramBlocked": {
       "title": "Meta bloqueó los mensajes de esta cuenta",
       "description": "Revisa en la app de Instagram que \"Permitir acceso a los mensajes\" esté activado y que la cuenta no tenga restricciones. Después, pulsa \"Verificar ahora\" en Credenciales."
-    }
+    },
+    "reconnect": "Reconectar"
   },
   "pairingCode": {
     "phone": "Número de WhatsApp",

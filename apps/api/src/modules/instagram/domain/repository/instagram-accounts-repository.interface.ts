@@ -76,19 +76,7 @@ export interface IInstagramAccountsRepository {
     data: { username: string },
     now: Date,
   ): Promise<void>;
-  /** Saves the renewed token, unless the token was replaced since it was read
-   *  (`readAt` is its `tokenChangedAt`): a token of a new login meanwhile wins.
-   *  True when saved. */
-  refreshTokenInternal(
-    deviceId: string,
-    token: { token: string; expiresAt: Date | null },
-    readAt: Date,
-  ): Promise<boolean>;
-  /** The devices whose token expires between `after` and `before`, the
-   *  closest to its end first. */
-  listExpiringTokensInternal(
-    after: Date,
-    before: Date,
-    limit: number,
-  ): Promise<InstagramCredentials[]>;
+  /** The devices whose token ended by `now` and that are not yet marked
+   *  without access. One that never expires is never here. */
+  listExpiredTokenDevicesInternal(now: Date, limit: number): Promise<string[]>;
 }

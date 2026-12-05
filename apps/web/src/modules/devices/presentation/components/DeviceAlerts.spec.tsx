@@ -1,8 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { makeInstagramDevice, makeOfficialDevice } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import type { Device } from "@/modules/devices/domain/entities/Device";
 import { DeviceAlerts } from "./DeviceAlerts";
+
+const reconnect = vi.fn();
+vi.mock("@/modules/devices/presentation/hooks/useMetaReconnect", () => ({
+  useMetaReconnect: () => ({
+    reconnect,
+    isReady: true,
+    isBusy: false,
+    problem: null,
+  }),
+}));
 
 /** The text of the alerts, without what the providers add to the page. */
 const render = (overrides: Partial<Device>): string => {
@@ -83,5 +94,43 @@ describe("DeviceAlerts", () => {
     const text = container.querySelector('[data-cy="notice"]')?.textContent;
     expect(text).toContain("A Meta bloqueou as mensagens desta conta");
     expect(text).toContain("Permitir acesso às mensagens");
+  });
+
+  it("reconnects from the alerts that a new login fixes", () => {
+    const soon = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    for (const device of [
+      makeOfficialDevice({ status: "CREDENTIALS_INVALID" }),
+      makeOfficialDevice({ status: "ACTIVE", tokenExpiresAt: soon }),
+      makeInstagramDevice({ status: "CREDENTIALS_INVALID" }),
+      makeInstagramDevice({ status: "ACTIVE", tokenExpiresAt: soon }),
+    ]) {
+      reconnect.mockClear();
+      const { unmount } = renderWithProviders(<DeviceAlerts device={device} />);
+      fireEvent.click(screen.getByRole("button", { name: "Reconectar" }));
+      expect(reconnect).toHaveBeenCalledOnce();
+      unmount();
+    }
+  });
+
+  it("warns from 14 days before the token ends", () => {
+    const inDays = (days: number) =>
+      new Date(Date.now() + days * 86_400_000).toISOString();
+    expect(
+      render(
+        makeOfficialDevice({ status: "ACTIVE", tokenExpiresAt: inDays(13) }),
+      ),
+    ).toContain("O token da Meta vence");
+    expect(
+      render(
+        makeOfficialDevice({ status: "ACTIVE", tokenExpiresAt: inDays(15) }),
+      ),
+    ).toBe("");
+  });
+
+  it("has no reconnect where a login fixes nothing", () => {
+    renderWithProviders(
+      <DeviceAlerts device={makeOfficialDevice({ status: "BLOCKED" })} />,
+    );
+    expect(screen.queryByRole("button", { name: "Reconectar" })).toBeNull();
   });
 });

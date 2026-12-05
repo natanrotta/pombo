@@ -5,9 +5,9 @@ import type { IEmailVerificationPinRepository } from "@modules/auth/domain/repos
 import type { IPasswordResetTokenRepository } from "@modules/auth/domain/repository/password-reset-token-repository.interface";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { IDeviceEventsRepository } from "@modules/events/domain/repository/device-events-repository.interface";
-import { RenewInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
+import { ExpireInstagramTokensUseCase } from "@modules/instagram/application/use-case/devices";
 import type { IWebhookDeliveriesRepository } from "@modules/webhooks/domain/repository/webhook-deliveries-repository.interface";
-import { RenewOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
+import { ExpireOfficialTokensUseCase } from "@modules/whatsapp-official/application/use-case/devices";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -48,8 +48,8 @@ export const RETENTION_DAYS = {
 type Resolve = <T>(token: InjectionToken<T>) => T;
 
 /** Each task deletes one kind of row, in every account, and says how many.
- *  The last two delete nothing: they renew the tokens of Meta that are about
- *  to expire, and say how many they renewed. Every one may run twice: a
+ *  The last two delete nothing: they mark the devices whose token of Meta
+ *  ended as without access, and say how many. Every one may run twice: a
  *  second run finds nothing left to do. */
 export function dailyTasks(
   resolve: Resolve,
@@ -79,9 +79,9 @@ export function dailyTasks(
       resolve<IConversationsRepository>(
         DI_TOKENS.ConversationsRepository,
       ).clearRawInternal(daysAgo(RETENTION_DAYS.rawPayloads)),
-    // Only the tokens that end within days are read, and renewed at Meta.
-    officialTokens: () => resolve(RenewOfficialTokensUseCase).execute(now),
-    instagramTokens: () => resolve(RenewInstagramTokensUseCase).execute(now),
+    // The devices whose token ended lose access: only a new login renews it.
+    officialTokens: () => resolve(ExpireOfficialTokensUseCase).execute(now),
+    instagramTokens: () => resolve(ExpireInstagramTokensUseCase).execute(now),
   };
 }
 

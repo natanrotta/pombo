@@ -50,39 +50,6 @@ describe.skipIf(noTestDatabase)("PrismaInstagramAccountsRepository", () => {
     expect(await sut.findCredentials("another-account", deviceId)).toBeNull();
   });
 
-  it("a renewed token never replaces one of a new login after it was read", async () => {
-    const deviceId = await register();
-    const readAt = (await sut.findCredentials(accountId, deviceId))!
-      .tokenChangedAt;
-    await sut.updateToken(accountId, deviceId, {
-      token: "pasted",
-      expiresAt: null,
-    });
-    expect(
-      await sut.refreshTokenInternal(
-        deviceId,
-        { token: "renewed", expiresAt: null },
-        readAt,
-      ),
-    ).toBe(false);
-    expect((await sut.findCredentials(accountId, deviceId))?.token).toBe(
-      "pasted",
-    );
-
-    const now = (await sut.findCredentials(accountId, deviceId))!
-      .tokenChangedAt;
-    expect(
-      await sut.refreshTokenInternal(
-        deviceId,
-        { token: "renewed", expiresAt: null },
-        now,
-      ),
-    ).toBe(true);
-    expect((await sut.findCredentials(accountId, deviceId))?.token).toBe(
-      "renewed",
-    );
-  });
-
   it("an account of Instagram is one device, and a name one per account", async () => {
     const id = instagramId();
     await register(id);
@@ -119,7 +86,7 @@ describe.skipIf(noTestDatabase)("PrismaInstagramAccountsRepository", () => {
     ]);
   });
 
-  it("lists only the tokens that end in the window", async () => {
+  it("lists the devices whose token ended, until they are marked", async () => {
     const now = new Date();
     const days = (count: number) =>
       new Date(now.getTime() + count * 24 * 60 * 60 * 1000);
@@ -131,18 +98,19 @@ describe.skipIf(noTestDatabase)("PrismaInstagramAccountsRepository", () => {
       });
       return deviceId;
     };
+    const ended = await withToken(days(-1));
     const soon = await withToken(days(5));
-    const far = await withToken(days(40));
-    const expired = await withToken(days(-1));
     const forever = await register(instagramId(), randomUUID());
 
-    const listed = (
-      await sut.listExpiringTokensInternal(now, days(10), 10_000)
-    ).map(({ deviceId }) => deviceId);
-    expect(listed).toContain(soon);
-    for (const other of [far, expired, forever]) {
-      expect(listed).not.toContain(other);
-    }
+    const listed = await sut.listExpiredTokenDevicesInternal(now, 10_000);
+    expect(listed).toContain(ended);
+    expect(listed).not.toContain(soon);
+    expect(listed).not.toContain(forever);
+
+    await sut.setStatusInternal(ended, "CREDENTIALS_INVALID", "auth_invalid");
+    expect(
+      await sut.listExpiredTokenDevicesInternal(now, 10_000),
+    ).not.toContain(ended);
   });
 
   it("deleting takes the device away, and refuses another account's", async () => {

@@ -26,15 +26,6 @@ export interface OfficialCredentials {
 }
 
 /** The token of a WABA that is close to its end. */
-export interface ExpiringOfficialToken {
-  officialAccountId: string;
-  /** Null when it was sealed with another key. */
-  token: string | null;
-  expiresAt: Date;
-  /** When it was saved: what tells that nobody replaced it meanwhile. */
-  savedAt: Date;
-}
-
 /** A WABA of the account, and its devices. */
 export interface OfficialAccountSummary {
   officialAccountId: string;
@@ -101,21 +92,9 @@ export interface IOfficialAccountsRepository {
   ): Promise<void>;
   /** It works again: as it was before the problem. */
   recoverInternal(deviceId: string): Promise<void>;
-  /** The tokens that expire between `after` and `before`, the closest to its
-   *  end first. One that never expires, or already did, is not here. */
-  listExpiringTokensInternal(
-    after: Date,
-    before: Date,
-    limit: number,
-  ): Promise<ExpiringOfficialToken[]>;
-  /** Saves a token that Meta renewed, unless the token was replaced since it
-   *  was read (`savedAt`): one that a person gave meanwhile wins. True when
-   *  saved. */
-  renewTokenInternal(
-    officialAccountId: string,
-    renewed: { token: string; expiresAt: Date | null },
-    savedAt: Date,
-  ): Promise<boolean>;
+  /** The devices whose WABA's token ended by `now` and that are not yet
+   *  marked without access. One that never expires is never here. */
+  listExpiredTokenDevicesInternal(now: Date, limit: number): Promise<string[]>;
   /** The devices that use the same token. */
   listSiblingsInternal(deviceId: string): Promise<string[]>;
   /** Meta called about this number: the webhook works. */

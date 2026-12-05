@@ -245,24 +245,6 @@ export class GraphInstagramApi implements IInstagramGraphApi {
     });
   }
 
-  async refreshToken(
-    token: string,
-  ): Promise<{ token: string; expiresAt: Date | null }> {
-    // The secret goes in the URL, as Meta wants it, which nothing here logs.
-    const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
-    const { access_token: next } = await this.call(exchangedSchema, appToken, {
-      path: "oauth/access_token",
-      query: {
-        grant_type: "fb_exchange_token",
-        client_id: env.META_APP_ID ?? "",
-        client_secret: env.META_APP_SECRET ?? "",
-        fb_exchange_token: token,
-      },
-    });
-    // One that cannot be inspected is not saved over the one that works.
-    return { token: next, expiresAt: await this.expiryOf(next, true) };
-  }
-
   async send(
     access: InstagramAccess,
     to: string,
@@ -643,17 +625,17 @@ export class GraphInstagramApi implements IInstagramGraphApi {
    * When the token stops working: the earliest of its own end and of the end
    * of its access to data, which only a new login extends. Null when neither
    * ends. It has to come from our app, whose secret signs the webhooks. Meta
-   * does not document that every kind of token can be inspected: unless
-   * `strict`, one that cannot still reads the account, and its subscription
-   * then shows whose app it is.
+   * does not document that every kind of token can be inspected: one that
+   * cannot still reads the account, and its subscription then shows whose app
+   * it is.
    */
-  private async expiryOf(token: string, strict = false): Promise<Date | null> {
+  private async expiryOf(token: string): Promise<Date | null> {
     const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
     const inspected = await this.call(tokenSchema, appToken, {
       path: "debug_token",
       query: { input_token: token },
     }).catch((error: unknown) => {
-      if (!strict && error instanceof InstagramApiError) return null;
+      if (error instanceof InstagramApiError) return null;
       throw error;
     });
     if (!inspected) return null;
