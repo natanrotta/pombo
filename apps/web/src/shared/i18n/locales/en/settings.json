@@ -105,11 +105,13 @@
     },
     "scope": {
       "read": "Read",
-      "send": "Send"
+      "send": "Send",
+      "contacts": "Contacts"
     },
     "scopeHelper": {
       "read": "The device's chats, messages and updates.",
-      "send": "Messages, reactions and chats marked as read."
+      "send": "Messages, reactions and chats marked as read.",
+      "contacts": "Import, list and tag the whole account's contacts and tags, regardless of the device and recipient limits."
     },
     "rule": {
       "anyone": "Anyone",

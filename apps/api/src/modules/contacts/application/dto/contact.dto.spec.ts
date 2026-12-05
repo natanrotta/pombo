@@ -8,7 +8,9 @@ import type {
 import {
   BulkContactsDTOSchema,
   CreateContactDTOSchema,
+  ImportContactsDTOSchema,
   ListContactsDTOSchema,
+  TagContactsDTOSchema,
   UpdateContactDTOSchema,
 } from "./contact.dto";
 
@@ -138,5 +140,50 @@ describe("BulkContactsDTOSchema", () => {
     expectTypeOf<
       z.input<typeof BulkContactsDTOSchema>
     >().toEqualTypeOf<BulkContactsRequestDTO>();
+  });
+});
+
+describe("ImportContactsDTOSchema", () => {
+  it("takes 1 to 500 loose lines: each field is checked by the import", () => {
+    expect(
+      ImportContactsDTOSchema.safeParse({
+        contacts: [{ email: "not-an-email", country: "XX", tags: ["a"] }],
+      }).success,
+    ).toBe(true);
+    expect(ImportContactsDTOSchema.safeParse({ contacts: [] }).success).toBe(
+      false,
+    );
+    const many = Array.from({ length: 501 }, () => ({ email: "a@x.com" }));
+    expect(ImportContactsDTOSchema.safeParse({ contacts: many }).success).toBe(
+      false,
+    );
+    expect(
+      ImportContactsDTOSchema.safeParse({ contacts: [{ age: 3 }] }).success,
+    ).toBe(false);
+  });
+});
+
+describe("TagContactsDTOSchema", () => {
+  const ID = "3f1c2f0e-0000-4000-8000-000000000001";
+
+  it("adds or removes a tag, never deletes", () => {
+    expect(
+      TagContactsDTOSchema.parse({
+        contactIds: [ID, ID],
+        action: "addTag",
+        tagId: ID,
+      }).contactIds,
+    ).toEqual([ID]);
+    expect(
+      TagContactsDTOSchema.safeParse({
+        contactIds: [ID],
+        action: "delete",
+        tagId: ID,
+      }).success,
+    ).toBe(false);
+    expect(
+      TagContactsDTOSchema.safeParse({ contactIds: [ID], action: "addTag" })
+        .success,
+    ).toBe(false);
   });
 });

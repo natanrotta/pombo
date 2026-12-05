@@ -180,7 +180,7 @@ model account {
 /// is shown exactly once at generation. `token_prefix` is the display-safe
 /// fragment (`pgo_…` + last chars), never the secret.
 ///
-/// `scopes` is a subset of `read` / `send`. An empty `device_ids` or
+/// `scopes` is a subset of `read` / `send` / `contacts`. An empty `device_ids` or
 /// `allowed_recipients` means "no restriction"; an allowed recipient is a phone
 /// (digits) or a chat JID. The CHECK `api_token_scopes_chk` (not modeled by
 /// Prisma) guards `scopes`. Do not drop it.

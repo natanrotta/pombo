@@ -105,6 +105,7 @@ export class PrismaTagsRepository implements ITagsRepository {
     accountId: string,
     labels: string[],
     color: TagColor,
+    maxNew: number,
   ): Promise<Tag[]> {
     if (labels.length === 0) return [];
     const keys = labels.map((label) => label.toLowerCase());
@@ -115,7 +116,9 @@ export class PrismaTagsRepository implements ITagsRepository {
     try {
       const existing = await find();
       const have = new Set(existing.map((row) => row.label.toLowerCase()));
-      const missing = labels.filter((label) => !have.has(label.toLowerCase()));
+      const missing = labels
+        .filter((label) => !have.has(label.toLowerCase()))
+        .slice(0, maxNew);
       if (missing.length === 0)
         return existing.map((row) => this.toEntity(row));
       // Another import may create the same label meanwhile: theirs stays.

@@ -91,3 +91,39 @@ export const BulkContactsDTOSchema = z
   });
 
 export type BulkContactsDTO = z.infer<typeof BulkContactsDTOSchema>;
+
+/** One line of an import, read loosely: the use case checks each field and
+ *  rejects the line, not the batch. The bounds only keep a request small. */
+const ImportRowSchema = z
+  .object({
+    name: z.string().max(500).optional(),
+    email: z.string().max(500).optional(),
+    phone: z.string().max(40).optional(),
+    country: z.string().max(10).optional(),
+    tags: z.array(z.string().max(100)).max(100).optional(),
+  })
+  .strict();
+
+/** An import through the MCP or the public API. */
+export const ImportContactsDTOSchema = z
+  .object({
+    contacts: z.array(ImportRowSchema).min(1).max(MAX_CONTACTS_PER_BATCH),
+  })
+  .strict();
+
+export type ImportContactsDTO = z.infer<typeof ImportContactsDTOSchema>;
+
+/** Adds or removes one tag on some contacts (no delete through a token). */
+export const TagContactsDTOSchema = z
+  .object({
+    contactIds: z
+      .array(z.string().uuid())
+      .min(1)
+      .max(MAX_CONTACTS_PER_BATCH)
+      .transform(unique),
+    action: z.enum(["addTag", "removeTag"]),
+    tagId: z.string().uuid(),
+  })
+  .strict();
+
+export type TagContactsDTO = z.infer<typeof TagContactsDTOSchema>;

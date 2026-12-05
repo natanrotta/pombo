@@ -105,11 +105,13 @@
     },
     "scope": {
       "read": "Ler",
-      "send": "Enviar"
+      "send": "Enviar",
+      "contacts": "Contatos"
     },
     "scopeHelper": {
       "read": "Conversas, mensagens e novidades do dispositivo.",
-      "send": "Mensagens, reações e conversas marcadas como lidas."
+      "send": "Mensagens, reações e conversas marcadas como lidas.",
+      "contacts": "Importar, listar e marcar os contatos e as tags da conta inteira, sem os limites de dispositivo e destinatários."
     },
     "rule": {
       "anyone": "Qualquer pessoa",

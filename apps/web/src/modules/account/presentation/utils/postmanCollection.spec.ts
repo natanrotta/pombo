@@ -25,6 +25,8 @@ describe("buildPostmanCollection", () => {
       "messageId",
       "mediaId",
       "interactionId",
+      "contactId",
+      "tagId",
     ]) {
       expect(vars).toHaveProperty(key, "");
     }
@@ -38,6 +40,7 @@ describe("buildPostmanCollection", () => {
       "Media",
       "Templates",
       "Interactions",
+      "Contacts",
     ]);
   });
 
@@ -69,6 +72,10 @@ describe("buildPostmanCollection", () => {
         `GET ${interaction}`,
         `POST ${interaction}/reply`,
         `POST ${interaction}/hide`,
+        "POST contacts/import",
+        "POST contacts/list",
+        "POST contacts/tag",
+        "GET tags",
       ].sort(),
     );
   });

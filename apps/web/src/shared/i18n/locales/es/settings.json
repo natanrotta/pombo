@@ -105,11 +105,13 @@
     },
     "scope": {
       "read": "Leer",
-      "send": "Enviar"
+      "send": "Enviar",
+      "contacts": "Contactos"
     },
     "scopeHelper": {
       "read": "Chats, mensajes y novedades del dispositivo.",
-      "send": "Mensajes, reacciones y chats marcados como leídos."
+      "send": "Mensajes, reacciones y chats marcados como leídos.",
+      "contacts": "Importar, listar y etiquetar los contactos y las etiquetas de toda la cuenta, sin los límites de dispositivo y destinatarios."
     },
     "rule": {
       "anyone": "Cualquier persona",

@@ -2,6 +2,11 @@ import { type RequestHandler, Router } from "express";
 import type { z } from "zod";
 import type { ApiTokenScope } from "@pingo/shared-types";
 import { asyncHandler, validateRequest } from "@core/http/middlewares";
+import {
+  ImportContactsDTOSchema,
+  ListContactsDTOSchema,
+  TagContactsDTOSchema,
+} from "@modules/contacts/application/dto/contact.dto";
 import { ListChatsDTOSchema } from "@modules/conversations/application/dto/conversation.dto";
 import { GetUpdatesQuerySchema } from "@modules/events/application/dto/device-updates.dto";
 import {
@@ -20,6 +25,7 @@ import {
   SendPublicMessageDTOSchema,
 } from "@modules/public-api/application/dto/public-message.dto";
 import { PublicApiController } from "../controller/public-api.controller";
+import { PublicContactsController } from "../controller/public-contacts.controller";
 import { PublicInteractionController } from "../controller/public-interaction.controller";
 import { PublicMediaController } from "../controller/public-media.controller";
 import {
@@ -36,6 +42,7 @@ const publicApiRoutes = Router();
 const api = new PublicApiController();
 const interactions = new PublicInteractionController();
 const media = new PublicMediaController();
+const contacts = new PublicContactsController();
 
 // Every route: authenticate the token, limit its rate, then check the scope and
 // the device. (No cookies here, so no CSRF: see app.ts.)
@@ -73,6 +80,32 @@ const device = ({
     handler,
   );
 };
+
+// The account's contacts: no device, whatever device the token has. The
+// scope first: a token without it learns nothing of the body's shape.
+publicApiRoutes.post(
+  "/contacts/import",
+  requireApiScope("contacts"),
+  validateRequest({ body: ImportContactsDTOSchema }),
+  asyncHandler(contacts.import.bind(contacts)),
+);
+publicApiRoutes.post(
+  "/contacts/list",
+  requireApiScope("contacts"),
+  validateRequest({ body: ListContactsDTOSchema }),
+  asyncHandler(contacts.list.bind(contacts)),
+);
+publicApiRoutes.post(
+  "/contacts/tag",
+  requireApiScope("contacts"),
+  validateRequest({ body: TagContactsDTOSchema }),
+  asyncHandler(contacts.tag.bind(contacts)),
+);
+publicApiRoutes.get(
+  "/tags",
+  requireApiScope("contacts"),
+  asyncHandler(contacts.listTags.bind(contacts)),
+);
 
 publicApiRoutes.get(
   "/devices",
