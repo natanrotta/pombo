@@ -82,10 +82,15 @@ export interface MetaTemplatesPage {
  */
 export interface IMetaCloudApi {
   inspectToken(token: string): Promise<MetaToken>;
-  /** A user's token of 60 days, for the one the login with Facebook gave (an
-   *  hour or two) or for one of 60 days that is still valid: Meta then gives a
-   *  new one, or the same. */
-  exchangeLogin(accessToken: string): Promise<string>;
+  /** The code of the login with Facebook for the token of its configuration:
+   *  a system user's, which does not expire. Works once. */
+  exchangeLogin(code: string): Promise<string>;
+  /** A token that expires, still valid, for a new one: Meta then gives one
+   *  that ends later, or the same. A system user's never expires. */
+  extendToken(token: string): Promise<string>;
+  /** The WhatsApp Business accounts given to a system user: its token names
+   *  none (no `target_ids`), so they are asked of Meta. */
+  listGrantedAccounts(token: string): Promise<string[]>;
   listPhoneNumbers(token: string, wabaId: string): Promise<MetaPhoneNumber[]>;
   /** From then on, Meta calls our webhook about this account. */
   subscribe(token: string, wabaId: string): Promise<void>;

@@ -45,7 +45,7 @@ beforeEach(() => {
 const INPUT = {
   name: "Loja",
   instagramId: "1784140000",
-  accessToken: "t".repeat(30),
+  signupId: "4b0e5c1e-8f9a-4d3b-9c2e-1a2b3c4d5e6f",
 };
 
 describe("useInstagramSetup", () => {
@@ -94,11 +94,11 @@ describe("useUpdateInstagramToken", () => {
     const { result } = renderHook(() => useUpdateInstagramToken("i1"), {
       wrapper,
     });
-    await act(() => result.current.mutateAsync("user-token"));
+    await act(() => result.current.mutateAsync("the-code"));
 
     expect(devicesRepository.updateInstagramToken).toHaveBeenCalledWith(
       "i1",
-      "user-token",
+      "the-code",
     );
     expect(queryClient.getQueryData(queryKeys.devices.detail("i1"))).toEqual(
       device,

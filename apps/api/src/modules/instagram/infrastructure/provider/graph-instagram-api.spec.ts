@@ -100,12 +100,11 @@ describe("GraphInstagramApi", () => {
   afterEach(() => facebook.stop());
 
   describe("the login", () => {
-    it("Facebook's token lasts 60 days, and its Pages name the accounts", async () => {
-      facebook.answer(200, { access_token: "long-fb" });
-      expect(await sut.exchangeLogin("short-fb")).toBe("long-fb");
-      expect(facebook.received[0]!.query.get("fb_exchange_token")).toBe(
-        "short-fb",
-      );
+    it("the login's code becomes a system user's token, whose Pages name the accounts", async () => {
+      facebook.answer(200, { access_token: "system-fb" });
+      expect(await sut.exchangeLogin("the-code")).toBe("system-fb");
+      expect(facebook.received[0]!.query.get("code")).toBe("the-code");
+      expect(facebook.received[0]!.query.get("fb_exchange_token")).toBeNull();
 
       facebook.answer(200, {
         data: [
@@ -116,9 +115,51 @@ describe("GraphInstagramApi", () => {
           { name: "Sem Instagram" },
         ],
       });
-      expect(await sut.listLoginAccounts("long-fb")).toEqual([
+      facebook.answer(200, { data: [] });
+      expect(await sut.listLoginAccounts("system-fb")).toEqual([
         { instagramId: IG, username: "loja", pageName: "Loja" },
       ]);
+    });
+
+    it("lists the accounts given to the system user itself, with no Page", async () => {
+      facebook.answer(200, {
+        data: [{ name: "Loja", instagram_business_account: { id: IG } }],
+      });
+      facebook.answer(200, {
+        data: [
+          { id: IG, username: "loja" },
+          { id: "17841400000000009", username: "sem.pagina" },
+        ],
+      });
+      expect(await sut.listLoginAccounts("system-fb")).toEqual([
+        { instagramId: IG, username: "loja", pageName: "Loja" },
+        {
+          instagramId: "17841400000000009",
+          username: "sem.pagina",
+          pageName: null,
+        },
+      ]);
+      expect(facebook.received[1]!.path).toBe(
+        "/v27.0/me/assigned_instagram_accounts",
+      );
+    });
+
+    it("reads the permissions of a login's token, asking as the app", async () => {
+      facebook.answer(200, {
+        data: { scopes: ["instagram_basic", "pages_show_list"] },
+      });
+      expect(await sut.loginScopes("system-fb")).toEqual([
+        "instagram_basic",
+        "pages_show_list",
+      ]);
+      expect(facebook.received[0]).toMatchObject({
+        path: "/v27.0/debug_token",
+        authorization: "Bearer 1234567890|the-app-secret",
+      });
+      expect(facebook.received[0]!.query.get("input_token")).toBe("system-fb");
+
+      facebook.answer(200, { data: {} });
+      expect(await sut.loginScopes("system-fb")).toEqual([]);
     });
 
     it("a token that still works becomes a new one, with its end", async () => {

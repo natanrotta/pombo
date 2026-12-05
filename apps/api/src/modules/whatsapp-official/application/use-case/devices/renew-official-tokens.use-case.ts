@@ -101,7 +101,7 @@ export class RenewOfficialTokensUseCase {
     token: string,
   ): Promise<{ token: string; expiresAt: Date | null } | null> {
     try {
-      const next = await this.meta.exchangeLogin(token);
+      const next = await this.meta.extendToken(token);
       const info = await this.meta.inspectToken(next);
       if (!info.isValid || info.appId !== this.config.META_APP_ID) return null;
       return { token: next, expiresAt: info.expiresAt };

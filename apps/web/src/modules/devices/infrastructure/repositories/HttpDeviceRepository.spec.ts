@@ -34,18 +34,18 @@ it("reads the Instagram setup on its own route", async () => {
 
 it("replaces a token only with a new login, each type on its own route", async () => {
   const repository = new HttpDeviceRepository();
-  await repository.updateOfficialToken("o1", "user-token");
-  await repository.updateInstagramToken("i1", "user-token");
+  await repository.updateOfficialToken("o1", "the-code");
+  await repository.updateInstagramToken("i1", "the-code");
 
   expect(http.patch.mock.calls).toEqual([
     [
       "/official/devices/o1/credentials",
-      { accessToken: "user-token" },
+      { code: "the-code" },
       { timeout: 60_000 },
     ],
     [
       "/instagram/devices/i1/credentials",
-      { accessToken: "user-token" },
+      { code: "the-code" },
       { timeout: 60_000 },
     ],
   ]);
@@ -65,23 +65,23 @@ it("calls the routes of the login with Facebook", async () => {
   const repository = new HttpDeviceRepository();
   const official = {
     name: "Loja",
-    accessToken: "a".repeat(30),
+    code: "a".repeat(30),
     businessId: "100200",
     phoneId: "300400",
   };
   const instagram = {
     name: "IG",
     instagramId: "17841400000000001",
-    accessToken: "a".repeat(30),
+    signupId: "4b0e5c1e-8f9a-4d3b-9c2e-1a2b3c4d5e6f",
   };
-  await repository.listSignupNumbers("user-token");
+  await repository.listSignupNumbers("the-code");
   await repository.signupOfficial(official);
-  await repository.listSignupInstagramAccounts("user-token");
+  await repository.listSignupInstagramAccounts("the-code");
   await repository.signupInstagram(instagram);
 
   expect(http.post).toHaveBeenCalledWith(
     "/official/signup/numbers",
-    { accessToken: "user-token" },
+    { code: "the-code" },
     { timeout: 60_000 },
   );
   expect(http.post).toHaveBeenCalledWith("/official/signup", official, {
@@ -89,7 +89,7 @@ it("calls the routes of the login with Facebook", async () => {
   });
   expect(http.post).toHaveBeenCalledWith(
     "/instagram/signup/accounts",
-    { accessToken: "user-token" },
+    { code: "the-code" },
     { timeout: 60_000 },
   );
   expect(http.post).toHaveBeenCalledWith("/instagram/signup", instagram, {

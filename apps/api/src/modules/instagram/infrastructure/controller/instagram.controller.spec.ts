@@ -60,18 +60,18 @@ describe("InstagramController", () => {
   });
 
   it("lists the accounts of a login with Facebook", async () => {
-    const { req, res, response } = setup({ body: { accessToken: "user" } });
+    const { req, res, response } = setup({ body: { code: "the-code" } });
     await controller.listSignupAccounts(req, response);
     expect(container.resolve).toHaveBeenCalledWith(
       ListSignupInstagramAccountsUseCase,
     );
-    expect(execute).toHaveBeenCalledWith("user");
+    expect(execute).toHaveBeenCalledWith("account-1", { code: "the-code" });
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });
 
   it("connects an account of a login for the caller", async () => {
-    const body = { name: "IG", instagramId: "178", accessToken: "user" };
+    const body = { name: "IG", instagramId: "178", signupId: "s-1" };
     const { req, res, response } = setup({ body });
     await controller.signup(req, response);
     expect(container.resolve).toHaveBeenCalledWith(InstagramSignupUseCase);
@@ -80,13 +80,13 @@ describe("InstagramController", () => {
   });
 
   it("replaces the token and deletes the device", async () => {
-    const update = setup({ body: { accessToken: "new" } });
+    const update = setup({ body: { code: "new-code" } });
     await controller.updateCredentials(update.req, update.response);
     expect(container.resolve).toHaveBeenCalledWith(
       UpdateInstagramCredentialsUseCase,
     );
     expect(execute).toHaveBeenCalledWith("account-1", "user-1", "device-1", {
-      accessToken: "new",
+      code: "new-code",
     });
 
     const remove = setup();

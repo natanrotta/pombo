@@ -510,6 +510,58 @@ describe("GraphMetaCloudApi", () => {
     });
   });
 
+  describe("the login's token", () => {
+    it("exchanges the login's code for the system user's token, as the app", async () => {
+      meta.answer(200, { access_token: "system-token", token_type: "bearer" });
+      await expect(sut.exchangeLogin("the-code")).resolves.toBe("system-token");
+
+      const { path, query } = meta.received[0]!;
+      expect(path).toBe("/v27.0/oauth/access_token");
+      expect(query.get("code")).toBe("the-code");
+      expect(query.get("client_id")).toBe("1234567890");
+      expect(query.get("grant_type")).toBeNull();
+      expect(query.get("fb_exchange_token")).toBeNull();
+    });
+
+    it("extends a token that expires with Meta's exchange", async () => {
+      meta.answer(200, { access_token: "later-token" });
+      await expect(sut.extendToken(TOKEN)).resolves.toBe("later-token");
+
+      const { query } = meta.received[0]!;
+      expect(query.get("grant_type")).toBe("fb_exchange_token");
+      expect(query.get("fb_exchange_token")).toBe(TOKEN);
+      expect(query.get("code")).toBeNull();
+    });
+
+    it("says when Meta refuses the code", async () => {
+      meta.answer(400, { error: { code: 100 } });
+      await expect(sut.exchangeLogin("used-code")).rejects.toBeInstanceOf(
+        MetaApiError,
+      );
+    });
+  });
+
+  describe("listGrantedAccounts", () => {
+    it("reads the accounts given to the system user, once each", async () => {
+      meta.answer(200, { data: [{ id: "100" }, { id: 100 }, { id: "101" }] });
+
+      await expect(sut.listGrantedAccounts(TOKEN)).resolves.toEqual([
+        "100",
+        "101",
+      ]);
+      expect(meta.received.map(({ path }) => path)).toEqual([
+        "/v27.0/me/assigned_whatsapp_business_accounts",
+      ]);
+    });
+
+    it("fails when Meta refuses", async () => {
+      meta.answer(400, { error: { code: 190 } });
+      await expect(sut.listGrantedAccounts(TOKEN)).rejects.toBeInstanceOf(
+        MetaApiError,
+      );
+    });
+  });
+
   describe("listPhoneNumbers", () => {
     const phone = (id: unknown) => ({
       id,

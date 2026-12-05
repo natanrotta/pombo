@@ -20,18 +20,18 @@ const valid = {
 describe("UpdateOfficialCredentialsDTOSchema", () => {
   const { token } = valid;
 
-  it("has what a new login gave, and nothing else", () => {
-    expect(
-      UpdateOfficialCredentialsDTOSchema.parse({ accessToken: token }),
-    ).toEqual({ accessToken: token });
+  it("has the code of a new login, and nothing else", () => {
+    expect(UpdateOfficialCredentialsDTOSchema.parse({ code: token })).toEqual({
+      code: token,
+    });
     for (const body of [
       {},
-      // A token typed by hand is no longer taken.
+      // Neither a token typed by hand nor one that the browser holds.
       { token },
-      { accessToken: "short" },
-      { accessToken: token, phoneId: "12345" },
-      { token, accessToken: token },
-      { accessToken: "a b".repeat(10) },
+      { accessToken: token },
+      { code: "short" },
+      { code: token, phoneId: "12345" },
+      { code: "a b".repeat(10) },
     ]) {
       expect(UpdateOfficialCredentialsDTOSchema.safeParse(body).success).toBe(
         false,
@@ -44,15 +44,24 @@ describe("OfficialSignupDTOSchema", () => {
   const number = { name: "Loja", businessId: "100200", phoneId: "300400" };
   const grant = "x".repeat(40);
 
-  it("needs the user's token of the login, and takes nothing else", () => {
-    expect(
-      OfficialSignupDTOSchema.safeParse({ ...number, accessToken: grant })
-        .success,
-    ).toBe(true);
-    expect(
-      OfficialSignupDTOSchema.safeParse({ ...number, code: grant }).success,
-    ).toBe(false);
-    expect(OfficialSignupDTOSchema.safeParse(number).success).toBe(false);
+  const signupId = "4b0e5c1e-8f9a-4d3b-9c2e-1a2b3c4d5e6f";
+
+  it("takes the login's code or the signupId of the listing, never both", () => {
+    for (const body of [
+      { ...number, code: grant },
+      { ...number, signupId },
+    ]) {
+      expect(OfficialSignupDTOSchema.safeParse(body).success).toBe(true);
+    }
+    for (const body of [
+      number,
+      { ...number, code: grant, signupId },
+      { ...number, accessToken: grant },
+      { ...number, signupId: "short" },
+      { ...number, code: "a b".repeat(10) },
+    ]) {
+      expect(OfficialSignupDTOSchema.safeParse(body).success).toBe(false);
+    }
   });
 
   it("refuses ids that are not Meta's", () => {
@@ -60,19 +69,18 @@ describe("OfficialSignupDTOSchema", () => {
       OfficialSignupDTOSchema.safeParse({
         ...number,
         phoneId: "abc",
-        accessToken: grant,
+        code: grant,
       }).success,
     ).toBe(false);
   });
 
-  it("the list of numbers needs a token without spaces", () => {
-    expect(
-      ListSignupNumbersDTOSchema.safeParse({ accessToken: grant }).success,
-    ).toBe(true);
-    expect(
-      ListSignupNumbersDTOSchema.safeParse({ accessToken: "a b".repeat(10) })
-        .success,
-    ).toBe(false);
+  it("the list of numbers needs the login's code, without spaces", () => {
+    expect(ListSignupNumbersDTOSchema.safeParse({ code: grant }).success).toBe(
+      true,
+    );
+    for (const body of [{ code: "a b".repeat(10) }, { accessToken: grant }]) {
+      expect(ListSignupNumbersDTOSchema.safeParse(body).success).toBe(false);
+    }
   });
 });
 

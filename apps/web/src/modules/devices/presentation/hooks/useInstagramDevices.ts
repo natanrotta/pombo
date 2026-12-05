@@ -24,9 +24,9 @@ export function useInstagramSetup(enabled = true) {
  */
 export function useListSignupInstagramAccounts() {
   return useMutation({
-    mutationFn: (accessToken: string) =>
-      repositories.devices.listSignupInstagramAccounts(accessToken),
-    // It carries the login's token.
+    mutationFn: (code: string) =>
+      repositories.devices.listSignupInstagramAccounts(code),
+    // It carries the login's code.
     gcTime: 0,
   });
 }
@@ -49,8 +49,8 @@ export function useUpdateInstagramToken(id: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   return useMutation({
-    mutationFn: (accessToken: string) =>
-      repositories.devices.updateInstagramToken(id, accessToken),
+    mutationFn: (code: string) =>
+      repositories.devices.updateInstagramToken(id, code),
     // It carries the login: do not keep it.
     gcTime: 0,
     onSuccess: (device) => {

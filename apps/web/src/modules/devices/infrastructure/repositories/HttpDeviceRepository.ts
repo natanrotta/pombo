@@ -11,8 +11,8 @@ import type {
   OfficialDevice,
   OfficialSetup,
   OfficialSignupInput,
-  SignupInstagramAccount,
-  SignupNumber,
+  SignupInstagramAccounts,
+  SignupNumbers,
   RenameDeviceInput,
   UpdateDeviceWebhooksInput,
   DeviceQr,
@@ -153,10 +153,10 @@ export class HttpDeviceRepository implements DeviceRepository {
     return httpClient.get<never, OfficialSetup>("/official/setup", { signal });
   }
 
-  listSignupNumbers(accessToken: string): Promise<SignupNumber[]> {
-    return httpClient.post<{ accessToken: string }, SignupNumber[]>(
+  listSignupNumbers(code: string): Promise<SignupNumbers> {
+    return httpClient.post<{ code: string }, SignupNumbers>(
       "/official/signup/numbers",
-      { accessToken },
+      { code },
       { timeout: 60_000 },
     );
   }
@@ -171,13 +171,10 @@ export class HttpDeviceRepository implements DeviceRepository {
     );
   }
 
-  updateOfficialToken(
-    id: string,
-    accessToken: string,
-  ): Promise<OfficialDevice> {
-    return httpClient.patch<{ accessToken: string }, OfficialDevice>(
+  updateOfficialToken(id: string, code: string): Promise<OfficialDevice> {
+    return httpClient.patch<{ code: string }, OfficialDevice>(
       `/official/devices/${id}/credentials`,
-      { accessToken },
+      { code },
       RELOGIN_WAIT,
     );
   }
@@ -205,12 +202,10 @@ export class HttpDeviceRepository implements DeviceRepository {
     });
   }
 
-  listSignupInstagramAccounts(
-    accessToken: string,
-  ): Promise<SignupInstagramAccount[]> {
-    return httpClient.post<{ accessToken: string }, SignupInstagramAccount[]>(
+  listSignupInstagramAccounts(code: string): Promise<SignupInstagramAccounts> {
+    return httpClient.post<{ code: string }, SignupInstagramAccounts>(
       "/instagram/signup/accounts",
-      { accessToken },
+      { code },
       { timeout: 60_000 },
     );
   }
@@ -223,13 +218,10 @@ export class HttpDeviceRepository implements DeviceRepository {
     );
   }
 
-  updateInstagramToken(
-    id: string,
-    accessToken: string,
-  ): Promise<InstagramDevice> {
-    return httpClient.patch<{ accessToken: string }, InstagramDevice>(
+  updateInstagramToken(id: string, code: string): Promise<InstagramDevice> {
+    return httpClient.patch<{ code: string }, InstagramDevice>(
       `/instagram/devices/${id}/credentials`,
-      { accessToken },
+      { code },
       RELOGIN_WAIT,
     );
   }

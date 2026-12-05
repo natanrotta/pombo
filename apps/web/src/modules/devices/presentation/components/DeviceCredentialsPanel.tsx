@@ -73,9 +73,9 @@ export function DeviceCredentialsPanel({
 
   /** Runs in the click: Meta's window only opens from one. */
   const handleRelogin = async () => {
-    const accessToken = await relogin.start();
-    if (!accessToken) return;
-    update.mutate(accessToken, {
+    const code = await relogin.start();
+    if (!code) return;
+    update.mutate(code, {
       onSuccess: () => showSuccess(t("credentials.renewed")),
       // It also holds the login.
       onSettled: () => update.reset(),

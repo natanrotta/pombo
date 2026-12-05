@@ -14,8 +14,8 @@ export interface InstagramAccount {
   expiresAt: Date | null;
 }
 
-/** A professional account that a login with Facebook reaches, through the Page
- *  it is linked to. */
+/** A professional account that a login with Facebook reaches: given itself
+ *  (no `pageName`), or through the Page it is linked to. */
 export interface InstagramLoginAccount {
   instagramId: string;
   username: string | null;
@@ -130,10 +130,14 @@ export interface InstagramDownload {
 export interface IInstagramGraphApi {
   /** The account as the token sees it. Refuses one that does not reach it. */
   inspect(token: string, instagramId: string): Promise<InstagramAccount>;
-  /** A user's token of the login with Facebook, which lasts an hour or two,
-   *  for one of 60 days. */
-  exchangeLogin(accessToken: string): Promise<string>;
-  /** The professional accounts linked to the Pages that the token reaches. */
+  /** The code of the login with Facebook for the token of its configuration:
+   *  a system user's, which does not expire (graph.facebook.com). Works once. */
+  exchangeLogin(code: string): Promise<string>;
+  /** The permissions of a token of the login with Facebook, as Meta lists
+   *  them. Empty when Meta lists none: then nothing is known. */
+  loginScopes(token: string): Promise<string[]>;
+  /** The professional accounts that a login's token reaches: the ones given
+   *  to its system user, and the ones linked to the Pages given to it. */
   listLoginAccounts(token: string): Promise<InstagramLoginAccount[]>;
   /** From then on, Meta calls our webhook about this account: the account and
    *  its Facebook Page are both subscribed. Raises `InstagramPageNotFoundError`

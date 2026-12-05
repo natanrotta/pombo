@@ -88,6 +88,8 @@ describe("ErrorCodes", () => {
     "OFFICIAL_PHONE_NOT_FOUND",
     "OFFICIAL_ALREADY_REGISTERED",
     "META_UNAVAILABLE",
+    "SIGNUP_SESSION_EXPIRED",
+    "SIGNUP_PERMISSIONS_MISSING",
     "META_REQUEST_FAILED",
     "WINDOW_CLOSED",
     "TEMPLATE_NOT_FOUND",
@@ -97,8 +99,8 @@ describe("ErrorCodes", () => {
     expect(ErrorCodes).toHaveProperty(code, code);
   });
 
-  it("has exactly 94 error codes — bump this when adding one (and its 3 translations)", () => {
-    expect(Object.keys(ErrorCodes)).toHaveLength(94);
+  it("has exactly 96 error codes — bump this when adding one (and its 3 translations)", () => {
+    expect(Object.keys(ErrorCodes)).toHaveLength(96);
   });
 
   describe("locale parity", () => {

@@ -105,7 +105,9 @@ const ACCOUNTS = [
   { instagramId: "17841400000000001", username: "loja", pageName: "Loja" },
   { instagramId: "17841400000000002", username: "atelie", pageName: "Ateliê" },
 ];
-const LISTED = { accessToken: "user-token", whatsapp: null };
+const LISTED = { code: "the-code", whatsapp: null };
+/** The login that the API keeps once it listed what the code reaches. */
+const SIGNUP_ID = "4b0e5c1e-8f9a-4d3b-9c2e-1a2b3c4d5e6f";
 /** A promise the test settles by hand, to see the screen while it waits. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -121,7 +123,7 @@ const logInWithFacebook = async () => {
   await userEvent.click(login);
 };
 const PICKED = {
-  accessToken: "user-token",
+  code: "the-code",
   whatsapp: { businessId: "100100", phoneId: "200200" },
 };
 /** "Gerar QR Code": only a QR number has a form. */
@@ -266,7 +268,7 @@ describe("CreateDeviceModal", () => {
       );
       expect(devices.signupOfficial).toHaveBeenCalledWith({
         name: "WhatsApp",
-        accessToken: "user-token",
+        code: "the-code",
         businessId: "100100",
         phoneId: "200200",
       });
@@ -274,7 +276,10 @@ describe("CreateDeviceModal", () => {
 
     it("lists several numbers alone on the screen, and connects the one picked", async () => {
       facebook.loginWithFacebook.mockResolvedValue(LISTED);
-      devices.listSignupNumbers.mockResolvedValue(NUMBERS);
+      devices.listSignupNumbers.mockResolvedValue({
+        signupId: SIGNUP_ID,
+        numbers: NUMBERS,
+      });
       devices.signupOfficial.mockResolvedValue(CREATED);
       render();
       await chooseOfficial();
@@ -308,10 +313,10 @@ describe("CreateDeviceModal", () => {
 
       await userEvent.click(options[1]!);
       await expectSecret();
-      expect(devices.listSignupNumbers).toHaveBeenCalledWith("user-token");
+      expect(devices.listSignupNumbers).toHaveBeenCalledWith("the-code");
       expect(devices.signupOfficial).toHaveBeenCalledWith({
         name: "+55 11 2222",
-        accessToken: "user-token",
+        signupId: SIGNUP_ID,
         businessId: "2",
         phoneId: "22",
       });
@@ -319,7 +324,10 @@ describe("CreateDeviceModal", () => {
 
     it("lists several Instagram accounts by @username, with the Page under each", async () => {
       facebook.loginWithFacebook.mockResolvedValue(LISTED);
-      devices.listSignupInstagramAccounts.mockResolvedValue(ACCOUNTS);
+      devices.listSignupInstagramAccounts.mockResolvedValue({
+        signupId: SIGNUP_ID,
+        accounts: ACCOUNTS,
+      });
       devices.signupInstagram.mockResolvedValue(CREATED);
       render();
       await chooseInstagram();
@@ -338,13 +346,16 @@ describe("CreateDeviceModal", () => {
       expect(devices.signupInstagram).toHaveBeenCalledWith({
         name: "atelie",
         instagramId: "17841400000000002",
-        accessToken: "user-token",
+        signupId: SIGNUP_ID,
       });
     });
 
     it("goes back from the list to the button, and forgets the login", async () => {
       facebook.loginWithFacebook.mockResolvedValue(LISTED);
-      devices.listSignupNumbers.mockResolvedValue(NUMBERS);
+      devices.listSignupNumbers.mockResolvedValue({
+        signupId: SIGNUP_ID,
+        numbers: NUMBERS,
+      });
       render();
       await chooseOfficial();
       await logInWithFacebook();
@@ -363,7 +374,10 @@ describe("CreateDeviceModal", () => {
 
     it("connects the only Instagram account of the login, named after it", async () => {
       facebook.loginWithFacebook.mockResolvedValue(LISTED);
-      devices.listSignupInstagramAccounts.mockResolvedValue([ACCOUNTS[0]]);
+      devices.listSignupInstagramAccounts.mockResolvedValue({
+        signupId: SIGNUP_ID,
+        accounts: [ACCOUNTS[0]],
+      });
       devices.signupInstagram.mockResolvedValue(CREATED);
       render();
       await chooseInstagram();
@@ -382,7 +396,7 @@ describe("CreateDeviceModal", () => {
       expect(devices.signupInstagram).toHaveBeenCalledWith({
         name: "loja",
         instagramId: "17841400000000001",
-        accessToken: "user-token",
+        signupId: SIGNUP_ID,
       });
     });
 
@@ -399,7 +413,10 @@ describe("CreateDeviceModal", () => {
         const refusal =
           "O login não alcança a Página do Facebook ligada a esta conta do Instagram.";
         facebook.loginWithFacebook.mockResolvedValue(LISTED);
-        devices.listSignupInstagramAccounts.mockResolvedValue([ACCOUNTS[0]]);
+        devices.listSignupInstagramAccounts.mockResolvedValue({
+          signupId: SIGNUP_ID,
+          accounts: [ACCOUNTS[0]],
+        });
         devices.signupInstagram.mockRejectedValue(
           new AppError(refusal, ErrorCodes.INSTAGRAM_PAGE_NOT_FOUND, 422),
         );
@@ -463,7 +480,10 @@ describe("CreateDeviceModal", () => {
 
       it("says what an Instagram login that reaches nothing is missing", async () => {
         facebook.loginWithFacebook.mockResolvedValue(LISTED);
-        devices.listSignupInstagramAccounts.mockResolvedValue([]);
+        devices.listSignupInstagramAccounts.mockResolvedValue({
+          signupId: SIGNUP_ID,
+          accounts: [],
+        });
         render();
         await chooseInstagram();
         await logInWithFacebook();
@@ -483,7 +503,10 @@ describe("CreateDeviceModal", () => {
 
       it("says so when a login reaches no number", async () => {
         facebook.loginWithFacebook.mockResolvedValue(LISTED);
-        devices.listSignupNumbers.mockResolvedValue([]);
+        devices.listSignupNumbers.mockResolvedValue({
+          signupId: SIGNUP_ID,
+          numbers: [],
+        });
         render();
         await chooseOfficial();
         await logInWithFacebook();

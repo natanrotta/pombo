@@ -14,9 +14,9 @@ interface UseMetaReloginOptions {
 }
 
 /**
- * A new login with Facebook for a device that is already connected: its token
- * lasts 60 days, and this is the only way a person gives a new one. Only the
- * user's token of the login comes out, for the caller to send and forget.
+ * A new login with Facebook for a device that is already connected: the way a
+ * person gives a new token when Meta stops taking the one it has. Only the
+ * login's code comes out, for the caller to send once.
  */
 export function useMetaRelogin({ login, whatsapp }: UseMetaReloginOptions) {
   const { state: sdkState } = useFacebookSdk(login);
@@ -38,7 +38,7 @@ export function useMetaRelogin({ login, whatsapp }: UseMetaReloginOptions) {
         configId: login.configId,
         whatsapp,
       });
-      return result?.accessToken ?? null;
+      return result?.code ?? null;
     } finally {
       setIsLoggingIn(false);
     }

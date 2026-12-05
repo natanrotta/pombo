@@ -53,23 +53,26 @@ describe("loadFacebookSdk", () => {
 });
 
 describe("loginWithFacebook", () => {
-  it("gives the user's token and the number the embedded signup picked", async () => {
+  it("gives the login's code and the number the embedded signup picked", async () => {
     const sdk = fakeSdk(() => {
       post("https://www.facebook.com", {
         type: "WA_EMBEDDED_SIGNUP",
         event: "FINISH",
         data: { waba_id: "100", phone_number_id: "200" },
       });
-      return { authResponse: { accessToken: "user-token" } };
+      return { authResponse: { code: "the-code" } };
     });
     await expect(
       loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
     ).resolves.toEqual({
-      accessToken: "user-token",
+      code: "the-code",
       whatsapp: { businessId: "100", phoneId: "200" },
     });
+    // A system user's configuration answers only with a code.
     expect(sdk.login.mock.calls[0]?.[1]).toMatchObject({
       config_id: "456",
+      response_type: "code",
+      override_default_response_type: true,
       extras: { sessionInfoVersion: "3" },
     });
   });
@@ -81,12 +84,12 @@ describe("loginWithFacebook", () => {
         event: "FINISH",
         data: { waba_id: "1", phone_number_id: "2" },
       });
-      return { authResponse: { accessToken: "user-token" } };
+      return { authResponse: { code: "the-code" } };
     });
     await expect(
       loginWithFacebook(sdk, { configId: "456", whatsapp: true }),
     ).resolves.toEqual({
-      accessToken: "user-token",
+      code: "the-code",
       whatsapp: null,
     });
   });
@@ -96,7 +99,20 @@ describe("loginWithFacebook", () => {
     await expect(
       loginWithFacebook(sdk, { configId: "789", whatsapp: false }),
     ).resolves.toBeNull();
-    expect(sdk.login.mock.calls[0]?.[1]).toEqual({ config_id: "789" });
+    expect(sdk.login.mock.calls[0]?.[1]).toEqual({
+      config_id: "789",
+      response_type: "code",
+      override_default_response_type: true,
+    });
+  });
+
+  it("takes no token in place of the code", async () => {
+    const sdk = fakeSdk(() => ({
+      authResponse: { accessToken: "user-token" },
+    }));
+    await expect(
+      loginWithFacebook(sdk, { configId: "789", whatsapp: false }),
+    ).resolves.toBeNull();
   });
 
   it("is null, and stops listening, when the SDK refuses to open the window", async () => {

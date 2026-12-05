@@ -19,7 +19,7 @@ function setup() {
   return { ...context, sut };
 }
 
-const LOGIN = "short-lived-login-token";
+const LOGIN = "the-code-of-a-new-login";
 /** What the login's token becomes (`mockInstagramGraphApi`). */
 const TOKEN = "long-lived-token-0123456789";
 
@@ -31,7 +31,7 @@ describe("UpdateInstagramCredentialsUseCase", () => {
       expiresAt: null,
     });
     const out = await sut.execute("account-1", "user-1", "device-1", {
-      accessToken: LOGIN,
+      code: LOGIN,
     });
     expect(graph.exchangeLogin).toHaveBeenCalledExactlyOnceWith(LOGIN);
     expect(graph.inspect).toHaveBeenCalledWith(TOKEN, "17841473733036743");
@@ -54,7 +54,7 @@ describe("UpdateInstagramCredentialsUseCase", () => {
     const expiresAt = new Date("2026-05-01");
     graph.inspect.mockResolvedValue({ username: "x", expiresAt });
     await sut.execute("account-1", "user-1", "device-1", {
-      accessToken: LOGIN,
+      code: LOGIN,
     });
     expect(accounts.updateToken).toHaveBeenCalledWith("account-1", "device-1", {
       token: TOKEN,
@@ -68,7 +68,7 @@ describe("UpdateInstagramCredentialsUseCase", () => {
       makeCredentials({ status: "CREDENTIALS_INVALID" }),
     );
     await sut.execute("account-1", "user-1", "device-1", {
-      accessToken: LOGIN,
+      code: LOGIN,
     });
     expect(accounts.recoverInternal).toHaveBeenCalledWith("device-1");
   });
@@ -79,7 +79,7 @@ describe("UpdateInstagramCredentialsUseCase", () => {
       new InstagramApiError(190, null, null),
     );
     await expect(
-      sut.execute("account-1", "user-1", "device-1", { accessToken: LOGIN }),
+      sut.execute("account-1", "user-1", "device-1", { code: LOGIN }),
     ).rejects.toMatchObject({ code: ErrorCodes.INSTAGRAM_TOKEN_INVALID });
     expect(graph.inspect).not.toHaveBeenCalled();
     expect(accounts.updateToken).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe("UpdateInstagramCredentialsUseCase", () => {
     const { sut, accounts, graph } = setup();
     graph.inspect.mockRejectedValue(new InstagramApiError(190, null, null));
     await expect(
-      sut.execute("account-1", "user-1", "device-1", { accessToken: LOGIN }),
+      sut.execute("account-1", "user-1", "device-1", { code: LOGIN }),
     ).rejects.toMatchObject({ code: ErrorCodes.INSTAGRAM_TOKEN_INVALID });
     expect(accounts.updateToken).not.toHaveBeenCalled();
   });

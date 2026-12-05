@@ -113,7 +113,7 @@ make ssh-app                  # SSH into the server
 
 ## Meta app configuration
 
-The official WhatsApp and Instagram connect **only** through "Log in with Facebook" (Facebook Login for Business): the person's user token is exchanged for one of 60 days, which Pingo renews every night. There is no other way to connect either channel.
+The official WhatsApp and Instagram connect **only** through "Log in with Facebook" (Facebook Login for Business): the login answers with a code, and the API exchanges it for the business's system-user token, which does not expire. The browser never holds a token. There is no other way to connect either channel.
 
 - **One Meta app** for the whole Pingo (`META_APP_ID`, `META_APP_SECRET`): its secret signs every webhook.
 - **Use cases** to add to the app:
@@ -121,12 +121,14 @@ The official WhatsApp and Instagram connect **only** through "Log in with Facebo
   - "Manage messaging & content on Instagram"
   - "Manage Pages" (for `pages_manage_metadata`)
   - "Messenger from Meta" (for `pages_messaging`)
-- **Two Facebook Login for Business configurations**, both of the type **User access token**:
+- **Two Facebook Login for Business configurations**, both of the type **System-user access token** with expiration **Never**. WhatsApp uses the login variation "WhatsApp Embedded Signup"; Instagram uses "General" with the assets **Instagram accounts** and **Pages**:
 
-  | Channel | Permissions | Its id goes in |
-  |---|---|---|
-  | WhatsApp | `whatsapp_business_management`, `whatsapp_business_messaging` | `META_WHATSAPP_SIGNUP_CONFIG_ID` |
+  | Channel   | Permissions                                                                                                                                                                                | Its id goes in                    |
+  | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+  | WhatsApp  | `whatsapp_business_management`, `whatsapp_business_messaging`                                                                                                                              | `META_WHATSAPP_SIGNUP_CONFIG_ID`  |
   | Instagram | `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`, `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, `pages_messaging`, `business_management` | `META_INSTAGRAM_SIGNUP_CONFIG_ID` |
+
+  A business has **one** system user per app, and it keeps the permissions of the **last** configuration it logged in with. Give **both** configurations the permissions of **both** rows, or connecting one channel takes the other's away.
 
 - **Webhooks:** callback URLs `https://<api>/api/webhooks/whatsapp-official` and `https://<api>/api/webhooks/instagram`, both with `META_WEBHOOK_VERIFY_TOKEN` as the verify token.
 - **An unpublished app** only receives events from people with a role on the app.

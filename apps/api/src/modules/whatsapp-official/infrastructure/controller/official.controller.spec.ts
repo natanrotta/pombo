@@ -69,11 +69,11 @@ describe("OfficialController", () => {
   });
 
   it("listSignupNumbers", async () => {
-    const { req, res, response } = setup({ body: { accessToken: "user" } });
+    const { req, res, response } = setup({ body: { code: "the-code" } });
     await controller.listSignupNumbers(req, response);
 
     expect(container.resolve).toHaveBeenCalledWith(ListSignupNumbersUseCase);
-    expect(execute).toHaveBeenCalledWith("user");
+    expect(execute).toHaveBeenCalledWith("account-1", { code: "the-code" });
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });
   });
@@ -90,14 +90,14 @@ describe("OfficialController", () => {
   });
 
   it("updateCredentials", async () => {
-    const { req, res, response } = setup({ body: { accessToken: "secret" } });
+    const { req, res, response } = setup({ body: { code: "the-code" } });
     await controller.updateCredentials(req, response);
 
     expect(container.resolve).toHaveBeenCalledWith(
       UpdateOfficialCredentialsUseCase,
     );
     expect(execute).toHaveBeenCalledWith("account-1", "user-1", "device-1", {
-      accessToken: "secret",
+      code: "the-code",
     });
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ ok: true, data });

@@ -101,6 +101,9 @@ const loginPagesSchema = z.object({
   ),
 });
 const exchangedSchema = z.object({ access_token: z.string().min(1) });
+const scopesSchema = z.object({
+  data: z.object({ scopes: z.array(z.string()).default([]) }),
+});
 /** The Page of the Instagram account, or that there is none. */
 const PAGE_TTL_MS = 60 * 60 * 1000;
 /**
@@ -150,22 +153,32 @@ export class GraphInstagramApi implements IInstagramGraphApi {
     return { username, expiresAt: await this.expiryOf(token) };
   }
 
-  async exchangeLogin(accessToken: string): Promise<string> {
+  async exchangeLogin(code: string): Promise<string> {
     // The secret goes in the URL, as Meta wants it, which nothing here logs.
     const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
     const { access_token } = await this.call(exchangedSchema, appToken, {
       path: "oauth/access_token",
       query: {
-        grant_type: "fb_exchange_token",
         client_id: env.META_APP_ID ?? "",
         client_secret: env.META_APP_SECRET ?? "",
-        fb_exchange_token: accessToken,
+        code,
       },
     });
     return access_token;
   }
 
+  async loginScopes(token: string): Promise<string[]> {
+    // Meta only takes the token to inspect in the URL, which nothing here logs.
+    const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
+    const { data } = await this.call(scopesSchema, appToken, {
+      path: "debug_token",
+      query: { input_token: token },
+    });
+    return data.scopes;
+  }
+
   async listLoginAccounts(token: string): Promise<InstagramLoginAccount[]> {
+    // A system user is given the accounts themselves, their Pages, or both.
     const pages = await this.call(loginPagesSchema, token, {
       path: "me/accounts",
       query: {
@@ -173,17 +186,24 @@ export class GraphInstagramApi implements IInstagramGraphApi {
         limit: "100",
       },
     });
-    return pages.data.flatMap(({ name, instagram_business_account: ig }) =>
-      ig
-        ? [
-            {
-              instagramId: ig.id,
-              username: ig.username ?? null,
-              pageName: name ?? null,
-            },
-          ]
-        : [],
-    );
+    const assigned = await this.call(assignedSchema, token, {
+      path: "me/assigned_instagram_accounts",
+      query: { fields: "id,username", limit: "100" },
+    });
+    const accounts = new Map<string, InstagramLoginAccount>();
+    for (const { id: instagramId, username } of assigned.data) {
+      accounts.set(instagramId, { instagramId, username, pageName: null });
+    }
+    // The Page's name says which account it is: it wins.
+    for (const { name, instagram_business_account: ig } of pages.data) {
+      if (!ig) continue;
+      accounts.set(ig.id, {
+        instagramId: ig.id,
+        username: ig.username ?? accounts.get(ig.id)?.username ?? null,
+        pageName: name ?? null,
+      });
+    }
+    return [...accounts.values()];
   }
 
   async subscribe(access: InstagramAccess, fields: string[]): Promise<void> {
@@ -228,7 +248,17 @@ export class GraphInstagramApi implements IInstagramGraphApi {
   async refreshToken(
     token: string,
   ): Promise<{ token: string; expiresAt: Date | null }> {
-    const next = await this.exchangeLogin(token);
+    // The secret goes in the URL, as Meta wants it, which nothing here logs.
+    const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
+    const { access_token: next } = await this.call(exchangedSchema, appToken, {
+      path: "oauth/access_token",
+      query: {
+        grant_type: "fb_exchange_token",
+        client_id: env.META_APP_ID ?? "",
+        client_secret: env.META_APP_SECRET ?? "",
+        fb_exchange_token: token,
+      },
+    });
     // One that cannot be inspected is not saved over the one that works.
     return { token: next, expiresAt: await this.expiryOf(next, true) };
   }

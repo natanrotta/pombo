@@ -162,11 +162,11 @@ describe("Instagram DTOs", () => {
 describe("Instagram signup DTOs", () => {
   const login = "EAAG".padEnd(200, "x");
 
-  it("take the account and the token of the login", () => {
+  it("take the account and the signupId of the listing", () => {
     const valid = {
       name: "IG",
       instagramId: "17841400000000001",
-      accessToken: login,
+      signupId: "4b0e5c1e-8f9a-4d3b-9c2e-1a2b3c4d5e6f",
     };
     expect(InstagramSignupDTOSchema.parse(valid)).toEqual(valid);
     expect(
@@ -174,27 +174,39 @@ describe("Instagram signup DTOs", () => {
         .success,
     ).toBe(false);
     expect(
-      InstagramSignupDTOSchema.safeParse({ ...valid, accessToken: "short" })
+      InstagramSignupDTOSchema.safeParse({ ...valid, signupId: "short" })
         .success,
     ).toBe(false);
     expect(
-      ListSignupInstagramAccountsDTOSchema.safeParse({ accessToken: login })
+      InstagramSignupDTOSchema.safeParse({ ...valid, accessToken: login })
         .success,
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("a token is replaced only by what a new login gave", () => {
-    const accessToken = "x".repeat(40);
-    expect(UpdateInstagramCredentialsDTOSchema.parse({ accessToken })).toEqual({
-      accessToken,
+  it("the listing takes the login's code, without spaces", () => {
+    expect(
+      ListSignupInstagramAccountsDTOSchema.safeParse({ code: login }).success,
+    ).toBe(true);
+    for (const body of [{ code: "a b".repeat(10) }, { accessToken: login }]) {
+      expect(ListSignupInstagramAccountsDTOSchema.safeParse(body).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it("a token is replaced only by the code of a new login", () => {
+    const code = "x".repeat(40);
+    expect(UpdateInstagramCredentialsDTOSchema.parse({ code })).toEqual({
+      code,
     });
     for (const body of [
       {},
-      // A token typed by hand is no longer taken.
-      { token: accessToken },
-      { accessToken: "short" },
-      { accessToken, token: accessToken },
-      { accessToken: "a b".repeat(10) },
+      // Neither a token typed by hand nor one that the browser holds.
+      { token: code },
+      { accessToken: code },
+      { code: "short" },
+      { code, token: code },
+      { code: "a b".repeat(10) },
     ]) {
       expect(UpdateInstagramCredentialsDTOSchema.safeParse(body).success).toBe(
         false,

@@ -48,7 +48,7 @@ describe("RenewOfficialTokensUseCase", () => {
     const { execute, accounts, meta, logger } = setup();
     const current = expiring();
     accounts.listExpiringTokensInternal.mockResolvedValue([current]);
-    meta.answer("exchangeLogin", "renewed-token-0123456789");
+    meta.answer("extendToken", "renewed-token-0123456789");
     meta.answer("inspectToken", inspected(days(60)));
 
     await expect(execute()).resolves.toBe(1);
@@ -58,7 +58,7 @@ describe("RenewOfficialTokensUseCase", () => {
       days(10),
       expect.any(Number),
     );
-    expect(meta.callsTo("exchangeLogin")).toEqual([["meta-token"]]);
+    expect(meta.callsTo("extendToken")).toEqual([["meta-token"]]);
     expect(accounts.renewTokenInternal).toHaveBeenCalledExactlyOnceWith(
       "official-account-1",
       { token: "renewed-token-0123456789", expiresAt: days(60) },
@@ -97,7 +97,7 @@ describe("RenewOfficialTokensUseCase", () => {
         expiring({ officialAccountId: "a" }),
         expiring({ officialAccountId: "b" }),
       ]);
-      meta.answer("exchangeLogin", error, "renewed-token-0123456789");
+      meta.answer("extendToken", error, "renewed-token-0123456789");
       meta.answer("inspectToken", inspected(days(60)));
 
       await expect(execute()).resolves.toBe(1);
@@ -139,7 +139,7 @@ describe("RenewOfficialTokensUseCase", () => {
       expiring({ officialAccountId: "a" }),
       expiring({ officialAccountId: "b" }),
     ]);
-    meta.answer("exchangeLogin", "renewed-token-0123456789");
+    meta.answer("extendToken", "renewed-token-0123456789");
     meta.answer("inspectToken", inspected(days(60)));
     accounts.renewTokenInternal
       .mockRejectedValueOnce(new Error("no db"))
@@ -155,7 +155,7 @@ describe("RenewOfficialTokensUseCase", () => {
   it("fails the night when no account could be renewed, to be tried again", async () => {
     const { execute, accounts, meta } = setup();
     accounts.listExpiringTokensInternal.mockResolvedValue([expiring()]);
-    meta.answer("exchangeLogin", "renewed-token-0123456789");
+    meta.answer("extendToken", "renewed-token-0123456789");
     meta.answer("inspectToken", inspected(days(60)));
     accounts.renewTokenInternal.mockRejectedValue(new Error("no db"));
     await expect(execute()).rejects.toThrow("no token could be renewed");

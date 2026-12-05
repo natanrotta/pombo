@@ -77,6 +77,8 @@
   "OFFICIAL_PHONE_NOT_FOUND": "Este número no pertenece a la cuenta de WhatsApp indicada",
   "OFFICIAL_ALREADY_REGISTERED": "Este número o esta cuenta de WhatsApp ya está en uso",
   "META_UNAVAILABLE": "Meta no respondió. Inténtalo de nuevo en un momento",
+  "SIGNUP_SESSION_EXPIRED": "El inicio de sesión con Meta expiró. Inicia sesión de nuevo para conectar.",
+  "SIGNUP_PERMISSIONS_MISSING": "El inicio de sesión con Meta no dio los permisos de este canal. Revisa la configuración del inicio de sesión (Facebook Login for Business) en la aplicación de Meta e inicia sesión de nuevo.",
   "INSTAGRAM_DISABLED": "Instagram no está configurado en este Pingo.",
   "INSTAGRAM_TOKEN_INVALID": "Meta no acepta este token para esta cuenta de Instagram.",
   "INSTAGRAM_PAGE_PERMISSION_MISSING": "El inicio de sesión no tiene permiso para administrar la Página de Facebook de esta cuenta, y sin eso Meta no avisa a Pingo de los mensajes. Habilita pages_manage_metadata y pages_messaging en los casos de uso de la app de Meta, márcalos en la configuración de inicio de sesión y vuelve a entrar.",

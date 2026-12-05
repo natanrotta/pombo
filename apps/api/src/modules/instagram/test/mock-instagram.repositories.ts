@@ -129,6 +129,13 @@ export const mockInstagramGraphApi = () => ({
   exchangeLogin: vi
     .fn<IInstagramGraphApi["exchangeLogin"]>()
     .mockResolvedValue("long-lived-token-0123456789"),
+  loginScopes: vi
+    .fn<IInstagramGraphApi["loginScopes"]>()
+    .mockResolvedValue([
+      "instagram_basic",
+      "instagram_manage_messages",
+      "pages_show_list",
+    ]),
   listLoginAccounts: vi
     .fn<IInstagramGraphApi["listLoginAccounts"]>()
     .mockResolvedValue([

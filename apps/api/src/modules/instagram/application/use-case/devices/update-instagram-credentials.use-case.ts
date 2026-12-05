@@ -32,14 +32,14 @@ export class UpdateInstagramCredentialsUseCase {
     accountId: string,
     userId: string,
     deviceId: string,
-    { accessToken }: UpdateInstagramCredentialsDTO,
+    { code }: UpdateInstagramCredentialsDTO,
   ): Promise<InstagramDeviceDTO> {
     const { instagramId, status } = await this.instagram.credentials(
       accountId,
       deviceId,
     );
     try {
-      const token = await this.graph.exchangeLogin(accessToken);
+      const token = await this.graph.exchangeLogin(code);
       const account = await this.graph.inspect(token, instagramId);
       // Whoever removed the old token may have removed the app from the account.
       await this.graph.subscribe(

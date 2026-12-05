@@ -1086,7 +1086,7 @@ describe("the credentials", () => {
     it("renews the token of a number, and keeps nothing of the login", async () => {
       withLogin();
       facebook.loginWithFacebook.mockResolvedValue({
-        accessToken: "user-token",
+        code: "the-code",
         whatsapp: null,
       });
       devices.updateOfficialToken.mockResolvedValue(makeOfficialDevice());
@@ -1105,7 +1105,7 @@ describe("the credentials", () => {
       );
       expect(devices.updateOfficialToken).toHaveBeenCalledWith(
         "o1",
-        "user-token",
+        "the-code",
       );
       expect(devices.updateInstagramToken).not.toHaveBeenCalled();
       await waitFor(() =>
@@ -1116,7 +1116,7 @@ describe("the credentials", () => {
     it("renews the token of an Instagram account with its own login, and no WhatsApp signup", async () => {
       withLogin();
       facebook.loginWithFacebook.mockResolvedValue({
-        accessToken: "user-token",
+        code: "the-code",
         whatsapp: null,
       });
       devices.updateInstagramToken.mockResolvedValue(makeInstagramDevice());
@@ -1139,7 +1139,7 @@ describe("the credentials", () => {
       );
       expect(devices.updateInstagramToken).toHaveBeenCalledWith(
         "i1",
-        "user-token",
+        "the-code",
       );
       expect(devices.updateOfficialToken).not.toHaveBeenCalled();
     });

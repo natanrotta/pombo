@@ -24,9 +24,8 @@ export function useOfficialSetup(enabled = true) {
  */
 export function useListSignupNumbers() {
   return useMutation({
-    mutationFn: (accessToken: string) =>
-      repositories.devices.listSignupNumbers(accessToken),
-    // It carries the login's token.
+    mutationFn: (code: string) => repositories.devices.listSignupNumbers(code),
+    // It carries the login's code.
     gcTime: 0,
   });
 }
@@ -49,8 +48,8 @@ export function useUpdateOfficialToken(id: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   return useMutation({
-    mutationFn: (accessToken: string) =>
-      repositories.devices.updateOfficialToken(id, accessToken),
+    mutationFn: (code: string) =>
+      repositories.devices.updateOfficialToken(id, code),
     // It carries the login: do not keep it.
     gcTime: 0,
     onSuccess: (device) => {

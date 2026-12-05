@@ -9,8 +9,8 @@ import type {
   OfficialDevice,
   OfficialSetup,
   OfficialSignupInput,
-  SignupInstagramAccount,
-  SignupNumber,
+  SignupInstagramAccounts,
+  SignupNumbers,
   UpdateDeviceWebhooksInput,
   DeviceQr,
   DeviceGroup,
@@ -67,28 +67,25 @@ export interface DeviceRepository {
   cancelHistorySync(syncId: string): Promise<HistorySync>;
 
   getOfficialSetup(signal?: AbortSignal): Promise<OfficialSetup>;
-  /** The numbers that a login with Facebook reaches. */
-  listSignupNumbers(accessToken: string): Promise<SignupNumber[]>;
+  /** The numbers that a login with Facebook reaches: its code is used once,
+   *  and the API keeps the login under `signupId` for the pick. */
+  listSignupNumbers(code: string): Promise<SignupNumbers>;
   /** A number of a login with Facebook (embedded signup). */
   signupOfficial(input: OfficialSignupInput): Promise<CreatedDevice>;
-  /** A new login with Facebook becomes the token, also for the other devices
-   *  of the same WhatsApp Business Account. */
-  updateOfficialToken(id: string, accessToken: string): Promise<OfficialDevice>;
+  /** The code of a new login with Facebook becomes the token, also for the
+   *  other devices of the same WhatsApp Business Account. */
+  updateOfficialToken(id: string, code: string): Promise<OfficialDevice>;
   /** Asks Meta now whether the number can send. Nothing checks by the clock. */
   checkOfficialHealth(id: string): Promise<OfficialDevice>;
 
   getInstagramSetup(signal?: AbortSignal): Promise<InstagramSetup>;
   /** Asks Meta now whether the token still reaches the account. */
   checkInstagramHealth(id: string): Promise<InstagramDevice>;
-  /** A new login with Facebook becomes the token. */
-  updateInstagramToken(
-    id: string,
-    accessToken: string,
-  ): Promise<InstagramDevice>;
-  /** The accounts that a login with Facebook reaches. */
-  listSignupInstagramAccounts(
-    accessToken: string,
-  ): Promise<SignupInstagramAccount[]>;
+  /** The code of a new login with Facebook becomes the token. */
+  updateInstagramToken(id: string, code: string): Promise<InstagramDevice>;
+  /** The accounts that a login with Facebook reaches: its code is used once,
+   *  and the API keeps the login under `signupId` for the pick. */
+  listSignupInstagramAccounts(code: string): Promise<SignupInstagramAccounts>;
   /** An account of a login with Facebook. */
   signupInstagram(input: InstagramSignupInput): Promise<CreatedDevice>;
 }

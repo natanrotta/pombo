@@ -13,24 +13,30 @@ const metaId = z
   .trim()
   .regex(/^\d{5,25}$/);
 
-/** What the login with Facebook gives: never with a space. */
-const loginToken = z.string().trim().min(20).max(2000).regex(/^\S+$/);
+/** The code of the login with Facebook (a configuration of system-user
+ *  token): it can be long, never with a space. */
+const loginCode = z.string().trim().min(20).max(2000).regex(/^\S+$/);
 
 export const ListSignupInstagramAccountsDTOSchema = z
-  .object({ accessToken: loginToken })
+  .object({ code: loginCode })
   .strict();
+
+export type ListSignupInstagramAccountsDTO = z.infer<
+  typeof ListSignupInstagramAccountsDTOSchema
+>;
 
 export const InstagramSignupDTOSchema = z
   .object({
     name: z.string().trim().min(1).max(100),
     instagramId: metaId,
-    accessToken: loginToken,
+    /** The id that `POST /signup/accounts` gave to the login it kept. */
+    signupId: z.string().uuid(),
   })
   .strict();
 
 /** What a new login with Facebook gave: the only way to replace a token. */
 export const UpdateInstagramCredentialsDTOSchema = z
-  .object({ accessToken: loginToken })
+  .object({ code: loginCode })
   .strict();
 
 /** Meta counts bytes. Half of an emoji is not valid text either. */

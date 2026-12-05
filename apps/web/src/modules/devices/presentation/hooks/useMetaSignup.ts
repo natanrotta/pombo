@@ -62,6 +62,10 @@ const NAME_MAX = 100;
 /** The device is named after what was connected; it can be renamed later. */
 const clip = (name: string) => name.trim().slice(0, NAME_MAX);
 
+/** What creates the device: the login's code (used once), or the login that
+ *  the API kept when it listed what the login reaches. */
+type MetaSignupGrant = { code: string } | { signupId: string };
+
 const failure = (error: unknown): MetaSignupProblem => ({
   kind: "failed",
   message: error instanceof AppError ? error.message : null,
@@ -82,8 +86,11 @@ interface UseMetaSignupOptions {
  * button, the wait (Meta's window, then the API), the numbers or accounts to
  * pick from when the login reaches several, or what went wrong. One thing
  * found is connected at once. A failure is told in its own step, never in a
- * toast. The login's token lives only in a ref, until the device is created or
- * the person leaves.
+ * toast. The login is a configuration of system user's token, which answers
+ * with a code: the API turns it into a token that does not expire, so no token
+ * reaches the browser. The code, or the id of the login that the API kept for
+ * the pick, lives only in a ref, until the device is created or the person
+ * leaves.
  */
 export function useMetaSignup({
   kind,
@@ -93,7 +100,7 @@ export function useMetaSignup({
 }: UseMetaSignupOptions) {
   const sdk = useFacebookSdk(login);
   const [state, setState] = useState<MetaSignupState>(INTRO);
-  const tokenRef = useRef<string | null>(null);
+  const grantRef = useRef<MetaSignupGrant | null>(null);
   /** Each login is a run: one that the person left changes nothing. */
   const runRef = useRef(0);
 
@@ -104,7 +111,7 @@ export function useMetaSignup({
 
   const forget = useCallback(() => {
     runRef.current += 1;
-    tokenRef.current = null;
+    grantRef.current = null;
   }, []);
 
   // Nothing of the login survives the modal.
@@ -117,14 +124,14 @@ export function useMetaSignup({
   }, [forget]);
 
   const fail = useCallback((problem: MetaSignupProblem) => {
-    tokenRef.current = null;
+    grantRef.current = null;
     setState({ step: "problem", problem });
   }, []);
 
   const create = useCallback(
     async (choice: Pick<MetaSignupChoice, "id" | "defaultName">) => {
-      const accessToken = tokenRef.current;
-      if (!accessToken || !kind) return;
+      const grant = grantRef.current;
+      if (!grant || !kind) return;
       const name = clip(choice.defaultName);
       setState({ step: "waiting", phase: "creating" });
       try {
@@ -135,13 +142,15 @@ export function useMetaSignup({
             name,
             businessId,
             phoneId,
-            accessToken,
+            ...grant,
           });
         } else {
+          // An Instagram account is always picked from the listing.
+          if (!("signupId" in grant)) return;
           device = await signupInstagram({
             name,
             instagramId: choice.id,
-            accessToken,
+            signupId: grant.signupId,
           });
         }
         reset();
@@ -192,8 +201,8 @@ export function useMetaSignup({
         setState(INTRO);
         return;
       }
-      const { accessToken } = result;
-      tokenRef.current = accessToken;
+      const { code } = result;
+      grantRef.current = { code };
 
       if (kind === "WHATSAPP_OFFICIAL" && result.whatsapp) {
         const { businessId, phoneId } = result.whatsapp;
@@ -205,22 +214,30 @@ export function useMetaSignup({
       }
 
       setState({ step: "waiting", phase: "listing" });
-      const found: MetaSignupChoice[] =
-        kind === "WHATSAPP_OFFICIAL"
-          ? (await listNumbers(accessToken)).map((number) => ({
-              id: `${number.businessId}:${number.phoneId}`,
-              title: number.displayPhoneNumber,
-              detail: number.verifiedName,
-              defaultName: number.verifiedName ?? number.displayPhoneNumber,
-            }))
-          : (await listAccounts(accessToken)).map((account) => ({
-              id: account.instagramId,
-              title: account.username
-                ? `@${account.username}`
-                : account.instagramId,
-              detail: account.pageName,
-              defaultName: account.username ?? account.pageName ?? "Instagram",
-            }));
+      // The code is spent here: from now on the API holds the login.
+      grantRef.current = null;
+      let found: MetaSignupChoice[];
+      if (kind === "WHATSAPP_OFFICIAL") {
+        const { signupId, numbers } = await listNumbers(code);
+        grantRef.current = { signupId };
+        found = numbers.map((number) => ({
+          id: `${number.businessId}:${number.phoneId}`,
+          title: number.displayPhoneNumber,
+          detail: number.verifiedName,
+          defaultName: number.verifiedName ?? number.displayPhoneNumber,
+        }));
+      } else {
+        const { signupId, accounts } = await listAccounts(code);
+        grantRef.current = { signupId };
+        found = accounts.map((account) => ({
+          id: account.instagramId,
+          title: account.username
+            ? `@${account.username}`
+            : account.instagramId,
+          detail: account.pageName,
+          defaultName: account.username ?? account.pageName ?? "Instagram",
+        }));
+      }
       if (wasLeft()) return;
 
       const [only] = found;

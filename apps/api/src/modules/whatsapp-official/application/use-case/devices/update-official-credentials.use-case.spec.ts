@@ -9,7 +9,7 @@ import {
 import { ErrorCodes } from "@shared/error/error-codes";
 import { UpdateOfficialCredentialsUseCase } from "./update-official-credentials.use-case";
 
-const LOGIN = "short-lived-login-token";
+const LOGIN = "the-code-of-a-new-login";
 /** What the login's token becomes (`FakeMetaCloudApi`). */
 const TOKEN = "long-lived-token-0123456789";
 
@@ -26,7 +26,7 @@ function setup() {
     logger,
   );
   const execute = () =>
-    sut.execute("account-1", "user-1", "device-1", { accessToken: LOGIN });
+    sut.execute("account-1", "user-1", "device-1", { code: LOGIN });
   return { ...context, devices, sut, execute };
 }
 

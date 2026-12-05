@@ -47,7 +47,7 @@ export class InstagramController {
   async listSignupAccounts(req: Request, res: Response): Promise<Response> {
     const data = await container
       .resolve(ListSignupInstagramAccountsUseCase)
-      .execute(req.body.accessToken);
+      .execute(req.auth.accountId, req.body);
     return res.status(200).json({ ok: true, data });
   }
 
