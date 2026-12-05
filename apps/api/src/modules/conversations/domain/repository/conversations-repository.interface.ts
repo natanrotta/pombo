@@ -3,7 +3,7 @@ import type { ReadReceiptTarget } from "../provider/channel.interface";
 import { Chat } from "../entity/chat.entity";
 import { ChatMessage } from "../entity/chat-message.entity";
 import { ChatPreview } from "../entity/chat-preview.entity";
-import type { PagePosition } from "../value-object/page-cursor";
+import type { PagePosition } from "@shared/util/page-cursor";
 
 /** A position in a chat, newest to oldest. The id breaks a tie between messages
  *  of the same second, so none is skipped or repeated. */

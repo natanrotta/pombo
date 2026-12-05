@@ -199,6 +199,21 @@ export const ErrorCodes = {
   RECIPIENT_NOT_KNOWN: "RECIPIENT_NOT_KNOWN",
   MEDIA_URL_NOT_ALLOWED: "MEDIA_URL_NOT_ALLOWED",
 
+  // Contacts
+  CONTACT_NOT_FOUND: "CONTACT_NOT_FOUND",
+  /** Another live contact of the account has this e-mail. */
+  CONTACT_EMAIL_TAKEN: "CONTACT_EMAIL_TAKEN",
+  /** Another live contact of the account has this phone. */
+  CONTACT_PHONE_TAKEN: "CONTACT_PHONE_TAKEN",
+  /** A contact made by hand or imported needs an e-mail or a phone. */
+  CONTACT_NEEDS_EMAIL_OR_PHONE: "CONTACT_NEEDS_EMAIL_OR_PHONE",
+  /** Not a phone number of the country given (BR when none). */
+  CONTACT_INVALID_PHONE: "CONTACT_INVALID_PHONE",
+  CONTACT_INVALID_EMAIL: "CONTACT_INVALID_EMAIL",
+  TAG_NOT_FOUND: "TAG_NOT_FOUND",
+  /** The account already has a tag with this label, whatever its case. */
+  TAG_LABEL_TAKEN: "TAG_LABEL_TAKEN",
+
   // Transport-level (HTTP status defaults). Used by AppError subclasses and by
   // middleware that responds outside of a thrown AppError (rate-limit, 404
   // fallback).

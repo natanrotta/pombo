@@ -4,11 +4,8 @@ import { DI_TOKENS } from "@core/container/tokens";
 import type { SearchInboxMessagesDTO } from "@modules/conversations/application/dto/conversation.dto";
 import { accountDevices } from "@modules/conversations/application/service/account-devices";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import {
-  decodeCursor,
-  encodeCursor,
-} from "@modules/conversations/domain/value-object/page-cursor";
-import { toPrefixQuery } from "@modules/conversations/domain/value-object/search-terms";
+import { decodeCursor, encodeCursor } from "@shared/util/page-cursor";
+import { toPrefixQuery } from "@shared/util/search-terms";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 
 /** The messages of the account with every word searched (each also as the

@@ -20,6 +20,10 @@ export const DI_TOKENS = {
   // Account (tenancy + public-API credential)
   ApiTokenRepository: "ApiTokenRepository",
 
+  // Contacts
+  ContactsRepository: "ContactsRepository",
+  TagsRepository: "TagsRepository",
+
   // WhatsApp
   DevicesRepository: "DevicesRepository",
   HistorySyncsRepository: "HistorySyncsRepository",

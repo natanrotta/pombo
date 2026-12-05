@@ -20,7 +20,7 @@ import type {
   SearchMessagesFilter,
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { ReadReceiptTarget } from "@modules/conversations/domain/provider/channel.interface";
-import { searchFold } from "@modules/conversations/domain/value-object/search-terms";
+import { searchFold } from "@shared/util/search-terms";
 import { chatIdOf, makeChatMessageProps } from "./chat.factory";
 
 type Owned<T> = T & { accountId: string };

@@ -3,6 +3,8 @@ import { env } from "@core/config";
 import { authRoutes } from "@modules/auth/infrastructure/route/auth.routes";
 import { devRoutes } from "@modules/auth/infrastructure/route/dev.routes";
 import { accountRoutes } from "@modules/account/infrastructure/route/account.routes";
+import { contactRoutes } from "@modules/contacts/infrastructure/route/contacts.routes";
+import { tagRoutes } from "@modules/contacts/infrastructure/route/tags.routes";
 import { deviceRoutes } from "@modules/devices/infrastructure/route/device.routes";
 import { historySyncRoutes } from "@modules/devices/infrastructure/route/history-sync.routes";
 import { conversationRoutes } from "@modules/conversations/infrastructure/route/conversation.routes";
@@ -52,6 +54,8 @@ router.use(userRateLimit);
 
 // Account settings (API-token generation) — auth-guarded inside account.routes.
 router.use("/account", accountRoutes);
+router.use("/contacts", contactRoutes);
+router.use("/tags", tagRoutes);
 
 // WhatsApp. Every router guards its own routes with the session. The last four
 // hold paths under both /devices/:id and elsewhere, so they mount at the root.

@@ -164,6 +164,9 @@ model account {
   devices            device[]
   api_tokens         api_token[]
   official_accounts  whatsapp_official_account[]
+  phones             phone[]
+  contacts           contact[]
+  tags               tag[]
 
   @@map("account")
 }
@@ -904,4 +907,170 @@ model device_instagram {
   @@unique([device_id, type, account_id])
   @@index([health_checked_at])
   @@map("device_instagram")
+}
+
+// ============================================================
+// CONTACTS
+// ============================================================
+
+enum phone_owner {
+  USER
+  CONTACT
+}
+
+/// Who named the contact: the channel fills the name only while nobody edited it.
+enum contact_name_source {
+  CHANNEL
+  USER
+}
+
+/// Where the contact came from.
+enum contact_source {
+  CHANNEL
+  MANUAL
+  MCP
+  API
+}
+
+enum messaging_channel {
+  WHATSAPP_WEB
+  WHATSAPP_CLOUD
+  INSTAGRAM
+}
+
+enum messaging_identifier_type {
+  LID
+  PHONE
+  BSUID
+  IGSID
+  IG_USERNAME
+}
+
+/// The keys of the tag palette: the web picks the shade for each theme.
+enum tag_color {
+  blue
+  sky
+  teal
+  green
+  purple
+  pink
+  red
+  gray
+}
+
+/// A phone in E.164. A user's phone and a contact's never clash: one person can
+/// be both.
+model phone {
+  id              String      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  account_id      String
+  country_code    String
+  national_number String
+  e164            String
+  owner_type      phone_owner @default(CONTACT)
+  created_at      DateTime    @default(now())
+  updated_at      DateTime    @default(now()) @updatedAt
+
+  account account  @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  contact contact?
+
+  @@unique([account_id, owner_type, e164])
+  /// A phone is found by any piece of its digits.
+  @@index([e164(ops: raw("gin_trgm_ops"))], map: "phone_search_idx", type: Gin)
+  @@map("phone")
+}
+
+/// A person of the account, the same in every channel and device. Not modeled
+/// by Prisma: the partial unique index `contact_email_key` (one live contact per
+/// e-mail and account), and the trigram index `contact_search_idx`. A contact
+/// that only wrote on Instagram has neither e-mail nor phone, so the database
+/// does not ask for one; the dashboard and the import do.
+model contact {
+  id                String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  account_id        String
+  name              String
+  name_source       contact_name_source @default(USER)
+  /// Lower case: the CHECK `contact_email_lower_chk` (hand-written).
+  email             String?
+  /// Only a phone of the same account with `owner_type = CONTACT`: the
+  /// repository asks for it so (a composite FK would need `ON DELETE SET NULL
+  /// (phone_id)`, which Prisma cannot express).
+  phone_id          String?             @unique
+  avatar_key        String?
+  avatar_checked_at DateTime?
+  source            contact_source
+  /// Set with `deleted_at` when a channel showed it is the same person as
+  /// another contact.
+  /// Reserved for the merge of contacts: nothing writes it yet, and no FK
+  /// guards it until then.
+  merged_into_id    String?
+  deleted_at        DateTime?
+  created_at        DateTime            @default(now())
+  updated_at        DateTime            @default(now()) @updatedAt
+
+  account    account              @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  phone      phone?               @relation(fields: [phone_id], references: [id], onDelete: SetNull)
+  tags       contact_tag[]
+  identities messaging_identity[]
+
+  @@unique([id, account_id])
+  @@index([account_id, created_at(sort: Desc), id(sort: Desc)])
+  @@map("contact")
+}
+
+/// How a channel reaches a contact. A deleted contact keeps its identities: a
+/// new message of the channel finds it and brings it back. `external_id` is opaque: never read a phone
+/// out of a LID or a BSUID. `scope` is empty for an identifier that is the same
+/// everywhere (LID, phone, username) and names what the identifier only means
+/// something for otherwise (the official account of a BSUID, the device of an
+/// IGSID).
+model messaging_identity {
+  id              String                    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  account_id      String
+  contact_id      String
+  channel         messaging_channel
+  identifier_type messaging_identifier_type
+  scope           String                    @default("")
+  external_id     String
+  /// The name the channel gave.
+  display_name    String?
+  created_at      DateTime                  @default(now())
+  updated_at      DateTime                  @default(now()) @updatedAt
+
+  contact contact @relation(fields: [contact_id, account_id], references: [id, account_id], onDelete: Cascade)
+
+  @@unique([account_id, channel, identifier_type, scope, external_id])
+  @@index([contact_id])
+  @@map("messaging_identity")
+}
+
+/// Not modeled by Prisma: `tag_label_key`, one label per account whatever its case.
+model tag {
+  id         String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  account_id String
+  label      String
+  color      tag_color
+  created_at DateTime  @default(now())
+  updated_at DateTime  @default(now()) @updatedAt
+
+  account  account       @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  contacts contact_tag[]
+
+  @@unique([id, account_id])
+  @@index([account_id])
+  @@map("tag")
+}
+
+model contact_tag {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  account_id String
+  contact_id String
+  tag_id     String
+  created_at DateTime @default(now())
+
+  contact contact @relation(fields: [contact_id, account_id], references: [id, account_id], onDelete: Cascade)
+  tag     tag     @relation(fields: [tag_id, account_id], references: [id, account_id], onDelete: Cascade)
+
+  @@unique([contact_id, tag_id])
+  @@index([tag_id])
+  @@map("contact_tag")
 }
