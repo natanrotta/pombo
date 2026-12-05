@@ -51,6 +51,9 @@ interface DataTableProps<Row> {
   rowHeight?: string;
   /** Shown instead of the rows when there is none. */
   empty?: ReactNode;
+  /** After the last row, inside the scroll: the "load more" of a long list
+   *  (a sentinel that loads the next page as it comes into view). */
+  footer?: ReactNode;
   /** Below this width the table scrolls sideways instead of squeezing its
    *  columns (a phone). */
   minWidth?: string;
@@ -80,6 +83,7 @@ export function DataTable<Row>({
   actionsWidth = "32px",
   rowHeight = "52px",
   empty,
+  footer,
   minWidth,
 }: DataTableProps<Row>) {
   const { t } = useTranslation("common");
@@ -267,6 +271,12 @@ export function DataTable<Row>({
             </Box>
           ))
         : rows.map(renderRow)}
+
+      {footer ? (
+        <Box role="row" minW={minWidth} data-cy="data-table-footer">
+          <Box role="cell">{footer}</Box>
+        </Box>
+      ) : null}
     </Box>
   );
 }

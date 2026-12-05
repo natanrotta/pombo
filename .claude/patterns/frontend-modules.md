@@ -109,7 +109,7 @@ Optional, each only when its trigger happens:
 |---|---|---|
 | `domain/schemas.ts` | the module validates a form with Zod | `auth` |
 | `presentation/context/` | a provider shares session or UI state; the definition and the provider live together (`F-H27`) | `auth`, `conversations` (the inbox's pending sends) |
-| `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `conversations`, `devices`, `instagram`, `messaging`, `official`, `templates` |
+| `presentation/utils/` | a pure helper has a business name | `account`, `auth`, `contacts`, `conversations`, `devices`, `instagram`, `messaging`, `official`, `templates` |
 
 A module may have **only `presentation/`** when it owns no data and has no repository: `settings`
 (the Configurações screen, over the session that `auth` owns). If it starts to own data, it gets `domain/`
@@ -122,7 +122,7 @@ specs live in `apps/web/e2e/` (`e2e.md`).
 ### 2.3 Names
 
 A module takes the name of the API module when it is the same area: `auth`, `account`, `devices`,
-`conversations`, `messaging`, `instagram`. `official`, `templates`, `settings` and `development` exist only in the web. The URL does not follow the module
+`conversations`, `messaging`, `instagram`, `contacts` (its contacts and their tags). `official`, `templates`, `settings` and `development` exist only in the web. The URL does not follow the module
 name (`/templates` is `templates`, `/inbox` is `conversations`, `/api` is `account`, `/settings` is `settings`); `ROUTE_PATHS` is the
 authority.
 

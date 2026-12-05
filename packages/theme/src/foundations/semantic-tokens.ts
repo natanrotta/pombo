@@ -281,6 +281,23 @@ export const semanticTokens = defineSemanticTokens({
         "4": { value: { _light: "#0f7f60", _dark: "#4cc3a5" } },
       },
     },
+    // The dot of a contact tag: the eight keys of `TAG_COLORS`
+    // (`@pingo/shared-types`). Only the dot is colored; the chip stays gray.
+    tag: {
+      blue: { value: { _light: "#0d6ecd", _dark: "#52a9ff" } },
+      sky: { value: { _light: "#0a7ea4", _dark: "#4cc5ec" } },
+      teal: { value: { _light: "#0f7f72", _dark: "#3fc4b2" } },
+      green: { value: { _light: "#18794e", _dark: "#4cc38a" } },
+      purple: { value: { _light: "#6550c9", _dark: "#a594ff" } },
+      pink: { value: { _light: "#c2417a", _dark: "#f06ba8" } },
+      red: { value: { _light: "#cd2b31", _dark: "#ff6369" } },
+      gray: {
+        value: {
+          _light: "{colors.neutral.500}",
+          _dark: "{colors.neutral.400}",
+        },
+      },
+    },
     // colorPalette slots: without them, `colorPalette="brand"` renders nothing.
     brand: {
       solid: { value: { _light: "{colors.neutral.900}", _dark: "#ededed" } },

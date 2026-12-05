@@ -20,6 +20,7 @@
     "settings": "Settings",
     "api": "API & MCP",
     "inbox": "Inbox",
+    "contacts": "Contacts",
     "templates": "Templates",
     "withUnread": "{{label}}, with unread messages"
   },

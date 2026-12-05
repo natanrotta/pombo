@@ -4,12 +4,13 @@ import {
   FiFileText,
   FiMessageCircle,
   FiSmartphone,
+  FiUsers,
 } from "@/shared/components/icons";
 import type { IconType } from "@/shared/components/icons";
 import { ROUTE_PATHS } from "@/app/router/RoutePaths";
 
 export interface NavigationItem {
-  id: "inbox" | "devices" | "templates" | "api";
+  id: "inbox" | "contacts" | "devices" | "templates" | "api";
   labelKey: string;
   to: string;
   icon: IconType;
@@ -26,6 +27,12 @@ export const navigationItems: NavigationItem[] = [
     to: ROUTE_PATHS.inbox,
     icon: FiMessageCircle,
     showsUnread: true,
+  },
+  {
+    id: "contacts",
+    labelKey: "nav.contacts",
+    to: ROUTE_PATHS.contacts,
+    icon: FiUsers,
   },
   {
     id: "devices",

@@ -1,26 +1,31 @@
 import { memo, useMemo } from "react";
 import { Box, DatePicker, parseDate } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { dayOf } from "@/modules/conversations/presentation/utils/inboxPeriod";
+import { dayOf } from "@/shared/utils/dayRange";
 
-interface InboxPeriodCalendarProps {
+interface DayRangeCalendarProps {
   /** `YYYY-MM-DD`, or null when that end is open. */
   from: string | null;
   to: string | null;
   onChange: (from: string, to: string) => void;
+  /** The accessible name of the calendar ("Período"). */
+  ariaLabel: string;
+  dataCy?: string;
 }
 
 /**
- * The days of a custom period, picked on a month inside the filter menu: the
- * first click starts it, the second closes it (both days included). Nothing
- * after today: the inbox has no future.
+ * A range of days picked on a month, to sit inside a filter menu: the first
+ * click starts it, the second closes it (both days included). Nothing after
+ * today: the lists it filters have no future.
  */
-export const InboxPeriodCalendar = memo(function InboxPeriodCalendar({
+export const DayRangeCalendar = memo(function DayRangeCalendar({
   from,
   to,
   onChange,
-}: InboxPeriodCalendarProps) {
-  const { t, i18n } = useTranslation("conversations");
+  ariaLabel,
+  dataCy,
+}: DayRangeCalendarProps) {
+  const { i18n } = useTranslation();
   const value = useMemo(
     () =>
       [from, to]
@@ -34,9 +39,9 @@ export const InboxPeriodCalendar = memo(function InboxPeriodCalendar({
     <Box
       px="1"
       pb="1"
-      data-cy="inbox-period-calendar"
-      // The menu reads letters and arrows as its own navigation: the days
-      // keep their keys.
+      data-cy={dataCy}
+      // A menu reads letters and arrows as its own navigation: the days keep
+      // their keys.
       onKeyDown={(event) => event.stopPropagation()}
     >
       <DatePicker.Root
@@ -49,7 +54,7 @@ export const InboxPeriodCalendar = memo(function InboxPeriodCalendar({
         onValueChange={({ value: days }) =>
           onChange(days[0]?.toString() ?? "", days[1]?.toString() ?? "")
         }
-        aria-label={t("period.fields")}
+        aria-label={ariaLabel}
       >
         <DatePicker.Content
           unstyled

@@ -77,6 +77,7 @@ import {
   Smile,
   Sticker,
   Sun,
+  Tag,
   Terminal,
   Trash2,
   Type,
@@ -185,6 +186,7 @@ export const FiSmartphone = lucide(Smartphone, "FiSmartphone");
 export const FiSlash = lucide(Ban, "FiSlash");
 export const FiSmile = lucide(Smile, "FiSmile");
 export const FiSun = lucide(Sun, "FiSun");
+export const FiTag = lucide(Tag, "FiTag");
 export const FiTerminal = lucide(Terminal, "FiTerminal");
 export const FiTrash2 = lucide(Trash2, "FiTrash2");
 export const FiType = lucide(Type, "FiType");

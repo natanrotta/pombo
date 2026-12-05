@@ -40,6 +40,35 @@ export const queryKeys = {
     account: (deviceId: string | null) =>
       [...queryKeys.templates.all, "account", deviceId ?? "all"] as const,
   },
+  contacts: {
+    all: ["contacts"] as const,
+    /** Every list, whatever its filter. */
+    lists: () => [...queryKeys.contacts.all, "list"] as const,
+    /** One list, a page at a time. The tags are sorted by the caller, so the
+     *  same choice is the same list. */
+    list: (filter: {
+      search: string;
+      tagIds: readonly string[];
+      tagMatch: string;
+      email: string;
+      createdFrom: string | null;
+      createdTo: string | null;
+    }) =>
+      [
+        ...queryKeys.contacts.lists(),
+        filter.search,
+        filter.tagIds.join(","),
+        filter.tagMatch,
+        filter.email,
+        filter.createdFrom ?? "",
+        filter.createdTo ?? "",
+      ] as const,
+  },
+  tags: {
+    all: ["tags"] as const,
+    /** Every tag of the account, with its count of contacts. */
+    list: () => [...queryKeys.tags.all, "list"] as const,
+  },
   account: {
     all: ["account"] as const,
     apiTokens: () => [...queryKeys.account.all, "api-tokens"] as const,

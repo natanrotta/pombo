@@ -7,12 +7,11 @@ import type {
   InboxTab,
 } from "@/modules/conversations/domain/entities/Conversation";
 import {
-  dayOf,
   type InboxPeriod,
   isInboxPeriod,
-  parseDay,
   rangeOf,
 } from "@/modules/conversations/presentation/utils/inboxPeriod";
+import { dayOf, parseDay } from "@/shared/utils/dayRange";
 
 const DEVICE_PARAM = "device";
 const CHAT_PARAM = "chat";

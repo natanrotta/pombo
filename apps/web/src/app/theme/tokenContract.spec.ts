@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { defaultConfig } from "@chakra-ui/react";
+import { TAG_COLORS } from "@pingo/shared-types";
 import * as pingoTheme from "@pingo/theme";
 import { colors, semanticTokens } from "@pingo/theme";
 import { system } from "@/app/theme";
@@ -15,7 +16,8 @@ import { system } from "@/app/theme";
  *  2. No value falls in the yellow/orange/amber range (hard project rule;
  *     attention is violet).
  *  3. The interface is black and gray: color only marks a state (`status.*`),
- *     draws the conversation (`chat.*`) or a connected device's pulse.
+ *     draws the conversation (`chat.*`), the dot of a contact tag (`tag.*`)
+ *     or a connected device's pulse.
  *  4. The pairs of text and surface that carry the UI reach WCAG AA (4.5:1)
  *     in both modes; the focus ring, the marks that carry meaning (ticks,
  *     status dots) and the rail icons reach 3:1.
@@ -132,7 +134,7 @@ function isWarm(r: number, g: number, b: number): boolean {
 
 /** Where color is allowed. Error rings are part of the error state. */
 const COLORED_TOKEN =
-  /^colors\.(status|chat)\.|^shadows\.(shadow\.live(Low|High)|input-error)$/;
+  /^colors\.(status|chat|tag)\.|^shadows\.(shadow\.live(Low|High)|input-error)$/;
 const COLORED_PALETTE_REF =
   /\{colors\.(red|pink|purple|cyan|blue|teal|green)\./;
 
@@ -395,6 +397,11 @@ const ICON_PAIRS: [mark: string, surfaces: string[]][] = [
   ...["success", "info", "warning", "error"].map(
     (status): [string, string[]] => [`status.${status}.solid`, ["bg.surface"]],
   ),
+  // The dot of a contact tag, on a row and inside the gray chip.
+  ...TAG_COLORS.flatMap((color): [string, string[]][] => [
+    [`tag.${color}`, ["bg.surface"]],
+    [`tag.${color}`, ["bg.surface", "bg.hover"]],
+  ]),
 ];
 
 /** WCAG's minimum for icons. */

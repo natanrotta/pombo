@@ -1,0 +1,164 @@
+{
+  "title": "Contatos",
+  "description": "As pessoas da conta, com e-mail, telefone e tags.",
+  "searchPlaceholder": "Buscar nome, e-mail ou telefone",
+  "searchLabel": "Buscar contatos",
+  "newContact": "Novo contato",
+  "list": {
+    "all": "Todos os contatos",
+    "filtered": "Contatos filtrados",
+    "count_one": "{{count}} contato",
+    "count_other": "{{count}} contatos",
+    "loadMore": "Carregar mais",
+    "loadingMore": "Carregando mais contatos"
+  },
+  "table": {
+    "label": "Contatos",
+    "selectAll": "Selecionar todos os contatos da lista",
+    "select": "Selecionar {{name}}",
+    "name": "Nome",
+    "email": "E-mail",
+    "phone": "Telefone",
+    "tags": "Tags",
+    "createdAt": "Criado em",
+    "noEmail": "Sem e-mail",
+    "actions": "Ações de {{name}}",
+    "moreTags": "Também: {{labels}}"
+  },
+  "actions": {
+    "edit": "Editar",
+    "delete": "Excluir"
+  },
+  "filter": {
+    "tags": "Tags",
+    "tagsActive_one": "{{count}} tag",
+    "tagsActive_other": "{{count}} tags",
+    "match": "Contatos com",
+    "matchOption": {
+      "any": "Qualquer uma das tags",
+      "all": "Todas as tags"
+    },
+    "noTags": "Nenhuma tag ainda",
+    "clear": "Limpar",
+    "email": "E-mail",
+    "emailOption": {
+      "any": "Com ou sem e-mail",
+      "with": "Com e-mail",
+      "without": "Sem e-mail"
+    },
+    "created": "Criado em",
+    "range": "{{from}} – {{to}}",
+    "since": "Desde {{day}}",
+    "until": "Até {{day}}"
+  },
+  "bulk": {
+    "label": "Ações nos contatos selecionados",
+    "selected_one": "{{count}} selecionado",
+    "selected_other": "{{count}} selecionados",
+    "addTag": "Aplicar tag",
+    "removeTag": "Remover tag",
+    "delete": "Excluir",
+    "clear": "Limpar seleção",
+    "done": {
+      "addTag_one": "Tag aplicada a {{count}} contato",
+      "addTag_other": "Tag aplicada a {{count}} contatos",
+      "removeTag_one": "Tag removida de {{count}} contato",
+      "removeTag_other": "Tag removida de {{count}} contatos",
+      "delete_one": "{{count}} contato excluído",
+      "delete_other": "{{count}} contatos excluídos"
+    },
+    "deleteTitle_one": "Excluir {{count}} contato?",
+    "deleteTitle_other": "Excluir {{count}} contatos?",
+    "deleteDescription": "Eles saem da lista de contatos. As conversas continuam no atendimento."
+  },
+  "form": {
+    "newTitle": "Novo contato",
+    "name": "Nome",
+    "email": "E-mail",
+    "phone": "Telefone",
+    "country": "País do telefone",
+    "tags": "Tags",
+    "manageTags": "Gerenciar tags",
+    "addTag": "Adicionar",
+    "removeTag": "Remover a tag {{label}}",
+    "source": "Origem",
+    "createdAt": "Criado em",
+    "updatedAt": "Atualizado em",
+    "create": "Criar contato",
+    "created": "Contato criado",
+    "saved": "Contato salvo",
+    "deleted": "Contato excluído",
+    "errors": {
+      "nameRequired": "Informe o nome",
+      "emailInvalid": "E-mail inválido",
+      "needsEmailOrPhone": "Precisa de pelo menos e-mail ou telefone",
+      "emailTaken": "Outro contato já tem este e-mail",
+      "phoneTaken": "Outro contato já tem este telefone",
+      "phoneInvalid": "Telefone inválido para o país escolhido"
+    }
+  },
+  "source": {
+    "CHANNEL": "Atendimento",
+    "MANUAL": "Cadastro manual",
+    "MCP": "MCP",
+    "API": "API"
+  },
+  "delete": {
+    "title": "Excluir {{name}}?",
+    "description": "O contato sai da lista de contatos. As conversas com ele continuam no atendimento."
+  },
+  "tags": {
+    "open": "Tags",
+    "title": "Tags",
+    "color": "Cor da tag",
+    "label": "Nome da tag",
+    "rename": "Renomear {{label}}",
+    "delete": "Excluir {{label}}",
+    "changeColor": "Mudar a cor de {{label}}",
+    "count_one": "{{count}} contato",
+    "count_other": "{{count}} contatos",
+    "deleteTitle": "Excluir a tag {{label}}?",
+    "deleteImpact_zero": "Nenhum contato tem esta tag.",
+    "deleteImpact_one": "Sai de {{count}} contato.",
+    "deleteImpact_other": "Sai de {{count}} contatos.",
+    "new": "Nova tag",
+    "newLabel": "Nome da nova tag",
+    "create": "Criar tag",
+    "searchPlaceholder": "Buscar tag",
+    "searchLabel": "Buscar tags",
+    "empty": {
+      "title": "Nenhuma tag ainda",
+      "description": "Crie tags para agrupar os contatos."
+    },
+    "noResults": "Nenhuma tag encontrada",
+    "noResultsDescription": "Tente outro nome.",
+    "errors": {
+      "labelRequired": "Informe o nome da tag",
+      "labelTaken": "Já existe uma tag com este nome"
+    }
+  },
+  "colors": {
+    "blue": "Azul",
+    "sky": "Celeste",
+    "teal": "Verde-água",
+    "green": "Verde",
+    "purple": "Roxo",
+    "pink": "Rosa",
+    "red": "Vermelho",
+    "gray": "Cinza"
+  },
+  "empty": {
+    "title": "Nenhum contato ainda",
+    "description": "Crie um contato aqui ou importe uma lista pelo MCP."
+  },
+  "noResults": {
+    "title": "Nenhum contato encontrado",
+    "description": "Nenhum contato corresponde à busca ou aos filtros.",
+    "clear": "Limpar filtros"
+  },
+  "error": {
+    "title": "Não foi possível carregar os contatos",
+    "description": "Verifique a conexão e tente de novo.",
+    "retry": "Tentar novamente"
+  }
+}

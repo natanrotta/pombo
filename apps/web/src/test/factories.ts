@@ -1,4 +1,6 @@
 import type {
+  ContactDTO,
+  TagWithCountDTO,
   ChatMessageDTO,
   ChatPreviewDTO,
   DeviceWebhooks,
@@ -230,5 +232,36 @@ export const makeHistorySync = (
   createdAt: DATE,
   startedAt: DATE,
   finishedAt: null,
+  ...overrides,
+});
+
+/** A key of the tag palette, not a color of the interface. */
+const TAG_COLOR: TagWithCountDTO["color"] = "pink";
+
+export const makeTag = (
+  overrides: Partial<TagWithCountDTO> = {},
+): TagWithCountDTO => ({
+  id: "t1",
+  label: "VIP",
+  color: TAG_COLOR,
+  contactCount: 10,
+  ...overrides,
+});
+
+export const makeContact = (
+  overrides: Partial<ContactDTO> = {},
+): ContactDTO => ({
+  id: "c1",
+  name: "Ana Souza",
+  email: "ana@exemplo.com",
+  phone: {
+    e164: "+5548991023381",
+    country: "BR",
+    nationalNumber: "48991023381",
+  },
+  tags: [],
+  source: "MANUAL",
+  createdAt: DATE,
+  updatedAt: DATE,
   ...overrides,
 });

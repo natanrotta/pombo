@@ -14,8 +14,8 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { FiFilter, FiGrid } from "@/shared/components/icons";
+import { DayRangeCalendar } from "@/shared/components/ui/DayRangeCalendar";
 import { DeviceTypeIcon } from "@/shared/components/ui/DeviceTypeIcon";
-import { InboxPeriodCalendar } from "@/modules/conversations/presentation/components/InboxPeriodCalendar";
 import type { InboxPeriod } from "@/modules/conversations/presentation/utils/inboxPeriod";
 
 const ALL_CHANNELS = "all";
@@ -110,10 +110,12 @@ export const InboxFilterMenu = memo(function InboxFilterMenu({
         </MenuItemGroup>
         <MenuSeparator />
         <MenuItemGroup title={t("filters.period")}>
-          <InboxPeriodCalendar
+          <DayRangeCalendar
             from={period === "custom" ? days.from : null}
             to={period === "custom" ? days.to : null}
             onChange={onDaysChange}
+            ariaLabel={t("period.fields")}
+            dataCy="inbox-period-calendar"
           />
         </MenuItemGroup>
         {devices.length > 0 ? (

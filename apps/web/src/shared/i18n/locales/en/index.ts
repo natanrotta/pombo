@@ -9,6 +9,7 @@ import sandbox from "./sandbox.json";
 import official from "./official.json";
 import templates from "./templates.json";
 import instagram from "./instagram.json";
+import contacts from "./contacts.json";
 
 export default {
   common: common,
@@ -20,4 +21,5 @@ export default {
   official: official,
   templates: templates,
   instagram: instagram,
+  contacts: contacts,
 } as const;
