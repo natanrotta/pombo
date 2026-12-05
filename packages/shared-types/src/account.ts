@@ -3,7 +3,7 @@
 // ------------------------------------------------------------------
 
 /** What a token may do. A new token needs at least one. */
-export const API_TOKEN_SCOPES = ["read", "send"] as const;
+export const API_TOKEN_SCOPES = ["read", "send", "contacts"] as const;
 
 export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
 

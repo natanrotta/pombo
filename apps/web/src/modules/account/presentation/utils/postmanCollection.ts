@@ -148,6 +148,8 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
       { key: "mediaId", value: "", type: "string" },
       { key: "templateId", value: "", type: "string" },
       { key: "interactionId", value: "", type: "string" },
+      { key: "contactId", value: "", type: "string" },
+      { key: "tagId", value: "", type: "string" },
     ],
     item: [
       {
@@ -326,6 +328,36 @@ export function buildPostmanCollection(baseUrl: string): PostmanCollection {
             },
           ),
           post("Hide", [...INTERACTION, "hide"], { hidden: true }),
+        ],
+      },
+      {
+        name: "Contacts",
+        item: [
+          post(
+            "Import contacts",
+            ["contacts", "import"],
+            {
+              contacts: [
+                { name: "Ana", email: "ana@example.com", tags: ["Lead"] },
+                { phone: "5548999999999", country: "BR" },
+              ],
+            },
+            {
+              description:
+                "Needs the `contacts` scope. Up to 500 lines, each with an email or a phone. A contact that exists (same email, else same phone) is filled, never duplicated: sending the same list again is safe. Missing tags are created, up to 20 per import.",
+            },
+          ),
+          post("List contacts", ["contacts", "list"], { limit: 50 }),
+          post("Tag contacts", ["contacts", "tag"], {
+            contactIds: ["{{contactId}}"],
+            action: "addTag",
+            tagId: "{{tagId}}",
+          }),
+          get(
+            "List tags",
+            ["tags"],
+            "The account's tags, with how many contacts each has.",
+          ),
         ],
       },
     ],

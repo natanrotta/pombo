@@ -82,12 +82,17 @@ export class InMemoryTagsRepository implements ITagsRepository {
     accountId: string,
     labels: string[],
     color: TagColor,
+    maxNew: number,
   ): Promise<Tag[]> {
-    return labels.map((label) => {
+    let created = 0;
+    return labels.flatMap((label) => {
       const found = this.ofAccount(accountId).find(
         (row) => row.label.toLowerCase() === label.toLowerCase(),
       );
-      return found ? new Tag(found) : this.seed({ accountId, label, color });
+      if (found) return [new Tag(found)];
+      if (created >= maxNew) return [];
+      created += 1;
+      return [this.seed({ accountId, label, color })];
     });
   }
 }

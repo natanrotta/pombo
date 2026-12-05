@@ -76,6 +76,8 @@ export interface WhatsAppTool {
   title: string;
   description: string;
   scope: ApiTokenScope;
+  /** Changes nothing. Without it, a tool of the `read` scope is read-only. */
+  readOnly?: boolean;
   /** What the model reads. `args` is what is enforced. */
   inputSchema: {
     type: "object";

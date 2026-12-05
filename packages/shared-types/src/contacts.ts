@@ -160,8 +160,26 @@ export interface ImportContactRejectionDTO {
   code: ErrorCode;
 }
 
+/** A field of a line an import did not apply: the contact keeps its own. */
+export type ImportContactKeptField = "name" | "phone";
+
+export interface ImportContactKeptDTO {
+  /** Position of the contact's first line in the request. */
+  index: number;
+  fields: ImportContactKeptField[];
+}
+
+/** New tags one import may create; the labels past it are ignored. */
+export const MAX_NEW_TAGS_PER_IMPORT = 20;
+
 export interface ImportContactsResultDTO {
   created: number;
   updated: number;
   rejected: ImportContactRejectionDTO[];
+  /** Contacts whose name (given by a person) or phone was not the line's:
+   *  the one already saved, or the one of the contact's first line. */
+  kept: ImportContactKeptDTO[];
+  /** New labels past `MAX_NEW_TAGS_PER_IMPORT`, not created nor applied (the
+   *  first 100). Labels past 50 on one line are not read at all. */
+  ignoredTags: string[];
 }

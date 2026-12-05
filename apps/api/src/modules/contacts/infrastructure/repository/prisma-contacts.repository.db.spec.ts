@@ -210,8 +210,9 @@ describe.skipIf(noTestDatabase)("Prisma contacts and tags (Postgres)", () => {
 
     const found = await tags.findOrCreateByLabels(
       accountId,
-      ["lead", "Novo"],
+      ["lead", "Novo", "Outro"],
       "gray",
+      1,
     );
     expect(found.map((tag) => tag.id)).toContain(lead.id);
     expect(found.map((tag) => tag.label).sort()).toEqual(["Lead", "Novo"]);

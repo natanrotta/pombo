@@ -84,10 +84,19 @@ describe("runTool", () => {
 describe("createWhatsAppMcpHandler", () => {
   const handler = createWhatsAppMcpHandler(mockLoggerProvider());
 
+  interface ListedTool {
+    name: string;
+    annotations?: { readOnlyHint?: boolean };
+  }
   const listTools = async (
     authInfo?: ApiAccess,
     modern = false,
-  ): Promise<string[]> => {
+  ): Promise<string[]> =>
+    (await fetchTools(authInfo, modern)).map((tool) => tool.name);
+  const fetchTools = async (
+    authInfo?: ApiAccess,
+    modern = false,
+  ): Promise<ListedTool[]> => {
     const version = modern ? "2026-07-28" : "2025-11-25";
     const response = await handler.fetch(
       new Request("http://pingo.internal/api/mcp", {
@@ -140,9 +149,9 @@ describe("createWhatsAppMcpHandler", () => {
           .slice("data: ".length)
       : body;
     const { result } = JSON.parse(json) as {
-      result?: { tools: { name: string }[] };
+      result?: { tools: ListedTool[] };
     };
-    return result?.tools.map((tool) => tool.name) ?? [];
+    return result?.tools ?? [];
   };
 
   it.each([
@@ -162,6 +171,19 @@ describe("createWhatsAppMcpHandler", () => {
       "whatsapp_mark_read",
       "instagram_reply",
     ]);
+  });
+
+  it("offers the contacts tools to a token with that scope, reads as read-only", async () => {
+    const tools = await fetchTools({ ...access, scopes: ["contacts"] });
+    expect(
+      tools.map((tool) => [tool.name, tool.annotations?.readOnlyHint]),
+    ).toEqual([
+      ["contacts_import", false],
+      ["contacts_list", true],
+      ["contacts_tag", false],
+      ["tags_list", true],
+    ]);
+    expect(await listTools(access)).not.toContain("contacts_list");
   });
 
   it("offers nothing without an identity", async () => {

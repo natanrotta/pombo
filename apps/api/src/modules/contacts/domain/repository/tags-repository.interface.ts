@@ -19,11 +19,12 @@ export interface ITagsRepository {
   ): Promise<Tag | null>;
   /** Takes it off every contact. */
   delete(accountId: string, id: string): Promise<boolean>;
-  /** The tags with these labels, whatever their case; the missing ones are
-   *  created with `color`. */
+  /** The tags with these labels, whatever their case; the first `maxNew`
+   *  missing ones are created with `color`, the others are left out. */
   findOrCreateByLabels(
     accountId: string,
     labels: string[],
     color: TagColor,
+    maxNew: number,
   ): Promise<Tag[]>;
 }
