@@ -580,7 +580,7 @@
   },
   "credentials": {
     "title": "Credentials",
-    "relogin": "Log in again with Facebook",
+    "relogin": "Reconnect",
     "renewed": "Token renewed.",
     "check": "Check now",
     "checkOk": "All good: Meta accepts the token and the account.",

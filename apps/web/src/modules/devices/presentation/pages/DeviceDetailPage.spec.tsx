@@ -1052,7 +1052,7 @@ describe("the credentials", () => {
     expect(credentials.queryByLabelText(/token de acesso/i)).toBeNull();
     expect(
       credentials.getAllByRole("button").map((button) => button.textContent),
-    ).toEqual(["Verificar agora", "Entrar de novo com Facebook"]);
+    ).toEqual(["Verificar agora", "Reconectar"]);
     expect(
       await screen.findByText(
         /O token não tem as permissões necessárias\. Clique em Reconectar/,
@@ -1102,7 +1102,7 @@ describe("the credentials", () => {
       const { queryClient } = render(makeOfficialDevice());
       await panel("device-credentials");
       await waitFor(() => expect(relogin()).toBeEnabled());
-      expect(relogin()).toHaveTextContent("Entrar de novo com Facebook");
+      expect(relogin()).toHaveTextContent("Reconectar");
 
       await userEvent.click(relogin()!);
       await waitFor(() =>
@@ -1121,6 +1121,32 @@ describe("the credentials", () => {
       );
     });
 
+    it("reconnects at any time from the page's header", async () => {
+      withLogin();
+      facebook.loginWithFacebook.mockResolvedValue({
+        proof: { code: "the-code" },
+        whatsapp: null,
+      });
+      devices.updateOfficialToken.mockResolvedValue(makeOfficialDevice());
+      // Working, with no alert at all.
+      render(makeOfficialDevice({ status: "ACTIVE", tokenExpiresAt: null }));
+      const header = await waitFor(() => {
+        const button = document.querySelector<HTMLButtonElement>(
+          '[data-cy="header-reconnect"]',
+        );
+        expect(button).toBeEnabled();
+        return button!;
+      });
+      expect(document.querySelector('[data-cy="alert-reconnect"]')).toBeNull();
+
+      await userEvent.click(header);
+      await waitFor(() =>
+        expect(devices.updateOfficialToken).toHaveBeenCalledWith("o1", {
+          code: "the-code",
+        }),
+      );
+    });
+
     it("reconnects from the alert of a token about to end", async () => {
       withLogin();
       facebook.loginWithFacebook.mockResolvedValue({
@@ -1133,8 +1159,12 @@ describe("the credentials", () => {
           tokenExpiresAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
         }),
       );
-      const reconnect = await screen.findByRole("button", {
-        name: "Reconectar",
+      const reconnect = await waitFor(() => {
+        const button = document.querySelector<HTMLButtonElement>(
+          '[data-cy="alert-reconnect"]',
+        );
+        expect(button).not.toBeNull();
+        return button!;
       });
       await waitFor(() => expect(reconnect).toBeEnabled());
 
@@ -1161,7 +1191,7 @@ describe("the credentials", () => {
       expect(credentials.getByText("Token vencido")).toBeVisible();
       expect(credentials.getByText(/só para esta conta/)).toBeVisible();
       await waitFor(() => expect(relogin()).toBeEnabled());
-      expect(relogin()).toHaveTextContent("Entrar de novo com Facebook");
+      expect(relogin()).toHaveTextContent("Reconectar");
 
       await userEvent.click(relogin()!);
       await waitFor(() =>

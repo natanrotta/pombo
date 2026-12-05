@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useMemo, type ReactNode } from "react";
-import { Box, Button, Skeleton } from "@chakra-ui/react";
+import { Box, Button, HStack, Skeleton } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import {
   Link as RouterLink,
@@ -21,6 +21,7 @@ import {
   PAGE_GUTTER_X_BLEED,
 } from "@/shared/constants/layout";
 import { DeviceOverview } from "@/modules/devices/presentation/components/DeviceOverview";
+import { ReconnectButton } from "@/modules/devices/presentation/components/ReconnectButton";
 import { DeviceStatusLabel } from "@/modules/devices/presentation/components/DeviceStatusBadge";
 import { DeviceWebhooksTab } from "@/modules/devices/presentation/components/DeviceWebhooksTab";
 import {
@@ -134,9 +135,18 @@ function DeviceDetail({
         title={device.name}
         titleAfter={<DeviceStatusLabel status={device.status} />}
         actions={
-          <Button asChild size="sm">
-            <RouterLink to={inboxPath}>{t("detail.viewChats")}</RouterLink>
-          </Button>
+          <HStack gap="2">
+            {device.type !== "WHATSAPP" ? (
+              <ReconnectButton
+                device={device}
+                variant="outline"
+                data-cy="header-reconnect"
+              />
+            ) : null}
+            <Button asChild size="sm">
+              <RouterLink to={inboxPath}>{t("detail.viewChats")}</RouterLink>
+            </Button>
+          </HStack>
         }
       />
       <Box mx={PAGE_GUTTER_X_BLEED} mt={PAGE_GUTTER_TOP_BLEED} pb="10">
