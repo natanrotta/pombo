@@ -4,10 +4,7 @@ import { DI_TOKENS } from "@core/container/tokens";
 import type { ListChatPreviewsDTO } from "@modules/conversations/application/dto/conversation.dto";
 import { accountDevices } from "@modules/conversations/application/service/account-devices";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import {
-  decodeCursor,
-  encodeCursor,
-} from "@modules/conversations/domain/value-object/page-cursor";
+import { decodeCursor, encodeCursor } from "@shared/util/page-cursor";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 
 /** The dashboard's inbox: the chats of every device of the account (or of the

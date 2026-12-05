@@ -42,7 +42,7 @@ import type {
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
 import type { ReadReceiptTarget } from "@modules/conversations/domain/provider/channel.interface";
 import { readMessageError } from "@modules/conversations/domain/value-object/message-error";
-import { containsPattern } from "@modules/conversations/domain/value-object/search-terms";
+import { containsPattern } from "@shared/util/search-terms";
 import { parseJson } from "@shared/util/parse-json";
 
 /** The original message, which only who received it reads, and what a send

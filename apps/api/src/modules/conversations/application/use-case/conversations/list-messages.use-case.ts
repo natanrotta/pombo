@@ -8,10 +8,7 @@ import type {
   ListMessagesFilter,
   MessagePosition,
 } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import {
-  decodeCursor,
-  encodeCursor,
-} from "@modules/conversations/domain/value-object/page-cursor";
+import { decodeCursor, encodeCursor } from "@shared/util/page-cursor";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import { BadRequestError, NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";

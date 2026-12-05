@@ -7,7 +7,7 @@ import type {
 } from "@modules/conversations/application/dto/conversation.dto";
 import type { Chat } from "@modules/conversations/domain/entity/chat.entity";
 import type { IConversationsRepository } from "@modules/conversations/domain/repository/conversations-repository.interface";
-import { toPrefixQuery } from "@modules/conversations/domain/value-object/search-terms";
+import { toPrefixQuery } from "@shared/util/search-terms";
 import type { IDevicesRepository } from "@modules/devices/domain/repository/devices-repository.interface";
 import { NotFoundError } from "@shared/error";
 import { ErrorCodes } from "@shared/error/error-codes";
